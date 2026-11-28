@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentGuard — session trace (design mock)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B83280;text-decoration:none}a:hover{color:#D53F8C;text-decoration:underline}
+:focus-visible{outline:2px solid #D53F8C;outline-offset:2px}
+</style>
+</head>
+<body>
+<!-- Design mock, exported from the design canvas. All data is simulated in the script at the bottom; nothing is fetched. -->
+<div id="root"></div>
+<template id="dc"><div style="min-height: 100vh; background: #F7F6F6; color: #120F1A; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.5">
+<header style="background: #FFFFFF; border-bottom: 1px solid #DAD9DB; padding: 0 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 32px; min-height: 56px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D53F8C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>
+<span style="font-weight: 600; color: #231F2B">Timeplus</span>
+<span style="color: #7D7B82">/</span>
+<span style="font-weight: 600; color: #231F2B">AgentGuard</span>
+<span style="color: #7D7B82">/</span>
+<a href="live-monitor.html">Agent monitor</a>
+<span style="color: #7D7B82">/</span>
+<span style="color: #3A3741">payments-api</span>
+</div>
+<span style="display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: #3A3741; border: 1px solid #DAD9DB; border-radius: 4px; padding: 4px 10px; font-variant-numeric: tabular-nums">
+<span style="width: 8px; height: 8px; border-radius: 9999px; background: #D53F8C" aria-hidden="true"></span>
+Following live · {{ clock }}
+</span>
+</header>
+<main style="max-width: 1392px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; align-items: flex-end">
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0">
+<a href="live-monitor.html" style="font-size: 12px; font-weight: 600">Back to all agents</a>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<h1 style="margin: 0; font-size: 18px; font-weight: 600; color: #231F2B">payments-api</h1>
+<span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #3A3741; font-variant-numeric: tabular-nums"><span style="width: 8px; height: 8px; border-radius: 9999px; background: #D53F8C" aria-hidden="true"></span>Operating · Bash npm test -- webhook · running {{ runTimer }}</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 12px; color: #514E58">
+<span>Claude Code · claude-opus-4-5</span><span>gang@mbp-14</span><span>~/code/payments-api</span><span>started 20:07:12</span><span>14 turns · 48 tool calls · 52 LLM calls</span>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<x-import component-from-global-scope="TimeplusDesignSystem_a03896.Button" variant="secondary">Open in Agent Rooms 3D</x-import>
+<x-import component-from-global-scope="TimeplusDesignSystem_a03896.Button" variant="secondary">Export trace</x-import>
+</div>
+</div>
+<section aria-labelledby="river-h" style="background: #FFFFFF; border: 1px solid #DAD9DB; border-radius: 4px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; align-items: flex-end">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h2 id="river-h" style="margin: 0; font-size: 14px; font-weight: 600; color: #231F2B">Whole session, 20:07 to now</h2>
+<span style="font-size: 12px; color: #514E58">Every call on one time axis, growing on the right as events arrive. A turn runs from one user prompt to the next. Open Tool call to split it by type; select a turn in the top band to zoom into it.</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: #3A3741">
+<span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 10px; height: 10px; background: #B5B4B8; border-radius: 2px"></span>LLM call</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 10px; height: 10px; background: #3A3741; border-radius: 2px"></span>Tool call</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 10px; height: 10px; background: #D12D50; border-radius: 2px"></span>Failed</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 10px; height: 10px; background: #D53F8C; border-radius: 2px"></span>Running now, selected turn, compaction</span>
+</div>
+</div>
+<div style="overflow-x: auto">
+<div style="min-width: 760px; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 6px 12px">
+<div style="display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #3A3741">
+<span style="height: 24px; display: flex; align-items: center; font-weight: 600">Turns</span>
+<sc-for list="{{ lanes }}" as="l" hint-placeholder-count="3">
+<span style="height: 22px; display: flex; align-items: center; padding-left: {{ l.pad }}">
+<sc-if value="{{ l.isToggle }}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{ l.toggle }}" aria-expanded="{{ l.open }}" title="Show or hide the breakdown by tool type" style="display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 4px; border: 1px solid #B5B4B8; border-radius: 4px; background: #FFFFFF; color: #231F2B; font: 600 12px/1 Inter, sans-serif; cursor: pointer; white-space: nowrap"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform: {{ l.rot }}"><path d="M9 6l6 6-6 6"></path></svg>{{ l.label }}</button>
+</sc-if>
+<sc-if value="{{ l.isPlain }}" hint-placeholder-val="{{ true }}">
+<span style="color: {{ l.fg }}">{{ l.label }}</span>
+</sc-if>
+</span>
+</sc-for>
+<span style="height: 72px; display: flex; flex-direction: column; padding-top: 2px"><span>Context window</span><span style="color: #514E58">tokens, of 1M</span></span>
+</div>
+<div style="position: relative; display: flex; flex-direction: column; gap: 2px; border-right: 2px solid #D53F8C">
+<div role="group" aria-label="Turns" style="display: flex; gap: 1px; height: 24px">
+<sc-for list="{{ turns }}" as="t" hint-placeholder-count="14">
+<button type="button" onClick="{{ t.pick }}" aria-label="{{ t.aria }}" aria-pressed="{{ t.pressed }}" style="flex: {{ t.grow }} 1 0; min-width: 0; padding: 0; height: 24px; border: none; border-radius: 2px; background: {{ t.bg }}; color: {{ t.fg }}; font: 600 11px/1 Inter, sans-serif; cursor: pointer; overflow: hidden">{{ t.label }}</button>
+</sc-for>
+</div>
+<sc-for list="{{ lanes }}" as="l" hint-placeholder-count="3">
+<div aria-hidden="true" style="position: relative; height: 22px; background: #F7F6F6; overflow: hidden">
+<sc-for list="{{ l.marks }}" as="m" hint-placeholder-count="20">
+<span style="position: absolute; top: 4px; height: 14px; left: {{ m.left }}; width: {{ m.width }}; min-width: 2px; background: {{ m.c }}; border-radius: 1px"></span>
+</sc-for>
+</div>
+</sc-for>
+<div role="img" aria-label="Context window grows to 960k tokens, compacts to 310k at 20:32, and is at 520k of 1M now" style="position: relative; display: flex; align-items: flex-end; gap: 1px; height: 72px; border-bottom: 1px solid #DAD9DB">
+<span aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 0; border-top: 1px dashed #7D7B82"></span>
+<span style="position: absolute; left: 4px; top: 2px; font-size: 11px; color: #514E58">1M limit</span>
+<span style="position: absolute; right: 6px; bottom: 40px; font-size: 11px; font-weight: 600; color: #231F2B; background: #FFFFFF; padding: 0 3px">520k</span>
+<sc-for list="{{ ctx }}" as="c" hint-placeholder-count="68">
+<span style="flex: 1 1 0; height: {{ c.h }}; background: {{ c.c }}"></span>
+</sc-for>
+</div>
+<span aria-hidden="true" style="position: absolute; top: 26px; bottom: 0; left: {{ band.left }}; width: {{ band.width }}; min-width: 3px; box-sizing: border-box; background: rgba(213, 63, 140, 0.12); border-left: 1px solid #D53F8C; border-right: 1px solid #D53F8C; pointer-events: none"></span>
+</div>
+<span></span>
+<div style="display: flex; justify-content: space-between; font-size: 12px; color: #514E58"><span>20:07</span><span>20:14</span><span>20:21</span><span>20:28</span><span>20:35</span><span style="color: #B83280; font-weight: 600">now</span></div>
+</div>
+</div>
+</section>
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<section aria-labelledby="wf-h" style="flex: 999 1 720px; min-width: 0; background: #FFFFFF; border: 1px solid #DAD9DB; border-radius: 4px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h2 id="wf-h" style="margin: 0; font-size: 14px; font-weight: 600; color: #231F2B; font-variant-numeric: tabular-nums">{{ wfTitle }}</h2>
+<span style="font-size: 12px; color: #514E58">User asked: “{{ wfPrompt }}” Select a span to inspect it. Three or more calls to the same tool in a row are folded into one line; select it to unfold.</span>
+</div>
+<div style="overflow-x: auto">
+<div style="min-width: 640px">
+<div style="display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 12px; font-size: 12px; color: #514E58; padding: 0 8px 4px; border-bottom: 1px solid #DAD9DB">
+<span>Span</span>
+<div style="display: flex; justify-content: space-between">
+<sc-for list="{{ ticks }}" as="k" hint-placeholder-count="5"><span>{{ k.label }}</span></sc-for>
+</div>
+</div>
+<sc-for list="{{ spans }}" as="s" hint-placeholder-count="9">
+<button type="button" onClick="{{ s.pick }}" aria-pressed="{{ s.pressed }}" aria-expanded="{{ s.exp }}" style="display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; min-height: 34px; padding: 0 8px; border: none; border-bottom: 1px solid #ECECED; background: {{ s.rowBg }}; box-shadow: inset 0 0 0 1px {{ s.ring }}; cursor: pointer; text-align: left; font: 400 14px/1.4 Inter, sans-serif; color: #231F2B">
+<span style="display: flex; align-items: center; gap: 8px; min-width: 0; padding-left: {{ s.indent }}">
+<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display: {{ s.chevD }}; flex-shrink: 0; transform: {{ s.rot }}"><path d="M9 6l6 6-6 6"></path></svg>
+<span style="font-size: 12px; color: #514E58; width: 40px; flex-shrink: 0">{{ s.fam }}</span>
+<span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: {{ s.weight }}">{{ s.label }}</span>
+</span>
+<span style="position: relative; display: block; height: 34px">
+<sc-for list="{{ s.segs }}" as="g" hint-placeholder-count="1">
+<span style="position: absolute; top: 11px; height: 12px; left: {{ g.left }}; width: {{ g.width }}; min-width: 3px; background: {{ g.c }}; border-radius: 2px"></span>
+</sc-for>
+<span style="position: absolute; top: 9px; left: {{ s.durLeft }}; font-size: 11px; color: #514E58; white-space: nowrap; padding-left: 6px; font-variant-numeric: tabular-nums">{{ s.dur }}</span>
+</span>
+</button>
+</sc-for>
+</div>
+</div>
+</section>
+<section aria-labelledby="sp-h" style="flex: 1 1 380px; min-width: 0; background: #FFFFFF; border: 1px solid #D53F8C; border-radius: 4px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #D53F8C">Span detail</span>
+<h2 id="sp-h" style="margin: 0; font-size: 18px; font-weight: 600; color: #231F2B; overflow-wrap: anywhere">{{ d.title }}</h2>
+<span style="font-size: 12px; color: {{ d.statusC }}; font-weight: 600; font-variant-numeric: tabular-nums">{{ d.status }}</span>
+</div>
+<dl style="margin: 0; display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 8px 12px; font-size: 12px">
+<sc-for list="{{ d.fields }}" as="x" hint-placeholder-count="6">
+<dt style="font-family: ui-monospace, Menlo, monospace; color: #514E58">{{ x.k }}</dt>
+<dd style="margin: 0; color: #231F2B; overflow-wrap: anywhere; font-variant-numeric: tabular-nums">{{ x.v }}</dd>
+</sc-for>
+</dl>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 12px; font-weight: 600; color: #3A3741">{{ d.inLabel }}</span>
+<pre style="margin: 0; background: #F7F6F6; border: 1px solid #DAD9DB; border-radius: 4px; padding: 12px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; line-height: 1.5; color: #231F2B; white-space: pre-wrap; overflow-wrap: anywhere">{{ d.input }}</pre>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 12px; font-weight: 600; color: #3A3741">{{ d.outLabel }}</span>
+<pre style="margin: 0; background: #F7F6F6; border: 1px solid #DAD9DB; border-radius: 4px; padding: 12px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; line-height: 1.5; color: #231F2B; white-space: pre-wrap; overflow-wrap: anywhere">{{ d.output }}</pre>
+</div>
+<p style="margin: 0; font-size: 12px; color: #514E58">Tool calls and prompts come from <code style="font-family: ui-monospace, Menlo, monospace">ag.agentguard_cim_event</code>; LLM calls come from <code style="font-family: ui-monospace, Menlo, monospace">ag.agentguard_cim_metrics</code>.</p>
+</section>
+</div>
+</main>
+</div></template>
+<script src="runtime.js"></script>
+<script>
+class Component extends DCLogic {
+  componentDidMount() {
+    var self = this;
+    this._timer = setInterval(function () { self.setState({ tick: ((self.state && self.state.tick) || 0) + 1 }); }, 1000);
+  }
+  componentWillUnmount() { clearInterval(this._timer); }
+  renderVals() {
+    var self = this, st = this.state || {};
+    var tick = st.tick || 0, sel = st.turn || 14;
+    var T14 = 33.77, RUN0 = 12, TOTAL = T14 + (19.4 + RUN0 + tick) / 60;
+    var RED = '#D12D50', PINK = '#D53F8C', LLM = '#B5B4B8', TOOL = '#3A3741';
+    function rng(seed) { var s = seed >>> 0; return function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+    function p2(n) { return ('0' + n).slice(-2); }
+    function clockAt(min) { var s = Math.round(20 * 3600 + 7 * 60 + 12 + min * 60); return p2(Math.floor(s / 3600)) + ':' + p2(Math.floor(s / 60) % 60) + ':' + p2(s % 60); }
+    function mmss(sec) { sec = Math.round(sec); return Math.floor(sec / 60) + ':' + p2(sec % 60); }
+    var starts = [0, 2.1, 4.0, 7.2, 9.0, 12.5, 14.1, 17.8, 19.6, 22.0, 24.9, 27.3, 30.2, T14];
+    var prompts = [
+      'Get familiar with the webhook handler in src/api and summarize how signatures are verified.',
+      'Add a test for an expired signature.',
+      'The test fails on CI. Find out why.',
+      'Use the fake clock instead of sleeping.',
+      'Refactor verifySignature into its own module.',
+      'Run the linter and fix what it reports.',
+      'Check the Stripe docs for the tolerance window and match it.',
+      'Open a draft PR with these changes.',
+      'Have the code reviewer look at the diff before I do.',
+      'Apply the two review comments about error handling.',
+      'Summarize what changed so far.',
+      'Update the README section on webhooks.',
+      'Bump the Stripe SDK to the latest minor version.',
+      'Run the full test suite once more and fix anything that fails.'
+    ];
+    var names = {
+      'Local file': ['Read src/api/webhook.ts', 'Edit src/api/webhook.ts', 'Grep "constructEvent"', 'Read package.json', 'Write tests/webhook.test.ts', 'Edit src/lib/verify.ts'],
+      'Terminal': ['Bash npm test -- webhook', 'Bash git status', 'Bash npm run lint', 'Bash git diff --stat'],
+      'Search': ['WebFetch docs.stripe.com/webhooks', 'WebSearch stripe signature tolerance'],
+      'MCP': ['mcp__github__create_pull_request', 'mcp__github__get_pull_request']
+    };
+    var weights = [['Local file', 5], ['Terminal', 3], ['Search', 0.6], ['MCP', 0.6]];
+    var r = rng(4242), turns = [], i;
+    for (i = 0; i < 13; i++) {
+      var s0 = starts[i], en = starts[i + 1], act = s0 + (en - s0) * (0.55 + 0.35 * r()), t = s0, m = [], prev = null;
+      m.push({ fam: 'User', label: prompts[i], s: t, d: 0.03, c: TOOL }); t += 0.05;
+      if (i === 8) { m.push({ fam: 'LLM', label: 'claude-opus-4-5', s: t, d: 0.08, c: LLM }); t += 0.1; m.push({ fam: 'Sub-agent', label: 'Task code-reviewer', s: t, d: 1.1, c: TOOL }); t += 1.12; }
+      while (t < act) {
+        var ld = 0.05 + 0.12 * r();
+        m.push({ fam: 'LLM', label: 'claude-opus-4-5', s: t, d: ld, c: LLM }); t += ld + 0.01;
+        if (t >= act) break;
+        var pr = r() * 9.2, wi = 0;
+        while (wi < 3 && pr > weights[wi][1]) { pr -= weights[wi][1]; wi++; }
+        var fam = weights[wi][0];
+        if (fam === 'MCP' && i < 7) fam = 'Local file';
+        var td = fam === 'Local file' ? 0.01 + 0.03 * r() : fam === 'Terminal' ? 0.05 + 0.4 * r() * r() : 0.04 + 0.15 * r();
+        var list = names[fam], lbl = list[Math.floor(r() * list.length)];
+        if (prev && r() < 0.55) { fam = prev.fam; lbl = prev.label.split(' ')[0] + ' ' + lbl.split(' ').slice(1).join(' '); if (prev.fam !== weights[wi][0]) lbl = prev.label; }
+        td = fam === 'Local file' ? 0.01 + 0.03 * r() : fam === 'Terminal' ? 0.05 + 0.4 * r() * r() : 0.04 + 0.15 * r();
+        var failed = fam === 'Terminal' && r() > 0.85;
+        prev = { fam: fam, label: lbl };
+        m.push({ fam: fam, label: lbl, s: t, d: td, c: failed ? RED : TOOL, failed: failed }); t += td + 0.01;
+      }
+      turns.push({ n: i + 1, s: s0, e: en, act: Math.max(act, t), marks: m });
+    }
+    function sec(fam, label, s, d, c, extra) { var o = { fam: fam, label: label, s: T14 + s / 60, d: d / 60, c: c }; if (extra) for (var k in extra) o[k] = extra[k]; return o; }
+    turns.push({ n: 14, s: T14, e: TOTAL, act: TOTAL, marks: [
+      sec('User', prompts[13], 0, 0.3, TOOL),
+      sec('LLM', 'claude-opus-4-5', 0.4, 3.1, LLM, { tin: '41,280', tout: '380' }),
+      sec('Terminal', 'Bash npm test', 3.6, 6.8, RED, { failed: true, out: 'FAIL tests/webhook.test.ts\n  ✕ rejects an expired signature (41 ms)\nTests: 1 failed, 37 passed\nexit code 1' }),
+      sec('LLM', 'claude-opus-4-5', 10.5, 2.8, LLM, { tin: '44,910', tout: '210' }),
+      sec('Local file', 'Read tests/webhook.test.ts', 13.4, 0.2, TOOL),
+      sec('Local file', 'Read src/lib/verify.ts', 13.7, 0.2, TOOL),
+      sec('Local file', 'Read src/api/webhook.ts', 14.0, 0.2, TOOL),
+      sec('LLM', 'claude-opus-4-5', 14.4, 3.0, LLM, { tin: '46,020', tout: '520' }),
+      sec('Local file', 'Edit src/lib/verify.ts', 17.5, 0.3, TOOL),
+      sec('LLM', 'claude-opus-4-5', 17.9, 1.4, LLM, { tin: '46,700', tout: '160' }),
+      sec('Terminal', 'Bash npm test -- webhook', 19.4, RUN0 + tick, PINK, { running: true })
+    ] });
+    function pct(v) { return (Math.round(v * 1000) / 10) + '%'; }
+    var types = ['Terminal', 'Local file', 'Search', 'MCP', 'Sub-agent'], openTools = !!st.openTools;
+    function laneOf(label, test, pad, fg) {
+      var ms = [];
+      turns.forEach(function (tn) { tn.marks.forEach(function (k) { if (test(k.fam)) ms.push({ left: pct(k.s / TOTAL), width: pct(k.d / TOTAL), c: k.c }); }); });
+      return { label: label, marks: ms, pad: pad || '0px', fg: fg || '#3A3741', isToggle: false, isPlain: true };
+    }
+    var toolLane = laneOf('Tool call', function (f) { return types.indexOf(f) >= 0; });
+    toolLane.isToggle = true; toolLane.isPlain = false; toolLane.open = openTools ? 'true' : 'false'; toolLane.rot = openTools ? 'rotate(90deg)' : 'none';
+    toolLane.toggle = function () { self.setState({ openTools: !openTools }); };
+    var lanes = [laneOf('User', function (f) { return f === 'User'; }), laneOf('LLM call', function (f) { return f === 'LLM'; }), toolLane];
+    if (openTools) types.forEach(function (n) { lanes.push(laneOf(n, function (f) { return f === n; }, '20px', '#514E58')); });
+    var cur = turns[sel - 1], span = cur.act - cur.s;
+    function fmt(minutes) { var s = minutes * 60; return s < 1 ? Math.round(s * 1000) + ' ms' : s < 60 ? s.toFixed(1) + ' s' : Math.floor(s / 60) + ' min ' + Math.round(s % 60) + ' s'; }
+    var ctx = [];
+    for (i = 0; i < 68; i++) {
+      var tm = (i + 0.5) / 68 * TOTAL;
+      var v = tm < 24.9 ? 180 + (960 - 180) * tm / 24.9 : 310 + (520 - 310) * (tm - 24.9) / (TOTAL - 24.9);
+      var comp = tm >= 24.9 && tm < 24.9 + TOTAL / 68;
+      ctx.push({ h: Math.round(v / 1000 * 100) + '%', c: comp ? PINK : v > 800 ? '#7D7B82' : '#B5B4B8' });
+    }
+    var marks = cur.marks, rows = [], og = st.openGroups || {}, i2 = 0;
+    function tname(k) { return k.label.split(' ')[0]; }
+    function isTool(k) { return k.fam !== 'User' && k.fam !== 'LLM'; }
+    while (i2 < marks.length) {
+      var mk = marks[i2];
+      if (isTool(mk)) {
+        var last = i2, n = 1, j = i2 + 1;
+        while (j < marks.length) { var mj = marks[j]; if (mj.fam === 'LLM') { j++; continue; } if (isTool(mj) && tname(mj) === tname(mk)) { last = j; n++; j++; } else break; }
+        if (n >= 3) {
+          rows.push({ key: 'g' + i2, group: true, from: i2, to: last, n: n });
+          if (og[sel + ':' + i2]) for (var q = i2; q <= last; q++) rows.push({ key: 'm' + q, idx: q, member: true });
+          i2 = last + 1; continue;
+        }
+      }
+      rows.push({ key: 'm' + i2, idx: i2 }); i2++;
+    }
+    var selKey = st.spanTurn === sel && st.spanKey ? st.spanKey : rows[rows.length - 1].key;
+    if (!rows.some(function (x) { return x.key === selKey; })) selKey = rows[rows.length - 1].key;
+    var selRow = rows.filter(function (x) { return x.key === selKey; })[0], d;
+    if (selRow.group) {
+      var mem = marks.slice(selRow.from, selRow.to + 1), tl = mem.filter(isTool), sumD = 0, maxD = 0, nf = 0;
+      tl.forEach(function (k) { sumD += k.d; if (k.d > maxD) maxD = k.d; if (k.failed) nf++; });
+      d = {
+        title: tname(tl[0]) + ' ×' + tl.length, status: tl.length + ' calls folded · ' + fmt(sumD) + ' in total' + (nf ? ' · ' + nf + ' failed' : ''), statusC: nf ? '#751025' : '#3A3741',
+        fields: [{ k: 'tool_name', v: tname(tl[0]) }, { k: 'tool type', v: tl[0].fam }, { k: 'calls', v: String(tl.length) }, { k: 'failed', v: String(nf) }, { k: 'first event_time', v: clockAt(tl[0].s) }, { k: 'last event_time', v: clockAt(tl[tl.length - 1].s) }, { k: 'longest call', v: fmt(maxD) }],
+        inLabel: 'tool_input, one line per call', input: tl.map(function (k) { return k.label.slice(tname(k).length + 1) + (k.failed ? '   (failed)' : ''); }).join('\n'),
+        outLabel: 'Between these calls', output: (mem.length - tl.length) + ' LLM calls'
+      };
+    } else {
+      var k0 = marks[selRow.idx];
+      var isLLM = k0.fam === 'LLM', isUser = k0.fam === 'User', tool = k0.label.split(' ')[0], arg = k0.label.slice(tool.length + 1);
+      var durTxt = k0.running ? 'running ' + mmss(k0.d * 60) : fmt(k0.d);
+      d = {
+        title: isUser ? 'User prompt' : isLLM ? 'LLM call · ' + k0.label : k0.label,
+        status: k0.running ? 'Running · ' + mmss(k0.d * 60) : k0.failed ? 'Failed · ' + durTxt : 'Completed · ' + durTxt,
+        statusC: k0.running ? '#B83280' : k0.failed ? '#751025' : '#3A3741',
+        fields: isUser ? [
+          { k: 'event_type', v: 'user_input' }, { k: 'raw_hook_name', v: 'user_prompt_submit' }, { k: 'event_time', v: clockAt(k0.s) }, { k: 'session_id', v: '7f3c…a91e' }
+        ] : isLLM ? [
+          { k: 'metric', v: 'llm.call' }, { k: 'tags.model', v: 'claude-opus-4-5' }, { k: 'tags.provider', v: 'anthropic' }, { k: 'event_time', v: clockAt(k0.s) },
+          { k: 'llm.input_tokens', v: k0.tin || '38,400' }, { k: 'llm.output_tokens', v: k0.tout || '290' }, { k: 'llm.cache_read_tokens', v: '512,300' }, { k: 'llm.latency_ms', v: String(Math.round(k0.d * 60000)) }
+        ] : [
+          { k: 'event_type', v: k0.running ? 'tool_invoke' : 'tool_invoke → tool_complete' }, { k: 'raw_hook_name', v: k0.running ? 'before_tool_call' : k0.failed ? 'tool_call_failure' : 'after_tool_call' },
+          { k: 'tool_name', v: tool }, { k: 'tool type', v: k0.fam }, { k: 'event_time', v: clockAt(k0.s) }, { k: 'tool_success', v: k0.running ? 'pending' : k0.failed ? 'false' : 'true' },
+          { k: 'tool_duration_ms', v: k0.running ? 'pending' : String(Math.round(k0.d * 60000)) }
+        ],
+        inLabel: isUser ? 'user_message' : isLLM ? 'Source' : 'tool_input',
+        input: isUser ? k0.label : isLLM ? 'ag.agentguard_cim_metrics, one row per metric for this call' : arg,
+        outLabel: isUser ? 'What followed' : isLLM ? 'assistant_message' : 'tool_result',
+        output: isUser ? (marks.length - 1) + ' spans in this turn' : isLLM ? 'Not reported per call. The reply text arrives once, with llm_response at the end of the turn.' : k0.running ? 'Waiting for the call to return…' : k0.out || (k0.failed ? 'exit code 1' : 'ok · ' + (120 + Math.round(k0.d * 9000)) + ' bytes')
+      };
+    }
+    function seg(k) { return { left: pct((k.s - cur.s) / span), width: pct(k.d / span), c: k.c }; }
+    var rowViews = rows.map(function (rw) {
+      var isS = rw.key === selKey, base = { rowBg: isS ? '#F7F6F6' : '#FFFFFF', ring: isS ? PINK : 'transparent', pressed: isS ? 'true' : 'false' };
+      if (rw.group) {
+        var tl2 = marks.slice(rw.from, rw.to + 1).filter(isTool), tot = 0, nf2 = 0, gk = sel + ':' + rw.from, isOpen = !!og[gk];
+        tl2.forEach(function (k) { tot += k.d; if (k.failed) nf2++; });
+        var endL = (tl2[tl2.length - 1].s + tl2[tl2.length - 1].d - cur.s) / span;
+        base.fam = 'Tool'; base.label = tname(tl2[0]) + ' ×' + rw.n; base.weight = 600; base.segs = tl2.map(seg); base.durLeft = pct(Math.min(endL, 0.8));
+        base.dur = rw.n + ' calls · ' + fmt(tot) + (nf2 ? ' · ' + nf2 + ' failed' : ''); base.indent = '0px'; base.chevD = 'block'; base.rot = isOpen ? 'rotate(90deg)' : 'none'; base.exp = isOpen ? 'true' : 'false';
+        base.pick = function () { var o = {}; for (var x in og) o[x] = og[x]; o[gk] = !isOpen; self.setState({ openGroups: o, spanKey: rw.key, spanTurn: sel }); };
+        return base;
+      }
+      var k = marks[rw.idx], l = (k.s - cur.s) / span, w = k.d / span;
+      base.fam = k.fam === 'User' || k.fam === 'LLM' ? k.fam : 'Tool'; base.label = k.label; base.weight = 400; base.segs = [seg(k)]; base.durLeft = l + w > 0.84 ? pct(Math.max(0, l - 0.15)) : pct(l + w);
+      base.dur = k.running ? 'running ' + mmss(k.d * 60) : k.failed ? 'failed · ' + fmt(k.d) : fmt(k.d); base.indent = rw.member ? '36px' : '20px'; base.chevD = 'none'; base.rot = 'none';
+      base.pick = function () { self.setState({ spanKey: rw.key, spanTurn: sel }); };
+      return base;
+    });
+    return {
+      clock: clockAt(TOTAL), runTimer: mmss(RUN0 + tick),
+      lanes: lanes,
+      turns: turns.map(function (tn) {
+        var isSel = tn.n === sel, w = tn.e - tn.s;
+        return { grow: Math.round(w * 100), label: w > 1.2 ? String(tn.n) : '', bg: isSel ? PINK : '#ECECED', fg: isSel ? '#FFFFFF' : '#3A3741', pressed: isSel ? 'true' : 'false', aria: 'Turn ' + tn.n + (tn.n === 14 ? ', in progress' : ''), pick: function () { self.setState({ turn: tn.n, spanKey: null }); } };
+      }),
+      band: { left: pct(cur.s / TOTAL), width: pct((cur.e - cur.s) / TOTAL) },
+      ctx: ctx,
+      wfTitle: 'Turn ' + sel + ' of 14 · ' + cur.marks.length + ' spans in ' + rows.length + ' lines · ' + fmt(span) + (sel === 14 ? ' so far' : ''),
+      wfPrompt: prompts[sel - 1],
+      ticks: [0, 0.25, 0.5, 0.75, 1].map(function (f) { return { label: f === 0 ? '0' : fmt(span * f) }; }),
+      spans: rowViews,
+      d: d
+    };
+  }
+}
+mountDC(Component);
+</script>
+</body>
+</html>
