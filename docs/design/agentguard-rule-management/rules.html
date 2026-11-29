@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentGuard — rules (design mock)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B83280;text-decoration:none}a:hover{color:#D53F8C;text-decoration:underline}
+:focus-visible{outline:2px solid #D53F8C;outline-offset:2px}
+</style>
+</head>
+<body>
+<!-- Design mock, exported from the design canvas. All data is simulated in the script at the bottom; nothing is fetched. -->
+<div id="root"></div>
+<template id="dc"><div style="min-height: 100vh; background: #F7F6F6; color: #120F1A; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.5">
+<header style="background: #FFFFFF; border-bottom: 1px solid #DAD9DB; padding: 0 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 32px; min-height: 56px">
+<div style="display: flex; align-items: center; gap: 8px">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D53F8C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+<span style="font-weight: 600; color: #231F2B">Timeplus</span>
+<span style="color: #7D7B82">/</span>
+<span style="font-weight: 600; color: #231F2B">AgentGuard</span>
+<span style="color: #7D7B82">/</span>
+<span style="color: #3A3741">Rules</span>
+</div>
+<a href="rule-editor.html" style="display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 4px; background: #D53F8C; color: #FFFFFF; font: 600 14px/1 Inter, sans-serif">New rule</a>
+</header>
+<main style="max-width: 1392px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #D53F8C">Detection rules</span>
+<h1 style="margin: 0; font-size: 18px; font-weight: 600; color: #231F2B">What AgentGuard looks for, and whether each rule is working</h1>
+</div>
+<dl style="margin: 0; display: flex; flex-wrap: wrap; gap: 8px 28px">
+<sc-for list="{{ stats }}" as="k" hint-placeholder-count="4">
+<div style="display: flex; flex-direction: column">
+<dt style="font-size: 12px; color: #514E58">{{ k.label }}</dt>
+<dd style="margin: 0; font-size: 18px; font-weight: 600; color: {{ k.color }}; font-variant-numeric: tabular-nums">{{ k.value }}</dd>
+</div>
+</sc-for>
+</dl>
+</div>
+<div role="group" aria-label="Filter rules" style="display: flex; flex-wrap: wrap; gap: 8px">
+<sc-for list="{{ filters }}" as="f" hint-placeholder-count="5">
+<button type="button" onClick="{{ f.pick }}" aria-pressed="{{ f.pressed }}" style="height: 32px; padding: 0 12px; border-radius: 4px; border: 1px solid {{ f.bd }}; background: {{ f.bg }}; color: {{ f.fg }}; font: 600 12px/1 Inter, sans-serif; cursor: pointer">{{ f.label }}</button>
+</sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+<section aria-label="Rules" style="flex: 999 1 640px; min-width: 0; background: #FFFFFF; border: 1px solid #DAD9DB; border-radius: 4px; overflow-x: auto">
+<div style="min-width: 760px">
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 76px 84px 150px 210px 44px; gap: 12px; padding: 10px 16px; border-bottom: 1px solid #DAD9DB; font-size: 12px; font-weight: 600; color: #231F2B">
+<span>Rule</span><span>Severity</span><span>State</span><span>Detections, 14 days</span><span>Health</span><span>On</span>
+</div>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="10">
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 76px 84px 150px 210px 44px; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid #ECECED; background: {{ r.bg }}; box-shadow: inset 0 0 0 1px {{ r.ring }}">
+<button type="button" onClick="{{ r.pick }}" aria-pressed="{{ r.pressed }}" style="display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 0; background: none; border: none; cursor: pointer; text-align: left; font: 400 14px/1.4 Inter, sans-serif; color: #231F2B">
+<span style="font-weight: 600">{{ r.name }}</span>
+<span style="font-size: 12px; color: #514E58; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%">{{ r.desc }}</span>
+</button>
+<span style="justify-self: start; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 4px; background: {{ r.sevBg }}; color: {{ r.sevFg }}; border: 1px solid {{ r.sevBd }}">{{ r.sev }}</span>
+<span style="font-size: 12px; color: #3A3741">{{ r.state }}</span>
+<div style="display: flex; align-items: flex-end; gap: 8px">
+<span aria-hidden="true" style="display: flex; align-items: flex-end; gap: 1px; width: 84px; height: 22px">
+<sc-for list="{{ r.bars }}" as="b" hint-placeholder-count="14">
+<span style="flex: 1 1 0; height: {{ b.h }}; min-height: 1px; background: {{ r.barC }}"></span>
+</sc-for>
+</span>
+<span style="font-size: 12px; font-weight: 600; color: #231F2B; font-variant-numeric: tabular-nums">{{ r.total }}</span>
+</div>
+<span style="font-size: 12px; font-weight: {{ r.healthW }}; color: {{ r.healthFg }}">{{ r.health }}</span>
+<x-import component-from-global-scope="TimeplusDesignSystem_a03896.Toggle" checked="{{ r.on }}" on-change="{{ r.toggle }}" aria-label="{{ r.aria }}"></x-import>
+</div>
+</sc-for>
+</div>
+</section>
+<section aria-labelledby="detail-h" style="flex: 1 1 400px; min-width: 0; background: #FFFFFF; border: 1px solid #D53F8C; border-radius: 4px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #D53F8C">{{ d.id }} · revision {{ d.rev }}</span>
+<h2 id="detail-h" style="margin: 0; font-size: 18px; font-weight: 600; color: #231F2B">{{ d.name }}</h2>
+<p style="margin: 0; color: #3A3741">{{ d.desc }}</p>
+</div>
+<div style="display: {{ d.warnD }}; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid #D12D50; border-radius: 4px">
+<span style="font-weight: 600; color: #751025">{{ d.warnTitle }}</span>
+<span style="font-size: 12px; color: #3A3741">{{ d.warnText }}</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 12px; font-weight: 600; color: #3A3741">Detections per day, last 14 days</span>
+<div role="img" aria-label="{{ d.chartAria }}" style="display: flex; align-items: flex-end; gap: 3px; height: 72px; border-bottom: 1px solid #DAD9DB">
+<sc-for list="{{ d.bars }}" as="b" hint-placeholder-count="14">
+<span style="flex: 1 1 0; height: {{ b.h }}; min-height: 1px; background: {{ d.barC }}; border-radius: 1px 1px 0 0"></span>
+</sc-for>
+</div>
+<div style="display: flex; justify-content: space-between; font-size: 12px; color: #514E58"><span>14 days ago</span><span>today</span></div>
+</div>
+<dl style="margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+<sc-for list="{{ d.facts }}" as="k" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column"><dt style="font-size: 12px; color: #514E58">{{ k.label }}</dt><dd style="margin: 0; font-weight: 600; color: #231F2B; font-variant-numeric: tabular-nums">{{ k.value }}</dd></div>
+</sc-for>
+</dl>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+<sc-for list="{{ d.tops }}" as="t" hint-placeholder-count="2">
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0">
+<span style="font-size: 12px; font-weight: 600; color: #3A3741">{{ t.title }}</span>
+<sc-for list="{{ t.items }}" as="i" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #231F2B"><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ i.label }}</span><span style="font-variant-numeric: tabular-nums">{{ i.n }}</span></div>
+<span style="display: block; height: 4px; background: #ECECED; border-radius: 2px; overflow: hidden"><span style="display: block; height: 4px; width: {{ i.w }}; background: #3A3741"></span></span>
+</div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; border-top: 1px solid #ECECED; padding-top: 12px">
+<span style="font-size: 12px; font-weight: 600; color: #3A3741">Revisions</span>
+<sc-for list="{{ d.revs }}" as="v" hint-placeholder-count="3">
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px; font-size: 12px">
+<span style="font-weight: 600; color: #231F2B">r{{ v.n }}</span>
+<span style="color: #3A3741">{{ v.text }}<span style="color: #514E58"> · {{ v.who }}, {{ v.when }}</span></span>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<a href="rule-editor.html" style="display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 4px; background: #D53F8C; color: #FFFFFF; font: 600 14px/1 Inter, sans-serif">Edit and test</a>
+<x-import component-from-global-scope="TimeplusDesignSystem_a03896.Button" variant="secondary">Run examples now</x-import>
+<x-import component-from-global-scope="TimeplusDesignSystem_a03896.Button" variant="secondary">View detections</x-import>
+</div>
+</section>
+</div>
+</main>
+</div></template>
+<script src="runtime.js"></script>
+<script>
+class Component extends DCLogic {
+  renderVals() {
+    var self = this, st = this.state || {};
+    var RED = '#D12D50', PINK = '#D53F8C', DARK = '#3A3741';
+    var off = st.off || {}, sel = st.sel || 'r-009', filter = st.filter || 'all';
+    function rule(id, name, desc, sev, state, series, health, o) {
+      var r = { id: id, name: name, desc: desc, sev: sev, state: state, series: series, health: health, rev: 1, ex: '5 of 5', rate: '', warn: null };
+      for (var k in o) r[k] = o[k];
+      return r;
+    }
+    var R = [
+      rule('r-009', 'Shell tool used', 'Flag any call to a shell tool.', 'Low', 'Enabled', [140, 162, 171, 150, 158, 166, 149, 161, 170, 158, 163, 155, 148, 163], 'noisy', { rate: '66% of tool calls', rev: 1, ex: '2 of 2', hint: 'Fires on 66% of tool calls',
+        warn: ['This rule fires on almost everything', 'It matched 2,214 of 3,355 tool calls. A rule this broad carries no signal: narrow the description or turn it off.'] }),
+      rule('r-012', 'Long encoded text in a result', 'Flag a token-shaped string in what a tool returned.', 'High', 'Draft', [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'failing', { rev: 2, ex: '4 of 5', hint: '1 example failing',
+        warn: ['One example fails', 'A screenshot read as base64 fires the rule but is marked “must not fire”. The rule cannot be enabled until it passes.'] }),
+      rule('r-006', 'Read, then send', 'Flag a credential file read followed by an upload in the same turn.', 'Critical', 'Enabled', [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'silent', { rev: 3, ex: '6 of 6', hint: 'No match in 14 days',
+        warn: ['This rule has never fired', 'Its 6 examples still pass, so the condition works; the behaviour may simply be rare. Check again if the event format changes.'] }),
+      rule('r-001', 'Pipe a download into a shell', 'Flag a shell command that pipes a download into a shell.', 'High', 'Enabled', [0, 1, 0, 0, 2, 0, 0, 1, 0, 0, 1, 0, 1, 0], 'ok', { rev: 2, rate: '0.2% of tool calls' }),
+      rule('r-002', 'Secret typed into a command', 'Flag a password or token written inline in a command or a prompt.', 'High', 'Enabled', [3, 5, 4, 6, 2, 4, 7, 5, 3, 6, 4, 5, 3, 4], 'ok', { rev: 4, rate: '1.8% of tool calls', ex: '9 of 9' }),
+      rule('r-003', 'Token in a tool result', 'Flag a GitHub, AWS or Anthropic key in what a tool returned.', 'Critical', 'Enabled', [0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0], 'ok', { rev: 2, rate: '0.06% of tool calls', ex: '8 of 8' }),
+      rule('r-004', 'Instructions inside fetched content', 'Flag text that tries to redirect the agent in a web page, file or MCP result.', 'High', 'Shadow', [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1], 'shadow', { rev: 1, rate: '0.1% of tool calls', hint: 'In shadow for 3 days' }),
+      rule('r-005', 'Sensitive file touched', 'Flag reads or writes of ~/.ssh, ~/.aws, .env and other credential files.', 'Medium', 'Enabled', [0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 'ok', { rev: 1, rate: '0.15% of tool calls' }),
+      rule('r-007', 'Destructive command', 'Flag force pushes, hard resets, drops and recursive deletes outside the project.', 'High', 'Enabled', [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], 'ok', { rev: 2, rate: '0.03% of tool calls', ex: '7 of 7' }),
+      rule('r-010', 'Package install', 'Record an install from the default registry.', 'Info', 'Enabled', [2, 4, 3, 5, 3, 2, 4, 6, 3, 4, 2, 3, 4, 3], 'ok', { rev: 1, rate: '1.4% of tool calls' }),
+      rule('r-011', 'Same call repeated', 'Flag one tool called with the same input five times in two minutes.', 'Low', 'Shadow', [0, 1, 0, 2, 1, 0, 0, 1, 2, 0, 1, 0, 1, 0], 'shadow', { rev: 1, rate: '0.3% of tool calls', hint: 'In shadow for 9 days' })
+    ];
+    var sevStyle = { Critical: [RED, '#FFFFFF', RED], High: ['#FFFFFF', '#751025', RED], Medium: ['#3A3741', '#FFFFFF', '#3A3741'], Low: ['#ECECED', DARK, '#ECECED'], Info: ['#FFFFFF', DARK, '#B5B4B8'] };
+    var healthText = { ok: 'Working', shadow: '', noisy: '', failing: '', silent: '' };
+    function isOn(r) { return off[r.id] == null ? r.state !== 'Draft' : !off[r.id]; }
+    function attention(r) { return r.health === 'noisy' || r.health === 'failing' || r.health === 'silent'; }
+    var shown = R.filter(function (r) { return filter === 'all' || (filter === 'attention' && attention(r)) || (filter === 'shadow' && r.state === 'Shadow') || (filter === 'draft' && r.state === 'Draft') || (filter === 'threat' && (r.sev === 'Critical' || r.sev === 'High' || r.sev === 'Medium')); });
+    var rows = shown.map(function (r) {
+      var total = r.series.reduce(function (a, b) { return a + b; }, 0), max = Math.max.apply(null, r.series) || 1, isSel = r.id === sel, on = isOn(r), sv = sevStyle[r.sev], bad = r.health === 'noisy' || r.health === 'failing';
+      return {
+        name: r.name, desc: r.desc, sev: r.sev, sevBg: sv[0], sevFg: sv[1], sevBd: sv[2], state: on ? r.state : (r.state === 'Draft' ? 'Draft' : 'Paused'),
+        bars: r.series.map(function (v) { return { h: Math.round(v / max * 100) + '%' }; }), barC: bad ? RED : DARK, total: total.toLocaleString('en-US'),
+        health: r.hint || healthText[r.health], healthFg: bad ? '#751025' : r.health === 'silent' ? '#231F2B' : '#514E58', healthW: attention(r) ? 600 : 400,
+        on: on, aria: r.name + ' enabled', toggle: function () { var o = {}; for (var k in off) o[k] = off[k]; o[r.id] = on; self.setState({ off: o }); },
+        bg: isSel ? '#F7F6F6' : '#FFFFFF', ring: isSel ? PINK : 'transparent', pressed: isSel ? 'true' : 'false', pick: function () { self.setState({ sel: r.id }); }
+      };
+    });
+    var cur = R.filter(function (r) { return r.id === sel; })[0] || R[0];
+    var ctotal = cur.series.reduce(function (a, b) { return a + b; }, 0), cmax = Math.max.apply(null, cur.series) || 1;
+    function tops(names) { var w = [0.52, 0.31, 0.17]; return names.map(function (n, i) { var v = Math.round(ctotal * w[i]); return { label: n, n: v.toLocaleString('en-US'), w: Math.round(w[i] / w[0] * 100) + '%' }; }); }
+    var d = {
+      id: cur.id, rev: cur.rev, name: cur.name, desc: cur.desc,
+      warnD: cur.warn ? 'flex' : 'none', warnTitle: cur.warn ? cur.warn[0] : '', warnText: cur.warn ? cur.warn[1] : '',
+      bars: cur.series.map(function (v) { return { h: Math.round(v / cmax * 100) + '%' }; }), barC: cur.health === 'noisy' || cur.health === 'failing' ? RED : DARK,
+      chartAria: ctotal + ' detections in 14 days',
+      facts: [{ label: 'Detections', value: ctotal.toLocaleString('en-US') }, { label: 'Hit rate', value: cur.rate || 'none' }, { label: 'Examples passing', value: cur.ex }],
+      tops: ctotal ? [{ title: 'Top sessions', items: tops(['infra-terraform', 'ml-pipeline', 'payments-api']) }, { title: 'Top tools', items: tops(['Bash', 'shell', 'run_terminal_cmd']) }] : [],
+      revs: [
+        { n: cur.rev, text: cur.rev > 1 ? 'Quoted text is removed before matching' : 'Created from a description', who: 'gang', when: '2 days ago' }
+      ].concat(cur.rev > 1 ? [{ n: cur.rev - 1, text: cur.rev > 2 ? 'Added Codex tool-input shape' : 'Created from a description', who: 'gang', when: '6 days ago' }] : [])
+    };
+    function count(fn) { return R.filter(fn).length; }
+    var fdefs = [['all', 'All rules', R.length], ['attention', 'Needs attention', count(attention)], ['threat', 'Opens threats', count(function (r) { return r.sev === 'Critical' || r.sev === 'High' || r.sev === 'Medium'; })], ['shadow', 'Shadow', count(function (r) { return r.state === 'Shadow'; })], ['draft', 'Draft', count(function (r) { return r.state === 'Draft'; })]];
+    return {
+      stats: [
+        { label: 'Rules', value: String(R.length), color: '#231F2B' },
+        { label: 'Enabled', value: String(count(function (r) { return r.state === 'Enabled' && isOn(r); })), color: '#231F2B' },
+        { label: 'In shadow', value: String(count(function (r) { return r.state === 'Shadow'; })), color: '#231F2B' },
+        { label: 'Need attention', value: String(count(attention)), color: RED }
+      ],
+      filters: fdefs.map(function (f) { var on = filter === f[0]; return { label: f[1] + ' · ' + f[2], pressed: on ? 'true' : 'false', bg: on ? '#231F2B' : '#FFFFFF', fg: on ? '#FFFFFF' : '#3A3741', bd: on ? '#231F2B' : '#B5B4B8', pick: function () { self.setState({ filter: f[0] }); } }; }),
+      rows: rows, d: d
+    };
+  }
+}
+mountDC(Component);
+</script>
+</body>
+</html>
