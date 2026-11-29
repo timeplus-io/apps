@@ -19,6 +19,8 @@ Installs the [AgentGuard](https://github.com/timeplus-io/AgentGuard) streaming p
 | Dashboards | Eight dashboards: overview, sessions and activity, token usage, tool calls, session trace, threats, usage by agent, latency and errors (see below) |
 | Custom UI | Agent Monitor, what every agent is doing now with a trace of each session; Agent Rooms 3D, a live 3D view of agent sessions (see below) |
 
+The event types of `agentguard_cim_event`, the columns each one fills, and the Claude Code and Codex hook each one comes from are described in [docs/cim-events.md](docs/cim-events.md).
+
 Not included (they need the AgentGuard server): user management, notifications, approval holds, Sentry, Semantic DLP, and the rest of the rule catalog.
 
 ## Build & install
@@ -359,7 +361,7 @@ Checked against real Claude Code sessions:
 - **Memory loaded without a tool call**: `CLAUDE.md` and rules files are shown once the Claude Code plugin forwards `InstructionsLoaded` (AgentGuard#305). The auto-memory `MEMORY.md` injected at session start fires no hook and stays invisible; so does the size of any loaded file.
 - **Instruction loads, compaction start, the task list and API-error turn ends** need the hooks added in AgentGuard#305. With an older plugin those parts simply stay empty.
 - **Skill and memory rows carry no result.** They are matched to their tool call by timestamp; success or failure comes from the call.
-- **Tool failures, permission denials and sub-agent stop** are only in `agentguard_hook_events`; the CIM views drop them.
+- **Sub-agent stop** is only in `agentguard_hook_events`; the CIM views drop it. Tool failures and permission denials are CIM rows from 0.8.0 (see [docs/cim-events.md](docs/cim-events.md)).
 
 OpenClaw and Hermes sessions are drawn from the same streams but have not been checked with a live session.
 
