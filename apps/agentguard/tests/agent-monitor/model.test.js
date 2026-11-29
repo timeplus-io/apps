@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Fleet, byTime, toolType, mcpServer, sortTypes, stateOf, turnsOf, spansOf, foldRows, buckets, heat, heatAt, median, contextOf, newTokens, BUCKET_MS } from '../../web/agent-monitor/src/model.js';
 import { eventsSQL, metricsSQL, hooksSQL, detailSQL, validSession } from '../../web/agent-monitor/src/queries.js';
-import { mmss, dur, tok, pct, esc, span, axis, localInput } from '../../web/agent-monitor/src/fmt.js';
+import { mmss, dur, tok, pct, esc, span, axis } from '../../web/agent-monitor/src/fmt.js';
 import { visible, MAX_LANES } from '../../web/agent-monitor/src/monitor.js';
 import { pretty, detailOf } from '../../web/agent-monitor/src/trace.js';
 
@@ -130,14 +130,14 @@ test('prune keeps the window', () => {
   f.sessions.get(S).open.clear(); f.prune(T + 9900000); assert.equal(f.sessions.size, 0);
 });
 
-test('queries: a live range, a resumed stream, a range in the past, one session', () => {
-  const from = 1700000000000, to = from + 1800000, F = "to_datetime64(1700000000.000, 3, 'UTC')", E = "to_datetime64(1700001800.000, 3, 'UTC')";
+test('queries: a range that ends now, a resumed stream, one session', () => {
+  const from = 1700000000000, F = "to_datetime64(1700000000.000, 3, 'UTC')", L = "to_datetime64(1700001800.000, 3, 'UTC')";
   assert.ok(eventsSQL('ag', { from }).endsWith(`FROM ag.agentguard_cim_event WHERE event_type IN ('session_start', 'session_end', 'user_input', 'llm_response', 'tool_invoke', 'tool_complete', 'notification', 'permission_request') AND _tp_time > ${F}`));
-  assert.ok(eventsSQL('ag', { from, after: to }).endsWith(`AND _tp_time > ${E}`), 'a resumed stream starts after the last row seen');
-  assert.ok(eventsSQL('ag', { from, to, session: 'abc-1', bounded: true }).endsWith(`AND _tp_time > ${F} AND _tp_time <= ${E} AND session_id = 'abc-1'`));
-  assert.match(eventsSQL('ag', { from, to, bounded: true }), /FROM table\(ag\.agentguard_cim_event\) /);
-  // Claude Code stores a turn's LLM calls when the turn ends: a stored range is cut by the time of the call, not of the row
-  assert.ok(metricsSQL('ag', { from, to, bounded: true }).endsWith(`AND _tp_time > ${F} AND event_time <= ${E} AND event_time > ${F}`));
+  assert.ok(eventsSQL('ag', { from, after: from + 1800000 }).endsWith(`AND _tp_time > ${L}`), 'a resumed stream starts after the last row seen');
+  assert.ok(eventsSQL('ag', { from, session: 'abc-1', bounded: true }).endsWith(`AND _tp_time > ${F} AND session_id = 'abc-1'`));
+  assert.match(eventsSQL('ag', { from, bounded: true }), /FROM table\(ag\.agentguard_cim_event\) /);
+  // Claude Code stores a turn's LLM calls when the turn ends: stored rows are also cut by the time of the call
+  assert.ok(metricsSQL('ag', { from, bounded: true }).endsWith(`AND _tp_time > ${F} AND event_time > ${F}`));
   assert.ok(metricsSQL('ag', { from }).endsWith(`AND _tp_time > ${F}`));
   assert.match(metricsSQL('ag', { from }), /'llm\.latency_ms'/); assert.match(hooksSQL('ag', { from }), /'pre_compact', 'post_compact'/);
   assert.throws(() => eventsSQL('ag; DROP', { from })); assert.throws(() => eventsSQL('ag', { from, session: "x' OR '1'='1" })); assert.throws(() => eventsSQL('ag', {}));
@@ -168,8 +168,8 @@ test('formatting', () => {
   assert.deepEqual([dur(412), dur(3200), dur(125000), dur(3840000)], ['412 ms', '3.2 s', '2 min 5 s', '1 h 4 min']);
   assert.deepEqual([tok(380), tok(41280), tok(520000), tok(1200000)], ['380', '41.3k', '520k', '1.2M']);
   assert.deepEqual([span(15000), span(1800000), span(21600000), span(180000)], ['15 s', '30 min', '6 h', '3 min']);
-  assert.deepEqual(axis(1800000, 6), ['−30 min', '−25', '−20', '−15', '−10', '−5']); assert.deepEqual(axis(120000, 4), ['−120 s', '−90', '−60', '−30']); assert.deepEqual(axis(86400000, 6)[0], '−24 h');
-  assert.equal(localInput(new Date(2026, 10, 28, 9, 5).getTime()), '2026-11-28T09:05');
+  assert.deepEqual(axis(1800000, 6), ['−30 min', '−25', '−20', '−15', '−10', '−5']); assert.deepEqual(axis(120000, 4), ['−120 s', '−90', '−60', '−30']); assert.equal(axis(86400000, 6)[0], '−24 h');
+  assert.deepEqual([span(259200000), span(604800000), span(604800000 / 60)], ['3 d', '7 d', '2.8 h']); assert.deepEqual(axis(604800000, 7), ['−7 d', '−6', '−5', '−4', '−3', '−2', '−1']); assert.equal(axis(259200000, 6)[1], '−2.5');
   assert.equal(pct(0.1234), '12.3%'); assert.equal(pct(7), '100%'); assert.equal(esc('<a href="x">'), '&lt;a href=&quot;x&quot;&gt;');
 });
 

@@ -48,7 +48,7 @@ export function createMonitor(ui) {
 
   function render(fleet, now) {
     // 60 buckets over the chosen window; the live trace shows its own, shorter, stretch
-    const WIN = ui.winMs, SIZE = WIN / BUCKETS, TRACE_MS = Math.min(ui.traceMs, WIN), ends = ui.end ? clock(now, false) : 'now';
+    const WIN = ui.winMs, SIZE = WIN / BUCKETS, TRACE_MS = Math.min(ui.traceMs, WIN);
     const bucketOf = t => Math.floor(t / SIZE) - (Math.floor(now / SIZE) - BUCKETS + 1);
     const { list, more } = visible(fleet, now, WIN);
     const info = new Map(list.map(s => {
@@ -99,8 +99,8 @@ export function createMonitor(ui) {
     // ---- fleet timeline
     const agents = [...byAgent.keys()], hmax = Math.max(6, ...Array.from({ length: BUCKETS }, (_, k) => agents.reduce((a, g) => a + byAgent.get(g)[k], 0)));
     html($('hist'), Array.from({ length: BUCKETS }, (_, k) => '<span>' + agents.map((g, i) => `<i class="${AGENT_SW[Math.min(i, 2)]}" style="height:${byAgent.get(g)[k] / hmax * 100}%"></i>`).reverse().join('') + '</span>').join(''));
-    txt($('hist-label'), 'Fleet events per ' + span(SIZE)); txt($('tl-sub'), `One lane per session, ${span(SIZE)} buckets${ui.end ? '' : ' scrolling left. The newest bucket fills in on the right'}. Select a lane to trace it.`);
-    html($('tl-axis'), axis(WIN, 6).map(l => `<span>${l}</span>`).join('') + `<span class="n">${ends}</span>`);
+    txt($('hist-label'), 'Fleet events per ' + span(SIZE)); txt($('tl-sub'), `One lane per session, ${span(SIZE)} buckets scrolling left. The newest bucket fills in on the right. Select a lane to trace it.`);
+    html($('tl-axis'), axis(WIN, WIN === 604800000 ? 7 : 6).map(l => `<span>${l}</span>`).join('') + '<span class="n">now</span>');
     attr($('hist'), 'aria-label', `Fleet events per ${span(SIZE)} over ${span(WIN)}` + (agents.length ? ', by agent: ' + agents.join(', ') : ''));
     html($('hist-legend'), agents.map((g, i) => `<span><i class="sw ${AGENT_SW[Math.min(i, 2)]}" aria-hidden="true"></i>${esc(g)}</span>`).join(''));
     keyed($('lanes'), list, s => s.id, s => {
@@ -137,7 +137,7 @@ export function createMonitor(ui) {
     html(P.state, `<b>${st.state}</b> · ${esc(st.detail)}, ${st.state === 'Operating' ? 'running ' + mmss(now - st.since) : mmss(now - st.since) + (st.state === 'Thinking' ? '' : ' ago')}`);
     txt(P.ctx, I.ctx == null ? 'not reported yet' : `${tok(s.ctx)} of ${tok(s.ctxLimit)} · ${Math.round(I.ctx * 100)}%`); sty(P.bar, 'width', pct(I.ctx || 0));
     txt(P.rate, `${I.tcm} tool calls/min · ${tok(I.tpm)} new tokens/min`); attr(P.open, 'href', '#s=' + encodeURIComponent(s.id));
-    html($('f-axis'), axis(TRACE_MS, 4).map(l => `<span>${l}</span>`).join('') + `<span class="n">${ends}</span>`);
+    html($('f-axis'), axis(TRACE_MS, 4).map(l => `<span>${l}</span>`).join('') + '<span class="n">now</span>');
     const t0 = now - TRACE_MS, mark = (a, b, c) => b <= t0 ? '' : `<i class="${c}" style="left:${pct((a - t0) / TRACE_MS)};width:${pct((Math.min(b, now) - Math.max(a, t0)) / TRACE_MS)}"></i>`;
     const llm = s.llm.map(c => mark(c.ts - c.ms, c.ts, 'm-llm')).join('') + (st.state === 'Thinking' ? mark(st.since, now, 'm-run') : '');
     const tm = new Map();

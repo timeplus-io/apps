@@ -156,13 +156,13 @@ A live page for monitoring and tracing: one entry point shows what every agent i
 
 **Live agent monitor** (the entry point):
 
-- **Time controls** in the page header. **Window**: 15 or 30 minutes, 1, 3, 6, 12 or 24 hours; the timeline always has 60 buckets, so a bucket is 30 seconds at 30 minutes and 24 minutes at 24 hours. **Ending**: empty follows live; pick a date and time to look at history, for an investigation. A range in the past is read once and does not move; **Back to live** returns. The window is remembered in the browser, the end time is not.
-- **Header**: stream status and clock, Pause / Resume (live only), and five figures with a sparkline each: active sessions, tool calls per minute, new tokens per minute, LLM latency p50, failed calls.
+- **Window** in the page header: 15 or 30 minutes, 1, 3, 6, 12 or 24 hours, 3 or 7 days. It always ends now, and a longer window is how you look back for an investigation. The timeline always has 60 buckets, so a bucket is 30 seconds at 30 minutes and 2.8 hours at 7 days. The choice is remembered in the browser.
+- **Header**: stream status and clock, Pause / Resume, and five figures with a sparkline each: active sessions, tool calls per minute, new tokens per minute, LLM latency p50, failed calls.
 - **Activity map**: one bubble per session, placed by its last 60 seconds (tool calls per minute across, new tokens per minute up). Size is the context window used; colour is the state. **Hide map** gives the timeline the full width; the choice is remembered in the browser.
 - **Fleet timeline**: one lane per session, 60 buckets over the window. A red cell is a failed tool call; a dashed bar is a session waiting on the user. Each lane says what the agent is doing now with a running timer. Below it, **Calls by kind**: LLM calls and tool calls on the same axis; open **Tool calls** to split them by type.
 - **Live trace** of the selected session (select a bubble or a lane): state, context window, the newest events, and the last stretch span by span. **Show the last** sets that stretch: 2, 4, 10, 20 or 60 minutes, never longer than the window.
 
-**Session trace** (**Open full session trace**), over the 24 hours of that session before now, or before the chosen end time:
+**Session trace** (**Open full session trace**), over the last 24 hours of that session, or the window when that is longer:
 
 - **Whole session**: a band of turns, lanes for the user, LLM calls and tool calls, and the context window per LLM call with compactions marked. Select a turn to load it below.
 - **Turn waterfall**: one line per prompt, LLM call and tool call. A running call grows; a failed call is red. Three or more calls to the same tool in a row fold into one line (`Read ×3`); select it to unfold.
@@ -182,13 +182,13 @@ A live page for monitoring and tracing: one entry point shows what every agent i
 
 The state of a session is inferred: **Operating** while a tool call is open; **Waiting on user** after a permission request, a notification, an ask-the-user tool or a reply that ends in a question; **Idle** after the turn or the session ended, or after two minutes without events; otherwise **Thinking**.
 
-Each view first reads what is stored with three bounded queries, then follows the same three streams. With an end time in the past only the bounded queries run. Only one view's queries are open at a time.
+Each view first reads what is stored with three bounded queries, then follows the same three streams. Only one view's queries are open at a time.
 
 ### Known limits
 
 - **Claude Code reports the LLM calls of a turn when the turn ends** (the plugin reads them from the transcript on Stop). Until then the LLM lanes, new tokens and the context window of a running turn are behind; "Thinking" and its timer are inferred from the events. Codex reports each call as it returns.
 - **The reply text exists per turn, not per LLM call**: it is shown with the prompt of the turn once `llm_response` arrives.
-- **A session is listed while it has events in the window**, and the 12 most recently active are shown. The figures "per minute" and the activity map always describe the last 60 seconds of the window. The session trace loads 24 hours; a longer session starts at "Before the first prompt".
+- **A session is listed while it has events in the window**, and the 12 most recently active are shown. The figures "per minute" and the activity map always describe the last 60 seconds. A 3- or 7-day window loads every event of that time into the browser, which takes a moment on a busy workspace. A session longer than the loaded range starts at "Before the first prompt".
 - A long turn is drawn in full: there is no paging of the waterfall yet.
 - Checked with a live Claude Code session and a replayed Codex session (`make test-codex-hooks`), not with a live Codex session, OpenClaw or Hermes.
 

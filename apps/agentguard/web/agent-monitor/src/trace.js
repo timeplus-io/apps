@@ -63,7 +63,7 @@ export function createTrace(ui) {
       `${s.prompts.length} turns · ${s.tools.length} tool calls · ${s.llm.length} LLM calls`].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join(''));
 
     // ---- whole session
-    const still = !s.ended && !ui.end, T0 = turns[0].start, T1 = Math.max(T0 + 1000, s.ended ? s.lastTs : now), W = T1 - T0, at = t => pct((t - T0) / W), wide = (a, b) => pct((b - a) / W);
+    const still = !s.ended, T0 = turns[0].start, T1 = Math.max(T0 + 1000, s.ended ? s.lastTs : now), W = T1 - T0, at = t => pct((t - T0) / W), wide = (a, b) => pct((b - a) / W);
     txt($('river-h'), `Whole session, ${clock(T0, false)} to ${still ? 'now' : clock(T1, false)}`);
     const cur = turns.find(t => t.n === ui.turn) || turns[turns.length - 1], isLast = cur === turns[turns.length - 1];
     keyed($('turns'), turns, t => t.n, t => { const b = el('<button type="button"></button>'); b.onclick = () => ui.pickTurn(t.n); return b; }, (b, t) => {

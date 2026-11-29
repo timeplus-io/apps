@@ -10,13 +10,12 @@ const one = id => { if (!validSession(id)) throw new Error('Invalid session id')
 const from = (db, stream, bounded) => { const t = `${ident(db, 'database')}.${stream}`; return bounded ? `table(${t})` : t; };
 const at = ms => `to_datetime64(${(Number(ms) / 1000).toFixed(3)}, 3, 'UTC')`;
 /**
- * The time range of a query, as `r = { from, to, after, session, bounded }` (epoch ms):
- * rows after `from`, up to `to` when the range ends in the past, and after `after` instead of
- * `from` when a streaming query resumes. `col` is the column the upper end applies to.
+ * The time range of a query, as `r = { from, after, session, bounded }` (epoch ms): rows after
+ * `from`, or after `after` when a streaming query resumes from the last row it has seen.
  */
-function range(r, col = '_tp_time') {
+function range(r) {
   if (!(Number(r.from) > 0)) throw new Error('Invalid time range');
-  return `_tp_time > ${at(r.after || r.from)}` + (r.to ? ` AND ${col} <= ${at(r.to)}` : '') + (r.session ? one(r.session) : '');
+  return `_tp_time > ${at(r.after || r.from)}` + (r.session ? one(r.session) : '');
 }
 const lit = s => "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
 
@@ -41,8 +40,8 @@ export function metricsSQL(db, r) {
     `tags['model'] AS model, tags['provider'] AS provider, tags['sidechain'] AS side ` +
     `FROM ${from(db, 'agentguard_cim_metrics', r.bounded)} ` +
     `WHERE metric_name IN ('llm.call', 'llm.latency_ms', 'llm.input_tokens', 'llm.output_tokens', 'llm.cache_read_tokens', 'llm.cache_write_tokens') ` +
-    // Claude Code stores the calls of a turn when the turn ends: a stored range is cut by the time of the call
-    `AND ${range(r, 'event_time')}` + (r.bounded ? ` AND event_time > ${at(r.from)}` : '');
+    // Claude Code stores the calls of a turn when the turn ends, so a row can be newer than its call
+    `AND ${range(r)}` + (r.bounded ? ` AND event_time > ${at(r.from)}` : '');
 }
 
 /** Compaction, which the CIM stream does not carry. */

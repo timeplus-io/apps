@@ -41,7 +41,7 @@ button{font-family:var(--ff)}
 .btn:hover{border-color:var(--mut);text-decoration:none;color:var(--fgh)}
 .btn.primary{background:var(--acc);border-color:var(--acc);color:var(--acc-fg)}.btn.primary:hover{background:var(--acc2);border-color:var(--acc2);color:var(--acc-fg)}:root[data-theme=dark] .btn.primary:hover{background:#B83280;border-color:#B83280}
 .ctl{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dim)}
-.ctl select,.ctl input{height:32px;padding:0 8px;border:1px solid var(--line3);border-radius:4px;background:var(--card);color:var(--fgh);font:400 13px/1 var(--ff)}.ctl.sm select{height:24px;padding:0 4px;font-size:12px}
+.ctl select{height:32px;padding:0 8px;border:1px solid var(--line3);border-radius:4px;background:var(--card);color:var(--fgh);font:400 13px/1 var(--ff)}.ctl.sm select{height:24px;padding:0 4px;font-size:12px}
 .btn.sm{height:28px;padding:0 10px 0 6px;font-size:12px;gap:4px}
 .btn.xs{height:20px;padding:0 8px 0 4px;font-size:12px;gap:4px}
 .chev{width:12px;height:12px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s}
@@ -170,8 +170,6 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
   <div class="tools">
     <span class="pill" id="conn" role="status"></span>
     <label class="ctl" id="window">Window<select id="win"></select></label>
-    <label class="ctl">Ending<input type="datetime-local" id="end" title="Leave empty to follow live; pick a time to look at history"></label>
-    <button class="btn" id="live" type="button" hidden>Back to live</button>
     <button class="btn" id="pause" type="button">Pause</button>
   </div>
 </header>
@@ -179,7 +177,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 
 <main id="monitor">
   <div class="head">
-    <div class="col" style="gap:4px"><span class="eyebrow" id="m-eye"></span><h1 id="m-h1"></h1></div>
+    <div class="col" style="gap:4px"><span class="eyebrow">Live agent monitor</span><h1>What every agent is doing right now</h1></div>
     <dl id="stats"></dl>
   </div>
   <div class="row">

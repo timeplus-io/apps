@@ -38,14 +38,10 @@ export const pct = f => (Math.round(Math.max(0, Math.min(1, f)) * 1000) / 10) + 
 export const short = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
 const trim = n => String(Math.round(n * 100) / 100);
-/** A length of time as a label: 30 s, 15 min, 6 h. */
-export function span(ms) { const s = ms / 1000; return s < 60 ? trim(s) + ' s' : s < 3600 ? trim(s / 60) + ' min' : trim(s / 3600) + ' h'; }
+/** A length of time as a label: 30 s, 15 min, 6 h, 3 d. */
+export function span(ms) { const s = ms / 1000; return s < 60 ? trim(s) + ' s' : s < 3600 ? trim(s / 60) + ' min' : s < 172800 ? trim(s / 3600) + ' h' : trim(s / 86400) + ' d'; }
 /** Labels of a time axis that ends at "now": [-30 min, -25, -20, ...] for `steps` equal steps over `ms`. */
 export function axis(ms, steps) {
-  const unit = ms <= 120000 ? [1000, ' s'] : ms <= 10800000 ? [60000, ' min'] : [3600000, ' h'];
+  const unit = ms <= 120000 ? [1000, ' s'] : ms <= 10800000 ? [60000, ' min'] : ms < 172800000 ? [3600000, ' h'] : [86400000, ' d'];
   return Array.from({ length: steps }, (_, i) => '−' + trim(ms * (steps - i) / steps / unit[0]) + (i ? '' : unit[1]));
 }
-/** Date and time, for a moment that is not today's "now". */
-export function stamp(ts) { return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ', ' + clock(ts); }
-/** Value of a datetime-local input for an epoch-ms timestamp (local time, to the minute). */
-export function localInput(ts) { const d = new Date(ts), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
