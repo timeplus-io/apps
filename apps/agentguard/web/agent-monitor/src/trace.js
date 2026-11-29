@@ -129,7 +129,7 @@ export function createTrace(ui) {
     const byType = new Map();
     for (const c of s.tools) if (inView(c.start, c.end || now)) byType.set(c.type, (byType.get(c.type) || '') + `<i class="${toolClass(c)}" style="left:${at(c.start)};width:${wide(c.start, c.end || now)}"></i>`);
     const types = ui.openTools ? sortTypes([...byType.keys()]) : [];
-    html($('r-names'), `<span class="tt">Turns</span><span>User</span><span>LLM call</span><span><button class="btn xs" type="button" data-f="tools" data-act="openTools" aria-expanded="${ui.openTools}" title="Show or hide the breakdown by tool type">${CHEV}Tool call</button></span>` +
+    html($('r-names'), `<span class="tt">Turns</span><span>User</span><span>LLM call</span><span class="t"><button class="lane-t" type="button" data-f="tools" data-act="openTools" aria-expanded="${ui.openTools}" title="Show or hide the breakdown by tool type">${CHEV}<span>Tool call</span></button></span>` +
       types.map(t => `<span class="in"><span title="${esc(t)}">${esc(t)}</span></span>`).join('') + `<span class="cx2"><span>Context window</span><em>tokens, of ${tok(s.ctxLimit)}</em></span>`);
     html($('r-lanes'), [lanes.user, lanes.llm, [...byType.values()].join(''), ...types.map(t => byType.get(t))].map(m => `<div class="rl" aria-hidden="true">${m}</div>`).join(''));
     html($('r-breaks'), strips(sc));

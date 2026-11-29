@@ -53,7 +53,7 @@ Following live · {{ clock }}
 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; align-items: flex-end">
 <div style="display: flex; flex-direction: column; gap: 2px">
 <h2 id="river-h" style="margin: 0; font-size: 14px; font-weight: 600; color: #231F2B">Whole session, 20:07 to now</h2>
-<span style="font-size: 12px; color: #514E58">Every call on one time axis, growing on the right as events arrive. A turn runs from one user prompt to the next. Open Tool call to split it by type; select a turn in the top band to zoom into it.</span>
+<span style="font-size: 12px; color: #514E58">Every call on one time axis, growing on the right as events arrive. A turn runs from one user prompt to the next. Tool call opens into its types; select a turn in the top band to zoom into it.</span>
 </div>
 <div style="display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: #3A3741">
 <span style="display: inline-flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 10px; height: 10px; background: #B5B4B8; border-radius: 2px"></span>LLM call</span>
@@ -65,18 +65,18 @@ Following live · {{ clock }}
 <div style="overflow-x: auto">
 <div style="min-width: 760px; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 6px 12px">
 <div style="display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #3A3741">
-<span style="height: 24px; display: flex; align-items: center; font-weight: 600">Turns</span>
+<span style="height: 24px; display: flex; align-items: center; padding-left: 16px; font-weight: 600">Turns</span>
 <sc-for list="{{ lanes }}" as="l" hint-placeholder-count="3">
 <span style="height: 22px; display: flex; align-items: center; padding-left: {{ l.pad }}">
 <sc-if value="{{ l.isToggle }}" hint-placeholder-val="{{ false }}">
-<button type="button" onClick="{{ l.toggle }}" aria-expanded="{{ l.open }}" title="Show or hide the breakdown by tool type" style="display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 4px; border: 1px solid #B5B4B8; border-radius: 4px; background: #FFFFFF; color: #231F2B; font: 600 12px/1 Inter, sans-serif; cursor: pointer; white-space: nowrap"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform: {{ l.rot }}"><path d="M9 6l6 6-6 6"></path></svg>{{ l.label }}</button>
+<button type="button" onClick="{{ l.toggle }}" aria-expanded="{{ l.open }}" title="Show or hide the breakdown by tool type" style="display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0; border: none; border-radius: 2px; background: none; color: #3A3741; font: 400 12px/1.4 Inter, sans-serif; cursor: pointer; white-space: nowrap"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#514E58" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform: {{ l.rot }}"><path d="M9 6l6 6-6 6"></path></svg>{{ l.label }}</button>
 </sc-if>
 <sc-if value="{{ l.isPlain }}" hint-placeholder-val="{{ true }}">
 <span style="color: {{ l.fg }}">{{ l.label }}</span>
 </sc-if>
 </span>
 </sc-for>
-<span style="height: 72px; display: flex; flex-direction: column; padding-top: 2px"><span>Context window</span><span style="color: #514E58">tokens, of 1M</span></span>
+<span style="height: 72px; display: flex; flex-direction: column; padding: 2px 0 0 16px"><span>Context window</span><span style="color: #514E58">tokens, of 1M</span></span>
 </div>
 <div style="position: relative; display: flex; flex-direction: column; gap: 2px; border-right: 2px solid #D53F8C">
 <div role="group" aria-label="Turns" style="display: flex; gap: 1px; height: 24px">
@@ -246,13 +246,13 @@ class Component extends DCLogic {
     function laneOf(label, test, pad, fg) {
       var ms = [];
       turns.forEach(function (tn) { tn.marks.forEach(function (k) { if (test(k.fam)) ms.push({ left: pct(k.s / TOTAL), width: pct(k.d / TOTAL), c: k.c }); }); });
-      return { label: label, marks: ms, pad: pad || '0px', fg: fg || '#3A3741', isToggle: false, isPlain: true };
+      return { label: label, marks: ms, pad: pad || '16px', fg: fg || '#3A3741', isToggle: false, isPlain: true };
     }
     var toolLane = laneOf('Tool call', function (f) { return types.indexOf(f) >= 0; });
-    toolLane.isToggle = true; toolLane.isPlain = false; toolLane.open = openTools ? 'true' : 'false'; toolLane.rot = openTools ? 'rotate(90deg)' : 'none';
+    toolLane.pad = '0px'; toolLane.isToggle = true; toolLane.isPlain = false; toolLane.open = openTools ? 'true' : 'false'; toolLane.rot = openTools ? 'rotate(90deg)' : 'none';
     toolLane.toggle = function () { self.setState({ openTools: !openTools }); };
     var lanes = [laneOf('User', function (f) { return f === 'User'; }), laneOf('LLM call', function (f) { return f === 'LLM'; }), toolLane];
-    if (openTools) types.forEach(function (n) { lanes.push(laneOf(n, function (f) { return f === n; }, '20px', '#514E58')); });
+    if (openTools) types.forEach(function (n) { lanes.push(laneOf(n, function (f) { return f === n; }, '32px', '#514E58')); });
     var cur = turns[sel - 1], span = cur.act - cur.s;
     function fmt(minutes) { var s = minutes * 60; return s < 1 ? Math.round(s * 1000) + ' ms' : s < 60 ? s.toFixed(1) + ' s' : Math.floor(s / 60) + ' min ' + Math.round(s % 60) + ' s'; }
     var ctx = [];
