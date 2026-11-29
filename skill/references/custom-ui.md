@@ -164,8 +164,20 @@ if (res.status === 401 || res.type === 'opaqueredirect') {
 - **Session ended**: the query API answers 401, or (password login) a redirect to the logout page. With `redirect: 'manual'` the redirect shows up as `res.type === 'opaqueredirect'` instead of being followed. Show a "sign in again" message; do not retry in a loop.
 - The response is Server-Sent Events: an `event: query` frame carrying `result.header` (column names and types), then unnamed `data:` frames, each a JSON array of rows (arrays in header order), plus `event: metrics` frames to ignore. A streaming query keeps the response open; cancel it with an `AbortController`. Leaving the page in the console removes the frame, which cancels its requests.
 - Backfill batches of a streaming query are not globally ordered by time. Sort by your own timestamp column before applying them.
+- **When the order matters, read history with a bounded query first.** A streaming query does not say when its backfill is complete, and over a slow link the backfill can arrive in pieces seconds apart. Run the same SELECT on `table(db.stream)` (it ends), sort and apply the rows, then start the streaming query from the last timestamp seen. Make the store ignore a row it has already applied.
+- **Keep the number of open streaming queries small: three or four per page.** Each one holds a connection, and a browser allows six HTTP/1.1 connections to one host. With six open, every further request from the page (a detail query, a navigation) waits forever without an error. Stop the queries of a view the viewer has left.
 
 `apps/agentguard/web/agent-rooms/src/sse.js` and `timeplus.js` are a small parser and client that can be copied.
+
+## Several pages in one app
+
+Each `uis:` entry is its own bundle with its own entry in the **Custom UI** list. The bundles of one app are served side by side (`…/ui/agent-rooms/`, `…/ui/agent-monitor/`) on the same origin, so:
+
+- **One page can import files of another by relative path**: `import { runQuery } from '../../agent-rooms/src/timeplus.js'`, or a font with `url("../agent-rooms/vendor/fonts/Inter-latin.woff2")`. Use this for the query client, the context helper and fonts instead of shipping a second copy. Add a test that every such path exists, because renaming the other bundle breaks the page only in the browser.
+- **Link between pages with a relative URL that carries the context**: `a.href = '../agent-monitor/' + location.search`. The link opens inside the same console frame.
+- Give each page its own `localStorage` prefix.
+
+`apps/agentguard/web/agent-monitor/` is a page built this way; `apps/agentguard/tests/agent-monitor/model.test.js` has the path test.
 
 ## What the browser allows
 
@@ -219,6 +231,8 @@ Files are served with `Cache-Control: no-cache` and an `ETag`, so an upgrade sho
 | Query returns 401 with a correct password in the page | The page builds its own `Authorization` header or calls another host | Drop the header and the URL; call the same origin |
 | Tests, README or `.DS_Store` reachable under the UI URL | They live inside `dir` | Move them out; exclude `.DS_Store` in the zip command |
 | Old files still served after deleting them locally | `zip -r` updated an existing archive | Use `zip -FS`, or build to a fresh file |
+| A query or a click hangs with no error after the page has been open a while | Six or more streaming queries hold all of the browser's connections to the host | Keep three or four open; stop those of a hidden view |
+| Rows of a long backfill are applied in the wrong order | The streaming backfill arrived in pieces | Read history with a bounded `table()` query, then stream from the last timestamp |
 | Page works when opened directly but queries the wrong database | Hard-coded database name | Read `db` from the URL |
 | Page always in English, `locale` missing from the frame URL | Console older than 3.5.4 | Upgrade; the page must still work without `locale` |
 | Theme or language is right at load but a later `timeplus:context` message changes nothing | No message listener, or the listener rejects the console (wrong `origin`/`source` check) | Use `tp-context.js`, or follow the rules under "After load" |

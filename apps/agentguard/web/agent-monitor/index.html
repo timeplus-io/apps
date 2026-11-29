@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent monitor · AgentGuard</title>
+<link rel="icon" href="data:,">
+<style>
+/* Inter is the copy Agent Rooms ships (same app, same origin): the page cannot use a font service. */
+@font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:swap;src:url("../agent-rooms/vendor/fonts/Inter-latin-ext.woff2") format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:swap;src:url("../agent-rooms/vendor/fonts/Inter-latin.woff2") format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+
+/* Light and dark follow the console's theme (<html data-theme>, kept current by tp-context.js).
+   Neutral grays, pink as the one accent (live, running, selected), red only for failures. */
+:root{--ff:Inter,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,Menlo,Consolas,monospace;
+  --page:#F7F6F6;--card:#FFFFFF;--line:#DAD9DB;--line2:#ECECED;--line3:#B5B4B8;
+  --fg:#120F1A;--fgh:#231F2B;--fg2:#3A3741;--dim:#514E58;--mut:#7D7B82;
+  --acc:#D53F8C;--acc2:#B83280;--acc-fg:#FFFFFF;--acc-wash:rgba(213,63,140,.12);--err:#D12D50;--err-fg:#751025;
+  --well:#F7F6F6;--tool:#3A3741;--llm:#B5B4B8;--idle:#DAD9DB;
+  --h0:#F7F6F6;--h1:#ECECED;--h2:#DAD9DB;--h3:#B5B4B8;--h4:#7D7B82;--h5:#3A3741}
+:root[data-theme=dark]{--page:#120F1A;--card:#231F2B;--line:#3A3741;--line2:#2F2B38;--line3:#514E58;
+  --fg:#F7F6F6;--fgh:#F7F6F6;--fg2:#DAD9DB;--dim:#B5B4B8;--mut:#7D7B82;
+  --acc:#D53F8C;--acc2:#F687B3;--acc-fg:#FFFFFF;--acc-wash:rgba(213,63,140,.22);--err:#E5486A;--err-fg:#F7A8B8;
+  --well:#1A1622;--tool:#ECECED;--llm:#7D7B82;--idle:#3A3741;
+  --h0:#1A1622;--h1:#33303B;--h2:#514E58;--h3:#7D7B82;--h4:#B5B4B8;--h5:#F7F6F6}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--page);color:var(--fg);font:400 14px/1.5 var(--ff)}
+:root[data-theme=dark]{color-scheme:dark}
+a{color:var(--acc2);text-decoration:none}a:hover{color:var(--acc);text-decoration:underline}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button{font-family:var(--ff)}
+[hidden]{display:none!important}
+.num{font-variant-numeric:tabular-nums}
+.top{background:var(--card);border-bottom:1px solid var(--line);padding:0 24px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 32px;min-height:56px}
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.crumbs b{font-weight:600;color:var(--fgh)}.crumbs i{font-style:normal;color:var(--mut)}.crumbs span{color:var(--fg2)}.crumbs a{font-weight:400}
+.tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.pill{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--fg2);border:1px solid var(--line);border-radius:4px;padding:4px 10px;font-variant-numeric:tabular-nums}
+.pill .dot{width:8px;height:8px;border-radius:9999px;background:var(--line3)}.pill.live .dot{background:var(--acc)}.pill.bad .dot{background:var(--err)}
+.btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:4px;border:1px solid var(--line3);background:var(--card);color:var(--fgh);font:600 14px/1 var(--ff);cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--mut);text-decoration:none;color:var(--fgh)}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:var(--acc-fg)}.btn.primary:hover{background:var(--acc2);border-color:var(--acc2);color:var(--acc-fg)}:root[data-theme=dark] .btn.primary:hover{background:#B83280;border-color:#B83280}
+.ctl{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dim)}
+.ctl select,.ctl input{height:32px;padding:0 8px;border:1px solid var(--line3);border-radius:4px;background:var(--card);color:var(--fgh);font:400 13px/1 var(--ff)}.ctl.sm select{height:24px;padding:0 4px;font-size:12px}
+.btn.sm{height:28px;padding:0 10px 0 6px;font-size:12px;gap:4px}
+.btn.xs{height:20px;padding:0 8px 0 4px;font-size:12px;gap:4px}
+.chev{width:12px;height:12px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s}
+[aria-expanded=true]>.chev{transform:rotate(90deg)}.chev.back{transform:rotate(180deg)}
+#err{margin:16px 24px 0;padding:10px 12px;border:1px solid var(--err);border-radius:4px;color:var(--err-fg);background:var(--card);display:flex;align-items:center;justify-content:space-between;gap:12px}
+main{max-width:1392px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:24px}
+.eyebrow{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--acc2)}
+h1{margin:0;font-size:18px;font-weight:600;color:var(--fgh)}
+h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:24px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.card.hot{border-color:var(--acc)}
+.sub{font-size:12px;color:var(--dim)}
+.lbl{font-size:12px;font-weight:600;color:var(--fg2)}
+.row{display:flex;flex-wrap:wrap;gap:24px;align-items:stretch}
+.between{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;align-items:flex-end}
+.col{display:flex;flex-direction:column;gap:2px;min-width:0}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--fg2);align-items:center}
+.legend>span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:10px;height:10px;border-radius:2px;flex-shrink:0}
+.scroll{overflow-x:auto}
+.empty{padding:24px 8px;color:var(--dim);font-size:12px}
+
+/* header stats */
+.head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px 32px}
+#stats{margin:0;display:flex;flex-wrap:wrap;gap:12px 28px}
+#stats div{display:flex;flex-direction:column}#stats dt{font-size:12px;color:var(--dim)}
+#stats dd{margin:0;display:flex;align-items:flex-end;gap:10px}
+#stats .v{font-size:18px;font-weight:600;color:var(--fgh);font-variant-numeric:tabular-nums;min-width:52px}#stats .v.bad{color:var(--err)}
+.spark{display:flex;align-items:flex-end;gap:1px;width:72px;height:22px}.spark i{flex:1 1 0;min-height:1px;background:var(--line3)}
+.spark.tool i{background:var(--tool)}.spark.acc i{background:var(--acc)}.spark.err i{background:var(--err)}
+
+/* states */
+.st{width:10px;height:10px;border-radius:9999px;border:2px solid;flex-shrink:0}
+.st-op{background:var(--acc);border-color:var(--acc)}.st-th{background:var(--tool);border-color:var(--tool)}
+.st-wa{background:var(--card);border-color:var(--mut)}.st-id{background:var(--idle);border-color:var(--line3)}
+
+/* activity map */
+#map{flex:1 1 420px}
+.plot{display:grid;grid-template-columns:18px 30px minmax(0,1fr);gap:4px 6px}
+.plot .yl{height:360px;writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;font-size:12px;font-weight:600;color:var(--fg2)}
+.plot .yt{position:relative;height:360px}.plot .yt span{position:absolute;right:0;transform:translateY(50%);font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+.plot .area{position:relative;height:360px;border-left:1px solid var(--mut);border-bottom:1px solid var(--mut)}
+.plot .area .gy{position:absolute;left:0;right:0;border-top:1px solid var(--line2)}.plot .area .gx{position:absolute;top:0;bottom:0;border-left:1px solid var(--line2)}
+.plot .area .corner{position:absolute;right:8px;top:6px;font-size:12px;color:var(--dim)}
+.plot .xt{position:relative;height:16px}.plot .xt span{position:absolute;top:0;transform:translateX(-50%);font-size:11px;color:var(--dim)}
+.plot .xl{font-size:12px;font-weight:600;color:var(--fg2);text-align:center}
+.bub{position:absolute;padding:0;border-radius:9999px;border:2px solid;outline:2px solid transparent;outline-offset:2px;cursor:pointer;transition:left .9s linear,bottom .9s linear,width .9s linear,height .9s linear;transform:translate(-50%,50%)}
+.bub[aria-pressed=true]{outline-color:var(--fgh)}
+.bub span{position:absolute;top:50%;transform:translateY(-50%);white-space:nowrap;font:400 11px/1 var(--ff);color:var(--fgh);background:var(--card);padding:2px 4px;border-radius:4px;left:calc(100% + 8px)}
+.bub.flip span{left:auto;right:calc(100% + 8px)}.bub[aria-pressed=true] span{font-weight:600}.bub.quiet:not([aria-pressed=true]) span{display:none}
+.foot{border-top:1px solid var(--line2);padding-top:12px}
+
+/* fleet timeline */
+#time{flex:999 1 720px}
+.tl{min-width:760px;display:flex;flex-direction:column;gap:2px}
+.g3{display:grid;grid-template-columns:230px minmax(0,1fr) 230px;gap:12px;align-items:center}
+.edge{border-right:2px solid var(--acc)}
+#hist{display:flex;align-items:flex-end;gap:1px;height:48px;border-bottom:1px solid var(--line)}
+#hist span{flex:1 1 0;height:100%;display:flex;flex-direction:column;justify-content:flex-end}#hist i{display:block}
+.lane{height:30px;border-radius:4px;box-shadow:inset 0 0 0 1px transparent}.lane.on{background:var(--well);box-shadow:inset 0 0 0 1px var(--acc)}
+.lane>button{display:flex;align-items:center;gap:8px;min-width:0;height:30px;padding:0 8px;background:none;border:none;cursor:pointer;text-align:left;font:400 14px/1 var(--ff);color:var(--fgh)}
+.lane .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lane .ag{font-size:11px;color:var(--dim);white-space:nowrap;flex-shrink:0}
+.strip{position:relative;height:20px}.cells{display:flex;gap:1px;height:100%}.cells i{flex:1 1 0}
+.c0{background:var(--h0)}.c1{background:var(--h1)}.c2{background:var(--h2)}.c3{background:var(--h3)}.c4{background:var(--h4)}.c5{background:var(--h5)}.cx{background:transparent}.cf{background:var(--err)}
+.wait{position:absolute;top:4px;height:12px;right:0;border:1px dashed var(--mut);background:var(--card)}
+.lane .now{font-size:12px;color:var(--fg2);display:flex;justify-content:space-between;gap:8px;padding-right:8px;min-width:0}
+.lane .now span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}.lane .now span:last-child{color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.axis{display:flex;justify-content:space-between;font-size:12px;color:var(--dim)}.axis .n{color:var(--acc2);font-weight:600}
+.fam{height:22px}.fam .cells{height:12px}.fam .k{display:flex;align-items:center;min-width:0;font-size:12px;color:var(--fg2)}.fam .k.in{padding-left:28px;color:var(--dim)}.fam .k.p{padding-left:8px}.fam .k.t{padding-left:4px}
+.fam .k span,.sl .k span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fam .r{font-size:12px;color:var(--fg2);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* live trace */
+#focus{flex-direction:row;flex-wrap:wrap;gap:24px 32px;align-items:flex-start}
+#f-sum{flex:1 1 250px;min-width:0;display:flex;flex-direction:column;gap:10px}
+#f-sum .state{color:var(--fg2);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}#f-sum .state b{font-weight:600;color:var(--fgh)}
+.gauge{display:block;height:6px;background:var(--line2);border-radius:2px;overflow:hidden}.gauge i{display:block;height:6px;background:var(--tool)}
+#f-mid{flex:999 1 440px;min-width:0;display:flex;flex-direction:column;gap:8px}
+.sl{display:grid;grid-template-columns:132px minmax(0,1fr);gap:12px;align-items:center;min-height:20px}
+.sl .k{display:flex;align-items:center;min-width:0;font-size:12px;color:var(--fg2)}.sl .k.in{padding-left:20px;color:var(--dim)}
+.track{position:relative;height:16px;background:var(--well);overflow:hidden}.track i{position:absolute;top:2px;height:12px;min-width:2px;border-radius:1px}
+.m-llm{background:var(--llm)}.m-tool{background:var(--tool)}.m-run{background:var(--acc)}.m-fail{background:var(--err)}
+#f-tail{flex:1 1 400px;min-width:0;display:flex;flex-direction:column;gap:6px}
+.ev{display:grid;grid-template-columns:62px 118px minmax(0,1fr) 56px;gap:10px;align-items:baseline;font-size:12px;border-top:1px solid var(--line2);padding-top:5px}
+.ev .t{color:var(--dim);font-variant-numeric:tabular-nums}.ev .ty{font-family:var(--mono);font-size:11px;color:var(--fg2);overflow:hidden;text-overflow:ellipsis}.ev .ty.run{color:var(--acc2)}.ev .ty.bad{color:var(--err)}
+.ev .l{color:var(--fgh);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ev .d{color:var(--dim);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* session trace */
+.meta{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:12px;color:var(--dim)}
+.nowline{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--fg2);font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
+.river{min-width:760px;display:grid;grid-template-columns:132px minmax(0,1fr);gap:6px 12px}
+.river .names{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--fg2)}
+.river .names>span{height:22px;display:flex;align-items:center;min-width:0}.river .names>span.in{padding-left:20px;color:var(--dim)}.river .names>span>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.river .names>.tt{height:24px;font-weight:600}.river .names>.cx2{height:72px;flex-direction:column;align-items:flex-start;padding-top:2px}.river .names>.cx2 em{font-style:normal;color:var(--dim)}
+.river .body{position:relative;display:flex;flex-direction:column;gap:2px}
+#turns{display:flex;gap:1px;height:24px}
+#turns button{min-width:0;padding:0;height:24px;border:none;border-radius:2px;background:var(--line2);color:var(--fg2);font:600 11px/1 var(--ff);cursor:pointer;overflow:hidden}
+#turns button[aria-pressed=true]{background:var(--acc);color:var(--acc-fg)}
+.rl{position:relative;height:22px;background:var(--well);overflow:hidden}.rl i{position:absolute;top:4px;height:14px;min-width:2px;border-radius:1px}
+#ctx{position:relative;height:72px;border-bottom:1px solid var(--line)}
+#ctx i{position:absolute;bottom:0;width:3px;margin-left:-1px;background:var(--llm)}#ctx i.hi{background:var(--mut)}#ctx i.cp{top:0;width:1px;margin:0;background:var(--acc)}
+#ctx .lim{position:absolute;left:0;right:0;top:0;border-top:1px dashed var(--mut)}#ctx .lt{position:absolute;right:4px;top:2px;font-size:11px;color:var(--dim);background:var(--card);padding:0 3px;z-index:1}
+#ctx .cur{position:absolute;right:6px;font-size:11px;font-weight:600;color:var(--fgh);background:var(--card);padding:0 3px;transform:translateY(50%)}
+#band{position:absolute;top:26px;bottom:0;min-width:3px;background:var(--acc-wash);border-left:1px solid var(--acc);border-right:1px solid var(--acc);pointer-events:none}
+#wf{flex:999 1 720px}
+.wfh{display:grid;grid-template-columns:290px minmax(0,1fr);gap:12px;font-size:12px;color:var(--dim);padding:0 8px 4px;border-bottom:1px solid var(--line)}
+.sp{display:grid;grid-template-columns:290px minmax(0,1fr);gap:12px;align-items:center;width:100%;min-height:34px;padding:0 8px;border:none;border-bottom:1px solid var(--line2);background:var(--card);box-shadow:inset 0 0 0 1px transparent;cursor:pointer;text-align:left;font:400 14px/1.4 var(--ff);color:var(--fgh)}
+.sp[aria-pressed=true]{background:var(--well);box-shadow:inset 0 0 0 1px var(--acc)}
+.sp .n{display:flex;align-items:center;gap:8px;min-width:0;padding-left:20px}.sp.grp .n{padding-left:0}.sp.mem .n{padding-left:36px}
+.sp .f{font-size:12px;color:var(--dim);width:40px;flex-shrink:0}.sp .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sp.grp .t{font-weight:600}
+.sp .bar{position:relative;display:block;height:34px}.sp .bar i{position:absolute;top:11px;height:12px;min-width:3px;border-radius:2px}
+.sp .bar em{position:absolute;top:9px;font-style:normal;font-size:11px;color:var(--dim);white-space:nowrap;padding:0 6px;font-variant-numeric:tabular-nums}
+#detail{flex:1 1 380px;gap:14px}
+#detail h2{font-size:18px;overflow-wrap:anywhere}
+#detail .status{font-size:12px;font-weight:600;color:var(--fg2);font-variant-numeric:tabular-nums}#detail .status.run{color:var(--acc2)}#detail .status.bad{color:var(--err-fg)}
+#detail dl{margin:0;display:grid;grid-template-columns:132px minmax(0,1fr);gap:8px 12px;font-size:12px}
+#detail dt{font-family:var(--mono);color:var(--dim)}#detail dd{margin:0;color:var(--fgh);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#detail pre{margin:0;background:var(--well);border:1px solid var(--line);border-radius:4px;padding:12px;font:400 12px/1.5 var(--mono);color:var(--fgh);white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}
+#detail code{font-family:var(--mono)}
+@media (prefers-reduced-motion:reduce){.bub,.chev{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="crumbs" id="crumbs"></div>
+  <div class="tools">
+    <span class="pill" id="conn" role="status"></span>
+    <label class="ctl" id="window">Window<select id="win"></select></label>
+    <label class="ctl">Ending<input type="datetime-local" id="end" title="Leave empty to follow live; pick a time to look at history"></label>
+    <button class="btn" id="live" type="button" hidden>Back to live</button>
+    <button class="btn" id="pause" type="button">Pause</button>
+  </div>
+</header>
+<div id="err" hidden><span id="errmsg"></span><button class="btn" id="retry" type="button">Try again</button></div>
+
+<main id="monitor">
+  <div class="head">
+    <div class="col" style="gap:4px"><span class="eyebrow" id="m-eye"></span><h1 id="m-h1"></h1></div>
+    <dl id="stats"></dl>
+  </div>
+  <div class="row">
+    <section class="card" id="map" aria-labelledby="map-h">
+      <div class="col">
+        <div class="between" style="align-items:center"><h2 id="map-h">Activity map</h2>
+          <button class="btn sm" id="hide-map" type="button" aria-expanded="true"><svg class="chev back" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Hide map</button></div>
+        <span class="sub">One bubble per session, positioned by its last 60 seconds. New tokens are input, output and cache-write tokens; cache reads are left out. Select a bubble to trace it.</span>
+      </div>
+      <div class="plot">
+        <span class="yl">New tokens per minute (thousands)</span>
+        <div class="yt" id="yt" aria-hidden="true"></div>
+        <div class="area"><span class="corner">Busy and token-heavy</span><div id="grid" aria-hidden="true"></div><div id="bubbles"></div></div>
+        <span></span><span></span><div class="xt" id="xt" aria-hidden="true"></div>
+        <span></span><span></span><span class="xl">Tool calls per minute</span>
+      </div>
+      <div class="legend foot" id="states"></div>
+      <span class="sub">Waiting and idle sessions rest on the bottom axis. Claude Code reports the tokens of a turn when the turn ends, so its bubble rises then.</span>
+    </section>
+    <section class="card" id="time" aria-labelledby="time-h">
+      <div class="between">
+        <div class="col">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px"><h2 id="time-h">Fleet timeline</h2>
+            <button class="btn sm" id="show-map" type="button" aria-expanded="false" hidden><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Show activity map</button></div>
+          <span class="sub" id="tl-sub"></span>
+        </div>
+        <div class="legend">
+          <span style="gap:4px">Fewer<span aria-hidden="true" style="display:inline-flex;gap:1px"><i class="sw c1" style="border-radius:0"></i><i class="sw c2" style="border-radius:0"></i><i class="sw c3" style="border-radius:0"></i><i class="sw c4" style="border-radius:0"></i><i class="sw c5" style="border-radius:0"></i></span>more events</span>
+          <span><i class="sw cf" style="border-radius:0" aria-hidden="true"></i>Tool call failed</span>
+          <span><i aria-hidden="true" style="width:16px;height:8px;border:1px dashed var(--mut)"></i>Waiting on user</span>
+        </div>
+      </div>
+      <div class="scroll"><div class="tl">
+        <div class="g3" style="align-items:end"><span class="sub" style="padding-left:8px" id="hist-label"></span><div id="hist" class="edge" role="img"></div><span class="legend" id="hist-legend"></span></div>
+        <div id="lanes"></div>
+        <div class="empty" id="no-lanes" hidden></div>
+        <div class="g3"><span></span><div class="axis" id="tl-axis" style="border-top:1px solid var(--line);padding-top:4px"></div><span></span></div>
+        <div class="g3" style="margin-top:12px;align-items:start"><span class="lbl" style="padding-left:8px">Calls by kind</span><span class="sub">Whole fleet, same time axis. Open Tool calls to split them by type.</span><span class="sub">Last minute · in the window</span></div>
+        <div id="fams"></div>
+      </div></div>
+    </section>
+  </div>
+  <section class="card hot" id="focus" aria-labelledby="focus-h">
+    <div id="f-sum"></div>
+    <div id="f-mid">
+      <div class="between" style="align-items:center"><span class="lbl">Span by span. Open Tool call to split it by type.</span><label class="ctl sm">Show the last<select id="tw"></select></label></div>
+      <div id="f-lanes"></div>
+      <div class="sl"><span></span><div class="axis" id="f-axis"></div></div>
+      <div class="legend"><span><i class="sw m-llm" aria-hidden="true"></i>LLM call</span><span><i class="sw m-tool" aria-hidden="true"></i>Tool call</span><span><i class="sw m-run" aria-hidden="true"></i>Running now</span><span><i class="sw m-fail" aria-hidden="true"></i>Failed</span></div>
+    </div>
+    <div id="f-tail"></div>
+  </section>
+</main>
+
+<main id="trace" hidden>
+  <div class="between">
+    <div class="col" style="gap:6px">
+      <a href="#" id="back" style="font-size:12px;font-weight:600">Back to all agents</a>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px"><h1 id="t-name"></h1><span class="nowline" id="t-now"></span></div>
+      <div class="meta" id="t-meta"></div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px"><a class="btn" id="rooms">Open in Agent Rooms 3D</a></div>
+  </div>
+  <section class="card" aria-labelledby="river-h">
+    <div class="between">
+      <div class="col"><h2 id="river-h"></h2>
+        <span class="sub">Every call on one time axis, growing on the right as events arrive. A turn runs from one user prompt to the next. Open Tool call to split it by type; select a turn in the top band to zoom into it.</span></div>
+      <div class="legend"><span><i class="sw m-llm" aria-hidden="true"></i>LLM call</span><span><i class="sw m-tool" aria-hidden="true"></i>Tool call</span><span><i class="sw m-fail" aria-hidden="true"></i>Failed</span><span><i class="sw m-run" aria-hidden="true"></i>Running now, selected turn, compaction</span></div>
+    </div>
+    <div class="scroll"><div class="river">
+      <div class="names" id="r-names"></div>
+      <div class="body edge"><div id="turns" role="group" aria-label="Turns"></div><div id="r-lanes"></div><div id="ctx" role="img"></div><span id="band" aria-hidden="true"></span></div>
+      <span></span><div class="axis" id="r-axis"></div>
+    </div></div>
+  </section>
+  <div class="row" style="align-items:flex-start">
+    <section class="card" id="wf" aria-labelledby="wf-h">
+      <div class="col"><h2 id="wf-h" class="num"></h2><span class="sub" id="wf-sub"></span></div>
+      <div class="scroll"><div style="min-width:640px"><div class="wfh"><span>Span</span><div class="axis" id="wf-axis"></div></div><div id="spans"></div></div></div>
+    </section>
+    <section class="card hot" id="detail" aria-labelledby="sp-h"></section>
+  </div>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

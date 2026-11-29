@@ -134,5 +134,6 @@ if (!LOOKBACKS.includes(cfg.minutes)) look.add(new Option(lookLabel(cfg.minutes)
 look.value = String(cfg.minutes);
 look.onchange = () => { cfg.minutes = Number(look.value); try { localStorage.setItem('agentRooms.minutes', look.value); } catch { /* storage unavailable */ } connect(); };
 $('#retry').onclick = connect;
+$('#monitor').href = '../agent-monitor/' + location.search; // the timeline view of the same sessions, in the same console context
 
 drawTabs(); drawStyle(); drawStatus(); connect();
