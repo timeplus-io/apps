@@ -124,7 +124,8 @@ An app can ship static web bundles that Timeplus serves on the console's origin 
 
 ```bash
 python3 -m unittest discover -s scripts -p 'test_*.py'   # tests for the package check
-make -C apps/agentguard test                             # unit tests: the two custom UI pages, dashboards
+make -C apps/agentguard test                             # unit tests: the two custom UI pages, dashboards, session simulator
+make -C apps/agentguard simulate SIM="--preset demo"     # simulated Claude Code and Codex sessions (apps/agentguard/tests/simulator/README.md)
 ```
 
 ## Architecture: market-data App

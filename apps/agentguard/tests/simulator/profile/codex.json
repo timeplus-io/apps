@@ -1,0 +1,1473 @@
+{
+ "agent_type": "codex",
+ "recorded": {
+  "source": "fixture codex-hooks/hook-rows.json",
+  "rows": 27,
+  "sessions": 1,
+  "from": "2026-11-27",
+  "to": "2026-11-27"
+ },
+ "stats": null,
+ "hooks": {
+  "interrupt": {
+   "n": 1,
+   "columns": {
+    "tool_name": 0,
+    "provider": 1,
+    "model": 1,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 1
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "agentguard.export": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "cwd": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "model": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "null"
+     ]
+    },
+    "turn_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "Interrupt": 1
+    },
+    "agentguard.export": {
+     "undefined": 1
+    }
+   }
+  },
+  "permission_request": {
+   "n": 1,
+   "columns": {
+    "tool_name": 1,
+    "provider": 1,
+    "model": 1,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 1
+   },
+   "run_is_session": 0,
+   "tools": {
+    "Bash": 1
+   },
+   "keys": {
+    "agentguard.export": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "cwd": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "model": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Bash>.command": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>.description": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_name": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "null"
+     ]
+    },
+    "turn_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "PermissionRequest": 1
+    },
+    "agentguard.export": {
+     "undefined": 1
+    }
+   }
+  },
+  "post_compact": {
+   "n": 1,
+   "columns": {
+    "tool_name": 0,
+    "provider": 1,
+    "model": 1,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 1
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "agentguard.duration_ms": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "number"
+     ]
+    },
+    "agentguard.export": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "cwd": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "model": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "null"
+     ]
+    },
+    "trigger": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "turn_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "PostCompact": 1
+    },
+    "trigger": {
+     "auto": 1
+    },
+    "agentguard.export": {
+     "undefined": 1
+    }
+   }
+  },
+  "post_model_request": {
+   "n": 4,
+   "columns": {
+    "tool_name": 0,
+    "provider": 4,
+    "model": 4,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 4
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "agent_id": {
+     "n": 1,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "agent_type": {
+     "n": 1,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "agentguard.duration_ms": {
+     "n": 4,
+     "of": 0,
+     "types": [
+      "number"
+     ]
+    },
+    "agentguard.export": {
+     "n": 4,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "attempt_number": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "number"
+     ]
+    },
+    "cwd": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "error": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "null",
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "kind": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "model": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "request_id": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "status": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "token_usage": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "null",
+      "object"
+     ]
+    },
+    "token_usage.cache_write_input_tokens": {
+     "n": 1,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "token_usage.cached_input_tokens": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "token_usage.input_tokens": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "token_usage.output_tokens": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "token_usage.reasoning_output_tokens": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "token_usage.total_tokens": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "transcript_path": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "null"
+     ]
+    },
+    "turn_id": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "kind": {
+     "sampling": 4
+    },
+    "hook_event_name": {
+     "PostModelRequest": 4
+    },
+    "status": {
+     "failed": 1,
+     "completed": 3
+    },
+    "agentguard.export": {
+     "undefined": 4
+    }
+   }
+  },
+  "post_tool_use": {
+   "n": 4,
+   "columns": {
+    "tool_name": 4,
+    "provider": 4,
+    "model": 4,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 4
+   },
+   "run_is_session": 0,
+   "tools": {
+    "Bash": 3,
+    "update_plan": 1
+   },
+   "keys": {
+    "agent_id": {
+     "n": 1,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "agent_type": {
+     "n": 1,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "agentguard.duration_ms": {
+     "n": 4,
+     "of": 0,
+     "types": [
+      "number"
+     ]
+    },
+    "agentguard.export": {
+     "n": 4,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "cwd": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "model": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Bash>.command": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<update_plan>": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<update_plan>.plan": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "array"
+     ]
+    },
+    "tool_name": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Bash>": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Bash>.exit_code": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Bash>.output": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<update_plan>": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_use_id": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "null"
+     ]
+    },
+    "turn_id": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "PostToolUse": 4
+    },
+    "agentguard.export": {
+     "undefined": 4
+    }
+   }
+  },
+  "pre_compact": {
+   "n": 1,
+   "columns": {
+    "tool_name": 0,
+    "provider": 1,
+    "model": 1,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 1
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "agentguard.export": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "cwd": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "model": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "null"
+     ]
+    },
+    "trigger": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "turn_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "PreCompact": 1
+    },
+    "trigger": {
+     "auto": 1
+    },
+    "agentguard.export": {
+     "undefined": 1
+    }
+   }
+  },
+  "pre_model_request": {
+   "n": 4,
+   "columns": {
+    "tool_name": 0,
+    "provider": 4,
+    "model": 4,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 4
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "agent_id": {
+     "n": 1,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "agent_type": {
+     "n": 1,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "agentguard.export": {
+     "n": 4,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "attempt_number": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "number"
+     ]
+    },
+    "cwd": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "kind": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "model": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "request_id": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "null"
+     ]
+    },
+    "turn_id": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "kind": {
+     "sampling": 4
+    },
+    "hook_event_name": {
+     "PreModelRequest": 4
+    },
+    "agentguard.export": {
+     "undefined": 4
+    }
+   }
+  },
+  "pre_tool_use": {
+   "n": 4,
+   "columns": {
+    "tool_name": 4,
+    "provider": 4,
+    "model": 4,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 4
+   },
+   "run_is_session": 0,
+   "tools": {
+    "Bash": 3,
+    "update_plan": 1
+   },
+   "keys": {
+    "agent_id": {
+     "n": 1,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "agent_type": {
+     "n": 1,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "agentguard.export": {
+     "n": 4,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "cwd": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "model": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Bash>.command": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<update_plan>": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<update_plan>.plan": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "array"
+     ]
+    },
+    "tool_name": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_use_id": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "null"
+     ]
+    },
+    "turn_id": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "PreToolUse": 4
+    },
+    "agentguard.export": {
+     "undefined": 4
+    }
+   }
+  },
+  "session_end": {
+   "n": 1,
+   "columns": {
+    "tool_name": 0,
+    "provider": 1,
+    "model": 1,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 1
+   },
+   "run_is_session": 1,
+   "tools": {},
+   "keys": {
+    "agentguard.duration_ms": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "number"
+     ]
+    },
+    "agentguard.export": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "cwd": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "model": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "reason": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "null"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "SessionEnd": 1
+    },
+    "reason": {
+     "other": 1
+    },
+    "agentguard.export": {
+     "undefined": 1
+    }
+   }
+  },
+  "session_start": {
+   "n": 1,
+   "columns": {
+    "tool_name": 0,
+    "provider": 1,
+    "model": 1,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 1
+   },
+   "run_is_session": 1,
+   "tools": {},
+   "keys": {
+    "agentguard.export": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "cwd": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "model": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "source": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "null"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "SessionStart": 1
+    },
+    "source": {
+     "startup": 1
+    },
+    "agentguard.export": {
+     "undefined": 1
+    }
+   }
+  },
+  "stop": {
+   "n": 1,
+   "columns": {
+    "tool_name": 0,
+    "provider": 1,
+    "model": 1,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 1
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "agentguard.export": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "cwd": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "last_assistant_message": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "model": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "stop_hook_active": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "boolean"
+     ]
+    },
+    "transcript_path": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "null"
+     ]
+    },
+    "turn_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "Stop": 1
+    },
+    "agentguard.export": {
+     "undefined": 1
+    }
+   }
+  },
+  "subagent_ended": {
+   "n": 1,
+   "columns": {
+    "tool_name": 0,
+    "provider": 1,
+    "model": 1,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 1
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "agent_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "agent_transcript_path": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "null"
+     ]
+    },
+    "agent_type": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "agentguard.duration_ms": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "number"
+     ]
+    },
+    "agentguard.export": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "cwd": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "last_assistant_message": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "model": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "stop_hook_active": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "boolean"
+     ]
+    },
+    "transcript_path": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "null"
+     ]
+    },
+    "turn_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "SubagentStop": 1
+    },
+    "agentguard.export": {
+     "undefined": 1
+    }
+   }
+  },
+  "subagent_start": {
+   "n": 1,
+   "columns": {
+    "tool_name": 0,
+    "provider": 1,
+    "model": 1,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 1
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "agent_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "agent_type": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "agentguard.export": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "cwd": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "model": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "null"
+     ]
+    },
+    "turn_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "SubagentStart": 1
+    },
+    "agentguard.export": {
+     "undefined": 1
+    }
+   }
+  },
+  "user_prompt_submit": {
+   "n": 2,
+   "columns": {
+    "tool_name": 0,
+    "provider": 2,
+    "model": 2,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 2
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "agentguard.export": {
+     "n": 2,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "cwd": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "string"
+     ]
+    },
+    "model": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "null"
+     ]
+    },
+    "turn_id": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "UserPromptSubmit": 2
+    },
+    "agentguard.export": {
+     "undefined": 2
+    }
+   }
+  }
+ }
+}

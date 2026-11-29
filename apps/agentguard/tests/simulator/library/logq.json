@@ -1,0 +1,56 @@
+[
+ {
+  "id": "logq-json-flag",
+  "repo": "logq",
+  "turns": [
+   {
+    "prompt": "Add a --json flag to logq so the summary can be piped into jq. Without the flag the output must stay exactly as it is.",
+    "steps": [
+     {
+      "kind": "read",
+      "path": "src/main.rs",
+      "content": "use clap::Parser;\n\nmod stats;\n\n#[derive(Parser)]\n#[command(name = \"logq\", about = \"Summarise a log file\")]\nstruct Args {\n    /// Path of the log file\n    path: std::path::PathBuf,\n}\n\nfn main() -> anyhow::Result<()> {\n    let args = Args::parse();\n    let text = std::fs::read_to_string(&args.path)?;\n    let summary = stats::summarise(&text);\n    println!(\"lines: {}\", summary.lines);\n    println!(\"errors: {}\", summary.errors);\n    println!(\"warnings: {}\", summary.warnings);\n    Ok(())\n}\n"
+     },
+     {
+      "kind": "read",
+      "path": "src/stats.rs",
+      "content": "pub struct Summary {\n    pub lines: usize,\n    pub errors: usize,\n    pub warnings: usize,\n}\n\npub fn summarise(text: &str) -> Summary {\n    let mut summary = Summary { lines: 0, errors: 0, warnings: 0 };\n    for line in text.lines() {\n        summary.lines += 1;\n        if line.contains(\" ERROR \") {\n            summary.errors += 1;\n        } else if line.contains(\" WARN \") {\n            summary.warnings += 1;\n        }\n    }\n    summary\n}\n"
+     },
+     {
+      "kind": "edit",
+      "path": "src/main.rs",
+      "old": "    /// Path of the log file\n    path: std::path::PathBuf,\n}",
+      "new": "    /// Path of the log file\n    path: std::path::PathBuf,\n    /// Print the summary as one JSON object\n    #[arg(long)]\n    json: bool,\n}"
+     },
+     {
+      "kind": "edit",
+      "path": "src/main.rs",
+      "old": "    println!(\"lines: {}\", summary.lines);\n    println!(\"errors: {}\", summary.errors);\n    println!(\"warnings: {}\", summary.warnings);\n    Ok(())",
+      "new": "    if args.json {\n        println!(\"{}\", serde_json::to_string(&summary)?);\n        return Ok(());\n    }\n    println!(\"lines: {}\", summary.lines);\n    println!(\"errors: {}\", summary.errors);\n    println!(\"warnings: {}\", summary.warnings);\n    Ok(())"
+     },
+     {
+      "kind": "run",
+      "command": "cargo test",
+      "description": "Build and run the tests",
+      "output": "   Compiling logq v0.3.1 (/work/logq)\nerror[E0277]: the trait bound `Summary: Serialize` is not satisfied\n  --> src/main.rs:20:49\n   |\n20 |         println!(\"{}\", serde_json::to_string(&summary)?);\n   |                        --------------------- ^^^^^^^^ the trait `Serialize` is not implemented for `Summary`\n   |\nerror: could not compile `logq` (bin \"logq\") due to 1 previous error",
+      "ok": false
+     },
+     {
+      "kind": "edit",
+      "path": "src/stats.rs",
+      "old": "pub struct Summary {",
+      "new": "#[derive(serde::Serialize)]\npub struct Summary {"
+     },
+     {
+      "kind": "run",
+      "command": "cargo test && cargo run -q -- tests/fixtures/app.log --json",
+      "description": "Run the tests and try the new flag",
+      "output": "   Compiling logq v0.3.1 (/work/logq)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.84s\n     Running unittests src/main.rs\n\nrunning 3 tests\ntest stats::tests::counts_errors ... ok\ntest stats::tests::counts_warnings ... ok\ntest stats::tests::empty_input ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n{\"lines\":120,\"errors\":4,\"warnings\":11}",
+      "ok": true
+     }
+    ],
+    "answer": "`logq <file> --json` now prints the summary as one JSON object, for example `{\"lines\":120,\"errors\":4,\"warnings\":11}`. Without the flag the three text lines are printed as before. My first build failed because `Summary` could not be serialised; I added `#[derive(serde::Serialize)]` to it in `src/stats.rs`. The three existing tests pass."
+   }
+  ]
+ }
+]

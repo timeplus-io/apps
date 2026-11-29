@@ -1,0 +1,38 @@
+[
+ {
+  "id": "infra-log-bucket-lifecycle",
+  "repo": "infra-live",
+  "turns": [
+   {
+    "prompt": "The app log bucket keeps everything forever and the bill is growing. Move logs to infrequent access after 30 days and delete them after 180. Old versions can go after 30 days.",
+    "steps": [
+     {
+      "kind": "search",
+      "pattern": "aws_s3_bucket\" \"logs\"",
+      "path": "modules",
+      "output": "modules/logging/bucket.tf:1:resource \"aws_s3_bucket\" \"logs\" {"
+     },
+     {
+      "kind": "read",
+      "path": "modules/logging/bucket.tf",
+      "content": "resource \"aws_s3_bucket\" \"logs\" {\n  bucket = \"acme-${var.env}-app-logs\"\n  tags   = local.tags\n}\n\nresource \"aws_s3_bucket_versioning\" \"logs\" {\n  bucket = aws_s3_bucket.logs.id\n  versioning_configuration {\n    status = \"Enabled\"\n  }\n}\n"
+     },
+     {
+      "kind": "edit",
+      "path": "modules/logging/bucket.tf",
+      "old": "resource \"aws_s3_bucket_versioning\" \"logs\" {\n  bucket = aws_s3_bucket.logs.id\n  versioning_configuration {\n    status = \"Enabled\"\n  }\n}\n",
+      "new": "resource \"aws_s3_bucket_versioning\" \"logs\" {\n  bucket = aws_s3_bucket.logs.id\n  versioning_configuration {\n    status = \"Enabled\"\n  }\n}\n\nresource \"aws_s3_bucket_lifecycle_configuration\" \"logs\" {\n  bucket = aws_s3_bucket.logs.id\n\n  rule {\n    id     = \"expire-logs\"\n    status = \"Enabled\"\n    filter {}\n\n    transition {\n      days          = 30\n      storage_class = \"STANDARD_IA\"\n    }\n    expiration {\n      days = 180\n    }\n    noncurrent_version_expiration {\n      noncurrent_days = 30\n    }\n  }\n\n  depends_on = [aws_s3_bucket_versioning.logs]\n}\n"
+     },
+     {
+      "kind": "run",
+      "command": "terraform -chdir=envs/staging validate && terraform -chdir=envs/staging plan -no-color -target=module.logging | tail -n 12",
+      "description": "Validate and plan the staging environment",
+      "output": "Success! The configuration is valid.\n\n  # module.logging.aws_s3_bucket_lifecycle_configuration.logs will be created\n  + resource \"aws_s3_bucket_lifecycle_configuration\" \"logs\" {\n      + bucket = \"acme-staging-app-logs\"\n      + id     = (known after apply)\n      + rule {\n          + id     = \"expire-logs\"\n          + status = \"Enabled\"\n        }\n    }\n\nPlan: 1 to add, 0 to change, 0 to destroy.",
+      "ok": true
+     }
+    ],
+    "answer": "Added an `aws_s3_bucket_lifecycle_configuration` to `modules/logging/bucket.tf`: objects move to `STANDARD_IA` after 30 days and are deleted after 180, and old versions are deleted 30 days after they are replaced. The staging plan adds that one resource and changes nothing else. I have not applied it."
+   }
+  ]
+ }
+]

@@ -1,0 +1,57 @@
+[
+ {
+  "id": "docs-broken-links",
+  "repo": "docs-site",
+  "turns": [
+   {
+    "prompt": "The link checker in CI reports broken links after we renamed the \"ingest\" pages last week. Fix them.",
+    "steps": [
+     {
+      "kind": "run",
+      "command": "npm run check-links",
+      "description": "Run the link checker",
+      "output": "> docs-site@1.4.0 check-links\n> lychee --offline --no-progress docs\n\n✗ [ERR] docs/quickstart.md: ./ingest/http-api.md (file not found)\n✗ [ERR] docs/guides/kafka.md: ../ingest/overview.md (file not found)\n\n🔍 214 Total  ✅ 212 OK  🚫 2 Errors",
+      "ok": false
+     },
+     {
+      "kind": "run",
+      "command": "ls docs/data-ingestion",
+      "description": "See where the pages are now",
+      "output": "http-api.md\nkafka-source.md\noverview.md",
+      "ok": true
+     },
+     {
+      "kind": "read",
+      "path": "docs/quickstart.md",
+      "content": "# Quickstart\n\n1. Start the server with `docker compose up`.\n2. Create a stream in the console.\n3. Send your first rows with the [HTTP API](./ingest/http-api.md).\n4. Open the query editor and run `SELECT * FROM my_stream`.\n"
+     },
+     {
+      "kind": "edit",
+      "path": "docs/quickstart.md",
+      "old": "[HTTP API](./ingest/http-api.md)",
+      "new": "[HTTP API](./data-ingestion/http-api.md)"
+     },
+     {
+      "kind": "read",
+      "path": "docs/guides/kafka.md",
+      "content": "# Reading from Kafka\n\nThis guide connects a Kafka topic to a stream. Read the\n[ingestion overview](../ingest/overview.md) first if you have not sent data before.\n\n## Create the source\n"
+     },
+     {
+      "kind": "edit",
+      "path": "docs/guides/kafka.md",
+      "old": "(../ingest/overview.md)",
+      "new": "(../data-ingestion/overview.md)"
+     },
+     {
+      "kind": "run",
+      "command": "npm run check-links",
+      "description": "Run the link checker again",
+      "output": "> docs-site@1.4.0 check-links\n> lychee --offline --no-progress docs\n\n🔍 214 Total  ✅ 214 OK  🚫 0 Errors",
+      "ok": true
+     }
+    ],
+    "answer": "Two links still pointed at the old `ingest/` folder, which is `data-ingestion/` since the rename: one in `docs/quickstart.md` and one in `docs/guides/kafka.md`. I updated both. The link checker reports 214 of 214 links OK."
+   }
+  ]
+ }
+]

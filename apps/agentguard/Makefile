@@ -8,7 +8,7 @@ CHECK         := python3 ../../scripts/check_tpapp.py
 THREE_VERSION ?= 0.184.0
 THREE_DIR     := web/agent-rooms/vendor
 
-.PHONY: build install test test-codex-hooks test-hook-events vendor vendor-context
+.PHONY: build install test test-codex-hooks test-hook-events vendor vendor-context simulate simulate-check record library
 
 # The custom UI directories come from the manifest (`uis[].dir`). The package is built
 # under a temporary name and only becomes $(OUT) once it passes the check, so a bad
@@ -34,6 +34,27 @@ test-codex-hooks:
 # Live check of failed tool calls, permission waits and Claude Code model requests (same settings).
 test-hook-events:
 	node tests/hook-events/replay.mjs
+
+# Simulated Claude Code and Codex sessions for testing and demos (tests/simulator/README.md).
+# Writes to the Timeplus named by SIM_TIMEPLUS_URL / _USER / _PASSWORD (or the TIMEPLUS_* variables
+# of the live checks above). Options go in SIM, for example:
+#   make simulate SIM="--preset demo"
+#   make simulate SIM="--claude 8 --codex 4 --speed 2 --duration 30m --seed 7"
+simulate:
+	node tests/simulator/simulate.mjs $(SIM)
+
+# The same sessions generated and checked against the recorded profiles, without a Timeplus.
+simulate-check:
+	node tests/simulator/simulate.mjs --dry-run --sessions 200 $(SIM)
+
+# Profile the real sessions stored in Timeplus into tests/simulator/profile/ (AGENT=claudecode|codex).
+# Run it after an agent or plugin upgrade and read `git diff tests/simulator/profile`.
+record:
+	node tests/simulator/record.mjs --agent $(or $(AGENT),claudecode) $(RECORD)
+
+# Have Claude Code (or LIBRARY="--with codex") write more tasks for the content library.
+library:
+	node tests/simulator/build-library.mjs $(or $(LIBRARY),--count 5)
 
 # Refresh the three.js copy shipped inside the Agent Rooms bundle.
 vendor:
