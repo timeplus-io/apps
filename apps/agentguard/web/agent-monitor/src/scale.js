@@ -6,10 +6,10 @@ const MIN_GAP = 30000, SHARE = 0.05, MAX_BREAKS = 12, BREAK_W = 0.04, BREAKS_MAX
  * A scale for the range [t0, t1]. `busy` lists the [from, to] stretches where something happened.
  * With `compact`, an idle stretch longer than 30 seconds and than 5% of the time that is kept
  * (the 12 largest at most) is drawn as a narrow break of fixed width; the rest stays to scale.
- * Returns { pos(t) -> 0..1, breaks: [{ from, to, left, width }], runs: [{ from, to, left, width }] }.
+ * Returns { pos(t) -> 0..1, inv(pos) -> t, breaks: [{ from, to, left, width }], runs: [{ from, to, left, width }] }.
  */
 export function timeScale(t0, t1, busy = [], compact = false) {
-  const total = Math.max(1, t1 - t0), linear = { pos: t => Math.max(0, Math.min(1, (t - t0) / total)), breaks: [], runs: [{ from: t0, to: t1, left: 0, width: 1 }] };
+  const total = Math.max(1, t1 - t0), linear = { pos: t => Math.max(0, Math.min(1, (t - t0) / total)), inv: p => t0 + Math.max(0, Math.min(1, p)) * total, breaks: [], runs: [{ from: t0, to: t1, left: 0, width: 1 }] };
   if (!compact) return linear;
   const pad = Math.max(500, total * 0.002);
   const ivs = busy.map(([a, b]) => [Math.max(t0, a - pad), Math.min(t1, Math.max(a, b) + pad)]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
@@ -37,6 +37,11 @@ export function timeScale(t0, t1, busy = [], compact = false) {
       if (x <= t0) return 0; if (x >= t1) return 1;
       const p = pieces.find(q => x <= q.to) || pieces[pieces.length - 1];
       return Math.min(1, p.left + (x - p.from) / Math.max(1, p.to - p.from) * p.width);
+    },
+    inv(x) { // the time drawn at position x
+      if (x <= 0) return t0; if (x >= 1) return t1;
+      const p = pieces.find(q => x <= q.left + q.width) || pieces[pieces.length - 1];
+      return p.from + (x - p.left) / p.width * (p.to - p.from);
     },
     breaks: pieces.filter(p => p.gap), runs: pieces.filter(p => !p.gap)
   };

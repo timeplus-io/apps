@@ -23,6 +23,7 @@ const save = (k, v) => { try { localStorage.setItem('agentMonitor.' + k, v); } c
 const ui = {
   sel: null, compact: load('compact') !== '0', note: '', mapOpen: load('map') !== '0', openFleet: false, openTrace: false, emptyText: '',
   winMs: pickMin(load('window'), WINDOWS, 30) * 60000, traceMs: pickMin(load('trace'), TRACE_WINDOWS, 2) * 60000,
+  view: null, redraw: () => render(),
   session: null, turn: null, spanKey: null, openTools: false, openGroups: new Set(), traceText: '',
   pick(id) { ui.sel = id; render(); },
   toggle(k) { ui[k] = !ui[k]; if (k === 'mapOpen') save('map', ui.mapOpen ? '1' : '0'); render(); },
@@ -155,7 +156,7 @@ function route() {
   const m = /^#s=(.+)$/.exec(location.hash), id = m ? decodeURIComponent(m[1]) : null;
   if (id === ui.session) return;
   if (tracePipe) { tracePipe.stop(); tracePipe = null; }
-  ui.session = id; ui.turn = null; ui.spanKey = null; ui.openGroups = new Set(); details.clear();
+  ui.session = id; ui.view = null; ui.turn = null; ui.spanKey = null; ui.openGroups = new Set(); details.clear();
   if (id) { ui.sel = id; if (fleetPipe) fleetPipe.stop(); if (validSession(id)) tracePipe = startTrace(id); window.scrollTo(0, 0); }
   else if (!fleetPipe || fleetPipe.stopped) fleetPipe = startFleet();
   render();

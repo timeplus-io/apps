@@ -166,6 +166,7 @@ A live page for monitoring and tracing: one entry point shows what every agent i
 **Session trace** (**Open full session trace**), over the last 24 hours of that session, or the window when that is longer:
 
 - **Whole session**: a band of turns, lanes for the user, LLM calls and tool calls, and the context window per LLM call with compactions marked. Select a turn to load it below.
+- **Range**: a slider under the whole-session view, with the session drawn small on it. Drag a handle to set the start or the end of what the lanes show, drag the selected range to move it, and use **Show all** to go back. While the right handle rests at the end, the range keeps growing with the session. The handles also work from the keyboard (arrow keys, Shift for bigger steps, Home and End). The range is not remembered.
 - **Turn waterfall**: one line per prompt, LLM call and tool call. A running call grows; a failed call is red. Three or more calls to the same tool in a row fold into one line (`Read ×3`); select it to unfold.
 - **Span detail**: the fields of the selected line. For a tool call the input and result are read when you select it.
 
@@ -176,6 +177,7 @@ Time is drawn to scale, so a session that worked for forty minutes in twenty hou
 - **Session trace** (whole session and turn waterfall): a stretch with no prompt, no LLM call and no open tool call is cut when it is longer than 30 seconds and than 5% of the time that stays, the 12 longest at most. A cut is a hatched strip of fixed width with its length under it (`⋯ 8 h 10 min`); what stays keeps its proportions. Time inside a long tool call is never cut. The axis shows the clock time where each stretch starts.
 - **Fleet timeline**: three or more buckets in a row in which no session had events become one narrow hatched column, in every lane at once, so the lanes stay aligned. The axis shows how long ago each stretch starts.
 - The live trace is not compacted.
+- A range selected with the slider is compacted on its own: a pause that is small against the whole session can be large against ten selected minutes. The slider itself uses the compacted scale of the whole session.
 
 Unticked, every axis is linear. In a running Claude Code turn the time the model thinks between two tool calls looks idle until the turn ends, because its LLM calls are reported then.
 

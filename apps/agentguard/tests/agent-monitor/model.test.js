@@ -177,6 +177,8 @@ test('a time scale is linear, or leaves out long idle stretches', () => {
   assert.ok(Math.abs((sc.pos(H) - sc.pos(0)) - (sc.pos(10 * H) - sc.pos(9 * H))) < 0.01, 'kept stretches stay to scale with each other');
   const xs = [0, 0.5, 1, 3, 5, 8.9, 9, 9.5, 10].map(h => sc.pos(h * H)); assert.deepEqual(xs, [...xs].sort((a, b) => a - b), 'positions never go back');
   assert.equal(sc.runs.length, 2); assert.equal(sc.runs[1].from, sc.breaks[0].to);
+  for (const h of [0, 0.3, 1, 5, 9.2, 10]) assert.ok(Math.abs(sc.inv(sc.pos(h * H)) - h * H) < 1, 'inv undoes pos, also inside a cut');
+  assert.equal(lin.inv(0.25), 2.5 * H); assert.equal(sc.inv(-1), 0); assert.equal(sc.inv(2), 10 * H);
   // a pause that is short against what is kept stays; nothing to cut gives the linear scale
   assert.equal(timeScale(0, 100000, [[0, 40000], [60000, 100000]], true).breaks.length, 0, 'a 20 s pause is under 30 s');
   assert.equal(timeScale(0, H, [[0, H]], true).breaks.length, 0); assert.equal(timeScale(0, H, [], true).breaks.length, 0);

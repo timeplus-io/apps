@@ -154,6 +154,16 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 .rows{position:relative}.rows .brks{left:310px;right:8px}
 .axis.abs.sm{font-size:11px;height:16px}
 #band{position:absolute;top:26px;bottom:0;min-width:3px;background:var(--acc-wash);border-left:1px solid var(--acc);border-right:1px solid var(--acc);pointer-events:none}
+/* range slider: the whole session small, with the selected range and a handle at each end */
+#brush{position:relative;height:36px;margin-top:8px;background:var(--well);border:1px solid var(--line);border-radius:4px;touch-action:none;user-select:none}
+#brush .bm{position:absolute;inset:0;overflow:hidden;border-radius:3px}#brush .bm i{position:absolute;top:10px;height:14px;min-width:1px}#brush .bm .brk{top:0;height:auto;bottom:0}
+#brush .bd{position:absolute;top:0;bottom:0;background:var(--card);opacity:.72}#brush .bd.l{left:0}#brush .bd.r{right:0}
+#brush .bw{position:absolute;top:-1px;bottom:-1px;border:2px solid var(--acc);border-radius:4px;cursor:grab;background:var(--acc-wash)}#brush .bw:active{cursor:grabbing}
+#brush .bh{position:absolute;top:50%;width:14px;height:22px;margin-top:-11px;padding:0;border:2px solid var(--acc);border-radius:4px;background:var(--card);cursor:ew-resize}
+#brush .bh::after{content:"";position:absolute;left:4px;top:5px;bottom:5px;width:2px;background:var(--acc);border-radius:1px}
+#brush .bh.a{left:-2px}#brush .bh.b{right:-2px}
+#brush .bl{position:absolute;top:9px;font-size:11px;font-weight:600;color:var(--fg2);white-space:nowrap;pointer-events:none;padding:0 12px;font-variant-numeric:tabular-nums}
+#brush .bl.a.in,#brush .bl.b.in{display:none}
 #wf{flex:999 1 720px}
 .wfh{display:grid;grid-template-columns:290px minmax(0,1fr);gap:12px;font-size:12px;color:var(--dim);padding:0 8px 4px;border-bottom:1px solid var(--line)}
 .sp{display:grid;grid-template-columns:290px minmax(0,1fr);gap:12px;align-items:center;width:100%;min-height:34px;padding:0 8px;border:none;border-bottom:1px solid var(--line2);background:var(--card);box-shadow:inset 0 0 0 1px transparent;cursor:pointer;text-align:left;font:400 14px/1.4 var(--ff);color:var(--fgh)}
@@ -177,8 +187,8 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
   <div class="crumbs" id="crumbs"></div>
   <div class="tools">
     <span class="pill" id="conn" role="status"></span>
-    <label class="ctl" id="window">Window<select id="win"></select></label>
-    <label class="ctl" title="Leave out stretches where nothing happened, on every time axis"><input type="checkbox" id="compact">Compact idle time</label>
+    <label class="ctl" id="window">Window<select id="win" autocomplete="off"></select></label>
+    <label class="ctl" title="Leave out stretches where nothing happened, on every time axis"><input type="checkbox" id="compact" autocomplete="off">Compact idle time</label>
     <button class="btn" id="pause" type="button">Pause</button>
   </div>
 </header>
@@ -233,7 +243,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
   <section class="card hot" id="focus" aria-labelledby="focus-h">
     <div id="f-sum"></div>
     <div id="f-mid">
-      <div class="between" style="align-items:center"><span class="lbl">Span by span. Open Tool call to split it by type.</span><label class="ctl sm">Show the last<select id="tw"></select></label></div>
+      <div class="between" style="align-items:center"><span class="lbl">Span by span. Open Tool call to split it by type.</span><label class="ctl sm">Show the last<select id="tw" autocomplete="off"></select></label></div>
       <div id="f-lanes"></div>
       <div class="sl"><span></span><div class="axis" id="f-axis"></div></div>
       <div class="legend"><span><i class="sw m-llm" aria-hidden="true"></i>LLM call</span><span><i class="sw m-tool" aria-hidden="true"></i>Tool call</span><span><i class="sw m-run" aria-hidden="true"></i>Running now</span><span><i class="sw m-fail" aria-hidden="true"></i>Failed</span></div>
@@ -261,6 +271,12 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
       <div class="names" id="r-names"></div>
       <div class="body edge"><div id="turns" role="group" aria-label="Turns"></div><div id="r-lanes"></div><div id="ctx" role="img"></div><span id="band" aria-hidden="true"></span><div id="r-breaks" class="brks" aria-hidden="true"></div></div>
       <span></span><div><div class="axis" id="r-axis"></div><div class="axis abs sm" id="r-cuts" hidden></div></div>
+      <div class="names" style="justify-content:center;gap:4px"><span style="height:auto">Range</span><button class="btn xs" id="zoom-all" type="button" style="padding:0 8px;align-self:flex-start" hidden>Show all</button></div>
+      <div id="brush" role="group" aria-label="Range of the session shown above. Drag a handle to change it, drag the range to move it.">
+        <div class="bm" aria-hidden="true"></div><span class="bd l" aria-hidden="true"></span><span class="bd r" aria-hidden="true"></span>
+        <div class="bw"><button type="button" class="bh a" role="slider" aria-valuemin="0" aria-valuemax="100"></button><button type="button" class="bh b" role="slider" aria-valuemin="0" aria-valuemax="100"></button></div>
+        <span class="bl a" aria-hidden="true"></span><span class="bl b" aria-hidden="true"></span>
+      </div>
     </div></div>
   </section>
   <div class="row" style="align-items:flex-start">
