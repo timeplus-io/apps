@@ -175,8 +175,9 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 #detail{flex:1 1 380px;gap:14px}
 #detail h2{font-size:18px;overflow-wrap:anywhere}
 #detail .status{font-size:12px;font-weight:600;color:var(--fg2);font-variant-numeric:tabular-nums}#detail .status.run{color:var(--acc2)}#detail .status.bad{color:var(--err-fg)}
-#detail dl{margin:0;display:grid;grid-template-columns:132px minmax(0,1fr);gap:8px 12px;font-size:12px}
-#detail dt{font-family:var(--mono);color:var(--dim)}#detail dd{margin:0;color:var(--fgh);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+/* the label column is as wide as its longest label (llm.cache_write_tokens), up to half the panel */
+#detail dl{margin:0;display:grid;grid-template-columns:fit-content(50%) minmax(0,1fr);gap:8px 16px;font-size:12px}
+#detail dt{font-family:var(--mono);color:var(--dim);overflow-wrap:anywhere}#detail dd{margin:0;color:var(--fgh);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 #detail pre{margin:0;background:var(--well);border:1px solid var(--line);border-radius:4px;padding:12px;font:400 12px/1.5 var(--mono);color:var(--fgh);white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}
 #detail code{font-family:var(--mono)}
 @media (prefers-reduced-motion:reduce){.bub,.chev{transition:none}}
