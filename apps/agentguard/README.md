@@ -110,6 +110,10 @@ What to expect:
 
 Editing a dashboard: a column or bar chart with a series (`color`) must update by a key that is unique per row (`updateMode: "key"`, with `updateKey` naming a column made of x and series together), or it draws one series per bar and looks unstacked; the console's table shows the last `rowCount` rows of a result and opens at its last row, the controls of a row must fill it (a panel beside a narrower control row is lifted into it; a control can sit lower than the first row, as Turn does right above the steps panel it drives), and every control needs a default value. A selector takes its options from the first column of the query in its `viz_content`; the chosen text is put into the panel queries as it is, so the Session and Turn lists build each option without quote characters and the queries take the id as its last word. The two waterfalls are `grammar` charts: an interval mark with a start (`y`) and an end (`y1`) on a transposed coordinate, with the tooltip fields named in the spec. `make test` checks these.
 
+## Upgrading to 0.12.0
+
+Only the Agent Monitor page changes: a window from 15 minutes to 7 days, the length of the live trace, **Compact idle time** ([#92](https://github.com/timeplus-io/apps/issues/92)), counts per bucket from the server for long windows ([#93](https://github.com/timeplus-io/apps/issues/93)), and a range slider on the session trace ([#94](https://github.com/timeplus-io/apps/issues/94)). No stream or view changes.
+
 ## Upgrading to 0.11.0
 
 Only the custom UI changes ([#90](https://github.com/timeplus-io/apps/issues/90)): the new **Agent Monitor** page, and a link to it in Agent Rooms 3D. No stream or view changes. The page needs Timeplus app server 3.5.2 or later, like Agent Rooms.
