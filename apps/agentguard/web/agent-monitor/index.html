@@ -41,7 +41,7 @@ button{font-family:var(--ff)}
 .btn:hover{border-color:var(--mut);text-decoration:none;color:var(--fgh)}
 .btn.primary{background:var(--acc);border-color:var(--acc);color:var(--acc-fg)}.btn.primary:hover{background:var(--acc2);border-color:var(--acc2);color:var(--acc-fg)}:root[data-theme=dark] .btn.primary:hover{background:#B83280;border-color:#B83280}
 .ctl{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dim)}
-.ctl select,.ctl input{height:32px;padding:0 8px;border:1px solid var(--line3);border-radius:4px;background:var(--card);color:var(--fgh);font:400 13px/1 var(--ff)}.ctl.sm select{height:24px;padding:0 4px;font-size:12px}
+.ctl select{height:32px;padding:0 8px;border:1px solid var(--line3);border-radius:4px;background:var(--card);color:var(--fgh);font:400 13px/1 var(--ff)}.ctl.sm select{height:24px;padding:0 4px;font-size:12px}
 .btn.sm{height:28px;padding:0 10px 0 6px;font-size:12px;gap:4px}
 .btn.xs{height:20px;padding:0 8px 0 4px;font-size:12px;gap:4px}
 .chev{width:12px;height:12px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s}
@@ -106,6 +106,8 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 .lane .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lane .ag{font-size:11px;color:var(--dim);white-space:nowrap;flex-shrink:0}
 .strip{position:relative;height:20px}.cells{display:flex;gap:1px;height:100%}.cells i{flex:1 1 0}
 .c0{background:var(--h0)}.c1{background:var(--h1)}.c2{background:var(--h2)}.c3{background:var(--h3)}.c4{background:var(--h4)}.c5{background:var(--h5)}.cx{background:transparent}.cf{background:var(--err)}
+.cells i.gap,#hist span.gap{flex:.6 1 0;background:repeating-linear-gradient(135deg,var(--line) 0 2px,transparent 2px 4px)}
+.axis.abs{display:block;position:relative;height:18px}.axis.abs span{position:absolute;top:0;white-space:nowrap}.axis.abs .n{right:0}.axis.abs .gp{transform:translateX(-50%);color:var(--mut)}
 .wait{position:absolute;top:4px;height:12px;right:0;border:1px dashed var(--mut);background:var(--card)}
 .lane .now{font-size:12px;color:var(--fg2);display:flex;justify-content:space-between;gap:8px;padding-right:8px;min-width:0}
 .lane .now span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}.lane .now span:last-child{color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -145,7 +147,23 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 #ctx i{position:absolute;bottom:0;width:3px;margin-left:-1px;background:var(--llm)}#ctx i.hi{background:var(--mut)}#ctx i.cp{top:0;width:1px;margin:0;background:var(--acc)}
 #ctx .lim{position:absolute;left:0;right:0;top:0;border-top:1px dashed var(--mut)}#ctx .lt{position:absolute;right:4px;top:2px;font-size:11px;color:var(--dim);background:var(--card);padding:0 3px;z-index:1}
 #ctx .cur{position:absolute;right:6px;font-size:11px;font-weight:600;color:var(--fgh);background:var(--card);padding:0 3px;transform:translateY(50%)}
+/* idle stretches that were cut: a hatched strip across the plot */
+.brks{position:absolute;top:0;bottom:0;left:0;right:0;pointer-events:none}
+.brks .brk{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,var(--line) 0 2px,transparent 2px 5px);border-left:1px dashed var(--line3);border-right:1px dashed var(--line3)}
+#r-breaks{top:26px}
+.rows{position:relative}.rows .brks{left:310px;right:8px}
+.axis.abs.sm{font-size:11px;height:16px}
 #band{position:absolute;top:26px;bottom:0;min-width:3px;background:var(--acc-wash);border-left:1px solid var(--acc);border-right:1px solid var(--acc);pointer-events:none}
+/* range slider: the whole session small, with the selected range and a handle at each end */
+#brush{position:relative;height:36px;margin-top:8px;background:var(--well);border:1px solid var(--line);border-radius:4px;touch-action:none;user-select:none}
+#brush .bm{position:absolute;inset:0;overflow:hidden;border-radius:3px}#brush .bm i{position:absolute;top:10px;height:14px;min-width:1px}#brush .bm .brk{top:0;height:auto;bottom:0}
+#brush .bd{position:absolute;top:0;bottom:0;background:var(--card);opacity:.72}#brush .bd.l{left:0}#brush .bd.r{right:0}
+#brush .bw{position:absolute;top:-1px;bottom:-1px;border:2px solid var(--acc);border-radius:4px;cursor:grab;background:var(--acc-wash)}#brush .bw:active{cursor:grabbing}
+#brush .bh{position:absolute;top:50%;width:14px;height:22px;margin-top:-11px;padding:0;border:2px solid var(--acc);border-radius:4px;background:var(--card);cursor:ew-resize}
+#brush .bh::after{content:"";position:absolute;left:4px;top:5px;bottom:5px;width:2px;background:var(--acc);border-radius:1px}
+#brush .bh.a{left:-2px}#brush .bh.b{right:-2px}
+#brush .bl{position:absolute;top:9px;font-size:11px;font-weight:600;color:var(--fg2);white-space:nowrap;pointer-events:none;padding:0 12px;font-variant-numeric:tabular-nums}
+#brush .bl.a.in,#brush .bl.b.in{display:none}
 #wf{flex:999 1 720px}
 .wfh{display:grid;grid-template-columns:290px minmax(0,1fr);gap:12px;font-size:12px;color:var(--dim);padding:0 8px 4px;border-bottom:1px solid var(--line)}
 .sp{display:grid;grid-template-columns:290px minmax(0,1fr);gap:12px;align-items:center;width:100%;min-height:34px;padding:0 8px;border:none;border-bottom:1px solid var(--line2);background:var(--card);box-shadow:inset 0 0 0 1px transparent;cursor:pointer;text-align:left;font:400 14px/1.4 var(--ff);color:var(--fgh)}
@@ -169,9 +187,8 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
   <div class="crumbs" id="crumbs"></div>
   <div class="tools">
     <span class="pill" id="conn" role="status"></span>
-    <label class="ctl" id="window">Window<select id="win"></select></label>
-    <label class="ctl">Ending<input type="datetime-local" id="end" title="Leave empty to follow live; pick a time to look at history"></label>
-    <button class="btn" id="live" type="button" hidden>Back to live</button>
+    <label class="ctl" id="window">Window<select id="win" autocomplete="off"></select></label>
+    <label class="ctl" title="Leave out stretches where nothing happened, on every time axis"><input type="checkbox" id="compact" autocomplete="off">Compact idle time</label>
     <button class="btn" id="pause" type="button">Pause</button>
   </div>
 </header>
@@ -179,7 +196,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 
 <main id="monitor">
   <div class="head">
-    <div class="col" style="gap:4px"><span class="eyebrow" id="m-eye"></span><h1 id="m-h1"></h1></div>
+    <div class="col" style="gap:4px"><span class="eyebrow">Live agent monitor</span><h1>What every agent is doing right now</h1></div>
     <dl id="stats"></dl>
   </div>
   <div class="row">
@@ -216,6 +233,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
         <div class="g3" style="align-items:end"><span class="sub" style="padding-left:8px" id="hist-label"></span><div id="hist" class="edge" role="img"></div><span class="legend" id="hist-legend"></span></div>
         <div id="lanes"></div>
         <div class="empty" id="no-lanes" hidden></div>
+        <div class="empty" id="tl-note" hidden></div>
         <div class="g3"><span></span><div class="axis" id="tl-axis" style="border-top:1px solid var(--line);padding-top:4px"></div><span></span></div>
         <div class="g3" style="margin-top:12px;align-items:start"><span class="lbl" style="padding-left:8px">Calls by kind</span><span class="sub">Whole fleet, same time axis. Open Tool calls to split them by type.</span><span class="sub">Last minute · in the window</span></div>
         <div id="fams"></div>
@@ -225,7 +243,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
   <section class="card hot" id="focus" aria-labelledby="focus-h">
     <div id="f-sum"></div>
     <div id="f-mid">
-      <div class="between" style="align-items:center"><span class="lbl">Span by span. Open Tool call to split it by type.</span><label class="ctl sm">Show the last<select id="tw"></select></label></div>
+      <div class="between" style="align-items:center"><span class="lbl">Span by span. Open Tool call to split it by type.</span><label class="ctl sm">Show the last<select id="tw" autocomplete="off"></select></label></div>
       <div id="f-lanes"></div>
       <div class="sl"><span></span><div class="axis" id="f-axis"></div></div>
       <div class="legend"><span><i class="sw m-llm" aria-hidden="true"></i>LLM call</span><span><i class="sw m-tool" aria-hidden="true"></i>Tool call</span><span><i class="sw m-run" aria-hidden="true"></i>Running now</span><span><i class="sw m-fail" aria-hidden="true"></i>Failed</span></div>
@@ -251,14 +269,20 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
     </div>
     <div class="scroll"><div class="river">
       <div class="names" id="r-names"></div>
-      <div class="body edge"><div id="turns" role="group" aria-label="Turns"></div><div id="r-lanes"></div><div id="ctx" role="img"></div><span id="band" aria-hidden="true"></span></div>
-      <span></span><div class="axis" id="r-axis"></div>
+      <div class="body edge"><div id="turns" role="group" aria-label="Turns"></div><div id="r-lanes"></div><div id="ctx" role="img"></div><span id="band" aria-hidden="true"></span><div id="r-breaks" class="brks" aria-hidden="true"></div></div>
+      <span></span><div><div class="axis" id="r-axis"></div><div class="axis abs sm" id="r-cuts" hidden></div></div>
+      <div class="names" style="justify-content:center;gap:4px"><span style="height:auto">Range</span><button class="btn xs" id="zoom-all" type="button" style="padding:0 8px;align-self:flex-start" hidden>Show all</button></div>
+      <div id="brush" role="group" aria-label="Range of the session shown above. Drag a handle to change it, drag the range to move it.">
+        <div class="bm" aria-hidden="true"></div><span class="bd l" aria-hidden="true"></span><span class="bd r" aria-hidden="true"></span>
+        <div class="bw"><button type="button" class="bh a" role="slider" aria-valuemin="0" aria-valuemax="100"></button><button type="button" class="bh b" role="slider" aria-valuemin="0" aria-valuemax="100"></button></div>
+        <span class="bl a" aria-hidden="true"></span><span class="bl b" aria-hidden="true"></span>
+      </div>
     </div></div>
   </section>
   <div class="row" style="align-items:flex-start">
     <section class="card" id="wf" aria-labelledby="wf-h">
       <div class="col"><h2 id="wf-h" class="num"></h2><span class="sub" id="wf-sub"></span></div>
-      <div class="scroll"><div style="min-width:640px"><div class="wfh"><span>Span</span><div class="axis" id="wf-axis"></div></div><div id="spans"></div></div></div>
+      <div class="scroll"><div style="min-width:640px"><div class="wfh"><span>Span</span><div class="axis" id="wf-axis"></div></div><div class="rows"><div id="spans"></div><div id="wf-breaks" class="brks" aria-hidden="true"></div></div></div></div>
     </section>
     <section class="card hot" id="detail" aria-labelledby="sp-h"></section>
   </div>

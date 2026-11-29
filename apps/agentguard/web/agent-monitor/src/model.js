@@ -33,7 +33,12 @@ const RANK = { session_start: 0, user_input: 1, tool_invoke: 2, permission_reque
 export const byTime = (a, b) => (a.ts - b.ts) || ((RANK[a.event_type] || 0) - (RANK[b.event_type] || 0));
 
 export class Fleet {
-  constructor() { this.sessions = new Map(); this.auto = 0; }
+  /**
+   * `floor` (epoch ms) splits the window: rows at or after it are held one by one; what lies before
+   * it is held as counts per bucket (`agg` of a session, `aggTools`, `aggLLM`), read from the server.
+   * `live` is set once the stored rows are in: a row that arrives afterwards always counts.
+   */
+  constructor() { this.sessions = new Map(); this.auto = 0; this.floor = 0; this.live = false; this.version = 0; this.aggTools = new Map(); this.aggLLM = new Map(); }
 
   get(r) {
     const id = r.session_id; if (!id) return null;
@@ -41,7 +46,7 @@ export class Fleet {
     if (!s) {
       s = { id, agentType: '', agent: 'Agent', host: '', cwd: '', name: sessionName(id), model: '', provider: '',
         startTs: 0, firstTs: 0, lastTs: 0, ended: false, turnEnded: false, waiting: null,
-        open: new Map(), tools: [], llm: [], llmKey: new Map(), prompts: [], events: [], ticks: [], seen: new Set(), compactions: [],
+        open: new Map(), tools: [], llm: [], llmKey: new Map(), prompts: [], events: [], ticks: [], seen: new Set(), compactions: [], agg: new Map(),
         ctx: 0, ctxTs: 0, ctxLimit: 200000 };
       this.sessions.set(id, s);
     }
@@ -129,7 +134,7 @@ export class Fleet {
     const side = r.side === 'true', key = ts + '|' + (side ? 1 : 0);
     let c = s.llmKey.get(key);
     if (!c) {
-      c = { key, ts, ms: 0, in: 0, out: 0, cr: 0, cw: 0, model: '', provider: '', side };
+      c = { key, ts, ms: 0, in: 0, out: 0, cr: 0, cw: 0, model: '', provider: '', side, live: this.live };
       s.llmKey.set(key, c);
       let i = s.llm.length; while (i > 0 && s.llm[i - 1].ts > ts) i--; // Claude Code sends a turn's calls together, after the turn
       s.llm.splice(i, 0, c);
@@ -141,6 +146,27 @@ export class Fleet {
     if (!side && ts >= s.ctxTs) { s.ctxTs = ts; s.ctx = contextOf(s, c); if (c.model) { s.model = c.model; s.provider = c.provider; } }
     if (!side && contextOf(s, c) > 200000) s.ctxLimit = 1000000; // the limit is not reported: 200k, then 1M once exceeded
     this.touch(s, ts); // a call reported late lies in the past and changes nothing here
+  }
+
+  /** One row of sessionBucketsSQL: what a session did in one bucket before `floor`. */
+  sessionBucket(r) {
+    const s = this.get({ session_id: r.session_id, agent_type: r.atype, agent_id: r.host, cwd: r.dir }); if (!s) return;
+    this.touch(s, Number(r.first_ts)); this.touch(s, Number(r.last_ts));
+    s.agg.set(Number(r.b), { events: Number(r.events) || 0, calls: Number(r.calls) || 0, fails: Number(r.fails) || 0 });
+  }
+  /** One row of toolBucketsSQL. The type comes from the name alone: the argument is not read for counts. */
+  toolBucket(r) {
+    const type = toolType(r.tool_name, '', r.atype), m = this.aggTools.get(type) || new Map();
+    m.set(Number(r.b), (m.get(Number(r.b)) || 0) + (Number(r.calls) || 0)); this.aggTools.set(type, m);
+  }
+  /** One row of llmBucketsSQL. */
+  llmBucket(r) { this.aggLLM.set(Number(r.b), { calls: Number(r.calls) || 0, tokens: Number(r.tokens) || 0, p50: Number(r.p50) || 0, timed: Number(r.timed) || 0 }); }
+  /** One row of contextSQL: the context window of a session's latest LLM call before `floor`. */
+  context(r) {
+    const s = this.get({ session_id: r.session_id, agent_type: r.atype }), ts = Number(r.last_ts) || 0; if (!s || !ts) return;
+    if (ts >= s.ctxTs) { s.ctxTs = ts; s.ctx = Number(r.ctx) || 0; if (r.model) { s.model = r.model; s.provider = r.provider || ''; } }
+    if (Number(r.top) > 200000) s.ctxLimit = 1000000;
+    if (!s.firstTs) this.touch(s, ts);
   }
 
   /** One row of hooksSQL. */
@@ -155,12 +181,13 @@ export class Fleet {
   closeOpen(s, ts) { for (const c of s.open.values()) { c.end = ts; c.ms = Math.max(0, ts - c.start); c.lost = true; } s.open.clear(); }
 
   /** Forget what lies before `cutoff` (the monitor keeps a window, not the history). */
-  prune(cutoff) {
+  prune(cutoff, size = BUCKET_MS) {
     for (const [id, s] of this.sessions) {
       if (s.lastTs < cutoff && !s.open.size) { this.sessions.delete(id); continue; }
       s.tools = s.tools.filter(c => !c.end || c.end >= cutoff);
       s.llm = s.llm.filter(c => { if (c.ts >= cutoff) return true; s.llmKey.delete(c.key); return false; });
       s.ticks = s.ticks.filter(t => t >= cutoff);
+      for (const b of s.agg.keys()) if ((b + 1) * size <= cutoff) s.agg.delete(b);
     }
   }
 }
@@ -181,6 +208,41 @@ export function stateOf(s, now) {
   return { state: 'Thinking', since: s.lastTs, detail: s.model || 'waiting for the model' };
 }
 export const isActive = st => st.state === 'Operating' || st.state === 'Thinking';
+
+/**
+ * Everything the fleet timeline shows, per bucket, for the `n` buckets of `size` ms that end with
+ * the one holding `now`: counts held per bucket (before `fleet.floor`) plus the rows held one by one.
+ * { all, calls, fails, llm, tok, lat (median per bucket), latN, act (sessions with events),
+ *   byAgent: Map(agent -> counts), byType: Map(type -> counts), bySession: Map(id -> { events, fails }) }
+ */
+export function fleetBuckets(fleet, now, n = BUCKETS, size = BUCKET_MS) {
+  const first = Math.floor(now / size) - n + 1, zero = () => new Array(n).fill(0), at = t => Math.floor(t / size) - first, ok = k => k >= 0 && k < n;
+  const B = { all: zero(), calls: zero(), fails: zero(), llm: zero(), tok: zero(), lat: zero(), latN: zero(), act: zero(), byAgent: new Map(), byType: new Map(), bySession: new Map() };
+  const lists = Array.from({ length: n }, () => []), type = t => { if (!B.byType.has(t)) B.byType.set(t, zero()); return B.byType.get(t); };
+  for (const s of fleet.sessions.values()) {
+    const mine = { events: zero(), fails: zero() }; B.bySession.set(s.id, mine);
+    if (!B.byAgent.has(s.agent)) B.byAgent.set(s.agent, zero());
+    const agent = B.byAgent.get(s.agent);
+    for (const [b, v] of s.agg) { const k = b - first; if (ok(k)) { mine.events[k] += v.events; mine.fails[k] += v.fails; B.calls[k] += v.calls; } }
+    for (const t of s.ticks) { const k = at(t); if (t >= fleet.floor && ok(k)) mine.events[k]++; }
+    for (const c of s.tools) {
+      let k = at(c.start); if (c.start >= fleet.floor && ok(k)) { B.calls[k]++; type(c.type)[k]++; }
+      k = at(c.end); if (c.ok === false && c.end >= fleet.floor && ok(k)) mine.fails[k]++;
+    }
+    for (const c of s.llm) { const k = at(c.ts); if ((c.ts >= fleet.floor || c.live) && ok(k)) { B.llm[k]++; B.tok[k] += newTokens(c); if (c.ms) lists[k].push(c.ms); } }
+    for (let k = 0; k < n; k++) { const e = mine.events[k]; if (e) { B.all[k] += e; agent[k] += e; B.act[k]++; } B.fails[k] += mine.fails[k]; }
+  }
+  for (const [t, m] of fleet.aggTools) for (const [b, v] of m) { const k = b - first; if (ok(k)) type(t)[k] += v; }
+  for (const [b, v] of fleet.aggLLM) { const k = b - first; if (ok(k)) { B.llm[k] += v.calls; B.tok[k] += v.tokens; if (v.timed) { B.lat[k] = v.p50; B.latN[k] = v.timed; } } }
+  for (let k = 0; k < n; k++) if (lists[k].length) { B.lat[k] = median(lists[k]); B.latN[k] = lists[k].length; } // a bucket is either counted by the server or held as rows
+  return B;
+}
+/** Median of bucket medians, each weighted by its number of calls: the window's p50 without holding every call. */
+export function weightedMedian(values, weights) {
+  const v = values.map((x, i) => [x, weights[i]]).filter(x => x[1] > 0).sort((a, b) => a[0] - b[0]), half = v.reduce((a, x) => a + x[1], 0) / 2;
+  let acc = 0; for (const [x, w] of v) { acc += w; if (acc >= half) return x; }
+  return 0;
+}
 
 /** Counts per bucket for the `n` buckets that end with the one holding `now`. */
 export function buckets(times, now, n = BUCKETS, size = BUCKET_MS) {

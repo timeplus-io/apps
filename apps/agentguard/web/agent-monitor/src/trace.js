@@ -2,6 +2,7 @@
 import { $, txt, attr, cls, sty, html, keyed, el, CHEV } from './dom.js';
 import { esc, mmss, dur, clock, tok, num, pct, short } from './fmt.js';
 import { stateOf, turnsOf, spansOf, foldRows, contextOf, sortTypes } from './model.js';
+import { timeScale } from './scale.js';
 
 const ST = { 'Operating': 'st-op', 'Thinking': 'st-th', 'Waiting on user': 'st-wa', 'Idle': 'st-id' };
 const markClass = sp => sp.kind === 'llm' ? 'm-llm' : sp.running ? 'm-run' : sp.failed ? 'm-fail' : 'm-tool';
@@ -45,12 +46,51 @@ export function detailOf(row, s, ctx) {
     outLabel: 'tool_result', output: sp.running ? 'Waiting for the call to return…' : done ? cut(done.tool_result, done.result_chars) || '(empty)' : c.lost ? 'The call did not report a result.' : d.done ? '(not stored)' : wait };
 }
 
+/** The cut stretches of a scale as strips over a plot, and their lengths for the axis row. */
+const strips = sc => sc.breaks.map(b => `<i class="brk" style="left:${pct(b.left)};width:${pct(b.width)}" title="Nothing for ${dur(b.to - b.from)}"></i>`).join('');
+/** The length is written where there is room for it; a cut that is close to the previous label shows the mark alone. */
+const cutLabels = sc => { let last = -1; return sc.breaks.map(b => {
+  const x = b.left + b.width / 2, room = x - last > 0.1 && x > 0.06 && x < 0.9; if (room) last = x;
+  return `<span class="gp" style="left:${pct(x)}" title="Nothing for ${dur(b.to - b.from)}">⋯${room ? ' ' + dur(b.to - b.from) : ''}</span>`;
+}).join(''); };
+
 export function createTrace(ui) {
   const det = $('detail');
   det.innerHTML = `<div class="col" style="gap:4px"><span class="eyebrow">Span detail</span><h2 id="sp-h"></h2><span class="status" data-p="status"></span></div><dl data-p="fields"></dl>` +
     `<div class="col" style="gap:6px"><span class="lbl" data-p="inl"></span><pre data-p="in"></pre></div><div class="col" style="gap:6px"><span class="lbl" data-p="outl"></span><pre data-p="out"></pre></div><p class="sub" style="margin:0" data-p="src"></p>`;
   const P = {}; det.querySelectorAll('[data-p]').forEach(n => { P[n.dataset.p] = n; });
   $('r-names').addEventListener('click', e => { if (e.target.closest('[data-act]')) ui.toggle('openTools'); });
+
+  // ---- range slider under the whole-session view (issue #94) ----
+  // `ui.view` is the selected range as { a, b } in epoch ms; b = null follows the end of the session,
+  // and view = null shows all of it. Positions on the strip are those of the overview scale `ov`.
+  const brush = $('brush'), B = { marks: brush.querySelector('.bm'), l: brush.querySelector('.bd.l'), r: brush.querySelector('.bd.r'), w: brush.querySelector('.bw'),
+    a: brush.querySelector('.bh.a'), b: brush.querySelector('.bh.b'), la: brush.querySelector('.bl.a'), lb: brush.querySelector('.bl.b') };
+  let ov = null, pa = 0, pb = 1; const MIN = 0.012;
+  const setRange = (x, y) => { // positions 0..1 on the strip
+    x = Math.max(0, Math.min(1 - MIN, x)); y = Math.max(x + MIN, Math.min(1, y));
+    ui.view = x <= 0.001 && y >= 0.999 ? null : { a: ov.inv(x), b: y >= 0.999 ? null : ov.inv(y) };
+    ui.redraw();
+  };
+  const drag = (node, move) => node.addEventListener('pointerdown', e => {
+    if (!ov || e.button) return;
+    e.preventDefault(); e.stopPropagation(); node.setPointerCapture(e.pointerId); node.focus && node.focus();
+    const box = brush.getBoundingClientRect(), at = ev => (ev.clientX - box.left) / box.width, x0 = at(e), a0 = pa, b0 = pb;
+    const on = ev => move(at(ev), x0, a0, b0), off = () => { node.removeEventListener('pointermove', on); node.removeEventListener('pointerup', off); node.removeEventListener('pointercancel', off); };
+    node.addEventListener('pointermove', on); node.addEventListener('pointerup', off); node.addEventListener('pointercancel', off);
+  });
+  drag(B.a, x => setRange(Math.min(x, pb - MIN), pb));
+  drag(B.b, x => setRange(pa, Math.max(x, pa + MIN)));
+  drag(B.w, (x, x0, a0, b0) => { const w = b0 - a0, a = Math.max(0, Math.min(1 - w, a0 + x - x0)); setRange(a, a + w); }); // move the window, keep its length
+  const keys = (node, end) => node.addEventListener('keydown', e => {
+    const step = (e.shiftKey ? 0.1 : 0.01) * (e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : 0);
+    if (!ov || (!step && e.key !== 'Home' && e.key !== 'End')) return;
+    e.preventDefault();
+    if (end === 'a') setRange(e.key === 'Home' ? 0 : e.key === 'End' ? pb - MIN : Math.min(pa + step, pb - MIN), pb);
+    else setRange(pa, e.key === 'End' ? 1 : e.key === 'Home' ? pa + MIN : Math.max(pb + step, pa + MIN));
+  });
+  keys(B.a, 'a'); keys(B.b, 'b');
+  $('zoom-all').onclick = () => { ui.view = null; ui.redraw(); };
 
   function render(s, now, db) {
     for (const id of ['river-h', 't-now', 't-meta', 'wf-h', 'wf-sub']) $(id).hidden = !s;
@@ -63,36 +103,74 @@ export function createTrace(ui) {
       `${s.prompts.length} turns · ${s.tools.length} tool calls · ${s.llm.length} LLM calls`].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join(''));
 
     // ---- whole session
-    const still = !s.ended && !ui.end, T0 = turns[0].start, T1 = Math.max(T0 + 1000, s.ended ? s.lastTs : now), W = T1 - T0, at = t => pct((t - T0) / W), wide = (a, b) => pct((b - a) / W);
-    txt($('river-h'), `Whole session, ${clock(T0, false)} to ${still ? 'now' : clock(T1, false)}`);
+    const still = !s.ended, T0 = turns[0].start, T1 = Math.max(T0 + 1000, s.ended ? s.lastTs : now);
+    // what counts as activity: prompts, LLM calls, tool calls, and the model working right now
+    const busy = s.prompts.map(p => [p.ts, p.ts]).concat(s.llm.map(c => [c.ts - c.ms, c.ts]), s.tools.map(c => [c.start, c.end || now]), s.prompts.filter(p => p.replyTs).map(p => [p.replyTs, p.replyTs]));
+    if (st.state === 'Thinking') busy.push([st.since, now]);
+    ov = timeScale(T0, T1, busy, ui.compact); // the whole session: the scale of the slider, and of the lanes when nothing is selected
+    // the selected range [V0, V1]; its right end follows the session while the handle rests at the end
+    let V0 = T0, V1 = T1;
+    if (ui.view) { V0 = Math.max(T0, Math.min(ui.view.a, T1 - 1000)); V1 = ui.view.b == null ? T1 : Math.max(V0 + 1000, Math.min(ui.view.b, T1)); }
+    const zoomed = V0 > T0 || V1 < T1, toEnd = V1 >= T1, inView = (a, b = a) => b >= V0 && a <= V1;
+    // a pause that is small against the session can be large against the selected range, so the range is cut on its own
+    const sc = zoomed ? timeScale(V0, V1, busy.filter(([a, b]) => inView(a, b)).map(([a, b]) => [Math.max(a, V0), Math.min(b, V1)]), ui.compact) : ov;
+    const at = t => pct(sc.pos(t)), wide = (a, b) => pct(sc.pos(b) - sc.pos(a));
+    const endText = still && toEnd ? 'now' : clock(V1, false);
+    txt($('river-h'), (zoomed ? `Part of the session, ${clock(V0, false)} to ${endText}` : `Whole session, ${clock(T0, false)} to ${endText}`) + (sc.breaks.length ? ` · ${sc.breaks.length} idle ${sc.breaks.length === 1 ? 'stretch' : 'stretches'} cut` : ''));
     const cur = turns.find(t => t.n === ui.turn) || turns[turns.length - 1], isLast = cur === turns[turns.length - 1];
-    keyed($('turns'), turns, t => t.n, t => { const b = el('<button type="button"></button>'); b.onclick = () => ui.pickTurn(t.n); return b; }, (b, t) => {
-      const share = (t.end - t.start) / W;
-      sty(b, 'flex', `${Math.max(1, Math.round(share * 10000))} 1 0`); txt(b, share > 0.03 ? (t.n || '·') : '');
+    keyed($('turns'), turns.filter(t => t.end > V0 && t.start < V1), t => t.n, t => { const b = el('<button type="button"></button>'); b.onclick = () => ui.pickTurn(t.n); return b; }, (b, t) => {
+      const share = sc.pos(Math.min(t.end, V1)) - sc.pos(Math.max(t.start, V0));
+      sty(b, 'flex', `${Math.max(1, Math.round(share * 10000))} 1 0`); txt(b, share > 0.025 ? (t.n || '·') : '');
       attr(b, 'aria-pressed', t === cur); attr(b, 'aria-label', (t.n ? 'Turn ' + t.n : 'Before the first prompt') + (t === turns[turns.length - 1] && !s.ended ? ', latest' : ''));
       attr(b, 'title', t.prompt ? `Turn ${t.n}: ${short(t.prompt.text, 120)}` : 'Before the first prompt in the loaded range');
     });
-    const lanes = { user: s.prompts.map(p => `<i class="m-tool" style="left:${at(p.ts)}"></i>`).join(''), llm: s.llm.map(c => `<i class="m-llm" style="left:${at(c.ts - c.ms)};width:${wide(c.ts - c.ms, c.ts)}"></i>`).join('') };
+    const llmMark = c => `<i class="m-llm" style="left:${at(c.ts - c.ms)};width:${wide(c.ts - c.ms, c.ts)}"></i>`, toolClass = c => !c.end ? 'm-run' : c.ok === false ? 'm-fail' : 'm-tool';
+    const lanes = { user: s.prompts.filter(p => inView(p.ts)).map(p => `<i class="m-tool" style="left:${at(p.ts)}"></i>`).join(''), llm: s.llm.filter(c => inView(c.ts - c.ms, c.ts)).map(llmMark).join('') };
     const byType = new Map();
-    for (const c of s.tools) byType.set(c.type, (byType.get(c.type) || '') + `<i class="${!c.end ? 'm-run' : c.ok === false ? 'm-fail' : 'm-tool'}" style="left:${at(c.start)};width:${wide(c.start, c.end || now)}"></i>`);
+    for (const c of s.tools) if (inView(c.start, c.end || now)) byType.set(c.type, (byType.get(c.type) || '') + `<i class="${toolClass(c)}" style="left:${at(c.start)};width:${wide(c.start, c.end || now)}"></i>`);
     const types = ui.openTools ? sortTypes([...byType.keys()]) : [];
     html($('r-names'), `<span class="tt">Turns</span><span>User</span><span>LLM call</span><span><button class="btn xs" type="button" data-f="tools" data-act="openTools" aria-expanded="${ui.openTools}" title="Show or hide the breakdown by tool type">${CHEV}Tool call</button></span>` +
       types.map(t => `<span class="in"><span title="${esc(t)}">${esc(t)}</span></span>`).join('') + `<span class="cx2"><span>Context window</span><em>tokens, of ${tok(s.ctxLimit)}</em></span>`);
     html($('r-lanes'), [lanes.user, lanes.llm, [...byType.values()].join(''), ...types.map(t => byType.get(t))].map(m => `<div class="rl" aria-hidden="true">${m}</div>`).join(''));
+    html($('r-breaks'), strips(sc));
     const main = s.llm.filter(c => !c.side), top = main.reduce((a, c) => Math.max(a, contextOf(s, c)), 0);
-    html($('ctx'), `<span class="lim"></span><span class="lt">${tok(s.ctxLimit)} limit</span>` + main.map(c => { const v = contextOf(s, c) / s.ctxLimit; return `<i${v > 0.8 ? ' class="hi"' : ''} style="left:${at(c.ts)};height:${pct(v)}"></i>`; }).join('') +
-      s.compactions.filter(t => t >= T0).map(t => `<i class="cp" style="left:${at(t)}" title="Compaction at ${clock(t)}"></i>`).join('') + (s.ctx ? `<span class="cur" style="bottom:${pct(Math.min(0.85, s.ctx / s.ctxLimit))}">${tok(s.ctx)}</span>` : ''));
+    html($('ctx'), `<span class="lim"></span><span class="lt">${tok(s.ctxLimit)} limit</span>` + main.filter(c => inView(c.ts)).map(c => { const v = contextOf(s, c) / s.ctxLimit; return `<i${v > 0.8 ? ' class="hi"' : ''} style="left:${at(c.ts)};height:${pct(v)}"></i>`; }).join('') +
+      s.compactions.filter(t => inView(t)).map(t => `<i class="cp" style="left:${at(t)}" title="Compaction at ${clock(t)}"></i>`).join('') + (s.ctx && toEnd ? `<span class="cur" style="bottom:${pct(Math.min(0.85, s.ctx / s.ctxLimit))}">${tok(s.ctx)}</span>` : ''));
     attr($('ctx'), 'aria-label', main.length ? `Context window per LLM call: highest ${tok(top)}, now ${tok(s.ctx)} of ${tok(s.ctxLimit)}` + (s.compactions.length ? `, compacted ${s.compactions.length} times` : '') : 'No LLM calls reported yet');
-    sty($('band'), 'left', at(cur.start)); sty($('band'), 'width', wide(cur.start, Math.min(cur.end, T1)));
-    html($('r-axis'), [0, 0.2, 0.4, 0.6, 0.8].map(f => `<span>${clock(T0 + W * f, false)}</span>`).join('') + (still ? '<span class="n">now</span>' : `<span>${clock(T1, false)}</span>`));
+    const band = $('band'); band.hidden = !(cur.end > V0 && cur.start < V1);
+    sty(band, 'left', at(Math.max(cur.start, V0))); sty(band, 'width', wide(Math.max(cur.start, V0), Math.min(cur.end, V1)));
+    const ax = $('r-axis'), endLabel = still && toEnd ? '<span class="n">now</span>' : `<span${sc.breaks.length ? ' class="n"' : ''}>${clock(V1, V1 - V0 < 600000)}</span>`;
+    cls(ax, 'abs', sc.breaks.length > 0);
+    if (!sc.breaks.length) html(ax, [0, 0.2, 0.4, 0.6, 0.8].map(f => `<span>${clock(V0 + (V1 - V0) * f, V1 - V0 < 600000)}</span>`).join('') + endLabel);
+    else { // a cut axis has no even steps: the clock time where each stretch starts, and the length of each cut
+      let last = -1; const out = [];
+      for (const r of sc.runs) if (r.left - last > 0.07 && r.left < 0.93) { last = r.left; out.push(`<span style="left:${pct(r.left)}">${clock(r.from, false)}</span>`); }
+      html(ax, out.join('') + endLabel);
+    }
+    html($('r-cuts'), cutLabels(sc)); $('r-cuts').hidden = !sc.breaks.length;
+
+    // the slider: the whole session small, and the selected range on it
+    pa = zoomed ? ov.pos(V0) : 0; pb = zoomed && !toEnd ? ov.pos(V1) : 1;
+    html(B.marks, s.llm.map(c => `<i class="m-llm" style="left:${pct(ov.pos(c.ts - c.ms))};width:${pct(ov.pos(c.ts) - ov.pos(c.ts - c.ms))}"></i>`).join('') +
+      s.tools.map(c => `<i class="${toolClass(c)}" style="left:${pct(ov.pos(c.start))};width:${pct(ov.pos(c.end || now) - ov.pos(c.start))}"></i>`).join('') + strips(ov));
+    sty(B.l, 'width', pct(pa)); sty(B.r, 'left', pct(pb)); sty(B.w, 'left', pct(pa)); sty(B.w, 'width', pct(pb - pa));
+    const ta = clock(V0, false), tb = still && toEnd ? 'now' : clock(V1, false);
+    txt(B.la, ta); txt(B.lb, tb); cls(B.la, 'in', pa < 0.07); cls(B.lb, 'in', pb > 0.93);
+    sty(B.la, 'right', pct(1 - pa)); sty(B.lb, 'left', pct(pb));
+    for (const [h, p, t, name] of [[B.a, pa, ta, 'Start of the range'], [B.b, pb, tb, 'End of the range']]) { attr(h, 'aria-valuenow', Math.round(p * 100)); attr(h, 'aria-valuetext', t); attr(h, 'aria-label', name); }
+    $('zoom-all').hidden = !zoomed;
 
     // ---- turn waterfall
     const spans = spansOf(s, cur, now, isLast), rows = foldRows(spans, ui.openGroups);
     const live = isLast && !s.ended && st.state !== 'Idle';
-    const t1 = Math.max(cur.start + 1000, live ? now : spans.reduce((a, x) => Math.max(a, x.end), cur.start)), span = t1 - cur.start, rel = t => (t - cur.start) / span;
+    const t1 = Math.max(cur.start + 1000, live ? now : spans.reduce((a, x) => Math.max(a, x.end), cur.start)), span = t1 - cur.start;
+    const wbusy = spans.map(x => [x.start, x.end]); if (live && st.state === 'Thinking') wbusy.push([st.since, now]);
+    const ws = timeScale(cur.start, t1, wbusy, ui.compact), rel = t => ws.pos(t);
     txt($('wf-h'), `${cur.n ? `Turn ${cur.n} of ${s.prompts.length}` : 'Before the first prompt'} · ${spans.length} spans in ${rows.length} lines · ${dur(span)}${live ? ' so far' : ''}`);
     txt($('wf-sub'), (cur.prompt ? `User asked: “${short(cur.prompt.text, 220)}” ` : '') + 'Select a span to inspect it. Three or more calls to the same tool in a row are folded into one line; select it to unfold.');
-    html($('wf-axis'), [0, 0.25, 0.5, 0.75, 1].map(f => `<span>${f ? dur(span * f) : '0'}</span>`).join(''));
+    const wa = $('wf-axis'); cls(wa, 'abs', ws.breaks.length > 0);
+    html(wa, ws.breaks.length ? `<span>0</span>${cutLabels(ws)}<span class="n">${dur(span)}</span>` : [0, 0.25, 0.5, 0.75, 1].map(f => `<span>${f ? dur(span * f) : '0'}</span>`).join(''));
+    html($('wf-breaks'), strips(ws));
     const selKey = rows.some(r => r.key === ui.spanKey) ? ui.spanKey : rows.length ? rows[rows.length - 1].key : null;
     const seg = x => `<i class="${markClass(x)}" style="left:${pct(rel(x.start))};width:${pct(rel(x.end) - rel(x.start))}"></i>`;
     keyed($('spans'), rows, r => r.key, r => {
