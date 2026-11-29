@@ -1,6 +1,6 @@
 // SQL for the three streaming queries that drive the view. Everything on screen comes from these.
 
-const ident = (s, what) => { if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(String(s))) throw new Error('Invalid ' + what + ': ' + s); return s; };
+export const ident = (s, what) => { if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(String(s))) throw new Error('Invalid ' + what + ': ' + s); return s; };
 
 /** WHERE fragment: backfill from `sinceMs` (epoch ms) if given, else from `minutes` ago, then keep streaming. */
 export function since(minutes, sinceMs) {
@@ -12,8 +12,8 @@ export function since(minutes, sinceMs) {
 // tool_input keys that best describe a call, in priority order.
 export const ARG_KEYS = ['command', 'file_path', 'notebook_path', 'pattern', 'url', 'query', 'skill', 'subagent_type', 'description', 'path', 'name', 'prompt'];
 // json_query() returns the object wrapped in an array ('[{...}]') on current Timeplus, so try both shapes.
-const jv = (col, k) => `if(json_value(${col}, '$.${k}') != '', json_value(${col}, '$.${k}'), json_value(${col}, '$[0].${k}'))`;
-const firstArg = col => 'multi_if(' + ARG_KEYS.map(k => `${jv(col, k)} != '', ${jv(col, k)}`).join(', ') + `, '')`;
+export const jv = (col, k) => `if(json_value(${col}, '$.${k}') != '', json_value(${col}, '$.${k}'), json_value(${col}, '$[0].${k}'))`;
+export const firstArg = col => 'multi_if(' + ARG_KEYS.map(k => `${jv(col, k)} != '', ${jv(col, k)}`).join(', ') + `, '')`;
 
 /** Normalized lifecycle events: sessions, prompts, tool calls, answers. */
 export function eventsSQL(db, minutes, sinceMs) {
