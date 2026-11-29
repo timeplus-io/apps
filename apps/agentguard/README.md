@@ -110,6 +110,10 @@ What to expect:
 
 Editing a dashboard: a column or bar chart with a series (`color`) must update by a key that is unique per row (`updateMode: "key"`, with `updateKey` naming a column made of x and series together), or it draws one series per bar and looks unstacked; the console's table shows the last `rowCount` rows of a result and opens at its last row, the controls of a row must fill it (a panel beside a narrower control row is lifted into it; a control can sit lower than the first row, as Turn does right above the steps panel it drives), and every control needs a default value. A selector takes its options from the first column of the query in its `viz_content`; the chosen text is put into the panel queries as it is, so the Session and Turn lists build each option without quote characters and the queries take the id as its last word. The two waterfalls are `grammar` charts: an interval mark with a start (`y`) and an end (`y1`) on a transposed coordinate, with the tooltip fields named in the spec. `make test` checks these.
 
+## Upgrading to 0.12.2
+
+A display change in the Agent Monitor: the **Tool call** lane label looks like the other lane labels, with a chevron in front that opens and closes its tool types ([#100](https://github.com/timeplus-io/apps/issues/100)).
+
 ## Upgrading to 0.12.1
 
 A display fix in the Agent Monitor: long field names in the span detail no longer run into their values ([#97](https://github.com/timeplus-io/apps/issues/97)).

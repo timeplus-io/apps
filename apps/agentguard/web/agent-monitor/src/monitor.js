@@ -26,7 +26,7 @@ function kindRow(base) {
     update(e, r) {
       const [k, body, right] = e._p;
       k.className = 'k' + (r.toggle ? ' t' : r.indent ? ' in' : ' p');
-      html(k, r.toggle ? `<button class="btn xs" type="button" data-f="${r.key}" data-act="${r.toggle}" aria-expanded="${r.open}" title="Show or hide the breakdown by tool type">${CHEV}${esc(r.label)}</button>` : `<span title="${esc(r.label)}">${esc(r.label)}</span>`);
+      html(k, r.toggle ? `<button class="lane-t" type="button" data-f="${r.key}" data-act="${r.toggle}" aria-expanded="${r.open}" title="Show or hide the breakdown by tool type">${CHEV}<span>${esc(r.label)}</span></button>` : `<span title="${esc(r.label)}">${esc(r.label)}</span>`);
       body.className = r.bodyClass; html(body, r.body);
       if (r.right === undefined) right.hidden = true; else txt(right, r.right);
     }
