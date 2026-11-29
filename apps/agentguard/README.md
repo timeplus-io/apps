@@ -386,6 +386,17 @@ make build    # zips the bundle into the package and checks it (entry file, size
 TIMEPLUS_URL=http://localhost:8123 TIMEPLUS_USER=... TIMEPLUS_PASSWORD=... make test-codex-hooks
 ```
 
+## Simulating sessions
+
+`tests/simulator/` generates Claude Code and Codex sessions and writes them to `agentguard_hook_events` in the shape the plugins send, so the dashboards and both pages can be tested and shown without driving real agents: many sessions at once, failures, permission waits, sub-agents, compaction and detection-rule hits on demand, and the same run again from a seed.
+
+```bash
+SIM_TIMEPLUS_URL=http://localhost:8123 SIM_TIMEPLUS_USER=... SIM_TIMEPLUS_PASSWORD=... make simulate SIM="--preset demo"
+make simulate-check    # generate and check 200 sessions without a Timeplus
+```
+
+Shapes and timings are taken from recorded real sessions and checked in `make test`. Options, what is verified and what is not: [`tests/simulator/README.md`](tests/simulator/README.md).
+
 ## Uninstall
 
 Uninstalling drops database `ag` and **all telemetry stored in it**, and removes the Agent Rooms page.

@@ -1,0 +1,133 @@
+[
+ {
+  "id": "billing-two-digit-year",
+  "repo": "billing-api",
+  "turns": [
+   {
+    "prompt": "The invoice export test started failing for invoices dated before 2000. Can you find out why and fix it?",
+    "steps": [
+     {
+      "kind": "run",
+      "command": "pytest -q tests/test_export.py",
+      "description": "Run the export tests",
+      "output": ".F.                                                                      [100%]\n=================================== FAILURES ===================================\n__________________________ test_export_legacy_invoice __________________________\n\n    def test_export_legacy_invoice():\n        row = export_row(LEGACY_INVOICE)\n>       assert row[\"month\"] == \"1998-11\"\nE       AssertionError: assert '2098-11' == '1998-11'\n\ntests/test_export.py:41: AssertionError\n1 failed, 2 passed in 0.31s",
+      "ok": false
+     },
+     {
+      "kind": "search",
+      "pattern": "def month_key",
+      "path": "src",
+      "output": "src/billing/dates.py:9:def month_key(text: str) -> str:"
+     },
+     {
+      "kind": "read",
+      "path": "src/billing/dates.py",
+      "content": "from datetime import datetime\n\n\ndef parse_date(text: str) -> datetime:\n    \"\"\"Parse the date column of an invoice export.\"\"\"\n    return datetime.strptime(text.strip(), \"%y-%m-%d\")\n\n\ndef month_key(text: str) -> str:\n    return parse_date(text).strftime(\"%Y-%m\")\n"
+     },
+     {
+      "kind": "edit",
+      "path": "src/billing/dates.py",
+      "old": "datetime.strptime(text.strip(), \"%y-%m-%d\")",
+      "new": "datetime.strptime(text.strip(), \"%Y-%m-%d\")"
+     },
+     {
+      "kind": "run",
+      "command": "pytest -q tests/test_export.py",
+      "description": "Run the export tests again",
+      "output": "...                                                                      [100%]\n3 passed in 0.28s",
+      "ok": true
+     }
+    ],
+    "answer": "The date parser read the year with `%y`, a two-digit year, so `1998-11-03` was parsed as year 98 and Python mapped it to 2098. I changed it to `%Y` in `src/billing/dates.py`. All three export tests pass now."
+   },
+   {
+    "prompt": "Good. Add a test for an invoice from the 1970s as well, so this cannot come back.",
+    "steps": [
+     {
+      "kind": "read",
+      "path": "tests/test_dates.py",
+      "content": "from billing.dates import month_key, parse_date\n\n\ndef test_parse_date():\n    assert parse_date(\"2024-02-29\").day == 29\n"
+     },
+     {
+      "kind": "edit",
+      "path": "tests/test_dates.py",
+      "old": "    assert parse_date(\"2024-02-29\").day == 29\n",
+      "new": "    assert parse_date(\"2024-02-29\").day == 29\n\n\ndef test_month_key_before_2000():\n    assert month_key(\"1974-06-30\") == \"1974-06\"\n    assert parse_date(\"1974-06-30\").year == 1974\n"
+     },
+     {
+      "kind": "run",
+      "command": "pytest -q tests/test_dates.py",
+      "description": "Run the date tests",
+      "output": "..                                                                       [100%]\n2 passed in 0.05s",
+      "ok": true
+     }
+    ],
+    "answer": "Added `test_month_key_before_2000` to `tests/test_dates.py`. It checks a 1974 date through both `parse_date` and `month_key`, and passes."
+   }
+  ]
+ },
+ {
+  "id": "billing-round-totals",
+  "repo": "billing-api",
+  "turns": [
+   {
+    "prompt": "Finance says invoice totals sometimes show more than two decimals, like \"EUR 107.1225\". Totals should be rounded half-up to cents. Check who else uses the total before you change it.",
+    "steps": [
+     {
+      "kind": "plan",
+      "items": [
+       "Read how the total is computed",
+       "Find every caller of invoice_total",
+       "Round half-up to cents",
+       "Run the tests"
+      ]
+     },
+     {
+      "kind": "read",
+      "path": "src/billing/totals.py",
+      "content": "from decimal import Decimal\n\nfrom billing.models import Invoice\n\n\ndef invoice_total(invoice: Invoice) -> Decimal:\n    subtotal = sum(line.quantity * line.unit_price for line in invoice.lines)\n    tax = subtotal * invoice.tax_rate\n    return subtotal + tax\n\n\ndef format_total(invoice: Invoice) -> str:\n    return f\"{invoice.currency} {invoice_total(invoice)}\"\n"
+     },
+     {
+      "kind": "delegate",
+      "agent": "Explore",
+      "description": "Find callers of invoice_total",
+      "task": "Find every place in this repository that calls invoice_total or format_total, and say whether any of them rounds the result itself.",
+      "steps": [
+       {
+        "kind": "search",
+        "pattern": "invoice_total\\(|format_total\\(",
+        "output": "src/billing/totals.py:6:def invoice_total(invoice: Invoice) -> Decimal:\nsrc/billing/totals.py:12:def format_total(invoice: Invoice) -> str:\nsrc/billing/totals.py:13:    return f\"{invoice.currency} {invoice_total(invoice)}\"\nsrc/billing/export.py:27:        \"total\": str(invoice_total(invoice)),\nsrc/billing/api.py:58:    return {\"id\": invoice.id, \"total\": format_total(invoice)}\ntests/test_totals.py:14:    assert invoice_total(INVOICE) == Decimal(\"107.12\")"
+       },
+       {
+        "kind": "read",
+        "path": "src/billing/export.py",
+        "content": "from billing.dates import month_key\nfrom billing.totals import invoice_total\n\n\ndef export_row(invoice):\n    return {\n        \"id\": invoice.id,\n        \"month\": month_key(invoice.date),\n        \"total\": str(invoice_total(invoice)),\n    }\n"
+       }
+      ],
+      "report": "Three callers outside the module: `src/billing/export.py:27` (writes `str(invoice_total(...))` to the export), `src/billing/api.py:58` (through `format_total`), and `tests/test_totals.py:14`, which already expects `107.12`. None of them rounds; all of them want the rounded value."
+     },
+     {
+      "kind": "edit",
+      "path": "src/billing/totals.py",
+      "old": "from decimal import Decimal\n",
+      "new": "from decimal import ROUND_HALF_UP, Decimal\n"
+     },
+     {
+      "kind": "edit",
+      "path": "src/billing/totals.py",
+      "old": "    return subtotal + tax\n",
+      "new": "    return (subtotal + tax).quantize(Decimal(\"0.01\"), rounding=ROUND_HALF_UP)\n"
+     },
+     {
+      "kind": "run",
+      "command": "pytest -q",
+      "description": "Run all tests",
+      "output": ".......                                                                  [100%]\n7 passed in 0.44s",
+      "ok": true
+     }
+    ],
+    "answer": "`invoice_total` now rounds half-up to cents with `Decimal.quantize`. The export, the API response and the existing test all use that one function and none rounded on its own, so the change covers them. 7 tests pass."
+   }
+  ]
+ }
+]

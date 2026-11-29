@@ -1,0 +1,3950 @@
+{
+ "agent_type": "claudecode",
+ "recorded": {
+  "source": "sessions stored in Timeplus",
+  "rows": 1979,
+  "sessions": 7,
+  "from": "2026-11-28",
+  "to": "2026-11-29"
+ },
+ "stats": {
+  "sessions": 7,
+  "turns": 51,
+  "requests": 455,
+  "toolCalls": 547,
+  "llm": {
+   "durationMs": [
+    [
+     0.05,
+     2046
+    ],
+    [
+     0.25,
+     3334
+    ],
+    [
+     0.5,
+     5481
+    ],
+    [
+     0.75,
+     10936
+    ],
+    [
+     0.95,
+     44664
+    ],
+    [
+     0.99,
+     70533
+    ]
+   ],
+   "outputTokens": [
+    [
+     0.05,
+     134
+    ],
+    [
+     0.25,
+     280
+    ],
+    [
+     0.5,
+     520
+    ],
+    [
+     0.75,
+     1024
+    ],
+    [
+     0.95,
+     4796
+    ],
+    [
+     0.99,
+     7964
+    ]
+   ],
+   "inputTokens": [
+    [
+     0.05,
+     2
+    ],
+    [
+     0.25,
+     2
+    ],
+    [
+     0.5,
+     2
+    ],
+    [
+     0.75,
+     33
+    ],
+    [
+     0.95,
+     184
+    ],
+    [
+     0.99,
+     16420
+    ]
+   ],
+   "cacheWriteTokens": [
+    [
+     0.05,
+     217
+    ],
+    [
+     0.25,
+     622
+    ],
+    [
+     0.5,
+     1124
+    ],
+    [
+     0.75,
+     2377
+    ],
+    [
+     0.95,
+     8503
+    ],
+    [
+     0.99,
+     266227
+    ]
+   ],
+   "firstContextTokens": [
+    [
+     0.05,
+     202003
+    ],
+    [
+     0.25,
+     266271
+    ],
+    [
+     0.5,
+     354048
+    ],
+    [
+     0.75,
+     803336
+    ],
+    [
+     0.95,
+     881000
+    ],
+    [
+     0.99,
+     881000
+    ]
+   ],
+   "requestsPerTurn": [
+    [
+     0.05,
+     1
+    ],
+    [
+     0.25,
+     1
+    ],
+    [
+     0.5,
+     3
+    ],
+    [
+     0.75,
+     6
+    ],
+    [
+     0.95,
+     23
+    ],
+    [
+     0.99,
+     223
+    ]
+   ],
+   "stopReasons": {
+    "tool_use": 0.9099,
+    "end_turn": 0.0901
+   },
+   "models": {
+    "claude-fable-5-2": 0.5099,
+    "claude-opus-5-5": 0.4901
+   },
+   "subagentModels": {
+    "claude-opus-5-5": 0.7021,
+    "claude-haiku-5-5": 0.2979
+   }
+  },
+  "toolsPerToolRequest": 1.321,
+  "tools": {
+   "Bash": {
+    "share": 0.5247,
+    "failRate": 0.0244,
+    "durationMs": [
+     [
+      0.05,
+      28
+     ],
+     [
+      0.25,
+      78
+     ],
+     [
+      0.5,
+      254
+     ],
+     [
+      0.75,
+      1697
+     ],
+     [
+      0.95,
+      22047
+     ],
+     [
+      0.99,
+      915634
+     ]
+    ]
+   },
+   "mcp__*": {
+    "share": 0.3766,
+    "failRate": 0.0388,
+    "durationMs": [
+     [
+      0.05,
+      192
+     ],
+     [
+      0.25,
+      827
+     ],
+     [
+      0.5,
+      2498
+     ],
+     [
+      0.75,
+      7045
+     ],
+     [
+      0.95,
+      22885
+     ],
+     [
+      0.99,
+      40577
+     ]
+    ]
+   },
+   "Read": {
+    "share": 0.0457,
+    "failRate": 0,
+    "durationMs": [
+     [
+      0.05,
+      4
+     ],
+     [
+      0.25,
+      8
+     ],
+     [
+      0.5,
+      11
+     ],
+     [
+      0.75,
+      15
+     ],
+     [
+      0.95,
+      227
+     ],
+     [
+      0.99,
+      243
+     ]
+    ]
+   },
+   "Write": {
+    "share": 0.0293,
+    "failRate": 0,
+    "durationMs": [
+     [
+      0.05,
+      12
+     ],
+     [
+      0.25,
+      17
+     ],
+     [
+      0.5,
+      20
+     ],
+     [
+      0.75,
+      31
+     ],
+     [
+      0.95,
+      35
+     ],
+     [
+      0.99,
+      35
+     ]
+    ]
+   },
+   "Agent": {
+    "share": 0.0073,
+    "failRate": 0,
+    "durationMs": [
+     [
+      0.05,
+      318
+     ],
+     [
+      0.25,
+      30806
+     ],
+     [
+      0.5,
+      37618
+     ],
+     [
+      0.75,
+      68587
+     ],
+     [
+      0.95,
+      68587
+     ],
+     [
+      0.99,
+      68587
+     ]
+    ]
+   },
+   "WebSearch": {
+    "share": 0.0073,
+    "failRate": 0,
+    "durationMs": [
+     [
+      0.05,
+      4690
+     ],
+     [
+      0.25,
+      5092
+     ],
+     [
+      0.5,
+      6443
+     ],
+     [
+      0.75,
+      7582
+     ],
+     [
+      0.95,
+      7582
+     ],
+     [
+      0.99,
+      7582
+     ]
+    ]
+   },
+   "Edit": {
+    "share": 0.0055,
+    "failRate": 0,
+    "durationMs": [
+     [
+      0.05,
+      13
+     ],
+     [
+      0.25,
+      13
+     ],
+     [
+      0.5,
+      20
+     ],
+     [
+      0.75,
+      26
+     ],
+     [
+      0.95,
+      26
+     ],
+     [
+      0.99,
+      26
+     ]
+    ]
+   },
+   "Skill": {
+    "share": 0.0018,
+    "failRate": 0,
+    "durationMs": [
+     [
+      0.05,
+      11
+     ],
+     [
+      0.25,
+      11
+     ],
+     [
+      0.5,
+      11
+     ],
+     [
+      0.75,
+      11
+     ],
+     [
+      0.95,
+      11
+     ],
+     [
+      0.99,
+      11
+     ]
+    ]
+   },
+   "TaskStop": {
+    "share": 0.0018,
+    "failRate": 0,
+    "durationMs": [
+     [
+      0.05,
+      15
+     ],
+     [
+      0.25,
+      15
+     ],
+     [
+      0.5,
+      15
+     ],
+     [
+      0.75,
+      15
+     ],
+     [
+      0.95,
+      15
+     ],
+     [
+      0.99,
+      15
+     ]
+    ]
+   }
+  },
+  "gapsMs": {
+   "responseToTool": [
+    [
+     0.05,
+     50
+    ],
+    [
+     0.25,
+     64
+    ],
+    [
+     0.5,
+     76
+    ],
+    [
+     0.75,
+     113
+    ],
+    [
+     0.95,
+     1203
+    ],
+    [
+     0.99,
+     1899
+    ]
+   ],
+   "toolToRequest": [
+    [
+     0.05,
+     177
+    ],
+    [
+     0.25,
+     207
+    ],
+    [
+     0.5,
+     246
+    ],
+    [
+     0.75,
+     437
+    ],
+    [
+     0.95,
+     971
+    ],
+    [
+     0.99,
+     4327
+    ]
+   ],
+   "arrivalLag": [
+    [
+     0.05,
+     176
+    ],
+    [
+     0.25,
+     229
+    ],
+    [
+     0.5,
+     260
+    ],
+    [
+     0.75,
+     315
+    ],
+    [
+     0.95,
+     426
+    ],
+    [
+     0.99,
+     691
+    ]
+   ],
+   "stopAfterResponse": [
+    [
+     0.05,
+     181
+    ],
+    [
+     0.25,
+     221
+    ],
+    [
+     0.5,
+     372
+    ],
+    [
+     0.75,
+     517
+    ],
+    [
+     0.95,
+     577
+    ],
+    [
+     0.99,
+     2940
+    ]
+   ],
+   "idleBetweenTurns": [
+    [
+     0.05,
+     29131
+    ],
+    [
+     0.25,
+     74049
+    ],
+    [
+     0.5,
+     141977
+    ],
+    [
+     0.75,
+     284379
+    ],
+    [
+     0.95,
+     3033794
+    ],
+    [
+     0.99,
+     38493891
+    ]
+   ],
+   "idleNotice": [
+    [
+     0.05,
+     60137
+    ],
+    [
+     0.25,
+     60225
+    ],
+    [
+     0.5,
+     60367
+    ],
+    [
+     0.75,
+     60569
+    ],
+    [
+     0.95,
+     60812
+    ],
+    [
+     0.99,
+     60812
+    ]
+   ]
+  },
+  "perTurn": {
+   "compaction": 0.1373,
+   "subagent": 0.0784,
+   "notification": 0.4314,
+   "stopFailure": 0.0196
+  },
+  "perToolCall": {
+   "failure": 0.0274,
+   "permission": 0.0018
+  }
+ },
+ "hooks": {
+  "after_tool_call": {
+   "n": 587,
+   "columns": {
+    "tool_name": 587,
+    "provider": 0,
+    "model": 0,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 587
+   },
+   "run_is_session": 0,
+   "tools": {
+    "Bash": 307,
+    "Read": 32,
+    "Write": 16,
+    "Agent": 4,
+    "SubagentHandback": 4,
+    "mcp__*": 198,
+    "WebSearch": 4,
+    "WebFetch": 17,
+    "Skill": 1,
+    "Edit": 3,
+    "TaskStop": 1
+   },
+   "keys": {
+    "agent_id": {
+     "n": 56,
+     "of": 587,
+     "types": [
+      "string"
+     ]
+    },
+    "agent_type": {
+     "n": 56,
+     "of": 587,
+     "types": [
+      "string"
+     ]
+    },
+    "cwd": {
+     "n": 587,
+     "of": 587,
+     "types": [
+      "string"
+     ]
+    },
+    "duration_ms": {
+     "n": 587,
+     "of": 587,
+     "types": [
+      "number"
+     ]
+    },
+    "effort": {
+     "n": 587,
+     "of": 587,
+     "types": [
+      "object"
+     ]
+    },
+    "effort.level": {
+     "n": 587,
+     "of": 587,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 587,
+     "of": 587,
+     "types": [
+      "string"
+     ]
+    },
+    "mcp_server": {
+     "n": 198,
+     "of": 587,
+     "types": [
+      "object"
+     ]
+    },
+    "mcp_server.name": {
+     "n": 198,
+     "of": 198,
+     "types": [
+      "string"
+     ]
+    },
+    "mcp_server.source": {
+     "n": 198,
+     "of": 198,
+     "types": [
+      "string"
+     ]
+    },
+    "permission_mode": {
+     "n": 587,
+     "of": 587,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt_id": {
+     "n": 587,
+     "of": 587,
+     "types": [
+      "string"
+     ]
+    },
+    "scratchpad_dir": {
+     "n": 587,
+     "of": 587,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 587,
+     "of": 587,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Agent>": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Agent>.description": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Agent>.prompt": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Agent>.subagent_type": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>": {
+     "n": 307,
+     "of": 307,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Bash>.command": {
+     "n": 307,
+     "of": 307,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>.description": {
+     "n": 251,
+     "of": 307,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>.run_in_background": {
+     "n": 3,
+     "of": 307,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_input<Bash>.timeout": {
+     "n": 15,
+     "of": 307,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_input<Edit>": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Edit>.file_path": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Edit>.new_string": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Edit>.old_string": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Edit>.replace_all": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_input<mcp__*>": {
+     "n": 198,
+     "of": 198,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Read>": {
+     "n": 32,
+     "of": 32,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Read>.file_path": {
+     "n": 32,
+     "of": 32,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Read>.limit": {
+     "n": 7,
+     "of": 32,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_input<Read>.offset": {
+     "n": 6,
+     "of": 32,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_input<Skill>": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Skill>.skill": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<SubagentHandback>": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<SubagentHandback>.message": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<TaskStop>": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<TaskStop>.task_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<WebFetch>": {
+     "n": 17,
+     "of": 17,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<WebFetch>.offset": {
+     "n": 1,
+     "of": 17,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_input<WebFetch>.prompt": {
+     "n": 17,
+     "of": 17,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<WebFetch>.url": {
+     "n": 17,
+     "of": 17,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<WebSearch>": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<WebSearch>.mode": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<WebSearch>.query": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Write>": {
+     "n": 16,
+     "of": 16,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Write>.content": {
+     "n": 16,
+     "of": 16,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Write>.file_path": {
+     "n": 16,
+     "of": 16,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_name": {
+     "n": 587,
+     "of": 587,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Agent>": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Agent>.agentId": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Agent>.agentType": {
+     "n": 3,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Agent>.canContinueAgent": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_response<Agent>.canReadOutputFile": {
+     "n": 1,
+     "of": 4,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_response<Agent>.content": {
+     "n": 3,
+     "of": 4,
+     "types": [
+      "array"
+     ]
+    },
+    "tool_response<Agent>.description": {
+     "n": 1,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Agent>.handback": {
+     "n": 3,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Agent>.handbackReport": {
+     "n": 3,
+     "of": 4,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Agent>.handbackReport.text": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Agent>.handbackReport.toolUseId": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Agent>.harnessNoteCount": {
+     "n": 3,
+     "of": 4,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.harnessSectionHash": {
+     "n": 3,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Agent>.harnessTailCount": {
+     "n": 3,
+     "of": 4,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.isAsync": {
+     "n": 1,
+     "of": 4,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_response<Agent>.outputFile": {
+     "n": 1,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Agent>.prompt": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Agent>.resolvedModel": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Agent>.status": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Agent>.toolStats": {
+     "n": 3,
+     "of": 4,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Agent>.toolStats.bashCount": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.toolStats.editFileCount": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.toolStats.linesAdded": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.toolStats.linesRemoved": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.toolStats.otherToolCount": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.toolStats.readCount": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.toolStats.searchCount": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.toolsUsed": {
+     "n": 3,
+     "of": 4,
+     "types": [
+      "array"
+     ]
+    },
+    "tool_response<Agent>.totalDurationMs": {
+     "n": 3,
+     "of": 4,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.totalTokens": {
+     "n": 3,
+     "of": 4,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.totalToolUseCount": {
+     "n": 3,
+     "of": 4,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.usage": {
+     "n": 3,
+     "of": 4,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Agent>.usage.cache_creation": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Agent>.usage.cache_creation_input_tokens": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.usage.cache_creation.ephemeral_1h_input_tokens": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.usage.cache_creation.ephemeral_5m_input_tokens": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.usage.cache_read_input_tokens": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.usage.fallback_credit": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "null"
+     ]
+    },
+    "tool_response<Agent>.usage.inference_geo": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Agent>.usage.input_tokens": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.usage.iterations": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "array"
+     ]
+    },
+    "tool_response<Agent>.usage.output_tokens": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.usage.output_tokens_details": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Agent>.usage.output_tokens_details.thinking_tokens": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.usage.server_tool_use": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Agent>.usage.server_tool_use.web_fetch_requests": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.usage.server_tool_use.web_search_requests": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Agent>.usage.service_tier": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Agent>.usage.speed": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Bash>": {
+     "n": 307,
+     "of": 307,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Bash>.backgroundCwdHint": {
+     "n": 6,
+     "of": 307,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Bash>.backgroundTaskId": {
+     "n": 7,
+     "of": 307,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Bash>.gitOperation": {
+     "n": 5,
+     "of": 307,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Bash>.gitOperation.pr": {
+     "n": 5,
+     "of": 5,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Bash>.gitOperation.pr.action": {
+     "n": 5,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Bash>.gitOperation.pr.number": {
+     "n": 5,
+     "of": 5,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Bash>.gitOperation.pr.url": {
+     "n": 4,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Bash>.interrupted": {
+     "n": 307,
+     "of": 307,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_response<Bash>.isImage": {
+     "n": 307,
+     "of": 307,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_response<Bash>.noOutputExpected": {
+     "n": 307,
+     "of": 307,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_response<Bash>.persistedOutputPath": {
+     "n": 2,
+     "of": 307,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Bash>.persistedOutputSize": {
+     "n": 2,
+     "of": 307,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Bash>.staleReadFileStateHint": {
+     "n": 1,
+     "of": 307,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Bash>.stderr": {
+     "n": 307,
+     "of": 307,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Bash>.stdout": {
+     "n": 307,
+     "of": 307,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Bash>.timedOutAfterMs": {
+     "n": 4,
+     "of": 307,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Edit>": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Edit>.contentNotInModelContext": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_response<Edit>.filePath": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Edit>.newString": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Edit>.oldString": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Edit>.originalFile": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Edit>.replaceAll": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_response<Edit>.structuredPatch": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "array"
+     ]
+    },
+    "tool_response<Edit>.userModified": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_response<mcp__*>": {
+     "n": 198,
+     "of": 198,
+     "types": [
+      "array"
+     ]
+    },
+    "tool_response<Read>": {
+     "n": 32,
+     "of": 32,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Read>.file": {
+     "n": 32,
+     "of": 32,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Read>.file.base64": {
+     "n": 15,
+     "of": 32,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Read>.file.content": {
+     "n": 17,
+     "of": 32,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Read>.file.dimensions": {
+     "n": 15,
+     "of": 32,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Read>.file.dimensions.displayHeight": {
+     "n": 15,
+     "of": 15,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Read>.file.dimensions.displayWidth": {
+     "n": 15,
+     "of": 15,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Read>.file.dimensions.originalHeight": {
+     "n": 15,
+     "of": 15,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Read>.file.dimensions.originalWidth": {
+     "n": 15,
+     "of": 15,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Read>.file.filePath": {
+     "n": 17,
+     "of": 32,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Read>.file.numLines": {
+     "n": 17,
+     "of": 32,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Read>.file.originalSize": {
+     "n": 15,
+     "of": 32,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Read>.file.startLine": {
+     "n": 17,
+     "of": 32,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Read>.file.totalLines": {
+     "n": 17,
+     "of": 32,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Read>.file.type": {
+     "n": 15,
+     "of": 32,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Read>.type": {
+     "n": 32,
+     "of": 32,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Skill>": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Skill>.commandName": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Skill>.success": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_response<SubagentHandback>": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<SubagentHandback>.message": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<SubagentHandback>.success": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_response<TaskStop>": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<TaskStop>.command": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<TaskStop>.message": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<TaskStop>.task_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<TaskStop>.task_type": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<WebFetch>": {
+     "n": 17,
+     "of": 17,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<WebFetch>.bytes": {
+     "n": 17,
+     "of": 17,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<WebFetch>.code": {
+     "n": 17,
+     "of": 17,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<WebFetch>.codeText": {
+     "n": 17,
+     "of": 17,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<WebFetch>.durationMs": {
+     "n": 17,
+     "of": 17,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<WebFetch>.result": {
+     "n": 17,
+     "of": 17,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<WebFetch>.url": {
+     "n": 17,
+     "of": 17,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<WebSearch>": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<WebSearch>.durationSeconds": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<WebSearch>.query": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<WebSearch>.results": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "array"
+     ]
+    },
+    "tool_response<WebSearch>.searchCount": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Write>": {
+     "n": 16,
+     "of": 16,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Write>.content": {
+     "n": 16,
+     "of": 16,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Write>.filePath": {
+     "n": 16,
+     "of": 16,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Write>.memdirStamped": {
+     "n": 2,
+     "of": 16,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_response<Write>.originalFile": {
+     "n": 16,
+     "of": 16,
+     "types": [
+      "null"
+     ]
+    },
+    "tool_response<Write>.structuredPatch": {
+     "n": 16,
+     "of": 16,
+     "types": [
+      "array"
+     ]
+    },
+    "tool_response<Write>.type": {
+     "n": 16,
+     "of": 16,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Write>.userModified": {
+     "n": 16,
+     "of": 16,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_use_id": {
+     "n": 587,
+     "of": 587,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 587,
+     "of": 587,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "permission_mode": {
+     "auto": 587
+    },
+    "effort.level": {
+     "medium": 587
+    },
+    "hook_event_name": {
+     "PostToolUse": 587
+    }
+   }
+  },
+  "before_tool_call": {
+   "n": 603,
+   "columns": {
+    "tool_name": 603,
+    "provider": 0,
+    "model": 0,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 603
+   },
+   "run_is_session": 0,
+   "tools": {
+    "Bash": 315,
+    "Read": 32,
+    "Write": 16,
+    "Agent": 4,
+    "SubagentHandback": 4,
+    "mcp__*": 206,
+    "WebSearch": 4,
+    "WebFetch": 17,
+    "Skill": 1,
+    "Edit": 3,
+    "TaskStop": 1
+   },
+   "keys": {
+    "agent_id": {
+     "n": 56,
+     "of": 603,
+     "types": [
+      "string"
+     ]
+    },
+    "agent_type": {
+     "n": 56,
+     "of": 603,
+     "types": [
+      "string"
+     ]
+    },
+    "cwd": {
+     "n": 603,
+     "of": 603,
+     "types": [
+      "string"
+     ]
+    },
+    "effort": {
+     "n": 603,
+     "of": 603,
+     "types": [
+      "object"
+     ]
+    },
+    "effort.level": {
+     "n": 603,
+     "of": 603,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 603,
+     "of": 603,
+     "types": [
+      "string"
+     ]
+    },
+    "mcp_server": {
+     "n": 206,
+     "of": 603,
+     "types": [
+      "object"
+     ]
+    },
+    "mcp_server.name": {
+     "n": 206,
+     "of": 206,
+     "types": [
+      "string"
+     ]
+    },
+    "mcp_server.source": {
+     "n": 206,
+     "of": 206,
+     "types": [
+      "string"
+     ]
+    },
+    "permission_mode": {
+     "n": 603,
+     "of": 603,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt_id": {
+     "n": 603,
+     "of": 603,
+     "types": [
+      "string"
+     ]
+    },
+    "scratchpad_dir": {
+     "n": 603,
+     "of": 603,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 603,
+     "of": 603,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Agent>": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Agent>.description": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Agent>.prompt": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Agent>.subagent_type": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>": {
+     "n": 315,
+     "of": 315,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Bash>.command": {
+     "n": 315,
+     "of": 315,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>.description": {
+     "n": 259,
+     "of": 315,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>.run_in_background": {
+     "n": 3,
+     "of": 315,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_input<Bash>.timeout": {
+     "n": 15,
+     "of": 315,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_input<Edit>": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Edit>.file_path": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Edit>.new_string": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Edit>.old_string": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Edit>.replace_all": {
+     "n": 3,
+     "of": 3,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_input<mcp__*>": {
+     "n": 206,
+     "of": 206,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Read>": {
+     "n": 32,
+     "of": 32,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Read>.file_path": {
+     "n": 32,
+     "of": 32,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Read>.limit": {
+     "n": 7,
+     "of": 32,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_input<Read>.offset": {
+     "n": 6,
+     "of": 32,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_input<Skill>": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Skill>.skill": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<SubagentHandback>": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<SubagentHandback>.message": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<TaskStop>": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<TaskStop>.task_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<WebFetch>": {
+     "n": 17,
+     "of": 17,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<WebFetch>.offset": {
+     "n": 1,
+     "of": 17,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_input<WebFetch>.prompt": {
+     "n": 17,
+     "of": 17,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<WebFetch>.url": {
+     "n": 17,
+     "of": 17,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<WebSearch>": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<WebSearch>.mode": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<WebSearch>.query": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Write>": {
+     "n": 16,
+     "of": 16,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Write>.content": {
+     "n": 16,
+     "of": 16,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Write>.file_path": {
+     "n": 16,
+     "of": 16,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_name": {
+     "n": 603,
+     "of": 603,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_use_id": {
+     "n": 603,
+     "of": 603,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 603,
+     "of": 603,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "permission_mode": {
+     "auto": 603
+    },
+    "effort.level": {
+     "medium": 603
+    },
+    "hook_event_name": {
+     "PreToolUse": 603
+    }
+   }
+  },
+  "instructions_loaded": {
+   "n": 5,
+   "columns": {
+    "tool_name": 0,
+    "provider": 0,
+    "model": 0,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 5
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "cwd": {
+     "n": 5,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "file_path": {
+     "n": 5,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 5,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "load_reason": {
+     "n": 5,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "memory_type": {
+     "n": 5,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt_id": {
+     "n": 5,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "scratchpad_dir": {
+     "n": 5,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 5,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 5,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "InstructionsLoaded": 5
+    },
+    "memory_type": {
+     "Project": 5
+    },
+    "load_reason": {
+     "compact": 4,
+     "session_start": 1
+    }
+   }
+  },
+  "llm_call": {
+   "n": 502,
+   "columns": {
+    "tool_name": 0,
+    "provider": 502,
+    "model": 502,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 502
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "duration_ms": {
+     "n": 502,
+     "of": 502,
+     "types": [
+      "number"
+     ]
+    },
+    "is_sidechain": {
+     "n": 502,
+     "of": 502,
+     "types": [
+      "boolean"
+     ]
+    },
+    "message_id": {
+     "n": 502,
+     "of": 502,
+     "types": [
+      "string"
+     ]
+    },
+    "model": {
+     "n": 502,
+     "of": 502,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt_id": {
+     "n": 502,
+     "of": 502,
+     "types": [
+      "string"
+     ]
+    },
+    "request_id": {
+     "n": 502,
+     "of": 502,
+     "types": [
+      "string"
+     ]
+    },
+    "started_at": {
+     "n": 502,
+     "of": 502,
+     "types": [
+      "string"
+     ]
+    },
+    "stop_reason": {
+     "n": 502,
+     "of": 502,
+     "types": [
+      "string"
+     ]
+    },
+    "subagent_id": {
+     "n": 47,
+     "of": 502,
+     "types": [
+      "string"
+     ]
+    },
+    "subagent_type": {
+     "n": 47,
+     "of": 502,
+     "types": [
+      "string"
+     ]
+    },
+    "usage": {
+     "n": 502,
+     "of": 502,
+     "types": [
+      "object"
+     ]
+    },
+    "usage.cache_creation_input_tokens": {
+     "n": 502,
+     "of": 502,
+     "types": [
+      "number"
+     ]
+    },
+    "usage.cache_read_input_tokens": {
+     "n": 502,
+     "of": 502,
+     "types": [
+      "number"
+     ]
+    },
+    "usage.input_tokens": {
+     "n": 502,
+     "of": 502,
+     "types": [
+      "number"
+     ]
+    },
+    "usage.output_tokens": {
+     "n": 502,
+     "of": 502,
+     "types": [
+      "number"
+     ]
+    },
+    "usage.total_tokens": {
+     "n": 502,
+     "of": 502,
+     "types": [
+      "number"
+     ]
+    }
+   },
+   "enums": {
+    "stop_reason": {
+     "tool_use": 459,
+     "end_turn": 43
+    },
+    "is_sidechain": {
+     "false": 455,
+     "true": 47
+    }
+   }
+  },
+  "llm_context": {
+   "n": 40,
+   "columns": {
+    "tool_name": 0,
+    "provider": 0,
+    "model": 0,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 40
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "message_count": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "number"
+     ]
+    },
+    "messages": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "array"
+     ]
+    },
+    "prompt_id": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {}
+  },
+  "llm_output": {
+   "n": 40,
+   "columns": {
+    "tool_name": 0,
+    "provider": 40,
+    "model": 40,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 40
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "_llm_usage": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "object"
+     ]
+    },
+    "_llm_usage.cache_creation_input_tokens": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "number"
+     ]
+    },
+    "_llm_usage.cache_read_input_tokens": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "number"
+     ]
+    },
+    "_llm_usage.context_tokens": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "number"
+     ]
+    },
+    "_llm_usage.duration_ms": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "number"
+     ]
+    },
+    "_llm_usage.input_tokens": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "number"
+     ]
+    },
+    "_llm_usage.llm_calls": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "number"
+     ]
+    },
+    "_llm_usage.model": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "string"
+     ]
+    },
+    "_llm_usage.models": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "array"
+     ]
+    },
+    "_llm_usage.output_tokens": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "number"
+     ]
+    },
+    "_llm_usage.scope": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "string"
+     ]
+    },
+    "_llm_usage.total_tokens": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "number"
+     ]
+    },
+    "background_tasks": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "array"
+     ]
+    },
+    "cwd": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "string"
+     ]
+    },
+    "effort": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "object"
+     ]
+    },
+    "effort.level": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "string"
+     ]
+    },
+    "last_assistant_message": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "string"
+     ]
+    },
+    "permission_mode": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt_id": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "string"
+     ]
+    },
+    "scratchpad_dir": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "string"
+     ]
+    },
+    "session_crons": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "array"
+     ]
+    },
+    "session_id": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "string"
+     ]
+    },
+    "stop_hook_active": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "boolean"
+     ]
+    },
+    "transcript_path": {
+     "n": 40,
+     "of": 40,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "permission_mode": {
+     "auto": 40
+    },
+    "effort.level": {
+     "medium": 40
+    },
+    "hook_event_name": {
+     "Stop": 40
+    }
+   }
+  },
+  "notification": {
+   "n": 22,
+   "columns": {
+    "tool_name": 0,
+    "provider": 0,
+    "model": 0,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 22
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "cwd": {
+     "n": 22,
+     "of": 22,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 22,
+     "of": 22,
+     "types": [
+      "string"
+     ]
+    },
+    "message": {
+     "n": 22,
+     "of": 22,
+     "types": [
+      "string"
+     ]
+    },
+    "notification_type": {
+     "n": 22,
+     "of": 22,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt_id": {
+     "n": 22,
+     "of": 22,
+     "types": [
+      "string"
+     ]
+    },
+    "scratchpad_dir": {
+     "n": 22,
+     "of": 22,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 22,
+     "of": 22,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 22,
+     "of": 22,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "Notification": 22
+    },
+    "notification_type": {
+     "permission_prompt": 1,
+     "idle_prompt": 20,
+     "quota_auto_resume_fired": 1
+    }
+   }
+  },
+  "permission_request": {
+   "n": 1,
+   "columns": {
+    "tool_name": 0,
+    "provider": 0,
+    "model": 0,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 1
+   },
+   "run_is_session": 0,
+   "tools": {
+    "Bash": 1
+   },
+   "keys": {
+    "cwd": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "effort": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "object"
+     ]
+    },
+    "effort.level": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "permission_mode": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "permission_suggestions": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "array"
+     ]
+    },
+    "prompt_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "scratchpad_dir": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Bash>.command": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>.description": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_name": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "permission_mode": {
+     "auto": 1
+    },
+    "effort.level": {
+     "medium": 1
+    },
+    "hook_event_name": {
+     "PermissionRequest": 1
+    }
+   }
+  },
+  "post_compact": {
+   "n": 6,
+   "columns": {
+    "tool_name": 0,
+    "provider": 0,
+    "model": 0,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 6
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "compact_summary": {
+     "n": 6,
+     "of": 6,
+     "types": [
+      "string"
+     ]
+    },
+    "cwd": {
+     "n": 6,
+     "of": 6,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 6,
+     "of": 6,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt_id": {
+     "n": 6,
+     "of": 6,
+     "types": [
+      "string"
+     ]
+    },
+    "scratchpad_dir": {
+     "n": 6,
+     "of": 6,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 6,
+     "of": 6,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 6,
+     "of": 6,
+     "types": [
+      "string"
+     ]
+    },
+    "trigger": {
+     "n": 6,
+     "of": 6,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "PostCompact": 6
+    },
+    "trigger": {
+     "auto": 6
+    }
+   }
+  },
+  "pre_compact": {
+   "n": 7,
+   "columns": {
+    "tool_name": 0,
+    "provider": 0,
+    "model": 0,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 7
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "custom_instructions": {
+     "n": 7,
+     "of": 7,
+     "types": [
+      "null"
+     ]
+    },
+    "cwd": {
+     "n": 7,
+     "of": 7,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 7,
+     "of": 7,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt_id": {
+     "n": 7,
+     "of": 7,
+     "types": [
+      "string"
+     ]
+    },
+    "scratchpad_dir": {
+     "n": 7,
+     "of": 7,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 7,
+     "of": 7,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 7,
+     "of": 7,
+     "types": [
+      "string"
+     ]
+    },
+    "trigger": {
+     "n": 7,
+     "of": 7,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "PreCompact": 7
+    },
+    "trigger": {
+     "auto": 7
+    }
+   }
+  },
+  "prompt_context": {
+   "n": 51,
+   "columns": {
+    "tool_name": 0,
+    "provider": 0,
+    "model": 0,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 51
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "message_count": {
+     "n": 51,
+     "of": 51,
+     "types": [
+      "number"
+     ]
+    },
+    "messages": {
+     "n": 51,
+     "of": 51,
+     "types": [
+      "array"
+     ]
+    },
+    "prompt_id": {
+     "n": 51,
+     "of": 51,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {}
+  },
+  "session_end": {
+   "n": 2,
+   "columns": {
+    "tool_name": 0,
+    "provider": 0,
+    "model": 0,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 2
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "cwd": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt_id": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "string"
+     ]
+    },
+    "reason": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "string"
+     ]
+    },
+    "scratchpad_dir": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "SessionEnd": 2
+    },
+    "reason": {
+     "other": 1,
+     "clear": 1
+    }
+   }
+  },
+  "session_start": {
+   "n": 8,
+   "columns": {
+    "tool_name": 0,
+    "provider": 6,
+    "model": 6,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 8
+   },
+   "run_is_session": 2,
+   "tools": {},
+   "keys": {
+    "context_tokens": {
+     "n": 1,
+     "of": 8,
+     "types": [
+      "number"
+     ]
+    },
+    "cwd": {
+     "n": 8,
+     "of": 8,
+     "types": [
+      "string"
+     ]
+    },
+    "estimated_cache_write_usd": {
+     "n": 1,
+     "of": 8,
+     "types": [
+      "number"
+     ]
+    },
+    "hook_event_name": {
+     "n": 8,
+     "of": 8,
+     "types": [
+      "string"
+     ]
+    },
+    "model": {
+     "n": 6,
+     "of": 8,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt_cache_likely_expired": {
+     "n": 1,
+     "of": 8,
+     "types": [
+      "boolean"
+     ]
+    },
+    "prompt_id": {
+     "n": 6,
+     "of": 8,
+     "types": [
+      "string"
+     ]
+    },
+    "scratchpad_dir": {
+     "n": 8,
+     "of": 8,
+     "types": [
+      "string"
+     ]
+    },
+    "seconds_since_last_response": {
+     "n": 1,
+     "of": 8,
+     "types": [
+      "number"
+     ]
+    },
+    "session_id": {
+     "n": 8,
+     "of": 8,
+     "types": [
+      "string"
+     ]
+    },
+    "source": {
+     "n": 8,
+     "of": 8,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 8,
+     "of": 8,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "SessionStart": 8
+    },
+    "source": {
+     "compact": 6,
+     "resume": 1,
+     "clear": 1
+    }
+   }
+  },
+  "stop_failure": {
+   "n": 1,
+   "columns": {
+    "tool_name": 0,
+    "provider": 0,
+    "model": 0,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 1
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "cwd": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "effort": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "object"
+     ]
+    },
+    "effort.level": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "error": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "last_assistant_message": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "scratchpad_dir": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "effort.level": {
+     "medium": 1
+    },
+    "hook_event_name": {
+     "StopFailure": 1
+    }
+   }
+  },
+  "subagent_ended": {
+   "n": 37,
+   "columns": {
+    "tool_name": 0,
+    "provider": 0,
+    "model": 0,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 37
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "agent_id": {
+     "n": 37,
+     "of": 37,
+     "types": [
+      "string"
+     ]
+    },
+    "agent_transcript_path": {
+     "n": 37,
+     "of": 37,
+     "types": [
+      "string"
+     ]
+    },
+    "agent_type": {
+     "n": 37,
+     "of": 37,
+     "types": [
+      "string"
+     ]
+    },
+    "background_tasks": {
+     "n": 34,
+     "of": 37,
+     "types": [
+      "array"
+     ]
+    },
+    "cwd": {
+     "n": 34,
+     "of": 37,
+     "types": [
+      "string"
+     ]
+    },
+    "effort": {
+     "n": 34,
+     "of": 37,
+     "types": [
+      "object"
+     ]
+    },
+    "effort.level": {
+     "n": 34,
+     "of": 34,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 37,
+     "of": 37,
+     "types": [
+      "string"
+     ]
+    },
+    "internal_helper": {
+     "n": 33,
+     "of": 37,
+     "types": [
+      "boolean"
+     ]
+    },
+    "last_assistant_message": {
+     "n": 33,
+     "of": 37,
+     "types": [
+      "string"
+     ]
+    },
+    "permission_mode": {
+     "n": 34,
+     "of": 37,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt_id": {
+     "n": 37,
+     "of": 37,
+     "types": [
+      "string"
+     ]
+    },
+    "scratchpad_dir": {
+     "n": 34,
+     "of": 37,
+     "types": [
+      "string"
+     ]
+    },
+    "session_crons": {
+     "n": 34,
+     "of": 37,
+     "types": [
+      "array"
+     ]
+    },
+    "session_id": {
+     "n": 37,
+     "of": 37,
+     "types": [
+      "string"
+     ]
+    },
+    "source": {
+     "n": 3,
+     "of": 37,
+     "types": [
+      "string"
+     ]
+    },
+    "stop_hook_active": {
+     "n": 34,
+     "of": 37,
+     "types": [
+      "boolean"
+     ]
+    },
+    "synthetic": {
+     "n": 3,
+     "of": 37,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_use_id": {
+     "n": 3,
+     "of": 37,
+     "types": [
+      "string"
+     ]
+    },
+    "total_duration_ms": {
+     "n": 3,
+     "of": 37,
+     "types": [
+      "number"
+     ]
+    },
+    "total_tokens": {
+     "n": 3,
+     "of": 37,
+     "types": [
+      "number"
+     ]
+    },
+    "total_tool_use_count": {
+     "n": 3,
+     "of": 37,
+     "types": [
+      "number"
+     ]
+    },
+    "transcript_path": {
+     "n": 34,
+     "of": 37,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "permission_mode": {
+     "auto": 34
+    },
+    "effort.level": {
+     "medium": 34
+    },
+    "hook_event_name": {
+     "SubagentStop": 37
+    },
+    "source": {
+     "agent_tool_result": 3
+    }
+   }
+  },
+  "subagent_spawning": {
+   "n": 1,
+   "columns": {
+    "tool_name": 0,
+    "provider": 0,
+    "model": 0,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 1
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "agent_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "agent_type": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "cwd": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "scratchpad_dir": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "SubagentStart": 1
+    }
+   }
+  },
+  "tool_call_failure": {
+   "n": 15,
+   "columns": {
+    "tool_name": 15,
+    "provider": 0,
+    "model": 0,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 15
+   },
+   "run_is_session": 0,
+   "tools": {
+    "Bash": 7,
+    "mcp__*": 8
+   },
+   "keys": {
+    "cwd": {
+     "n": 15,
+     "of": 15,
+     "types": [
+      "string"
+     ]
+    },
+    "duration_ms": {
+     "n": 15,
+     "of": 15,
+     "types": [
+      "number"
+     ]
+    },
+    "effort": {
+     "n": 15,
+     "of": 15,
+     "types": [
+      "object"
+     ]
+    },
+    "effort.level": {
+     "n": 15,
+     "of": 15,
+     "types": [
+      "string"
+     ]
+    },
+    "error": {
+     "n": 15,
+     "of": 15,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 15,
+     "of": 15,
+     "types": [
+      "string"
+     ]
+    },
+    "is_interrupt": {
+     "n": 15,
+     "of": 15,
+     "types": [
+      "boolean"
+     ]
+    },
+    "mcp_server": {
+     "n": 8,
+     "of": 15,
+     "types": [
+      "object"
+     ]
+    },
+    "mcp_server.name": {
+     "n": 8,
+     "of": 8,
+     "types": [
+      "string"
+     ]
+    },
+    "mcp_server.source": {
+     "n": 8,
+     "of": 8,
+     "types": [
+      "string"
+     ]
+    },
+    "permission_mode": {
+     "n": 15,
+     "of": 15,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt_id": {
+     "n": 15,
+     "of": 15,
+     "types": [
+      "string"
+     ]
+    },
+    "scratchpad_dir": {
+     "n": 15,
+     "of": 15,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 15,
+     "of": 15,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>": {
+     "n": 7,
+     "of": 7,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Bash>.command": {
+     "n": 7,
+     "of": 7,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>.description": {
+     "n": 7,
+     "of": 7,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<mcp__*>": {
+     "n": 8,
+     "of": 8,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_name": {
+     "n": 15,
+     "of": 15,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_use_id": {
+     "n": 15,
+     "of": 15,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 15,
+     "of": 15,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "permission_mode": {
+     "auto": 15
+    },
+    "effort.level": {
+     "medium": 15
+    },
+    "hook_event_name": {
+     "PostToolUseFailure": 15
+    }
+   }
+  },
+  "user_prompt_submit": {
+   "n": 51,
+   "columns": {
+    "tool_name": 0,
+    "provider": 0,
+    "model": 0,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 51
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "cwd": {
+     "n": 51,
+     "of": 51,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 51,
+     "of": 51,
+     "types": [
+      "string"
+     ]
+    },
+    "permission_mode": {
+     "n": 51,
+     "of": 51,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt": {
+     "n": 51,
+     "of": 51,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt_id": {
+     "n": 51,
+     "of": 51,
+     "types": [
+      "string"
+     ]
+    },
+    "scratchpad_dir": {
+     "n": 51,
+     "of": 51,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 51,
+     "of": 51,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 51,
+     "of": 51,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "permission_mode": {
+     "auto": 51
+    },
+    "hook_event_name": {
+     "UserPromptSubmit": 51
+    }
+   }
+  }
+ }
+}

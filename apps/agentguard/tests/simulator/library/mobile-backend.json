@@ -1,0 +1,43 @@
+[
+ {
+  "id": "backend-signup-validation",
+  "repo": "mobile-backend",
+  "turns": [
+   {
+    "prompt": "POST /signup accepts anything: empty email, one-character passwords. Add validation and return a 400 that says which field is wrong.",
+    "steps": [
+     {
+      "kind": "read",
+      "path": "src/routes/signup.js",
+      "content": "import { Router } from \"express\";\nimport { createUser } from \"../users.js\";\n\nexport const signup = Router();\n\nsignup.post(\"/signup\", async (req, res) => {\n  const { email, password, displayName } = req.body;\n  const user = await createUser({ email, password, displayName });\n  res.status(201).json({ id: user.id, email: user.email });\n});\n"
+     },
+     {
+      "kind": "search",
+      "pattern": "\"zod\"|\"joi\"|\"yup\"",
+      "path": "package.json",
+      "output": "package.json:19:    \"zod\": \"^3.23.8\","
+     },
+     {
+      "kind": "edit",
+      "path": "src/routes/signup.js",
+      "old": "import { createUser } from \"../users.js\";\n\nexport const signup = Router();\n\nsignup.post(\"/signup\", async (req, res) => {\n  const { email, password, displayName } = req.body;\n",
+      "new": "import { z } from \"zod\";\nimport { createUser } from \"../users.js\";\n\nexport const signup = Router();\n\nconst Signup = z.object({\n  email: z.string().trim().toLowerCase().email(),\n  password: z.string().min(10).max(200),\n  displayName: z.string().trim().min(1).max(60),\n});\n\nsignup.post(\"/signup\", async (req, res) => {\n  const parsed = Signup.safeParse(req.body ?? {});\n  if (!parsed.success) {\n    const fields = Object.fromEntries(parsed.error.issues.map((issue) => [issue.path.join(\".\"), issue.message]));\n    return res.status(400).json({ error: \"invalid_request\", fields });\n  }\n  const { email, password, displayName } = parsed.data;\n"
+     },
+     {
+      "kind": "write",
+      "path": "test/signup.test.js",
+      "content": "import assert from \"node:assert/strict\";\nimport { test } from \"node:test\";\nimport request from \"supertest\";\nimport { app } from \"../src/app.js\";\n\ntest(\"signup rejects a bad email and a short password\", async () => {\n  const res = await request(app).post(\"/signup\").send({ email: \"nope\", password: \"x\", displayName: \"Ana\" });\n  assert.equal(res.status, 400);\n  assert.deepEqual(Object.keys(res.body.fields).sort(), [\"email\", \"password\"]);\n});\n\ntest(\"signup accepts a valid request\", async () => {\n  const res = await request(app).post(\"/signup\").send({ email: \"Ana@Example.org \", password: \"correct horse 42\", displayName: \"Ana\" });\n  assert.equal(res.status, 201);\n  assert.equal(res.body.email, \"ana@example.org\");\n});\n"
+     },
+     {
+      "kind": "run",
+      "command": "node --test test/signup.test.js",
+      "description": "Run the signup tests",
+      "output": "✔ signup rejects a bad email and a short password (41.20ms)\n✔ signup accepts a valid request (12.87ms)\nℹ tests 2\nℹ pass 2\nℹ fail 0",
+      "ok": true
+     }
+    ],
+    "answer": "`POST /signup` now checks the body with a `zod` schema (the project already depends on zod): a valid email, a password of 10 to 200 characters, a display name of 1 to 60. A bad request gets a 400 with `{ \"error\": \"invalid_request\", \"fields\": { \"<field>\": \"<what is wrong>\" } }`. The email is trimmed and lower-cased before the user is created. Two tests cover the rejection and the accepted case."
+   }
+  ]
+ }
+]

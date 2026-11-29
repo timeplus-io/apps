@@ -1,0 +1,72 @@
+[
+ {
+  "id": "pipeline-explain-dedup",
+  "repo": "data-pipeline",
+  "turns": [
+   {
+    "prompt": "I am new to this repo. How does the nightly job remove duplicate events, and which copy does it keep?",
+    "steps": [
+     {
+      "kind": "search",
+      "pattern": "events_clean",
+      "output": "jobs/nightly.py:22:    run_sql(\"sql/dedup_events.sql\", day=day)\nsql/dedup_events.sql:2:CREATE TABLE IF NOT EXISTS events_clean AS\nsql/report_daily.sql:5:FROM events_clean"
+     },
+     {
+      "kind": "read",
+      "path": "sql/dedup_events.sql",
+      "content": "-- Daily device events, one row per device and event id.\nCREATE TABLE IF NOT EXISTS events_clean AS\nSELECT *\nFROM (\n    SELECT e.*,\n           row_number() OVER (PARTITION BY device_id, event_id ORDER BY received_at DESC) AS rn\n    FROM events_raw e\n    WHERE received_at >= :day AND received_at < :day + INTERVAL '1 day'\n) ranked\nWHERE rn = 1;\n"
+     },
+     {
+      "kind": "read",
+      "path": "jobs/nightly.py",
+      "content": "\"\"\"Nightly job: clean yesterday's events, then build the daily report.\"\"\"\nimport datetime as dt\n\nfrom pipeline.db import run_sql\n\n\ndef main(day: dt.date | None = None) -> None:\n    day = day or dt.date.today() - dt.timedelta(days=1)\n    run_sql(\"sql/drop_clean_partition.sql\", day=day)\n    run_sql(\"sql/dedup_events.sql\", day=day)\n    run_sql(\"sql/report_daily.sql\", day=day)\n\n\nif __name__ == \"__main__\":\n    main()\n"
+     }
+    ],
+    "answer": "The nightly job (`jobs/nightly.py`) runs three SQL files for yesterday: it drops that day from `events_clean`, runs `sql/dedup_events.sql`, then builds the report from `events_clean`.\n\nThe de-duplication is in `sql/dedup_events.sql`. Two rows are duplicates when they have the same `device_id` and `event_id`. Within each such group the rows are numbered by `received_at`, newest first, and only number 1 is kept. So the job keeps the copy that arrived last.\n\nOne thing to know: it only compares rows received on the same day. An event that is sent again the next day is not treated as a duplicate."
+   }
+  ]
+ },
+ {
+  "id": "pipeline-slow-report-index",
+  "repo": "data-pipeline",
+  "turns": [
+   {
+    "prompt": "The daily report query takes four minutes now. Find out why and fix it with a migration; do not change the report itself.",
+    "steps": [
+     {
+      "kind": "read",
+      "path": "sql/report_daily.sql",
+      "content": "SELECT device_id,\n       count(*)            AS events,\n       max(received_at)    AS last_seen\nFROM events_clean\nWHERE received_at >= :day AND received_at < :day + INTERVAL '1 day'\nGROUP BY device_id;\n"
+     },
+     {
+      "kind": "run",
+      "command": "psql \"$PIPELINE_DB\" -c \"EXPLAIN ANALYZE SELECT device_id, count(*) FROM events_clean WHERE received_at >= '2026-11-27' AND received_at < '2026-11-28' GROUP BY device_id\"",
+      "description": "Look at the query plan of the report",
+      "output": "                                                            QUERY PLAN\n----------------------------------------------------------------------------------------------------------------------------------\n HashAggregate  (cost=4211873.11..4211893.11 rows=2000 width=16) (actual time=238114.902..238115.377 rows=1873 loops=1)\n   Group Key: device_id\n   ->  Seq Scan on events_clean  (cost=0.00..4198211.40 rows=2732342 width=8) (actual time=0.031..237402.118 rows=2698114 loops=1)\n         Filter: ((received_at >= '2026-11-27'::date) AND (received_at < '2026-11-28'::date))\n         Rows Removed by Filter: 181440227\n Planning Time: 0.214 ms\n Execution Time: 238115.611 ms",
+      "ok": true
+     },
+     {
+      "kind": "run",
+      "command": "ls migrations",
+      "description": "List the existing migrations",
+      "output": "0001_events_raw.sql\n0002_events_clean.sql\n0003_report_tables.sql",
+      "ok": true
+     },
+     {
+      "kind": "write",
+      "path": "migrations/0004_events_clean_received_at_idx.sql",
+      "content": "-- The daily report reads one day of events_clean. Without an index it scans the whole table.\nCREATE INDEX CONCURRENTLY IF NOT EXISTS events_clean_received_at_idx\n    ON events_clean (received_at) INCLUDE (device_id);\n"
+     },
+     {
+      "kind": "run",
+      "command": "psql \"$PIPELINE_DB\" -f migrations/0004_events_clean_received_at_idx.sql && psql \"$PIPELINE_DB\" -c \"EXPLAIN ANALYZE SELECT device_id, count(*) FROM events_clean WHERE received_at >= '2026-11-27' AND received_at < '2026-11-28' GROUP BY device_id\"",
+      "description": "Apply the migration on staging and look at the plan again",
+      "output": "CREATE INDEX\n                                                                           QUERY PLAN\n----------------------------------------------------------------------------------------------------------------------------------------------------------------\n HashAggregate  (cost=98214.55..98234.55 rows=2000 width=16) (actual time=1422.630..1423.004 rows=1873 loops=1)\n   Group Key: device_id\n   ->  Index Only Scan using events_clean_received_at_idx on events_clean  (cost=0.57..84552.84 rows=2732342 width=8) (actual time=0.044..811.207 rows=2698114 loops=1)\n         Index Cond: ((received_at >= '2026-11-27'::date) AND (received_at < '2026-11-28'::date))\n         Heap Fetches: 0\n Planning Time: 0.301 ms\n Execution Time: 1423.229 ms",
+      "ok": true
+     }
+    ],
+    "answer": "The report reads one day of `events_clean`, and that table had no index on `received_at`, so every run scanned all 184 million rows to keep 2.7 million. I added `migrations/0004_events_clean_received_at_idx.sql`: an index on `received_at` that also carries `device_id`, so the report is answered from the index alone. On staging the query went from 238 s to 1.4 s. The index is built with `CONCURRENTLY`, so applying it in production does not block the nightly job. The report SQL is unchanged."
+   }
+  ]
+ }
+]

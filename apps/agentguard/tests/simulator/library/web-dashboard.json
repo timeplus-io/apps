@@ -1,0 +1,86 @@
+[
+ {
+  "id": "dashboard-tooltip-timezone",
+  "repo": "web-dashboard",
+  "turns": [
+   {
+    "prompt": "Users in Sydney say the chart tooltip shows the previous day for points after midnight local time, while the axis shows the right day. Please fix the tooltip.",
+    "steps": [
+     {
+      "kind": "search",
+      "pattern": "tooltipLabel",
+      "path": "src",
+      "output": "src/charts/labels.ts:8:export function tooltipLabel(point: Point): string {\nsrc/charts/LineChart.tsx:44:        formatter={(p) => tooltipLabel(p)}\nsrc/charts/labels.test.ts:6:  expect(tooltipLabel({ ts: Date.UTC(2026, 2, 9, 12), value: 1200 })).toBe(\"2026-03-09: 1,200\");"
+     },
+     {
+      "kind": "read",
+      "path": "src/charts/labels.ts",
+      "content": "import { format } from \"date-fns\";\n\nexport interface Point {\n  ts: number; // epoch milliseconds, UTC\n  value: number;\n}\n\nexport function tooltipLabel(point: Point): string {\n  const day = new Date(point.ts).toISOString().slice(0, 10);\n  return `${day}: ${point.value.toLocaleString()}`;\n}\n\nexport function axisLabel(ts: number): string {\n  return format(new Date(ts), \"MMM d\");\n}\n"
+     },
+     {
+      "kind": "read",
+      "path": "src/charts/labels.test.ts",
+      "content": "import { axisLabel, tooltipLabel } from \"./labels\";\n\ndescribe(\"labels\", () => {\n  it(\"formats a tooltip\", () => {\n    expect(tooltipLabel({ ts: Date.UTC(2026, 2, 9, 12), value: 1200 })).toBe(\"2026-03-09: 1,200\");\n  });\n});\n"
+     },
+     {
+      "kind": "edit",
+      "path": "src/charts/labels.ts",
+      "old": "  const day = new Date(point.ts).toISOString().slice(0, 10);\n",
+      "new": "  const day = format(new Date(point.ts), \"yyyy-MM-dd\");\n"
+     },
+     {
+      "kind": "run",
+      "command": "TZ=Australia/Sydney npx vitest run src/charts",
+      "description": "Run the chart tests in the Sydney time zone",
+      "output": " ✓ src/charts/labels.test.ts (1 test) 4ms\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Duration  412ms",
+      "ok": true
+     }
+    ],
+    "answer": "The tooltip built its day from `toISOString()`, which is always UTC, while the axis used `date-fns` `format`, which is local time. After midnight in Sydney the UTC date is still the previous day. The tooltip now uses `format(..., \"yyyy-MM-dd\")` like the axis. The chart tests pass with `TZ=Australia/Sydney`."
+   }
+  ]
+ },
+ {
+  "id": "dashboard-lint-hook-deps",
+  "repo": "web-dashboard",
+  "turns": [
+   {
+    "prompt": "CI is red on the lint step since this morning. Can you make it green without disabling the rule?",
+    "steps": [
+     {
+      "kind": "run",
+      "command": "npm run lint",
+      "description": "Run the linter",
+      "output": "> web-dashboard@2.8.0 lint\n> eslint src --max-warnings 0\n\n/work/src/hooks/useLiveQuery.ts\n  18:6  warning  React Hook useEffect has a missing dependency: 'intervalMs'. Either include it or remove the dependency array  react-hooks/exhaustive-deps\n\n✖ 1 problem (0 errors, 1 warning)\nESLint found too many warnings (maximum: 0).",
+      "ok": false
+     },
+     {
+      "kind": "read",
+      "path": "src/hooks/useLiveQuery.ts",
+      "content": "import { useEffect, useState } from \"react\";\nimport { runQuery } from \"../api/query\";\n\nexport function useLiveQuery<T>(sql: string, intervalMs = 5000): T[] {\n  const [rows, setRows] = useState<T[]>([]);\n\n  useEffect(() => {\n    let cancelled = false;\n    const tick = async () => {\n      const next = await runQuery<T>(sql);\n      if (!cancelled) setRows(next);\n    };\n    tick();\n    const timer = setInterval(tick, intervalMs);\n    return () => {\n      cancelled = true;\n      clearInterval(timer);\n    };\n  }, [sql]);\n\n  return rows;\n}\n"
+     },
+     {
+      "kind": "fetch",
+      "url": "https://react.dev/reference/react/useEffect",
+      "question": "What happens when a value used inside an effect is missing from the dependency array?",
+      "result": "If a reactive value read inside the effect is not listed as a dependency, the effect keeps using the value from the render in which it last ran. React will not re-run the effect when that value changes, so the effect works with a stale value. Every reactive value used by the effect's code must be declared in the dependency array."
+     },
+     {
+      "kind": "edit",
+      "path": "src/hooks/useLiveQuery.ts",
+      "old": "  }, [sql]);",
+      "new": "  }, [sql, intervalMs]);"
+     },
+     {
+      "kind": "run",
+      "command": "npm run lint",
+      "description": "Run the linter again",
+      "output": "> web-dashboard@2.8.0 lint\n> eslint src --max-warnings 0\n",
+      "ok": true
+     }
+    ],
+    "answer": "The lint step failed on one `react-hooks/exhaustive-deps` warning in `src/hooks/useLiveQuery.ts`: the effect used `intervalMs` without listing it. That was a real bug too, since changing the interval would not restart the timer. I added `intervalMs` to the dependency array. `npm run lint` is clean."
+   }
+  ]
+ }
+]
