@@ -40,6 +40,8 @@ export const short = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim()
 const trim = n => String(Math.round(n * 100) / 100);
 /** A length of time as a label: 30 s, 15 min, 6 h, 3 d. */
 export function span(ms) { const s = ms / 1000; return s < 60 ? trim(s) + ' s' : s < 3600 ? trim(s / 60) + ' min' : s < 172800 ? trim(s / 3600) + ' h' : trim(s / 86400) + ' d'; }
+/** A length of time rounded for a label on a cut axis: 23 h, 1.8 h, 6.5 d. */
+export function about(ms) { const s = ms / 1000, r = n => String(Math.round(n * 10) / 10); return s < 90 ? Math.round(s) + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : s < 172800 ? r(s / 3600) + ' h' : r(s / 86400) + ' d'; }
 /** Labels of a time axis that ends at "now": [-30 min, -25, -20, ...] for `steps` equal steps over `ms`. */
 export function axis(ms, steps) {
   const unit = ms <= 120000 ? [1000, ' s'] : ms <= 10800000 ? [60000, ' min'] : ms < 172800000 ? [3600000, ' h'] : [86400000, ' d'];

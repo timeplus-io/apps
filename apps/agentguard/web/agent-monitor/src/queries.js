@@ -19,19 +19,71 @@ function range(r) {
 }
 const lit = s => "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
 
+const EVENT_TYPES = `'session_start', 'session_end', 'user_input', 'llm_response', 'tool_invoke', 'tool_complete', 'notification', 'permission_request'`;
+const EVENT_COLS = `to_unix_timestamp64_milli(event_time) AS ts, event_type, agent_type, agent_id, session_id, tool_name, ` +
+  `substring(${firstArg('tool_input')}, 1, 240) AS tool_arg, tool_success, tool_duration_ms, raw_hook_name, ` +
+  `substring(user_message, 1, 4000) AS user_message, substring(assistant_message, 1, 4000) AS assistant_message, ` +
+  `substring(if(json_value(tool_input, '$.questions[0].question') != '', json_value(tool_input, '$.questions[0].question'), ${jv('tool_input', 'question')}), 1, 200) AS ask_text, ` +
+  `substring(json_value(raw_event_data, '$.message'), 1, 200) AS note, ` +
+  `json_value(raw_event_data, '$.cwd') AS cwd, json_value(raw_event_data, '$.source') AS source, json_value(raw_event_data, '$.tool_use_id') AS call_id, ` +
+  `if(json_value(raw_event_data, '$.agent_id') != '', json_value(raw_event_data, '$.agent_id'), json_extract_string(raw_event_data, 'agentguard.subagent.id')) AS sub_id, ` +
+  `if(json_value(raw_event_data, '$.agent_type') != '', json_value(raw_event_data, '$.agent_type'), json_extract_string(raw_event_data, 'agentguard.subagent.type')) AS sub_name`;
+/** The newest `r.limit` rows of a bounded query, so a very busy range cannot fill the browser. */
+const newest = r => r.bounded && r.limit ? ` ORDER BY event_time DESC LIMIT ${Math.round(r.limit)}` : '';
+/** Rows whose own time is at or after `r.floor`: older ones are read as counts per bucket instead. */
+const floor = r => r.floor ? ` AND event_time >= ${at(r.floor)}` : '';
+
 /** Sessions, prompts, tool calls, answers and waits. With `r.session`, the rows of that session only. */
 export function eventsSQL(db, r) {
-  return `SELECT to_unix_timestamp64_milli(event_time) AS ts, event_type, agent_type, agent_id, session_id, tool_name, ` +
-    `substring(${firstArg('tool_input')}, 1, 240) AS tool_arg, tool_success, tool_duration_ms, raw_hook_name, ` +
-    `substring(user_message, 1, 4000) AS user_message, substring(assistant_message, 1, 4000) AS assistant_message, ` +
-    `substring(if(json_value(tool_input, '$.questions[0].question') != '', json_value(tool_input, '$.questions[0].question'), ${jv('tool_input', 'question')}), 1, 200) AS ask_text, ` +
-    `substring(json_value(raw_event_data, '$.message'), 1, 200) AS note, ` +
-    `json_value(raw_event_data, '$.cwd') AS cwd, json_value(raw_event_data, '$.source') AS source, json_value(raw_event_data, '$.tool_use_id') AS call_id, ` +
-    `if(json_value(raw_event_data, '$.agent_id') != '', json_value(raw_event_data, '$.agent_id'), json_extract_string(raw_event_data, 'agentguard.subagent.id')) AS sub_id, ` +
-    `if(json_value(raw_event_data, '$.agent_type') != '', json_value(raw_event_data, '$.agent_type'), json_extract_string(raw_event_data, 'agentguard.subagent.type')) AS sub_name ` +
-    `FROM ${from(db, 'agentguard_cim_event', r.bounded)} ` +
-    `WHERE event_type IN ('session_start', 'session_end', 'user_input', 'llm_response', 'tool_invoke', 'tool_complete', 'notification', 'permission_request') ` +
-    `AND ${range(r)}`;
+  return `SELECT ${EVENT_COLS} FROM ${from(db, 'agentguard_cim_event', r.bounded)} WHERE event_type IN (${EVENT_TYPES}) AND ${range(r)}${floor(r)}${newest(r)}`;
+}
+
+/**
+ * The rows of each session from its last prompt on (bounded). The state of a session depends only
+ * on these, so a session that has been waiting or running for hours is still shown as it is.
+ */
+export function lastTurnSQL(db, r) {
+  const t = `table(${ident(db, 'database')}.agentguard_cim_event)`;
+  return `SELECT ${EVENT_COLS} FROM ${t} AS e INNER JOIN (SELECT session_id AS sid, max(event_time) AS since FROM ${t} ` +
+    `WHERE event_type = 'user_input' AND ${range(r)} GROUP BY session_id) AS p ON e.session_id = p.sid ` +
+    `WHERE event_type IN (${EVENT_TYPES}) AND ${range(r)} AND event_time >= p.since AND event_time < ${at(r.floor)}${newest({ ...r, bounded: true })}`;
+}
+
+// ---- counts per bucket for the part of the window that lies before `r.floor` (bounded) ----
+const bucket = r => { const n = Math.round(Number(r.size)); if (!(n > 0)) throw new Error('Invalid bucket size'); return `int_div(to_unix_timestamp64_milli(event_time), ${n}) AS b`; };
+const before = r => `${range(r)} AND event_time >= ${at(r.from)} AND event_time < ${at(r.floor)}`;
+
+/** Per session and bucket: events, tool calls, failed tool calls; and who the session is. */
+export function sessionBucketsSQL(db, r) {
+  return `SELECT session_id, any(agent_type) AS atype, any(agent_id) AS host, arg_min(json_value(raw_event_data, '$.cwd'), event_time) AS dir, ${bucket(r)}, ` +
+    `count_if(event_type IN ('tool_invoke', 'tool_complete', 'user_input', 'llm_response')) AS events, count_if(event_type = 'tool_invoke') AS calls, ` +
+    `count_if(event_type = 'tool_complete' AND (raw_hook_name = 'tool_call_failure' OR tool_success = false)) AS fails, ` +
+    `to_unix_timestamp64_milli(min(event_time)) AS first_ts, to_unix_timestamp64_milli(max(event_time)) AS last_ts ` +
+    `FROM table(${ident(db, 'database')}.agentguard_cim_event) WHERE event_type IN (${EVENT_TYPES}) AND ${before(r)} GROUP BY session_id, b`;
+}
+
+/** Per tool name and bucket: tool calls. The page maps names to tool types. */
+export function toolBucketsSQL(db, r) {
+  return `SELECT tool_name, any(agent_type) AS atype, ${bucket(r)}, count() AS calls ` +
+    `FROM table(${ident(db, 'database')}.agentguard_cim_event) WHERE event_type = 'tool_invoke' AND ${before(r)} GROUP BY tool_name, b`;
+}
+
+/** Per bucket: LLM calls, new tokens (input + output + cache write) and the median latency. */
+export function llmBucketsSQL(db, r) {
+  return `SELECT ${bucket(r)}, count_if(metric_name = 'llm.call') AS calls, ` +
+    `sum_if(metric_value, metric_name IN ('llm.input_tokens', 'llm.output_tokens', 'llm.cache_write_tokens')) AS tokens, ` +
+    `quantile_if(0.5)(metric_value, metric_name = 'llm.latency_ms') AS p50, count_if(metric_name = 'llm.latency_ms') AS timed ` +
+    `FROM table(${ident(db, 'database')}.agentguard_cim_metrics) WHERE metric_name IN ('llm.call', 'llm.latency_ms', 'llm.input_tokens', 'llm.output_tokens', 'llm.cache_write_tokens') ` +
+    `AND ${before(r)} GROUP BY b`;
+}
+
+/** Per session: the context window of its latest LLM call and the largest one (main agent only). */
+export function contextSQL(db, r) {
+  return `SELECT session_id, arg_max(used, call_ts) AS ctx, max(used) AS top, max(call_ts) AS last_ts, arg_max(model, call_ts) AS model, arg_max(provider, call_ts) AS provider, any(atype) AS atype FROM (` +
+    `SELECT session_id, to_unix_timestamp64_milli(event_time) AS call_ts, any(agent_type) AS atype, any(tags['model']) AS model, any(tags['provider']) AS provider, ` +
+    `sum_if(metric_value, metric_name = 'llm.input_tokens' OR (agent_type != 'codex' AND metric_name != 'llm.input_tokens')) AS used ` +
+    `FROM table(${ident(db, 'database')}.agentguard_cim_metrics) WHERE metric_name IN ('llm.input_tokens', 'llm.cache_read_tokens', 'llm.cache_write_tokens') ` +
+    `AND tags['sidechain'] != 'true' AND ${before(r)} GROUP BY session_id, event_time) GROUP BY session_id`;
 }
 
 /** One row per metric of each LLM call. The rows of a call share `ts`, which is the time of the response. */
@@ -41,7 +93,7 @@ export function metricsSQL(db, r) {
     `FROM ${from(db, 'agentguard_cim_metrics', r.bounded)} ` +
     `WHERE metric_name IN ('llm.call', 'llm.latency_ms', 'llm.input_tokens', 'llm.output_tokens', 'llm.cache_read_tokens', 'llm.cache_write_tokens') ` +
     // Claude Code stores the calls of a turn when the turn ends, so a row can be newer than its call
-    `AND ${range(r)}` + (r.bounded ? ` AND event_time > ${at(r.from)}` : '');
+    `AND ${range(r)}` + (r.bounded ? ` AND event_time > ${at(r.from)}` : '') + floor(r) + newest(r);
 }
 
 /** Compaction, which the CIM stream does not carry. */

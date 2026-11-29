@@ -1,21 +1,22 @@
 // Screen 1, the live agent monitor: header stats, activity map, fleet timeline, live trace.
 import { $, txt, attr, cls, sty, html, keyed, el, CHEV } from './dom.js';
-import { esc, mmss, dur, clock, tok, pct, span, axis } from './fmt.js';
-import { BUCKETS, WINDOW_MS, stateOf, isActive, buckets, heatAt, median, newTokens, sortTypes } from './model.js';
+import { esc, mmss, dur, clock, tok, pct, span, axis, about } from './fmt.js';
+import { BUCKETS, WINDOW_MS, stateOf, isActive, fleetBuckets, weightedMedian, heatAt, newTokens, sortTypes } from './model.js';
+import { bucketColumns } from './scale.js';
 
 export const MAX_LANES = 12;
 const SPARK = 24, TAIL = 8;
 const ST = { 'Operating': 'st-op', 'Thinking': 'st-th', 'Waiting on user': 'st-wa', 'Idle': 'st-id' };
 const AGENT_SW = ['m-tool', 'm-run', 'm-llm'];
 
-const cells = (counts, size) => counts.map(n => `<i class="c${heatAt(n, size)}"></i>`).join('');
+const total = a => a.reduce((x, y) => x + y, 0);
 const spark = (a, kind) => { const v = a.slice(-SPARK), max = Math.max(1e-9, ...v); return `<span class="spark ${kind}" aria-hidden="true">${v.map(x => `<i style="height:${Math.max(4, Math.round(x / max * 100))}%"></i>`).join('')}</span>`; };
 
 /** The sessions the monitor shows at `now`: the most recently active, in a stable order. */
 export function visible(fleet, now, win = WINDOW_MS) {
   const all = [...fleet.sessions.values()].filter(s => s.lastTs >= now - win || s.open.size);
-  const top = all.sort((a, b) => b.lastTs - a.lastTs).slice(0, MAX_LANES);
-  return { list: top.sort((a, b) => (a.startTs || a.firstTs) - (b.startTs || b.firstTs) || a.id.localeCompare(b.id)), more: all.length - top.length };
+  const top = [...all].sort((a, b) => b.lastTs - a.lastTs).slice(0, MAX_LANES);
+  return { all, list: [...top].sort((a, b) => (a.startTs || a.firstTs) - (b.startTs || b.firstTs) || a.id.localeCompare(b.id)), more: all.length - top.length };
 }
 
 /** A row with a label (plain or a toggle), a strip and a figure on the right. Used for "Calls by kind" and the span lanes. */
@@ -46,11 +47,17 @@ export function createMonitor(ui) {
   for (const id of ['fams', 'f-lanes']) $(id).addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) ui.toggle(b.dataset.act); });
   $('hide-map').onclick = $('show-map').onclick = () => ui.toggle('mapOpen');
 
+  let memo = null;
   function render(fleet, now) {
     // 60 buckets over the chosen window; the live trace shows its own, shorter, stretch
-    const WIN = ui.winMs, SIZE = WIN / BUCKETS, TRACE_MS = Math.min(ui.traceMs, WIN);
-    const bucketOf = t => Math.floor(t / SIZE) - (Math.floor(now / SIZE) - BUCKETS + 1);
-    const { list, more } = visible(fleet, now, WIN);
+    const WIN = ui.winMs, SIZE = WIN / BUCKETS, TRACE_MS = Math.min(ui.traceMs, WIN), tick = Math.floor(now / SIZE), first = tick - BUCKETS + 1;
+    const { all, list, more } = visible(fleet, now, WIN);
+    // The buckets change when rows arrive or a bucket boundary passes, not every second.
+    const key = [fleet.version, tick, WIN, ui.compact].join('|');
+    if (!memo || memo.key !== key || memo.fleet !== fleet) { const b = fleetBuckets(fleet, now, BUCKETS, SIZE); memo = { key, fleet, B: b, C: bucketColumns(b.all, ui.compact) }; }
+    const { B, C } = memo;
+    // one strip: a cell per bucket, and one narrow cell for each idle stretch that was cut
+    const cells = (counts, fails, from = 0) => C.cols.map(c => c.gap ? '<i class="gap"></i>' : `<i class="${c.k < from ? 'cx' : fails && fails[c.k] ? 'cf' : 'c' + heatAt(counts[c.k], SIZE)}"></i>`).join('');
     const info = new Map(list.map(s => {
       const st = stateOf(s, now), from = now - 60000;
       const tcm = s.tools.filter(c => c.start >= from).length, tpm = s.llm.reduce((a, c) => a + (c.ts >= from ? newTokens(c) : 0), 0);
@@ -58,30 +65,21 @@ export function createMonitor(ui) {
     }));
     if (!list.some(s => s.id === ui.sel)) ui.sel = list.length ? [...list].sort((a, b) => b.lastTs - a.lastTs)[0].id : null;
 
-    // ---- header stats
-    const B = { act: new Array(BUCKETS).fill(0), calls: new Array(BUCKETS).fill(0), tok: new Array(BUCKETS).fill(0), fail: new Array(BUCKETS).fill(0), lat: Array.from({ length: BUCKETS }, () => []), llm: new Array(BUCKETS).fill(0) };
-    const byAgent = new Map(), byType = new Map(), lats = [];
-    let lastLLM = 0, lastTools = 0;
-    const put = (a, t, v = 1) => { const k = bucketOf(t); if (k >= 0 && k < BUCKETS) a[k] += v; return k; };
-    for (const s of list) {
-      buckets(s.ticks, now, BUCKETS, SIZE).forEach((n, k) => { if (n) B.act[k]++; });
-      if (!byAgent.has(s.agent)) byAgent.set(s.agent, new Array(BUCKETS).fill(0));
-      for (const t of s.ticks) put(byAgent.get(s.agent), t);
-      for (const c of s.tools) {
-        const k = put(B.calls, c.start); if (c.start >= now - 60000) lastTools++;
-        if (k >= 0 && k < BUCKETS) { if (!byType.has(c.type)) byType.set(c.type, { cells: new Array(BUCKETS).fill(0), last: 0, total: 0 }); const t = byType.get(c.type); t.cells[k]++; t.total++; if (c.start >= now - 60000) t.last++; }
-        if (c.ok === false) put(B.fail, c.end);
-      }
-      for (const c of s.llm) { const k = put(B.llm, c.ts); put(B.tok, c.ts, newTokens(c)); if (c.ts >= now - 60000) lastLLM++; if (k >= 0 && k < BUCKETS && c.ms) { B.lat[k].push(c.ms); lats.push(c.ms); } }
+    // ---- header stats: the whole fleet, also the sessions that have no lane
+    const from = now - 60000, lastType = new Map(); let lastLLM = 0, lastTools = 0, tpm = 0, active = 0;
+    for (const s of all) {
+      if (isActive(stateOf(s, now))) active++;
+      if (s.lastTs < from && !s.open.size) continue;
+      for (const c of s.tools) if (c.start >= from) { lastTools++; lastType.set(c.type, (lastType.get(c.type) || 0) + 1); }
+      for (const c of s.llm) if (c.ts >= from) { lastLLM++; tpm += newTokens(c); }
     }
-    const active = list.filter(s => isActive(info.get(s.id).st)).length, fails = B.fail.reduce((a, b) => a + b, 0);
-    const tcm = list.reduce((a, s) => a + info.get(s.id).tcm, 0), tpm = list.reduce((a, s) => a + info.get(s.id).tpm, 0);
+    const fails = total(B.fails), p50 = weightedMedian(B.lat, B.latN);
     const stat = (label, value, bars, kind, bad) => `<div><dt>${label}</dt><dd><span class="v${bad ? ' bad' : ''}">${value}</span>${spark(bars, kind)}</dd></div>`;
-    html($('stats'), stat('Active sessions', active + ' of ' + list.length, B.act, '') + stat('Tool calls / min', tcm, B.calls, 'tool') + stat('New tokens / min', tok(tpm), B.tok, 'acc') +
-      stat('LLM latency p50', lats.length ? (median(lats) / 1000).toFixed(1) + ' s' : '–', B.lat.map(median), '') + stat('Failed calls, ' + span(WIN), fails, B.fail, 'err', fails > 0));
+    html($('stats'), stat('Active sessions', active + ' of ' + all.length, B.act, '') + stat('Tool calls / min', lastTools, B.calls, 'tool') + stat('New tokens / min', tok(tpm), B.tok, 'acc') +
+      stat('LLM latency p50', p50 ? (p50 / 1000).toFixed(1) + ' s' : '–', B.lat, '') + stat('Failed calls, ' + span(WIN), fails, B.fails, 'err', fails > 0));
 
     // ---- activity map
-    cls($('map'), 'card', true); $('map').hidden = !ui.mapOpen; $('show-map').hidden = ui.mapOpen;
+    $('map').hidden = !ui.mapOpen; $('show-map').hidden = ui.mapOpen;
     let parked = 0;
     keyed($('bubbles'), list, s => s.id, s => {
       const b = el('<button type="button" class="bub"><span></span></button>'); b.onclick = () => ui.pick(s.id); return b;
@@ -97,37 +95,48 @@ export function createMonitor(ui) {
     html($('states'), Object.keys(ST).map(n => `<span><i class="st ${ST[n]}" aria-hidden="true"></i>${n} ${list.filter(s => info.get(s.id).st.state === n).length}</span>`).join('') + '<span>Size = context window used, against the model’s limit</span>');
 
     // ---- fleet timeline
-    const agents = [...byAgent.keys()], hmax = Math.max(6, ...Array.from({ length: BUCKETS }, (_, k) => agents.reduce((a, g) => a + byAgent.get(g)[k], 0)));
-    html($('hist'), Array.from({ length: BUCKETS }, (_, k) => '<span>' + agents.map((g, i) => `<i class="${AGENT_SW[Math.min(i, 2)]}" style="height:${byAgent.get(g)[k] / hmax * 100}%"></i>`).reverse().join('') + '</span>').join(''));
-    txt($('hist-label'), 'Fleet events per ' + span(SIZE)); txt($('tl-sub'), `One lane per session, ${span(SIZE)} buckets scrolling left. The newest bucket fills in on the right. Select a lane to trace it.`);
-    html($('tl-axis'), axis(WIN, WIN === 604800000 ? 7 : 6).map(l => `<span>${l}</span>`).join('') + '<span class="n">now</span>');
-    attr($('hist'), 'aria-label', `Fleet events per ${span(SIZE)} over ${span(WIN)}` + (agents.length ? ', by agent: ' + agents.join(', ') : ''));
+    const agents = [...B.byAgent.keys()].filter(g => total(B.byAgent.get(g)) > 0), hmax = Math.max(6, ...B.all), cut = C.cols.filter(c => c.gap);
+    const idle = c => about((c.to - c.from + 1) * SIZE);
+    html($('hist'), C.cols.map(c => c.gap ? `<span class="gap" title="No events for ${idle(c)}"></span>` : '<span>' + agents.map((g, i) => `<i class="${AGENT_SW[Math.min(i, 2)]}" style="height:${B.byAgent.get(g)[c.k] / hmax * 100}%"></i>`).reverse().join('') + '</span>').join(''));
+    txt($('hist-label'), 'Fleet events per ' + span(SIZE));
+    txt($('tl-sub'), `One lane per session, ${span(SIZE)} buckets scrolling left. The newest bucket fills in on the right.${cut.length ? ' Stretches where no session had events are cut (⋯).' : ''} Select a lane to trace it.`);
+    const ax = $('tl-axis'); cls(ax, 'abs', cut.length > 0);
+    if (!cut.length) html(ax, axis(WIN, WIN === 604800000 ? 7 : 6).map(l => `<span>${l}</span>`).join('') + '<span class="n">now</span>');
+    else { // no even steps on a cut axis: the age of each stretch at its start, and the length of each cut
+      let last = -1; const out = [];
+      C.cols.forEach((c, i) => {
+        if (c.gap) out.push(`<span class="gp" style="left:${pct(c.left + c.width / 2)}" title="No events for ${idle(c)}">⋯</span>`);
+        else if ((i === 0 || C.cols[i - 1].gap) && c.left - last > 0.1 && c.left < 0.9) { last = c.left; out.push(`<span style="left:${pct(c.left)}">−${about(now - (first + c.k) * SIZE)}</span>`); }
+      });
+      html(ax, out.join('') + '<span class="n">now</span>');
+    }
+    attr($('hist'), 'aria-label', `Fleet events per ${span(SIZE)} over ${span(WIN)}` + (agents.length ? ', by agent: ' + agents.join(', ') : '') + (cut.length ? `; ${cut.length} idle stretches cut` : ''));
     html($('hist-legend'), agents.map((g, i) => `<span><i class="sw ${AGENT_SW[Math.min(i, 2)]}" aria-hidden="true"></i>${esc(g)}</span>`).join(''));
     keyed($('lanes'), list, s => s.id, s => {
       const e = el('<div class="g3 lane"><button type="button"><i class="st" aria-hidden="true"></i><span class="nm"></span><span class="ag"></span></button><div class="strip edge"><div class="cells" aria-hidden="true"></div><span class="wait" aria-hidden="true" hidden></span></div><span class="now"><span></span><span></span></span></div>');
       e._p = { b: e.firstChild, dot: e.querySelector('.st'), nm: e.querySelector('.nm'), ag: e.querySelector('.ag'), cells: e.querySelector('.cells'), wait: e.querySelector('.wait'), now: e.querySelector('.now').firstChild, ctx: e.querySelector('.now').lastChild };
       e._p.b.onclick = () => ui.pick(s.id); return e;
     }, (e, s) => {
-      const p = e._p, I = info.get(s.id), st = I.st, on = s.id === ui.sel;
+      const p = e._p, I = info.get(s.id), st = I.st, on = s.id === ui.sel, mine = B.bySession.get(s.id);
       cls(e, 'on', on); attr(p.b, 'aria-pressed', on); attr(p.b, 'title', s.name + (s.cwd ? ' · ' + s.cwd : ''));
       p.dot.className = 'st ' + ST[st.state]; txt(p.nm, s.name); txt(p.ag, s.agent);
-      const counts = buckets(s.ticks, now, BUCKETS, SIZE), failed = buckets(s.tools.filter(c => c.ok === false).map(c => c.end), now, BUCKETS, SIZE), first = bucketOf(s.firstTs);
-      html(p.cells, counts.map((n, k) => `<i class="${k < first ? 'cx' : failed[k] ? 'cf' : 'c' + heatAt(n, SIZE)}"></i>`).join(''));
+      if (mine) html(p.cells, cells(mine.events, mine.fails, Math.floor(s.firstTs / SIZE) - first));
       const waiting = st.state === 'Waiting on user'; p.wait.hidden = !waiting;
-      if (waiting) sty(p.wait, 'left', pct((st.since - (now - WIN)) / WIN));
+      if (waiting) sty(p.wait, 'left', pct(C.left(st.since / SIZE - first)));
       const what = st.state === 'Operating' ? st.detail : st.state;
       txt(p.now, what + ' · ' + mmss(now - st.since)); attr(p.now, 'title', what);
       txt(p.ctx, 'ctx ' + (I.ctx == null ? '–' : Math.round(I.ctx * 100) + '%'));
     });
     const none = $('no-lanes'); none.hidden = list.length > 0 || more > 0;
     txt(none, ui.emptyText || '');
-    const types = sortTypes([...byType.keys()]), tot = B.calls.reduce((a, b) => a + b, 0), llmTot = B.llm.reduce((a, b) => a + b, 0);
-    const famRows = [{ key: 'llm', label: 'LLM calls', body: cells(B.llm, SIZE), right: `${lastLLM} · ${llmTot}` },
-      { key: 'tools', label: 'Tool calls', toggle: 'openFleet', open: ui.openFleet, body: cells(B.calls, SIZE), right: `${lastTools} · ${tot}` }];
-    if (ui.openFleet) for (const t of types) { const v = byType.get(t); famRows.push({ key: 'ty:' + t, label: t, indent: true, body: cells(v.cells, SIZE), right: `${v.last} · ${v.total}` }); }
+    const types = sortTypes([...B.byType.keys()].filter(t => total(B.byType.get(t)) > 0));
+    const famRows = [{ key: 'llm', label: 'LLM calls', body: cells(B.llm), right: `${lastLLM} · ${total(B.llm)}` },
+      { key: 'tools', label: 'Tool calls', toggle: 'openFleet', open: ui.openFleet, body: cells(B.calls), right: `${lastTools} · ${total(B.calls)}` }];
+    if (ui.openFleet) for (const t of types) famRows.push({ key: 'ty:' + t, label: t, indent: true, body: cells(B.byType.get(t)), right: `${lastType.get(t) || 0} · ${total(B.byType.get(t))}` });
     for (const r of famRows) r.bodyClass = 'cells edge';
     keyed($('fams'), famRows, r => r.key, fam.make, fam.update);
-    if (more > 0) { none.hidden = false; txt(none, `${more} more ${more === 1 ? 'session is' : 'sessions are'} not shown: the ${MAX_LANES} most recently active are.`); }
+    if (more > 0) { none.hidden = false; txt(none, `${more} more ${more === 1 ? 'session is' : 'sessions are'} not shown: the ${MAX_LANES} most recently active are. The figures above and "Calls by kind" count all of them.`); }
+    const note = $('tl-note'); note.hidden = !ui.note; txt(note, ui.note || '');
 
     // ---- live trace
     const s = list.find(x => x.id === ui.sel); $('focus').hidden = !s;

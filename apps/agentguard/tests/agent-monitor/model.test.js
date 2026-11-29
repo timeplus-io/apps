@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { timeScale, bucketColumns } from '../../web/agent-monitor/src/scale.js';
+import { fleetBuckets, weightedMedian } from '../../web/agent-monitor/src/model.js';
+import { lastTurnSQL, sessionBucketsSQL, toolBucketsSQL, llmBucketsSQL, contextSQL } from '../../web/agent-monitor/src/queries.js';
 import { Fleet, byTime, toolType, mcpServer, sortTypes, stateOf, turnsOf, spansOf, foldRows, buckets, heat, heatAt, median, contextOf, newTokens, BUCKET_MS } from '../../web/agent-monitor/src/model.js';
 import { eventsSQL, metricsSQL, hooksSQL, detailSQL, validSession } from '../../web/agent-monitor/src/queries.js';
 import { mmss, dur, tok, pct, esc, span, axis } from '../../web/agent-monitor/src/fmt.js';
@@ -161,6 +164,80 @@ test('span detail: tool, LLM call, prompt and folded group', () => {
   const g = detailOf({ group: true, spans: [spans[2], spans[3]], all: [spans[2], spans[3]] }, s, ctx);
   assert.equal(g.title, 'Bash ×2'); assert.match(g.status, /1 failed/); assert.equal(g.input, 'npm test   (failed)\nls   (running)');
   assert.equal(pretty('not json'), 'not json');
+});
+
+test('a time scale is linear, or leaves out long idle stretches', () => {
+  const H = 3600000, lin = timeScale(0, 10 * H, [[0, H]], false);
+  assert.equal(lin.pos(5 * H), 0.5); assert.equal(lin.breaks.length, 0); assert.equal(lin.pos(-1), 0); assert.equal(lin.pos(99 * H), 1);
+  // one hour of work, eight idle hours, one hour of work
+  const sc = timeScale(0, 10 * H, [[0, H], [9 * H, 10 * H]], true);
+  assert.equal(sc.breaks.length, 1); assert.ok(sc.breaks[0].from > H && sc.breaks[0].to < 9 * H, 'the cut lies inside the idle stretch');
+  assert.ok(Math.abs(sc.breaks[0].width - 0.04) < 1e-9, 'a cut has a fixed width');
+  assert.ok(sc.pos(H) > 0.45 && sc.pos(H) < 0.5 && sc.pos(9 * H) > 0.5, 'the two hours of work share the width');
+  assert.ok(Math.abs((sc.pos(H) - sc.pos(0)) - (sc.pos(10 * H) - sc.pos(9 * H))) < 0.01, 'kept stretches stay to scale with each other');
+  const xs = [0, 0.5, 1, 3, 5, 8.9, 9, 9.5, 10].map(h => sc.pos(h * H)); assert.deepEqual(xs, [...xs].sort((a, b) => a - b), 'positions never go back');
+  assert.equal(sc.runs.length, 2); assert.equal(sc.runs[1].from, sc.breaks[0].to);
+  // a pause that is short against what is kept stays; nothing to cut gives the linear scale
+  assert.equal(timeScale(0, 100000, [[0, 40000], [60000, 100000]], true).breaks.length, 0, 'a 20 s pause is under 30 s');
+  assert.equal(timeScale(0, H, [[0, H]], true).breaks.length, 0); assert.equal(timeScale(0, H, [], true).breaks.length, 0);
+  // gaps are judged against the time that is kept, so cutting the big one exposes the next
+  const two = timeScale(0, 24 * H, [[0, 600000], [1800000, 2400000], [23 * H, 24 * H]], true);
+  assert.equal(two.breaks.length, 2, '20 minutes is small against a day but large against 80 minutes of work');
+  const many = timeScale(0, 100 * H, Array.from({ length: 30 }, (_, i) => [i * 3 * H, i * 3 * H + 60000]), true);
+  assert.equal(many.breaks.length, 12); assert.ok(many.breaks.reduce((a, b) => a + b.width, 0) <= 0.4 + 1e-9, 'cuts never take more than 40% of the width');
+});
+
+test('bucket strips drop runs of empty buckets, never the newest bucket', () => {
+  const total = [1, 0, 0, 0, 0, 2, 0, 0, 3, 0, 0, 0];
+  assert.deepEqual(bucketColumns(total, false).cols.map(c => c.k), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  const c = bucketColumns(total, true);
+  assert.deepEqual(c.cols.map(x => x.gap ? `gap ${x.from}-${x.to}` : x.k), [0, 'gap 1-4', 5, 6, 7, 8, 9, 10, 11], 'two empty buckets stay; the trailing run stops before the newest bucket');
+  assert.deepEqual(bucketColumns([0, 0, 0, 0, 0, 1], true).cols.map(x => x.gap ? 'gap' : x.k), ['gap', 5]);
+  assert.equal(c.left(0), 0); assert.equal(c.left(12), 1);
+  const w = 1 / 8.6; assert.ok(Math.abs(c.left(5) - 1.6 * w) < 1e-9); assert.ok(Math.abs(c.left(3) - (1 + 0.6 * 0.5) * w) < 1e-9, 'a time inside a cut lies inside its column');
+});
+
+test('the fleet buckets add the server counts before the floor to the rows held after it', () => {
+  const SIZE = 60000, now = T + 10 * SIZE + 5000, f = new Fleet(), b0 = Math.floor(now / SIZE) - 9; // 10 buckets
+  f.floor = (b0 + 6) * SIZE;
+  f.sessionBucket({ session_id: 'old', atype: 'codex', host: 'h', dir: '/w/old', b: b0 + 1, events: 7, calls: 3, fails: 1, first_ts: (b0 + 1) * SIZE, last_ts: (b0 + 1) * SIZE + 500 });
+  f.sessionBucket({ session_id: S, atype: 'claudecode', host: 'h', dir: '/w/payments-api', b: b0 + 2, events: 4, calls: 2, fails: 0, first_ts: (b0 + 2) * SIZE, last_ts: (b0 + 2) * SIZE + 9 });
+  f.toolBucket({ tool_name: 'Bash', atype: 'codex', b: b0 + 1, calls: 3 }); f.toolBucket({ tool_name: 'mcp__github__get', atype: 'claudecode', b: b0 + 2, calls: 2 });
+  f.llmBucket({ b: b0 + 1, calls: 5, tokens: 900, p50: 4000, timed: 5 });
+  f.context({ session_id: 'old', atype: 'codex', ctx: 50000, top: 250000, last_ts: (b0 + 1) * SIZE, model: 'gpt-x', provider: 'openai' });
+  const at = (k, ms = 0) => (b0 + k) * SIZE + ms - T;
+  // rows: one before the floor (a last-turn row: state only, already counted by the server) and some after it
+  [ev(at(2), 'user_input', { user_message: 'go' }), call(at(7), 'a', 'Bash', 'ls'), done(at(7, 900), 'a', 'Bash', 900, { raw_hook_name: 'tool_call_failure', tool_success: false }), call(at(9), 'b', 'Read', '/x')].sort(byTime).forEach(r => f.event(r));
+  llm(at(8), { 'llm.latency_ms': 2000 }).forEach(r => f.metric(r));
+  f.live = true; llm(at(3), { 'llm.latency_ms': 6000 }).forEach(r => f.metric(r)); // a call of an old turn, reported late: it arrives live and counts
+  const B = fleetBuckets(f, now, 10, SIZE);
+  assert.deepEqual(B.all, [0, 7, 4, 0, 0, 0, 0, 2, 0, 1], 'the prompt before the floor is not counted twice');
+  assert.deepEqual(B.calls, [0, 3, 2, 0, 0, 0, 0, 1, 0, 1]); assert.deepEqual(B.fails, [0, 1, 0, 0, 0, 0, 0, 1, 0, 0]);
+  assert.deepEqual(B.llm, [0, 5, 0, 1, 0, 0, 0, 0, 1, 0]); assert.equal(B.tok[1], 900); assert.equal(B.tok[8], 610);
+  assert.deepEqual([B.lat[1], B.lat[3], B.lat[8]], [4000, 6000, 2000]); assert.equal(weightedMedian(B.lat, B.latN), 4000);
+  assert.deepEqual(B.act, [0, 1, 1, 0, 0, 0, 0, 1, 0, 1]); assert.deepEqual(B.byAgent.get('Codex')[1], 7);
+  assert.deepEqual([...B.byType.keys()].sort(), ['Local file', 'MCP · github', 'Terminal']); assert.deepEqual(B.byType.get('Terminal'), [0, 3, 0, 0, 0, 0, 0, 1, 0, 0]);
+  assert.deepEqual(B.bySession.get(S).fails, [0, 0, 0, 0, 0, 0, 0, 1, 0, 0]);
+  const old = f.sessions.get('old');
+  assert.deepEqual([old.name, old.agent, old.ctx, old.ctxLimit, old.model, stateOf(old, now).state], ['old · old', 'Codex', 50000, 1000000, 'gpt-x', 'Idle']);
+  assert.equal(stateOf(f.sessions.get(S), now).state, 'Operating', 'the state comes from the rows of the last turn');
+  f.prune((b0 + 2) * SIZE, SIZE); assert.ok(!f.sessions.has('old')); assert.equal(f.sessions.get(S).agg.size, 1);
+});
+
+test('queries for the part of the window before the floor', () => {
+  const r = { from: 1700000000000, floor: 1700003600000, size: 60000, limit: 500 }, F = "to_datetime64(1700000000.000, 3, 'UTC')", E = "to_datetime64(1700003600.000, 3, 'UTC')";
+  for (const sql of [sessionBucketsSQL('ag', r), toolBucketsSQL('ag', r), llmBucketsSQL('ag', r)]) {
+    assert.match(sql, /int_div\(to_unix_timestamp64_milli\(event_time\), 60000\) AS b/); assert.ok(sql.includes(`_tp_time > ${F} AND event_time >= ${F} AND event_time < ${E} GROUP BY`), sql);
+  }
+  assert.match(sessionBucketsSQL('ag', r), /GROUP BY session_id, b$/); assert.match(toolBucketsSQL('ag', r), /GROUP BY tool_name, b$/);
+  assert.match(contextSQL('ag', r), /arg_max\(used, call_ts\) AS ctx, max\(used\) AS top/); assert.match(contextSQL('ag', r), /tags\['sidechain'\] != 'true'/);
+  assert.match(lastTurnSQL('ag', r), /INNER JOIN \(SELECT session_id AS sid, max\(event_time\) AS since .* event_type = 'user_input'/);
+  assert.ok(lastTurnSQL('ag', r).endsWith(`AND event_time >= p.since AND event_time < ${E} ORDER BY event_time DESC LIMIT 500`));
+  assert.ok(eventsSQL('ag', { from: r.from, floor: r.floor, bounded: true, limit: 500 }).endsWith(`AND _tp_time > ${F} AND event_time >= ${E} ORDER BY event_time DESC LIMIT 500`));
+  assert.doesNotMatch(eventsSQL('ag', { from: r.from, limit: 500 }), /LIMIT/, 'a streaming query has no limit');
+  assert.throws(() => sessionBucketsSQL('ag', { ...r, size: 0 })); assert.throws(() => sessionBucketsSQL('ag', { ...r, size: '1; DROP' }));
+  // no alias in these queries is named like a column of the stream it reads (it would replace the column in WHERE)
+  for (const sql of [sessionBucketsSQL('ag', r), toolBucketsSQL('ag', r), llmBucketsSQL('ag', r), contextSQL('ag', r)]) assert.doesNotMatch(sql, / AS (agent_type|agent_id|event_time|session_id|tool_name|metric_name|metric_value)\b/);
 });
 
 test('formatting', () => {

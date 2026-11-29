@@ -157,6 +157,7 @@ A live page for monitoring and tracing: one entry point shows what every agent i
 **Live agent monitor** (the entry point):
 
 - **Window** in the page header: 15 or 30 minutes, 1, 3, 6, 12 or 24 hours, 3 or 7 days. It always ends now, and a longer window is how you look back for an investigation. The timeline always has 60 buckets, so a bucket is 30 seconds at 30 minutes and 2.8 hours at 7 days. The choice is remembered in the browser.
+- **Compact idle time** in the page header, on by default and remembered in the browser: every time axis leaves out long stretches where nothing happened (see below).
 - **Header**: stream status and clock, Pause / Resume, and five figures with a sparkline each: active sessions, tool calls per minute, new tokens per minute, LLM latency p50, failed calls.
 - **Activity map**: one bubble per session, placed by its last 60 seconds (tool calls per minute across, new tokens per minute up). Size is the context window used; colour is the state. **Hide map** gives the timeline the full width; the choice is remembered in the browser.
 - **Fleet timeline**: one lane per session, 60 buckets over the window. A red cell is a failed tool call; a dashed bar is a session waiting on the user. Each lane says what the agent is doing now with a running timer. Below it, **Calls by kind**: LLM calls and tool calls on the same axis; open **Tool calls** to split them by type.
@@ -167,6 +168,16 @@ A live page for monitoring and tracing: one entry point shows what every agent i
 - **Whole session**: a band of turns, lanes for the user, LLM calls and tool calls, and the context window per LLM call with compactions marked. Select a turn to load it below.
 - **Turn waterfall**: one line per prompt, LLM call and tool call. A running call grows; a failed call is red. Three or more calls to the same tool in a row fold into one line (`Read ×3`); select it to unfold.
 - **Span detail**: the fields of the selected line. For a tool call the input and result are read when you select it.
+
+### Compact idle time
+
+Time is drawn to scale, so a session that worked for forty minutes in twenty hours would show its work as a few slivers. With **Compact idle time** ticked:
+
+- **Session trace** (whole session and turn waterfall): a stretch with no prompt, no LLM call and no open tool call is cut when it is longer than 30 seconds and than 5% of the time that stays, the 12 longest at most. A cut is a hatched strip of fixed width with its length under it (`⋯ 8 h 10 min`); what stays keeps its proportions. Time inside a long tool call is never cut. The axis shows the clock time where each stretch starts.
+- **Fleet timeline**: three or more buckets in a row in which no session had events become one narrow hatched column, in every lane at once, so the lanes stay aligned. The axis shows how long ago each stretch starts.
+- The live trace is not compacted.
+
+Unticked, every axis is linear. In a running Claude Code turn the time the model thinks between two tool calls looks idle until the turn ends, because its LLM calls are reported then.
 
 ### How it reads the data
 
@@ -182,13 +193,16 @@ A live page for monitoring and tracing: one entry point shows what every agent i
 
 The state of a session is inferred: **Operating** while a tool call is open; **Waiting on user** after a permission request, a notification, an ask-the-user tool or a reply that ends in a question; **Idle** after the turn or the session ended, or after two minutes without events; otherwise **Thinking**.
 
-Each view first reads what is stored with three bounded queries, then follows the same three streams. Only one view's queries are open at a time.
+Each view first reads what is stored with bounded queries, then follows three streams (events, LLM metrics, compaction hooks). Only one view's queries are open at a time.
+
+The monitor holds rows one by one only for about the last hour, which is what the live trace, the activity map and the per-minute figures need. For the older part of a longer window the server does the counting: events, tool calls and failures per session and bucket, tool calls per tool name and bucket, LLM calls, new tokens and median latency per bucket, and the context window of each session's latest call. The rows of each session's last turn are read as well, because the state of a session depends on them: a session that has been waiting for three hours still shows as waiting. A 7-day window therefore loads about as fast as a 30-minute one. Each bounded query returns at most 40,000 rows, the newest first, and the page says so when that limit is reached.
 
 ### Known limits
 
 - **Claude Code reports the LLM calls of a turn when the turn ends** (the plugin reads them from the transcript on Stop). Until then the LLM lanes, new tokens and the context window of a running turn are behind; "Thinking" and its timer are inferred from the events. Codex reports each call as it returns.
 - **The reply text exists per turn, not per LLM call**: it is shown with the prompt of the turn once `llm_response` arrives.
-- **A session is listed while it has events in the window**, and the 12 most recently active are shown. The figures "per minute" and the activity map always describe the last 60 seconds. A 3- or 7-day window loads every event of that time into the browser, which takes a moment on a busy workspace. A session longer than the loaded range starts at "Before the first prompt".
+- **A session is listed while it has events in the window**, and the 12 most recently active are shown. The figures "per minute" and the activity map always describe the last 60 seconds. A session longer than the loaded range starts at "Before the first prompt".
+- **Counts before the last hour are approximate in two places.** The tool type comes from the tool name alone, so a Codex shell command that only reads counts as Terminal there, not as Local file. The window's latency p50 is the median of the bucket medians, weighted by calls.
 - A long turn is drawn in full: there is no paging of the waterfall yet.
 - Checked with a live Claude Code session and a replayed Codex session (`make test-codex-hooks`), not with a live Codex session, OpenClaw or Hermes.
 
@@ -200,8 +214,9 @@ Each view first reads what is stored with three bounded queries, then follows th
 |---|---|
 | `index.html` | Page shell and styles, light and dark |
 | `src/main.js` | Wiring: context, the query pipelines, routing (`#s=<session id>`), pause |
-| `src/model.js` | Sessions, tool spans, LLM calls, turns, state, folding (pure) |
-| `src/queries.js` | SQL of the three streams and of the span detail |
+| `src/model.js` | Sessions, tool spans, LLM calls, turns, state, folding, buckets (pure) |
+| `src/scale.js` | Time axes and bucket strips with idle stretches cut (pure) |
+| `src/queries.js` | SQL of the three streams, of the counts per bucket and of the span detail |
 | `src/monitor.js`, `src/trace.js` | The two screens |
 | `src/dom.js`, `src/fmt.js` | DOM and formatting helpers |
 

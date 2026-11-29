@@ -2,6 +2,7 @@
 import { $, txt, attr, cls, sty, html, keyed, el, CHEV } from './dom.js';
 import { esc, mmss, dur, clock, tok, num, pct, short } from './fmt.js';
 import { stateOf, turnsOf, spansOf, foldRows, contextOf, sortTypes } from './model.js';
+import { timeScale } from './scale.js';
 
 const ST = { 'Operating': 'st-op', 'Thinking': 'st-th', 'Waiting on user': 'st-wa', 'Idle': 'st-id' };
 const markClass = sp => sp.kind === 'llm' ? 'm-llm' : sp.running ? 'm-run' : sp.failed ? 'm-fail' : 'm-tool';
@@ -45,6 +46,14 @@ export function detailOf(row, s, ctx) {
     outLabel: 'tool_result', output: sp.running ? 'Waiting for the call to return…' : done ? cut(done.tool_result, done.result_chars) || '(empty)' : c.lost ? 'The call did not report a result.' : d.done ? '(not stored)' : wait };
 }
 
+/** The cut stretches of a scale as strips over a plot, and their lengths for the axis row. */
+const strips = sc => sc.breaks.map(b => `<i class="brk" style="left:${pct(b.left)};width:${pct(b.width)}" title="Nothing for ${dur(b.to - b.from)}"></i>`).join('');
+/** The length is written where there is room for it; a cut that is close to the previous label shows the mark alone. */
+const cutLabels = sc => { let last = -1; return sc.breaks.map(b => {
+  const x = b.left + b.width / 2, room = x - last > 0.1 && x > 0.06 && x < 0.9; if (room) last = x;
+  return `<span class="gp" style="left:${pct(x)}" title="Nothing for ${dur(b.to - b.from)}">⋯${room ? ' ' + dur(b.to - b.from) : ''}</span>`;
+}).join(''); };
+
 export function createTrace(ui) {
   const det = $('detail');
   det.innerHTML = `<div class="col" style="gap:4px"><span class="eyebrow">Span detail</span><h2 id="sp-h"></h2><span class="status" data-p="status"></span></div><dl data-p="fields"></dl>` +
@@ -63,12 +72,16 @@ export function createTrace(ui) {
       `${s.prompts.length} turns · ${s.tools.length} tool calls · ${s.llm.length} LLM calls`].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join(''));
 
     // ---- whole session
-    const still = !s.ended, T0 = turns[0].start, T1 = Math.max(T0 + 1000, s.ended ? s.lastTs : now), W = T1 - T0, at = t => pct((t - T0) / W), wide = (a, b) => pct((b - a) / W);
-    txt($('river-h'), `Whole session, ${clock(T0, false)} to ${still ? 'now' : clock(T1, false)}`);
+    const still = !s.ended, T0 = turns[0].start, T1 = Math.max(T0 + 1000, s.ended ? s.lastTs : now);
+    // what counts as activity: prompts, LLM calls, tool calls, and the model working right now
+    const busy = s.prompts.map(p => [p.ts, p.ts]).concat(s.llm.map(c => [c.ts - c.ms, c.ts]), s.tools.map(c => [c.start, c.end || now]), s.prompts.filter(p => p.replyTs).map(p => [p.replyTs, p.replyTs]));
+    if (st.state === 'Thinking') busy.push([st.since, now]);
+    const sc = timeScale(T0, T1, busy, ui.compact), at = t => pct(sc.pos(t)), wide = (a, b) => pct(sc.pos(b) - sc.pos(a));
+    txt($('river-h'), `Whole session, ${clock(T0, false)} to ${still ? 'now' : clock(T1, false)}` + (sc.breaks.length ? ` · ${sc.breaks.length} idle ${sc.breaks.length === 1 ? 'stretch' : 'stretches'} cut` : ''));
     const cur = turns.find(t => t.n === ui.turn) || turns[turns.length - 1], isLast = cur === turns[turns.length - 1];
     keyed($('turns'), turns, t => t.n, t => { const b = el('<button type="button"></button>'); b.onclick = () => ui.pickTurn(t.n); return b; }, (b, t) => {
-      const share = (t.end - t.start) / W;
-      sty(b, 'flex', `${Math.max(1, Math.round(share * 10000))} 1 0`); txt(b, share > 0.03 ? (t.n || '·') : '');
+      const share = sc.pos(Math.min(t.end, T1)) - sc.pos(t.start);
+      sty(b, 'flex', `${Math.max(1, Math.round(share * 10000))} 1 0`); txt(b, share > 0.025 ? (t.n || '·') : '');
       attr(b, 'aria-pressed', t === cur); attr(b, 'aria-label', (t.n ? 'Turn ' + t.n : 'Before the first prompt') + (t === turns[turns.length - 1] && !s.ended ? ', latest' : ''));
       attr(b, 'title', t.prompt ? `Turn ${t.n}: ${short(t.prompt.text, 120)}` : 'Before the first prompt in the loaded range');
     });
@@ -79,20 +92,32 @@ export function createTrace(ui) {
     html($('r-names'), `<span class="tt">Turns</span><span>User</span><span>LLM call</span><span><button class="btn xs" type="button" data-f="tools" data-act="openTools" aria-expanded="${ui.openTools}" title="Show or hide the breakdown by tool type">${CHEV}Tool call</button></span>` +
       types.map(t => `<span class="in"><span title="${esc(t)}">${esc(t)}</span></span>`).join('') + `<span class="cx2"><span>Context window</span><em>tokens, of ${tok(s.ctxLimit)}</em></span>`);
     html($('r-lanes'), [lanes.user, lanes.llm, [...byType.values()].join(''), ...types.map(t => byType.get(t))].map(m => `<div class="rl" aria-hidden="true">${m}</div>`).join(''));
+    html($('r-breaks'), strips(sc));
     const main = s.llm.filter(c => !c.side), top = main.reduce((a, c) => Math.max(a, contextOf(s, c)), 0);
     html($('ctx'), `<span class="lim"></span><span class="lt">${tok(s.ctxLimit)} limit</span>` + main.map(c => { const v = contextOf(s, c) / s.ctxLimit; return `<i${v > 0.8 ? ' class="hi"' : ''} style="left:${at(c.ts)};height:${pct(v)}"></i>`; }).join('') +
       s.compactions.filter(t => t >= T0).map(t => `<i class="cp" style="left:${at(t)}" title="Compaction at ${clock(t)}"></i>`).join('') + (s.ctx ? `<span class="cur" style="bottom:${pct(Math.min(0.85, s.ctx / s.ctxLimit))}">${tok(s.ctx)}</span>` : ''));
     attr($('ctx'), 'aria-label', main.length ? `Context window per LLM call: highest ${tok(top)}, now ${tok(s.ctx)} of ${tok(s.ctxLimit)}` + (s.compactions.length ? `, compacted ${s.compactions.length} times` : '') : 'No LLM calls reported yet');
     sty($('band'), 'left', at(cur.start)); sty($('band'), 'width', wide(cur.start, Math.min(cur.end, T1)));
-    html($('r-axis'), [0, 0.2, 0.4, 0.6, 0.8].map(f => `<span>${clock(T0 + W * f, false)}</span>`).join('') + (still ? '<span class="n">now</span>' : `<span>${clock(T1, false)}</span>`));
+    const ax = $('r-axis'); cls(ax, 'abs', sc.breaks.length > 0);
+    if (!sc.breaks.length) html(ax, [0, 0.2, 0.4, 0.6, 0.8].map(f => `<span>${clock(T0 + (T1 - T0) * f, false)}</span>`).join('') + (still ? '<span class="n">now</span>' : `<span>${clock(T1, false)}</span>`));
+    else { // a cut axis has no even steps: the clock time where each stretch starts, and the length of each cut
+      let last = -1; const out = [];
+      for (const r of sc.runs) if (r.left - last > 0.07 && r.left < 0.93) { last = r.left; out.push(`<span style="left:${pct(r.left)}">${clock(r.from, false)}</span>`); }
+      html(ax, out.join('') + (still ? '<span class="n">now</span>' : `<span class="n">${clock(T1, false)}</span>`));
+    }
+    html($('r-cuts'), cutLabels(sc)); $('r-cuts').hidden = !sc.breaks.length;
 
     // ---- turn waterfall
     const spans = spansOf(s, cur, now, isLast), rows = foldRows(spans, ui.openGroups);
     const live = isLast && !s.ended && st.state !== 'Idle';
-    const t1 = Math.max(cur.start + 1000, live ? now : spans.reduce((a, x) => Math.max(a, x.end), cur.start)), span = t1 - cur.start, rel = t => (t - cur.start) / span;
+    const t1 = Math.max(cur.start + 1000, live ? now : spans.reduce((a, x) => Math.max(a, x.end), cur.start)), span = t1 - cur.start;
+    const wbusy = spans.map(x => [x.start, x.end]); if (live && st.state === 'Thinking') wbusy.push([st.since, now]);
+    const ws = timeScale(cur.start, t1, wbusy, ui.compact), rel = t => ws.pos(t);
     txt($('wf-h'), `${cur.n ? `Turn ${cur.n} of ${s.prompts.length}` : 'Before the first prompt'} · ${spans.length} spans in ${rows.length} lines · ${dur(span)}${live ? ' so far' : ''}`);
     txt($('wf-sub'), (cur.prompt ? `User asked: “${short(cur.prompt.text, 220)}” ` : '') + 'Select a span to inspect it. Three or more calls to the same tool in a row are folded into one line; select it to unfold.');
-    html($('wf-axis'), [0, 0.25, 0.5, 0.75, 1].map(f => `<span>${f ? dur(span * f) : '0'}</span>`).join(''));
+    const wa = $('wf-axis'); cls(wa, 'abs', ws.breaks.length > 0);
+    html(wa, ws.breaks.length ? `<span>0</span>${cutLabels(ws)}<span class="n">${dur(span)}</span>` : [0, 0.25, 0.5, 0.75, 1].map(f => `<span>${f ? dur(span * f) : '0'}</span>`).join(''));
+    html($('wf-breaks'), strips(ws));
     const selKey = rows.some(r => r.key === ui.spanKey) ? ui.spanKey : rows.length ? rows[rows.length - 1].key : null;
     const seg = x => `<i class="${markClass(x)}" style="left:${pct(rel(x.start))};width:${pct(rel(x.end) - rel(x.start))}"></i>`;
     keyed($('spans'), rows, r => r.key, r => {

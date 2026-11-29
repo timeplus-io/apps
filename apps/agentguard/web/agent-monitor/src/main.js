@@ -4,23 +4,24 @@
 // a browser allows six HTTP/1.1 connections to one host, and each streaming query holds one.
 import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context.js';
 import { follow, runQuery } from '../../agent-rooms/src/timeplus.js';
-import { eventsSQL, metricsSQL, hooksSQL, detailSQL, validSession } from './queries.js';
+import { eventsSQL, metricsSQL, hooksSQL, detailSQL, validSession, lastTurnSQL, sessionBucketsSQL, toolBucketsSQL, llmBucketsSQL, contextSQL } from './queries.js';
 import { Fleet, byTime, BUCKETS } from './model.js';
 import { createMonitor } from './monitor.js';
 import { createTrace } from './trace.js';
 import { $, txt, html } from './dom.js';
-import { esc, clock, span } from './fmt.js';
+import { esc, clock, span, num } from './fmt.js';
 
 const cfg = getContext({ db: 'ag', theme: 'light' });
 onContextChange(() => {}); // the helper keeps <html data-theme> current; the styles follow by themselves
 
 const WINDOWS = [15, 30, 60, 180, 360, 720, 1440, 4320, 10080], TRACE_WINDOWS = [2, 4, 10, 20, 60], SESSION_MS = 86400000; // minutes; a session trace loads at least 24 hours
+const DETAIL_MS = 3600000, ROW_LIMIT = 40000; // rows are held one by one for the last hour, and never more than this many per query
 const pickMin = (v, list, d) => list.includes(Number(v)) ? Number(v) : d;
 const load = k => { try { return localStorage.getItem('agentMonitor.' + k); } catch { return null; } };
 const save = (k, v) => { try { localStorage.setItem('agentMonitor.' + k, v); } catch { /* storage unavailable */ } };
 
 const ui = {
-  sel: null, mapOpen: load('map') !== '0', openFleet: false, openTrace: false, emptyText: '',
+  sel: null, compact: load('compact') !== '0', note: '', mapOpen: load('map') !== '0', openFleet: false, openTrace: false, emptyText: '',
   winMs: pickMin(load('window'), WINDOWS, 30) * 60000, traceMs: pickMin(load('trace'), TRACE_WINDOWS, 2) * 60000,
   session: null, turn: null, spanKey: null, openTools: false, openGroups: new Set(), traceText: '',
   pick(id) { ui.sel = id; render(); },
@@ -37,13 +38,19 @@ let paused = false, now = Date.now();
 const monitor = createMonitor(ui), trace = createTrace(ui);
 
 // ---------- pipelines ----------
-// A pipeline first reads what is stored (three bounded queries, applied in time order, because
-// the state of a session depends on the order: a call opens before it closes), then follows
-// the streams from the last row it has seen. Rows that arrive live are applied every 200 ms.
+// A pipeline first reads what is stored with bounded queries, applies it in time order (the state
+// of a session depends on the order: a call opens before it closes), then follows the streams
+// from the last row it has seen. Rows that arrive live are applied every 200 ms.
+//
+// The fleet pipeline (no `session`) holds rows one by one only from `floor` on, about the last
+// hour. For the older part of a long window it reads counts per bucket, the context window of
+// each session, and the rows of each session's last turn, which are what its state depends on.
 const SOURCES = [['events', eventsSQL], ['metrics', metricsSQL], ['hooks', hooksSQL]];
-function pipe(session, from) {
+function pipe(session, from, size) {
   const fleet = new Fleet(), status = { events: 'connecting', metrics: 'connecting', hooks: 'connecting' }, ac = new AbortController();
   let buf = { events: [], metrics: [], hooks: [] }, settled = false, changed = false, error = '', stops = [];
+  const edge = size ? Math.floor((Date.now() - DETAIL_MS) / size) * size : 0, floor = edge > from ? edge : 0;
+  fleet.floor = floor;
   const set = (key, s, msg) => { status[key] = s; if (msg) error = msg; drawStatus(); };
   const apply = () => {
     const b = buf; buf = { events: [], metrics: [], hooks: [] };
@@ -51,14 +58,19 @@ function pipe(session, from) {
     b.events.sort(byTime); for (const r of b.events) fleet.event(r);
     for (const r of b.metrics) fleet.metric(r);
     for (const r of b.hooks) fleet.hook(r);
-    return b.events.length + b.metrics.length + b.hooks.length > 0;
+    const n = b.events.length + b.metrics.length + b.hooks.length; if (n) fleet.version++;
+    return n > 0;
   };
+  const read = (sql, into) => runQuery(cfg, sql, { signal: ac.signal, onRows: rows => { for (const r of rows) into.push(r); } });
   (async () => {
+    const got = { events: [], metrics: [], hooks: [] }, agg = { turn: [], ses: [], tool: [], llm: [], ctx: [] };
     for (let tries = 0; !ac.signal.aborted;) {
       try {
-        const got = { events: [], metrics: [], hooks: [] };
-        await Promise.all(SOURCES.map(([key, sql]) => runQuery(cfg, sql(cfg.db, { from, session, bounded: true }), { signal: ac.signal, onRows: rows => got[key].push(...rows) })));
-        buf = got; break;
+        for (const k in got) got[k] = []; for (const k in agg) agg[k] = [];
+        const r = { from, session, floor, bounded: true, limit: session ? 0 : ROW_LIMIT }, old = { from, floor, size, limit: ROW_LIMIT };
+        await Promise.all([read(eventsSQL(cfg.db, r), got.events), read(metricsSQL(cfg.db, r), got.metrics), read(hooksSQL(cfg.db, { from, session, bounded: true }), got.hooks),
+          ...(floor ? [read(lastTurnSQL(cfg.db, old), agg.turn), read(sessionBucketsSQL(cfg.db, old), agg.ses), read(toolBucketsSQL(cfg.db, old), agg.tool), read(llmBucketsSQL(cfg.db, old), agg.llm), read(contextSQL(cfg.db, old), agg.ctx)] : [])]);
+        break;
       } catch (e) {
         if (ac.signal.aborted) return;
         if (e.status >= 400 && e.status < 500) { for (const [key] of SOURCES) set(key, e.signedOut ? 'signedout' : 'error', e.message); return; }
@@ -67,10 +79,17 @@ function pipe(session, from) {
       }
     }
     if (ac.signal.aborted) return;
-    const last = {}; for (const [key] of SOURCES) last[key] = buf[key].reduce((a, r) => Math.max(a, Number(r.ts) || 0), 0);
-    apply(); settled = true; changed = true;
+    const last = {}; for (const [key] of SOURCES) last[key] = got[key].reduce((a, r) => Math.max(a, Number(r.ts) || 0), 0);
+    for (const r of agg.ses) fleet.sessionBucket(r);
+    for (const r of agg.tool) fleet.toolBucket(r);
+    for (const r of agg.llm) fleet.llmBucket(r);
+    for (const r of agg.ctx) fleet.context(r);
+    got.events.push(...agg.turn); buf = got; apply();
+    const cutAt = [got.events.length - agg.turn.length, got.metrics.length, agg.turn.length].some(n => n >= ROW_LIMIT);
+    if (!session) ui.note = cutAt ? `This workspace is busy: only the newest ${num(ROW_LIMIT)} rows of the last hour are held one by one. Counts per bucket are complete up to ${clock(floor || from, false)}.` : '';
+    fleet.live = true; fleet.version++; settled = true; changed = true;
     // from the last stored row on; a row delivered twice is ignored by the store
-    stops = SOURCES.map(([key, sql]) => follow(cfg, t => sql(cfg.db, { from, after: t || last[key], session }), { onRows: rows => buf[key].push(...rows), onStatus: (s, msg) => set(key, s, msg) }));
+    stops = SOURCES.map(([key, sql]) => follow(cfg, t => sql(cfg.db, { from, after: t || last[key] || floor, session }), { onRows: rows => buf[key].push(...rows), onStatus: (s, msg) => set(key, s, msg) }));
   })();
   return {
     fleet, status, session,
@@ -128,7 +147,7 @@ function render() {
 }
 
 // The monitor loads its window and two buckets more, so the leftmost bucket is whole.
-const startFleet = () => pipe(null, Date.now() - ui.winMs - 2 * ui.winMs / BUCKETS);
+const startFleet = () => pipe(null, Date.now() - ui.winMs - 2 * ui.winMs / BUCKETS, ui.winMs / BUCKETS);
 const startTrace = id => pipe(id, Date.now() - Math.max(SESSION_MS, ui.winMs)); // a session found in a 7-day window is loaded over 7 days
 
 // ---------- routing: #s=<session id> opens the session trace ----------
@@ -162,6 +181,8 @@ const drawTraceWindows = () => { // never longer than the window it is cut from
 };
 drawTraceWindows();
 $('win').onchange = () => { ui.winMs = Number($('win').value) * 60000; save('window', $('win').value); drawTraceWindows(); if (!ui.session) connect(); };
+$('compact').checked = ui.compact;
+$('compact').onchange = () => { ui.compact = $('compact').checked; save('compact', ui.compact ? '1' : '0'); render(); };
 $('tw').onchange = () => { ui.traceMs = Number($('tw').value) * 60000; save('trace', $('tw').value); render(); };
 
 // Pausing freezes the picture: the clock stops and arriving rows wait in the buffer.
@@ -171,6 +192,6 @@ setInterval(() => {
   if (changed) { now = Date.now(); render(); }
 }, 200);
 setInterval(() => { if (paused) return; now = Date.now(); render(); }, 1000);
-setInterval(() => { if (fleetPipe && !paused) fleetPipe.fleet.prune(Date.now() - ui.winMs - 300000); }, 60000);
+setInterval(() => { if (fleetPipe && !paused) fleetPipe.fleet.prune(Date.now() - ui.winMs - 2 * ui.winMs / BUCKETS, ui.winMs / BUCKETS); }, 60000);
 
 route(); if (!ui.session) connect();

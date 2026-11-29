@@ -106,6 +106,8 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 .lane .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lane .ag{font-size:11px;color:var(--dim);white-space:nowrap;flex-shrink:0}
 .strip{position:relative;height:20px}.cells{display:flex;gap:1px;height:100%}.cells i{flex:1 1 0}
 .c0{background:var(--h0)}.c1{background:var(--h1)}.c2{background:var(--h2)}.c3{background:var(--h3)}.c4{background:var(--h4)}.c5{background:var(--h5)}.cx{background:transparent}.cf{background:var(--err)}
+.cells i.gap,#hist span.gap{flex:.6 1 0;background:repeating-linear-gradient(135deg,var(--line) 0 2px,transparent 2px 4px)}
+.axis.abs{display:block;position:relative;height:18px}.axis.abs span{position:absolute;top:0;white-space:nowrap}.axis.abs .n{right:0}.axis.abs .gp{transform:translateX(-50%);color:var(--mut)}
 .wait{position:absolute;top:4px;height:12px;right:0;border:1px dashed var(--mut);background:var(--card)}
 .lane .now{font-size:12px;color:var(--fg2);display:flex;justify-content:space-between;gap:8px;padding-right:8px;min-width:0}
 .lane .now span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}.lane .now span:last-child{color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -145,6 +147,12 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 #ctx i{position:absolute;bottom:0;width:3px;margin-left:-1px;background:var(--llm)}#ctx i.hi{background:var(--mut)}#ctx i.cp{top:0;width:1px;margin:0;background:var(--acc)}
 #ctx .lim{position:absolute;left:0;right:0;top:0;border-top:1px dashed var(--mut)}#ctx .lt{position:absolute;right:4px;top:2px;font-size:11px;color:var(--dim);background:var(--card);padding:0 3px;z-index:1}
 #ctx .cur{position:absolute;right:6px;font-size:11px;font-weight:600;color:var(--fgh);background:var(--card);padding:0 3px;transform:translateY(50%)}
+/* idle stretches that were cut: a hatched strip across the plot */
+.brks{position:absolute;top:0;bottom:0;left:0;right:0;pointer-events:none}
+.brks .brk{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,var(--line) 0 2px,transparent 2px 5px);border-left:1px dashed var(--line3);border-right:1px dashed var(--line3)}
+#r-breaks{top:26px}
+.rows{position:relative}.rows .brks{left:310px;right:8px}
+.axis.abs.sm{font-size:11px;height:16px}
 #band{position:absolute;top:26px;bottom:0;min-width:3px;background:var(--acc-wash);border-left:1px solid var(--acc);border-right:1px solid var(--acc);pointer-events:none}
 #wf{flex:999 1 720px}
 .wfh{display:grid;grid-template-columns:290px minmax(0,1fr);gap:12px;font-size:12px;color:var(--dim);padding:0 8px 4px;border-bottom:1px solid var(--line)}
@@ -170,6 +178,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
   <div class="tools">
     <span class="pill" id="conn" role="status"></span>
     <label class="ctl" id="window">Window<select id="win"></select></label>
+    <label class="ctl" title="Leave out stretches where nothing happened, on every time axis"><input type="checkbox" id="compact">Compact idle time</label>
     <button class="btn" id="pause" type="button">Pause</button>
   </div>
 </header>
@@ -214,6 +223,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
         <div class="g3" style="align-items:end"><span class="sub" style="padding-left:8px" id="hist-label"></span><div id="hist" class="edge" role="img"></div><span class="legend" id="hist-legend"></span></div>
         <div id="lanes"></div>
         <div class="empty" id="no-lanes" hidden></div>
+        <div class="empty" id="tl-note" hidden></div>
         <div class="g3"><span></span><div class="axis" id="tl-axis" style="border-top:1px solid var(--line);padding-top:4px"></div><span></span></div>
         <div class="g3" style="margin-top:12px;align-items:start"><span class="lbl" style="padding-left:8px">Calls by kind</span><span class="sub">Whole fleet, same time axis. Open Tool calls to split them by type.</span><span class="sub">Last minute · in the window</span></div>
         <div id="fams"></div>
@@ -249,14 +259,14 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
     </div>
     <div class="scroll"><div class="river">
       <div class="names" id="r-names"></div>
-      <div class="body edge"><div id="turns" role="group" aria-label="Turns"></div><div id="r-lanes"></div><div id="ctx" role="img"></div><span id="band" aria-hidden="true"></span></div>
-      <span></span><div class="axis" id="r-axis"></div>
+      <div class="body edge"><div id="turns" role="group" aria-label="Turns"></div><div id="r-lanes"></div><div id="ctx" role="img"></div><span id="band" aria-hidden="true"></span><div id="r-breaks" class="brks" aria-hidden="true"></div></div>
+      <span></span><div><div class="axis" id="r-axis"></div><div class="axis abs sm" id="r-cuts" hidden></div></div>
     </div></div>
   </section>
   <div class="row" style="align-items:flex-start">
     <section class="card" id="wf" aria-labelledby="wf-h">
       <div class="col"><h2 id="wf-h" class="num"></h2><span class="sub" id="wf-sub"></span></div>
-      <div class="scroll"><div style="min-width:640px"><div class="wfh"><span>Span</span><div class="axis" id="wf-axis"></div></div><div id="spans"></div></div></div>
+      <div class="scroll"><div style="min-width:640px"><div class="wfh"><span>Span</span><div class="axis" id="wf-axis"></div></div><div class="rows"><div id="spans"></div><div id="wf-breaks" class="brks" aria-hidden="true"></div></div></div></div>
     </section>
     <section class="card hot" id="detail" aria-labelledby="sp-h"></section>
   </div>
