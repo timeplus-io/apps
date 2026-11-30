@@ -4,7 +4,7 @@
 // a browser allows six HTTP/1.1 connections to one host, and each streaming query holds one.
 import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context.js';
 import { follow, runQuery } from '../../agent-rooms/src/timeplus.js';
-import { eventsSQL, metricsSQL, hooksSQL, detailSQL, validSession, lastTurnSQL, sessionBucketsSQL, toolBucketsSQL, llmBucketsSQL, contextSQL } from './queries.js';
+import { eventsSQL, metricsSQL, hooksSQL, detailSQL, llmDetailSQL, validSession, lastTurnSQL, sessionBucketsSQL, toolBucketsSQL, llmBucketsSQL, contextSQL } from './queries.js';
 import { Fleet, byTime, BUCKETS } from './model.js';
 import { createMonitor } from './monitor.js';
 import { createTrace } from './trace.js';
@@ -104,16 +104,16 @@ function pipe(session, from, size) {
 }
 let fleetPipe = null, tracePipe = null;
 
-// ---------- span detail: the input and result of one tool call, fetched when it is selected ----------
+// ---------- span detail: the input and result of one tool call, or what one LLM call answered, fetched when it is selected ----------
 const details = new Map();
-function loadDetail(c) {
-  const key = c.id + '|' + (c.end ? 1 : 0); // fetched again once the call has returned
+function loadDetail(c, kind = 'tool') {
+  const key = kind === 'llm' ? 'llm|' + c.key : c.id + '|' + (c.end ? 1 : 0); // a tool call is fetched again once it has returned
   let d = details.get(key);
   if (!d) {
     d = { rows: null, done: false, error: '' }; details.set(key, d);
     if (details.size > 300) details.delete(details.keys().next().value);
     const rows = [];
-    runQuery(cfg, detailSQL(cfg.db, ui.session, c), { onRows: r => rows.push(...r) })
+    runQuery(cfg, (kind === 'llm' ? llmDetailSQL : detailSQL)(cfg.db, ui.session, c), { onRows: r => rows.push(...r) })
       .then(() => { d.rows = rows; d.done = true; }, e => { d.error = e.message; d.done = true; }).then(render);
   }
   return d;

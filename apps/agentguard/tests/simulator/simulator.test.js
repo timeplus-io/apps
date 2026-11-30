@@ -156,6 +156,12 @@ test('the checks notice a row that differs from the recordings', () => {
   assert.match(logic(change('llm_call', r => { r.event_data.usage.total_tokens++; return r; })), /total_tokens is not input \+ output/);
   assert.match(logic(change('before_tool_call', r => { r.run_id = r.session_id; return r; })), /run_id is not the prompt_id/);
   assert.match(logic(rows.filter(r => r.hook_name !== 'llm_call')), /Stop rows count/);
+  // what a response says it asked for has to be what was called
+  const asks = r => r.event_data.response.tool_calls.length > 0, first = fn => { let done = false; return change('llm_call', r => { if (!done && asks(r)) { done = true; fn(r.event_data.response); } return r; }); };
+  assert.match(logic(first(r => { r.tool_calls[0].id = 'toolu_none'; })), /no response asked for this tool call.*names a tool call that never starts/);
+  assert.match(logic(first(r => { r.tool_calls[0].name = 'Nope'; })), /names another tool/);
+  assert.match(logic(first(r => { r.tool_calls = []; })), /stop_reason tool_use and response.tool_calls do not agree/);
+  assert.match(logic(first(r => { r.text = 'longer than it says'; })), /response.text is longer/);
 });
 
 test('a profile holds names, types and numbers, and nothing a session said', () => {

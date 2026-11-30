@@ -6,18 +6,18 @@ This document describes the stream, each event type, and the mapping for Claude 
 
 | Described here | Version |
 |---|---|
-| AgentGuard app | 0.12.2 |
-| Claude Code plugin ([source](https://github.com/timeplus-io/AgentGuard/tree/main/agents/claudecode/agentguard-plugin)) | 0.8.0 |
+| AgentGuard app | 0.13.0 |
+| Claude Code plugin ([source](https://github.com/timeplus-io/AgentGuard/tree/main/agents/claudecode/agentguard-plugin)) | 0.9.0 |
 | Codex plugin ([source](https://github.com/timeplus-io/AgentGuard/tree/main/agents/codex/agentguard-plugin)) | 0.3.0 |
 
-How it was checked: the Claude Code mapping against stored rows of real sessions (seven sessions, about 3,200 hook rows), which contain every mapped hook except `permission_denied`. No real Codex session was available. The Codex mapping was checked against the plugin source, the plugin's fixture (`tests/codex-hooks/hook-rows.json`) and simulated sessions.
+How it was checked: the Claude Code mapping against stored rows of real sessions (seven sessions, about 3,200 hook rows), which contain every mapped hook except `permission_denied`. The rows of Claude Code model requests (0.13.0) were checked with one real session of plugin 0.9.0, with `make test-hook-events`, and with simulated sessions that have sub-agents. No real Codex session was available. The Codex mapping was checked against the plugin source, the plugin's fixture (`tests/codex-hooks/hook-rows.json`) and simulated sessions.
 
 OpenClaw and Hermes write to the same stream through `mv_cim_openclaw` and `mv_cim_hermes`. They are not described here.
 
 ## From an agent to the stream
 
 ```
-Claude Code ── hook ──▶ plugin ──▶ agentguard_hook_events ──▶ mv_cim_claudecode_v3 ──┐
+Claude Code ── hook ──▶ plugin ──▶ agentguard_hook_events ──▶ mv_cim_claudecode_v4 ──┐
                                                                                      │
 Codex ── hook ──▶ plugin ─┬─ hooks path ─▶ agentguard_hook_events ─▶ mv_cim_codex_v2 ─┼─▶ agentguard_cim_event
                           │                                                          │
@@ -28,7 +28,7 @@ Codex ── hook ──▶ plugin ─┬─ hooks path ─▶ agentguard_hook_e
 - **Claude Code** runs the plugin once per hook. The plugin writes one row to `agentguard_hook_events` with the hook payload in `event_data`, and renames the hook (`PreToolUse` becomes `before_tool_call`, `Stop` becomes `llm_output`, and so on). It also writes three kinds of rows that are not Claude Code hooks; the plugin builds them from the session transcript:
   - `prompt_context`, sent with `UserPromptSubmit`: the conversation so far;
   - `llm_context`, sent with `Stop`: the conversation including the turn that just ended;
-  - `llm_call`, sent with `Stop` and `SubagentStop`: one row per model request, with its token usage.
+  - `llm_call`, sent with `Stop` and `SubagentStop`: one row per model request, with its token usage and, from plugin 0.9.0, what the model answered.
 - **Codex** runs the plugin once per hook too. A deployment uses one of two export paths:
   - **hooks path** (`AGENTGUARD_CODEX_EXPORT=hooks`): one row per hook in `agentguard_hook_events`. `event_data` is the hook payload plus `"agentguard.export": "hooks"` and, on a closing hook, `"agentguard.duration_ms"` (the time since its opening hook).
   - **OTel path** (the default): one span per hook in `otel_traces`, with the service name `codex`. `PreToolUse` has no span; the `tool` span of `PostToolUse` covers the call.
@@ -53,7 +53,7 @@ Claude Code's own telemetry (`CLAUDE_CODE_ENABLE_TELEMETRY=1`) gives token metri
 | `tool_success` | `false` on a `tool_complete` row of a failed call. `true` on every other row, so read it on `tool_complete` rows only. |
 | `tool_duration_ms` | How long the call took, on `tool_complete` rows. 0 elsewhere. |
 | `user_message` | The prompt, on `user_input` rows. |
-| `assistant_message` | The agent's reply, on the `llm_response` row that ends a turn. |
+| `assistant_message` | The agent's reply, on the `llm_response` row that ends a turn. Empty on the `llm_response` row of one model request. |
 | `hook_decision` | `observe` on rows from a plugin. The app only observes; a block decision needs the AgentGuard server. Empty on the Codex OTel path. |
 | `block_reason` | Why a call was denied, on `permission_denied` rows. |
 | `raw_hook_name` | The name of the source row: the `hook_name` in `agentguard_hook_events`, or the span name on the OTel path. |
@@ -68,8 +68,8 @@ The Claude Code and Codex columns give the `raw_hook_name` of the rows. "none" m
 | `session_start` | A session or a sub-agent started | `session_start`, `subagent_spawning` | `session_start`, `subagent_start` | `session_start`, `subagent_start`, `session` |
 | `session_end` | The session ended | `session_end` | `session_end` | `session` |
 | `user_input` | The user sent a prompt | `user_prompt_submit` | `user_prompt_submit` | `user_prompt_submit` |
-| `llm_request` | A model request started | none ([#80](https://github.com/timeplus-io/apps/issues/80)) | `post_model_request` | `post_model_request` |
-| `llm_response` | A model request ended, or the turn ended with a reply | `llm_output` (end of turn only) | `post_model_request`, `stop` | `post_model_request`, `stop` |
+| `llm_request` | A model request started | `llm_call` | `post_model_request` | `post_model_request` |
+| `llm_response` | A model request ended, or the turn ended with a reply | `llm_call`, `llm_output` | `post_model_request`, `stop` | `post_model_request`, `stop` |
 | `tool_invoke` | A tool call started | `before_tool_call` | `pre_tool_use` | `tool` |
 | `tool_complete` | A tool call ended | `after_tool_call`, `tool_call_failure` | `post_tool_use` | `tool` |
 | `permission_request` | The agent asks the user to allow a tool call | `permission_request` | `permission_request` | none |
@@ -127,42 +127,57 @@ A prompt given to a sub-agent is not a `user_input` row for either agent: it is 
 
 ### `llm_request`
 
-A request to the model started. Only Codex has these rows.
+A request to the model started.
 
 | | Claude Code | Codex |
 |---|---|---|
-| Hook | none | `PostModelRequest` → `post_model_request` |
-| When | | One row per attempt. A retry is a new row with the same `request_id` and the next `attempt_number`. |
-| `event_time` | | The start of the request: the time of the hook minus `agentguard.duration_ms` |
-| `provider`, `model` | | Set |
-| Payload | | `request_id`, `attempt_number`, `kind`, `status` (`completed`, `failed`), `error`, `token_usage` |
+| Hook | none. The plugin reads the requests of a turn from the transcript and sends one `llm_call` row each | `PostModelRequest` → `post_model_request` |
+| When | One row per request that Claude Code writes to its transcript | One row per attempt. A retry is a new row with the same `request_id` and the next `attempt_number`. |
+| Written | When the turn ends (`Stop`); for a sub-agent, when the sub-agent ends | When the request ends |
+| `event_time` | The start of the request: the time of the response minus `duration_ms` | The start of the request: the time of the hook minus `agentguard.duration_ms` |
+| `provider`, `model` | Set | Set |
+| Payload | `message_id`, `request_id`, `stop_reason`, `usage`, `duration_ms`, `started_at`, `is_sidechain`; from plugin 0.9.0 also `response` and `request` (see `llm_response`) | `request_id`, `attempt_number`, `kind`, `status` (`completed`, `failed`), `error`, `token_usage` |
 
 Notes:
 
-- The row is written when the request **ends**, from the same hook row as its `llm_response`. It arrives late and is stamped with the start time. `PreModelRequest` is sent by the plugin (`pre_model_request` in `agentguard_hook_events`) but the mapping does not read it, so a request that is still running has no row.
-- If the plugin did not see the start of the request, the duration is 0 and the row has the time of its `llm_response`.
+- The row is written when the request has **ended**, from the same hook row as its `llm_response`. It arrives late and is stamped with the start time. For Claude Code it arrives when the turn ends, which can be minutes after the request. A request that is still running has no row for either agent (`pre_model_request` of the Codex plugin is stored in `agentguard_hook_events` and not mapped).
+- If the start of the request is not known (the Codex plugin did not see it; an older Claude Code version records no request time), the row has the time of its `llm_response`.
 - The row carries no prompt text: `user_message` is empty.
-- Requests made by a sub-agent are included. Their payload has `agent_id` and `agent_type`.
-- Claude Code has no hook for a model request. Its plugin reads the requests from the transcript at the end of the turn and sends them as `llm_call` rows, which the app turns into token metrics only. Putting them in this stream is [#80](https://github.com/timeplus-io/apps/issues/80).
+- Requests made by a sub-agent are included. Their payload has `agent_id` and `agent_type` (Codex), or `is_sidechain: true`, `subagent_id` and `subagent_type` (Claude Code).
+- Requests that Claude Code does not write to its transcript (compaction, small background requests) have no row. A turn that ends without `Stop` (interrupted, or an API error) has its requests sent with the next `Stop`.
+- Needs the Claude Code plugin 0.7.0 or later, and app 0.13.0: before that the `llm_call` rows gave token metrics only ([#80](https://github.com/timeplus-io/apps/issues/80)).
 
 ### `llm_response`
 
-For Claude Code, the turn ended with a reply. For Codex, the same, and also the end of each model request.
+The turn ended with a reply, or one model request ended. Both agents have both kinds of rows.
 
-| | Claude Code | Codex: end of a turn | Codex: end of a model request |
-|---|---|---|---|
-| Hook | `Stop` → `llm_output` | `Stop` → `stop` | `PostModelRequest` → `post_model_request` |
-| When | Once per turn that ends normally | Once per turn that ends normally | Once per attempt |
-| `assistant_message` | The reply (`last_assistant_message`) | The reply | Empty |
-| `provider`, `model` | The model of the last request of the turn | Set | Set |
-| Payload | `last_assistant_message`, `stop_hook_active`, `_llm_usage` (token totals of the turn, added by the plugin) | `last_assistant_message`, `stop_hook_active` | As `llm_request` |
+| | Claude Code: end of a turn | Claude Code: end of a model request | Codex: end of a turn | Codex: end of a model request |
+|---|---|---|---|---|
+| Hook | `Stop` → `llm_output` | none; the plugin's `llm_call` row | `Stop` → `stop` | `PostModelRequest` → `post_model_request` |
+| When | Once per turn that ends normally | Once per request, written when the turn ends | Once per turn that ends normally | Once per attempt |
+| `event_time` | The time of the hook | The time of the response | The time of the hook | The time of the hook |
+| `assistant_message` | The reply (`last_assistant_message`) | Empty | The reply | Empty |
+| `provider`, `model` | The model of the last request of the turn | The model of the request | Set | Set |
+| Payload | `last_assistant_message`, `stop_hook_active`, `_llm_usage` (token totals of the turn, added by the plugin) | As `llm_request` | `last_assistant_message`, `stop_hook_active` | As `llm_request` |
+
+What the model answered in one Claude Code request is in `raw_event_data` (plugin 0.9.0 or later):
+
+| Key | Meaning |
+|---|---|
+| `response.text` | The text of the response, cut to 4,000 characters. Left out when the deployment sets `AGENTGUARD_LLM_CONTENT=false`; `""` for a response with tool calls only |
+| `response.text_chars` | The full length of the text |
+| `response.tool_calls` | `{id, name}` of each tool call the response asked for. `id` is the `tool_use_id` of the `tool_invoke` and `tool_complete` rows |
+| `response.thinking_tokens`, `response.thinking_duration_ms` | The size of thinking. Its text is not stored by Claude Code |
+| `request.*` | Settings of the request: `effort`, `thinking`, `max_tokens`, `requested_model`, and `query_source` (`repl_main_thread` for the main agent, `agent:builtin:Explore` and the like for a sub-agent) |
+| `stop_reason` | `tool_use`, `end_turn`, ... (also sent by older plugins) |
 
 Notes:
 
-- To read replies only, filter on `assistant_message != ''` or on `raw_hook_name IN ('llm_output', 'stop')`. Counting `llm_response` rows counts turns for Claude Code and model requests plus turns for Codex.
-- A turn that the user interrupts, or that ends on an API error, has no `llm_response` row.
+- To read replies only, filter on `assistant_message != ''` or on `raw_hook_name IN ('llm_output', 'stop')`. Counting `llm_response` rows counts model requests plus turns.
+- The text of a model request is **not** in `assistant_message`, so that the column keeps one meaning and the final reply is not in two rows. Rule rp-002 therefore does not read the text an agent writes between tool calls.
+- A turn that the user interrupts, or that ends on an API error, has no `llm_response` row for the end of the turn.
 - A `Stop` fired inside a Codex sub-agent is left out, as a prompt is. The end of a sub-agent is `SubagentStop` for both agents, which is not mapped.
-- The reply text of intermediate model requests (text the agent writes before a tool call) is in no row. For Claude Code it is in the `llm_context` row of the turn.
+- Codex rows have no `response` yet (timeplus-io/AgentGuard#330).
 
 ### `tool_invoke`
 
@@ -243,13 +258,17 @@ Claude Code:
 ```
 user_input          user_prompt_submit     the prompt
 prompt_context      prompt_context         the conversation so far
-                                           (first model request: no row)
+llm_request         llm_call               first model request starts   (written after the reply)
+llm_response        llm_call               first model request ends     (written after the reply)
 tool_invoke         before_tool_call
 tool_complete       after_tool_call
-                                           (second model request: no row)
+llm_request         llm_call               second model request starts  (written after the reply)
+llm_response        llm_call               second model request ends    (written after the reply)
 llm_response        llm_output             the reply
 llm_context         llm_context            the conversation with this turn
 ```
+
+The four `llm_call` rows are written right after the reply, so a streaming query sees them last.
 
 Codex, hooks path:
 
@@ -267,7 +286,8 @@ llm_response        stop                   the reply
 ## Times and order
 
 - `event_time` is the clock of the machine the agent runs on. For a hook it is the moment the plugin handled the hook, shortly after the agent fired it.
-- Two kinds of rows are stamped with an earlier time than the moment they are written: Codex `llm_request` (the start of the request) and, on the Codex OTel path, `tool_invoke` and `session_start` from a span.
+- Some rows are stamped with an earlier time than the moment they are written: `llm_request` (the start of the request); both rows of a Claude Code model request, which are written when the turn ends; and, on the Codex OTel path, `tool_invoke` and `session_start` from a span.
+- A consumer that keeps a state per session (running, waiting, idle) must not take a Claude Code row with `raw_hook_name = 'llm_call'` as news: it describes the past. Agent Rooms does not read these rows, and the Agent Monitor uses them for counts and for linking tool calls only.
 - Rows therefore do not arrive in `event_time` order. Order by `event_time`, and do not assume that a row with an earlier time has already arrived. `_tp_time` is the time the row was written to the stream.
 - Claude Code runs most hooks without waiting for the plugin, so two rows of the same moment can arrive in either order.
 
@@ -277,7 +297,7 @@ These are sent by the plugins and stored in `agentguard_hook_events`, but no map
 
 | What | Claude Code `hook_name` | Codex `hook_name` |
 |---|---|---|
-| A model request | `llm_call` (one per request, sent at the end of the turn; token metrics only) | `pre_model_request` (the start; the end is mapped) |
+| The start of a model request, as it happens | none | `pre_model_request` (the end is mapped) |
 | A sub-agent ended | `subagent_ended` | `subagent_ended` |
 | Compaction started / ended | `pre_compact` / `post_compact` | `pre_compact` / `post_compact` |
 | The user interrupted the turn | none | `interrupt` |
@@ -292,8 +312,8 @@ What a consumer still has to know about the agent. Each is a gap in the normaliz
 
 | # | Difference | Claude Code | Codex |
 |---|---|---|---|
-| 1 | Model requests | No `llm_request` row, and `llm_response` only at the end of a turn ([#80](https://github.com/timeplus-io/apps/issues/80)) | An `llm_request` and an `llm_response` row per attempt |
-| 2 | `provider` and `model` | Only on `session_start` and `llm_response` rows | On every row |
+| 1 | Model requests | An `llm_request` and an `llm_response` row per request, written when the turn ends. With the response (plugin 0.9.0) | An `llm_request` and an `llm_response` row per attempt, written when the request ends. No response yet |
+| 2 | `provider` and `model` | Only on `session_start`, `llm_request` and `llm_response` rows | On every row |
 | 3 | A failed tool call | `tool_success = false` | `false` only for an MCP error; a failed shell command counts as a success |
 | 4 | A denied tool call | `tool_invoke` with no `tool_complete`; `permission_denied` when Claude Code denies it itself | `permission_request` with no `tool_invoke` |
 | 5 | Waiting on the user | `permission_request`, `notification` | `permission_request` on the hooks path; nothing on the OTel path |
@@ -315,7 +335,7 @@ Differences 10 and 11 come from the agents themselves. The others are choices of
 | `mv_rule_rp003` Privilege Guard, `mv_rule_rp004` Supply Chain Watch | `tool_invoke` |
 | `mv_cim_metrics_*_tools*` | `tool_complete` |
 | Dashboards | `user_input`, `llm_request`, `llm_response`, `tool_invoke`, `tool_complete`, `session_end`, `permission_request`, `permission_denied`, `notification` |
-| Agent Rooms | `session_start`, `session_end`, `user_input`, `llm_response`, `tool_invoke`, `tool_complete` |
+| Agent Rooms | `session_start`, `session_end`, `user_input`, `llm_response` (not the rows of Claude Code model requests), `tool_invoke`, `tool_complete` |
 | Agent Monitor | The same, plus `permission_request`, `notification` |
 
 ## Where this is defined
@@ -323,7 +343,7 @@ Differences 10 and 11 come from the agents themselves. The others are choices of
 | File | What |
 |---|---|
 | `ddl/010_agentguard_cim_event.sql` | The stream |
-| `ddl/068_mv_cim_claudecode_v3.sql` | Claude Code mapping |
+| `ddl/073_mv_cim_claudecode_v4.sql` | Claude Code mapping |
 | `ddl/070_mv_cim_codex_v2.sql` | Codex mapping, hooks path |
 | `ddl/014_mv_cim_openinference.sql`, `ddl/050_mv_cim_openinference_hooks.sql` | Codex mapping, OTel path (and any OpenInference exporter) |
 | `ddl/009_agentguard_hook_events.sql` | The stream the plugins write to |

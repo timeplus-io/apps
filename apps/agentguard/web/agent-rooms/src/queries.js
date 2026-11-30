@@ -31,7 +31,9 @@ export function eventsSQL(db, minutes, sinceMs) {
     `if(json_value(raw_event_data, '$.agent_type') != '', json_value(raw_event_data, '$.agent_type'), json_extract_string(raw_event_data, 'agentguard.subagent.type')) AS sub_name, ` +
     `if(tool_name = 'update_plan', substring(tool_input, 1, 6000), '') AS plan ` +
     `FROM ${ident(db, 'database')}.agentguard_cim_event ` +
-    `WHERE event_type IN ('session_start', 'session_end', 'user_input', 'llm_response', 'tool_invoke', 'tool_complete') AND ${since(minutes, sinceMs)}`;
+    // A Claude Code model request (`llm_call`) is left out: its rows are written when the turn ends, so they
+    // lie in the past, and a sub-agent's row names the sub-agent's model. The rooms need neither.
+    `WHERE event_type IN ('session_start', 'session_end', 'user_input', 'llm_response', 'tool_invoke', 'tool_complete') AND raw_hook_name != 'llm_call' AND ${since(minutes, sinceMs)}`;
 }
 
 /** Per-LLM-call token metrics: the real context size. */

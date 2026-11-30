@@ -112,6 +112,17 @@ What to expect:
 
 Editing a dashboard: a column or bar chart with a series (`color`) must update by a key that is unique per row (`updateMode: "key"`, with `updateKey` naming a column made of x and series together), or it draws one series per bar and looks unstacked; the console's table shows the last `rowCount` rows of a result and opens at its last row, the controls of a row must fill it (a panel beside a narrower control row is lifted into it; a control can sit lower than the first row, as Turn does right above the steps panel it drives), and every control needs a default value. A selector takes its options from the first column of the query in its `viz_content`; the chosen text is put into the panel queries as it is, so the Session and Turn lists build each option without quote characters and the queries take the id as its last word. The two waterfalls are `grammar` charts: an interval mark with a start (`y`) and an end (`y1`) on a transposed coordinate, with the tooltip fields named in the spec. `make test` checks these.
 
+## Upgrading to 0.13.0
+
+0.13.0 puts Claude Code model requests in the CIM stream ([#80](https://github.com/timeplus-io/apps/issues/80)) and shows what the model answered in each LLM call ([#96](https://github.com/timeplus-io/apps/issues/96)).
+
+- `mv_cim_claudecode_v3` is dropped and `mv_cim_claudecode_v4` created. Each `llm_call` hook row (one per model request, Claude Code plugin 0.7.0 or later) becomes an `llm_request` row at the start of the request and an `llm_response` row at its end, as Codex has had. Sub-agent requests are included.
+- The view reads from the upgrade on. Model requests stored before it are not written to the CIM stream, and events that arrive in the moment between the drop and the create are not turned into CIM rows. The `llm.*` metrics are not affected.
+- **More `llm_response` rows for Claude Code.** Until now a Claude Code `llm_response` row was the reply that ends a turn. Now there is also one per model request, with an empty `assistant_message` and `raw_hook_name = 'llm_call'`. To read replies only, filter on `assistant_message != ''` or on `raw_hook_name = 'llm_output'`. The dashboards and rule rp-002 already do; Agent Rooms and the Agent Monitor are changed to.
+- **The rows of a turn's model requests arrive when the turn ends**, stamped with the times of the requests. A streaming query on `agentguard_cim_event` sees them late; a query over stored rows sees them in place. A sub-agent's requests arrive when the sub-agent ends.
+- **Activity mix** (Sessions and Activity) now shows model requests for Claude Code. **Events over time** (Overview) counts the new rows, so Claude Code counts are higher from the upgrade on.
+- **Agent Monitor**: the span detail of an LLM call shows the text of the response, its stop reason, the tool calls it asked for, the size of thinking and the request settings. A tool call is drawn under the LLM call that asked for it. Both need the Claude Code plugin 0.9.0 or later (`npm install -g @timeplus/agentguard-claudecode-plugin@0.9.0`); with an older plugin, and for the other agents, the detail says that the response is not reported. A deployment that sets `AGENTGUARD_LLM_CONTENT=false` sends no text, and the detail shows its length only.
+
 ## Upgrading to 0.12.2
 
 A display change in the Agent Monitor: the **Tool call** lane label looks like the other lane labels, with a chevron in front that opens and closes its tool types ([#100](https://github.com/timeplus-io/apps/issues/100)).
@@ -181,8 +192,8 @@ A live page for monitoring and tracing: one entry point shows what every agent i
 
 - **Whole session**: a band of turns, lanes for the user, LLM calls and tool calls, and the context window per LLM call with compactions marked. Select a turn to load it below.
 - **Range**: a slider under the whole-session view, with the session drawn small on it. Drag a handle to set the start or the end of what the lanes show, drag the selected range to move it, and use **Show all** to go back. While the right handle rests at the end, the range keeps growing with the session. The handles also work from the keyboard (arrow keys, Shift for bigger steps, Home and End). The range is not remembered.
-- **Turn waterfall**: one line per prompt, LLM call and tool call. A running call grows; a failed call is red. Three or more calls to the same tool in a row fold into one line (`Read ×3`); select it to unfold.
-- **Span detail**: the fields of the selected line. For a tool call the input and result are read when you select it.
+- **Turn waterfall**: one line per prompt, LLM call and tool call. A running call grows; a failed call is red. A tool call is indented under the LLM call that asked for it, when the agent reports which one that was. Three or more calls to the same tool in a row fold into one line (`Read ×3`); select it to unfold.
+- **Span detail**: the fields of the selected line. For a tool call the input and result are read when you select it. For an LLM call it is the response: its text (the plugin cuts it to 4,000 characters), the stop reason, the tool calls it asked for, the size of thinking and the request settings.
 
 ### Compact idle time
 
@@ -201,6 +212,8 @@ Unticked, every axis is linear. In a running Claude Code turn the time the model
 |---|---|---|
 | Sessions, prompts, tool calls | `agentguard_cim_event` | `tool_invoke` opens a span and `tool_complete` closes it, matched by the tool use id. A failed call is `raw_hook_name = 'tool_call_failure'` or `tool_success = false` |
 | LLM calls, model, tokens | `agentguard_cim_metrics` | The `llm.*` rows of one call share `event_time`, which is the time of the response; the bar starts `llm.latency_ms` earlier |
+| Response of an LLM call | `agentguard_hook_events` | The `llm_call` row of the call (Claude Code plugin 0.9.0 or later), found by the session and the time of the response. Read when the call is selected |
+| LLM call of a tool call | `agentguard_cim_event` | The `llm_response` row of a model request lists the tool use ids its response asked for (`response.tool_calls` in `raw_event_data`) |
 | New tokens | `agentguard_cim_metrics` | input + output + cache-write tokens; cache reads are left out |
 | Context window | `agentguard_cim_metrics` | Per call: input + cache-read + cache-write tokens (Codex: input tokens). The limit is not reported: 200k, then 1M once a call exceeded it, as in Agent Rooms |
 | Turn | `agentguard_cim_event` | One `user_input` to the next |
@@ -216,7 +229,9 @@ The monitor holds rows one by one only for about the last hour, which is what th
 ### Known limits
 
 - **Claude Code reports the LLM calls of a turn when the turn ends** (the plugin reads them from the transcript on Stop). Until then the LLM lanes, new tokens and the context window of a running turn are behind; "Thinking" and its timer are inferred from the events. Codex reports each call as it returns.
-- **The reply text exists per turn, not per LLM call**: it is shown with the prompt of the turn once `llm_response` arrives.
+- **The response of each LLM call needs the Claude Code plugin 0.9.0 or later.** With an older plugin, on Claude Code's OpenTelemetry path, and for Codex and the other agents (timeplus-io/AgentGuard#330), the span detail has the tokens and the latency only, and tool calls are not placed under an LLM call. The reply that ends a turn is shown with the prompt of the turn for every agent.
+- **A tool call is linked to its LLM call when the turn ends** for Claude Code, because that is when the rows of the model requests arrive. Until then the lines of a running turn are in time order. A session whose model requests were stored before the upgrade to 0.13.0 has the response in the span detail, and no links.
+- **Thinking is reported by size only** (tokens and time). Claude Code does not store its text.
 - **A session is listed while it has events in the window**, and the 12 most recently active are shown. The figures "per minute" and the activity map always describe the last 60 seconds. A session longer than the loaded range starts at "Before the first prompt".
 - **Counts before the last hour are approximate in two places.** The tool type comes from the tool name alone, so a Codex shell command that only reads counts as Terminal there, not as Local file. The window's latency p50 is the median of the bucket medians, weighted by calls.
 - A long turn is drawn in full: there is no paging of the waterfall yet.

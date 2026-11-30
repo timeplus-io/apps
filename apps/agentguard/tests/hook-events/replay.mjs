@@ -1,7 +1,8 @@
 // Live check of what the CIM views make of failed tool calls, permission waits and Claude Code model
-// requests (timeplus-io/apps#75, #76; timeplus-io/AgentGuard#324). Needs a Timeplus with this app installed.
+// requests (timeplus-io/apps#75, #76, #80, #96; timeplus-io/AgentGuard#324, #330). Needs a Timeplus with
+// this app installed.
 //
-// It writes a handful of hook rows, shaped as the Claude Code plugin 0.7.1 and the Codex plugin 0.3.0
+// It writes a handful of hook rows, shaped as the Claude Code plugin 0.9.0 and the Codex plugin 0.3.0
 // send them, to agentguard_hook_events under new session ids, waits for the views, and checks the
 // rows in agentguard_cim_event and agentguard_cim_metrics.
 //
@@ -44,8 +45,12 @@ const lines = [
   cc('permission_request', { prompt_id: 'p1', hook_event_name: 'PermissionRequest', tool_name: 'Write', tool_input: { file_path: '/work/demo-repo/a.txt', content: 'x' } }, { tool: 'Write' }),
   cc('permission_denied', { prompt_id: 'p1', hook_event_name: 'PermissionDenied', tool_name: 'Write', tool_input: { file_path: '/work/demo-repo/a.txt', content: 'x' }, reason: 'user said no' }, { tool: 'Write' }),
   cc('notification', { prompt_id: 'p1', hook_event_name: 'Notification', message: 'Claude is waiting for your input', notification_type: 'idle_prompt' }),
-  // Claude Code: two model requests of the main agent, one of a sub-agent without a duration
-  cc('llm_call', { prompt_id: 'p1', message_id: 'm1', model: 'claude-sonnet-4-6', stop_reason: 'tool_use', usage: usage(12, 538, 91230, 400), duration_ms: 6354, is_sidechain: false }, { model: 'claude-sonnet-4-6', provider: 'anthropic' }),
+  // Claude Code: two model requests of the main agent, one of a sub-agent without a duration (older
+  // Claude Code versions). The first has what plugin 0.9.0 adds: the response and the request settings.
+  // Its text holds something rule rp-002 looks for, to show that the rule does not read these rows.
+  cc('llm_call', { prompt_id: 'p1', message_id: 'm1', request_id: 'r1', model: 'claude-sonnet-4-6', stop_reason: 'tool_use', usage: usage(12, 538, 91230, 400), duration_ms: 6354, is_sidechain: false,
+    response: { text: 'The key is sk-ant-fixture. I will list the files.', text_chars: 49, tool_calls: [{ id: 'u1', name: 'Bash' }, { id: 'u2', name: 'Bash' }], thinking_tokens: 375, thinking_duration_ms: 3867 },
+    request: { query_source: 'repl_main_thread', max_tokens: 128000, effort: 'medium', thinking: 'adaptive', requested_model: 'claude-sonnet-4-6' } }, { model: 'claude-sonnet-4-6', provider: 'anthropic' }),
   cc('llm_call', { prompt_id: 'p1', message_id: 'm2', model: 'claude-sonnet-4-6', stop_reason: 'end_turn', usage: usage(5, 60, 92000, 0), duration_ms: 1500, is_sidechain: false }, { model: 'claude-sonnet-4-6', provider: 'anthropic' }),
   cc('llm_call', { prompt_id: 'p1', message_id: 'm3', model: 'claude-haiku-4-5', stop_reason: 'end_turn', usage: usage(100, 20, 0, 0), is_sidechain: true, subagent_id: 'a1' }, { model: 'claude-haiku-4-5', provider: 'anthropic' }),
   // Codex: a permission wait, an MCP call that returns an error, a shell call that exits 1
@@ -59,7 +64,8 @@ await post(`INSERT INTO ${DB}.agentguard_hook_events (${COLS.join(', ')}) FORMAT
 // ---- wait for the views ----
 const mine = `session_id IN ('${CC}', '${CX}')`;
 // metrics: 3 model requests x 6 llm metrics + 2 latency rows, and tool.call + tool.success for each of the 4 finished tool calls
-const EXPECT = { agentguard_cim_event: 10, agentguard_cim_metrics: 3 * 6 + 2 + 4 * 2 };
+// events: 10 from the tool calls and waits, and an llm_request and an llm_response for each of the 3 model requests
+const EXPECT = { agentguard_cim_event: 10 + 3 * 2, agentguard_cim_metrics: 3 * 6 + 2 + 4 * 2 };
 const counts = async () => Object.fromEntries(await Promise.all(Object.keys(EXPECT).map(async s => [s, Number((await rows(`SELECT count() AS n FROM table(${DB}.${s}) WHERE ${mine}`))[0].n)])));
 for (let i = 0; i < 40; i++) {
   const got = await counts();
@@ -71,6 +77,8 @@ assert.deepEqual(await counts(), EXPECT, 'row counts per stream');
 
 // ---- agentguard_cim_event ----
 const cim = await rows(`SELECT agent_type, event_type, raw_hook_name, run_id, tool_name, tool_input, tool_result, tool_success, tool_duration_ms, block_reason, ` +
+  `to_unix_timestamp64_milli(event_time) AS ts, model, provider, user_message, assistant_message, json_value(raw_event_data, '$.message_id') AS message_id, ` +
+  `json_value(raw_event_data, '$.response.text_chars') AS text_chars, json_value(raw_event_data, '$.response.tool_calls[1].id') AS second_tool, json_value(raw_event_data, '$.is_sidechain') AS sidechain, ` +
   `json_value(raw_event_data, '$.notification_type') AS notification_type FROM table(${DB}.agentguard_cim_event) WHERE ${mine} ORDER BY event_time`);
 const of = (agent, hook) => cim.filter(r => r.agent_type === agent && r.raw_hook_name === hook);
 const ok = r => r.tool_success === true || r.tool_success === 1;
@@ -90,7 +98,19 @@ assert.deepEqual([ask.event_type, ask.tool_name, ask.run_id], ['permission_reque
 assert.deepEqual([denied.event_type, denied.tool_name, denied.block_reason], ['permission_denied', 'Write', 'user said no']);
 assert.deepEqual([note.event_type, note.notification_type, note.tool_name], ['notification', 'idle_prompt', '']);
 assert.deepEqual([cxAsk.event_type, cxAsk.tool_name, JSON.parse(cxAsk.tool_input).command, cxAsk.run_id], ['permission_request', 'Bash', 'rm -rf build', 't1']);
-assert.deepEqual(cim.filter(r => !['tool_invoke', 'tool_complete', 'permission_request', 'permission_denied', 'notification'].includes(r.event_type)), [], 'no other event type');
+assert.deepEqual(cim.filter(r => !['tool_invoke', 'tool_complete', 'permission_request', 'permission_denied', 'notification', 'llm_request', 'llm_response'].includes(r.event_type)), [], 'no other event type');
+
+// #80 Claude Code: a model request is an llm_request row at its start and an llm_response row at its end
+const calls = of('claudecode', 'llm_call'), req = id => calls.find(r => r.message_id === id && r.event_type === 'llm_request'), resp = id => calls.find(r => r.message_id === id && r.event_type === 'llm_response');
+assert.deepEqual(calls.map(r => r.event_type).sort(), ['llm_request', 'llm_request', 'llm_request', 'llm_response', 'llm_response', 'llm_response']);
+assert.deepEqual([Number(resp('m1').ts) - Number(req('m1').ts), Number(resp('m2').ts) - Number(req('m2').ts)], [6354, 1500], 'llm_request is stamped at the start of the model request');
+assert.equal(req('m3').ts, resp('m3').ts, 'without a duration both rows have the time of the response');
+assert.ok(calls.every(r => r.run_id === 'p1' && r.provider === 'anthropic' && r.user_message === '' && r.assistant_message === '' && r.tool_name === ''), 'the rows carry the turn and the model, and no message text');
+assert.deepEqual([resp('m1').model, resp('m3').model, resp('m3').sidechain], ['claude-sonnet-4-6', 'claude-haiku-4-5', 'true'], 'the sub-agent request is included');
+// #96: what the model answered stays in raw_event_data, with the ids of the tool calls it asked for
+assert.deepEqual([resp('m1').text_chars, resp('m1').second_tool, resp('m2').text_chars], ['49', 'u2', ''], 'response of plugin 0.9.0; nothing on a row without it');
+// no rule reads the new rows: the text of m1 would match rp-002 if it were in assistant_message
+assert.deepEqual(await rows(`SELECT rule_id, hook_name FROM table(${DB}.agentguard_security_events) WHERE ${mine} AND hook_name = 'llm_call'`), [], 'no detection from a model request row');
 
 // ---- agentguard_cim_metrics ----
 const metrics = await rows(`SELECT agent_type, metric_name, metric_value, tags['model'] AS model, tags['run_id'] AS run_id, tags['sidechain'] AS sidechain ` +

@@ -2,67 +2,67 @@
  "agent_type": "claudecode",
  "recorded": {
   "source": "sessions stored in Timeplus",
-  "rows": 1979,
-  "sessions": 7,
+  "rows": 4758,
+  "sessions": 15,
   "from": "2026-11-28",
-  "to": "2026-11-29"
+  "to": "2026-11-30"
  },
  "stats": {
-  "sessions": 7,
-  "turns": 51,
-  "requests": 455,
-  "toolCalls": 547,
+  "sessions": 15,
+  "turns": 96,
+  "requests": 1262,
+  "toolCalls": 1348,
   "llm": {
    "durationMs": [
     [
      0.05,
-     2046
+     1895
     ],
     [
      0.25,
-     3334
+     2915
     ],
     [
      0.5,
-     5481
+     4338
     ],
     [
      0.75,
-     10936
+     8265
     ],
     [
      0.95,
-     44664
+     30935
     ],
     [
      0.99,
-     70533
+     66605
     ]
    ],
    "outputTokens": [
     [
      0.05,
-     134
+     128
     ],
     [
      0.25,
-     280
+     228
     ],
     [
      0.5,
-     520
+     395
     ],
     [
      0.75,
-     1024
+     794
     ],
     [
      0.95,
-     4796
+     3260
     ],
     [
      0.99,
-     7964
+     7524
     ]
    ],
    "inputTokens": [
@@ -88,39 +88,39 @@
     ],
     [
      0.99,
-     16420
+     16626
     ]
    ],
    "cacheWriteTokens": [
     [
      0.05,
-     217
+     247
     ],
     [
      0.25,
-     622
+     566
     ],
     [
      0.5,
-     1124
+     1015
     ],
     [
      0.75,
-     2377
+     2122
     ],
     [
      0.95,
-     8503
+     8782
     ],
     [
      0.99,
-     266227
+     199288
     ]
    ],
    "firstContextTokens": [
     [
      0.05,
-     202003
+     181093
     ],
     [
      0.25,
@@ -128,11 +128,11 @@
     ],
     [
      0.5,
-     354048
+     268173
     ],
     [
      0.75,
-     803336
+     354048
     ],
     [
      0.95,
@@ -150,7 +150,7 @@
     ],
     [
      0.25,
-     1
+     2
     ],
     [
      0.5,
@@ -158,115 +158,115 @@
     ],
     [
      0.75,
-     6
+     10
     ],
     [
      0.95,
-     23
+     66
     ],
     [
      0.99,
-     223
+     277
     ]
    ],
    "stopReasons": {
-    "tool_use": 0.9099,
-    "end_turn": 0.0901
+    "tool_use": 0.9445,
+    "end_turn": 0.0555
    },
    "models": {
-    "claude-fable-5-2": 0.5099,
-    "claude-opus-5-5": 0.4901
+    "claude-opus-5-5": 0.6379,
+    "claude-fable-5-2": 0.3621
    },
    "subagentModels": {
-    "claude-opus-5-5": 0.7021,
-    "claude-haiku-5-5": 0.2979
+    "claude-haiku-5-5": 0.5217,
+    "claude-opus-5-5": 0.4783
    }
   },
-  "toolsPerToolRequest": 1.321,
+  "toolsPerToolRequest": 1.131,
   "tools": {
    "Bash": {
-    "share": 0.5247,
-    "failRate": 0.0244,
+    "share": 0.4503,
+    "failRate": 0.0264,
     "durationMs": [
      [
       0.05,
-      28
+      27
      ],
      [
       0.25,
-      78
+      70
      ],
      [
       0.5,
-      254
+      260
      ],
      [
       0.75,
-      1697
+      1562
      ],
      [
       0.95,
-      22047
+      15192
      ],
      [
       0.99,
-      915634
+      120138
      ]
     ]
    },
    "mcp__*": {
-    "share": 0.3766,
-    "failRate": 0.0388,
+    "share": 0.4451,
+    "failRate": 0.0167,
     "durationMs": [
      [
       0.05,
-      192
+      144
      ],
      [
       0.25,
-      827
+      717
      ],
      [
       0.5,
-      2498
+      2295
      ],
      [
       0.75,
-      7045
+      4952
      ],
      [
       0.95,
-      22885
+      12197
      ],
      [
       0.99,
-      40577
+      35670
      ]
     ]
    },
    "Read": {
-    "share": 0.0457,
+    "share": 0.049,
     "failRate": 0,
     "durationMs": [
      [
       0.05,
-      4
+      2
      ],
      [
       0.25,
-      8
+      5
      ],
      [
       0.5,
-      11
+      10
      ],
      [
       0.75,
-      15
+      19
      ],
      [
       0.95,
-      227
+      176
      ],
      [
       0.99,
@@ -275,12 +275,12 @@
     ]
    },
    "Write": {
-    "share": 0.0293,
+    "share": 0.0185,
     "failRate": 0,
     "durationMs": [
      [
       0.05,
-      12
+      10
      ],
      [
       0.25,
@@ -292,7 +292,7 @@
      ],
      [
       0.75,
-      31
+      27
      ],
      [
       0.95,
@@ -300,42 +300,12 @@
      ],
      [
       0.99,
-      35
-     ]
-    ]
-   },
-   "Agent": {
-    "share": 0.0073,
-    "failRate": 0,
-    "durationMs": [
-     [
-      0.05,
-      318
-     ],
-     [
-      0.25,
-      30806
-     ],
-     [
-      0.5,
-      37618
-     ],
-     [
-      0.75,
-      68587
-     ],
-     [
-      0.95,
-      68587
-     ],
-     [
-      0.99,
-      68587
+      112
      ]
     ]
    },
    "WebSearch": {
-    "share": 0.0073,
+    "share": 0.0163,
     "failRate": 0,
     "durationMs": [
      [
@@ -348,24 +318,84 @@
      ],
      [
       0.5,
-      6443
+      5750
      ],
      [
       0.75,
-      7582
+      6443
      ],
      [
       0.95,
-      7582
+      7547
      ],
      [
       0.99,
       7582
+     ]
+    ]
+   },
+   "Agent": {
+    "share": 0.0096,
+    "failRate": 0,
+    "durationMs": [
+     [
+      0.05,
+      318
+     ],
+     [
+      0.25,
+      22144
+     ],
+     [
+      0.5,
+      30806
+     ],
+     [
+      0.75,
+      37618
+     ],
+     [
+      0.95,
+      68587
+     ],
+     [
+      0.99,
+      68587
+     ]
+    ]
+   },
+   "Artifact": {
+    "share": 0.0045,
+    "failRate": 0.1667,
+    "durationMs": [
+     [
+      0.05,
+      68
+     ],
+     [
+      0.25,
+      132
+     ],
+     [
+      0.5,
+      530
+     ],
+     [
+      0.75,
+      1972
+     ],
+     [
+      0.95,
+      9967
+     ],
+     [
+      0.99,
+      9967
      ]
     ]
    },
    "Edit": {
-    "share": 0.0055,
+    "share": 0.003,
     "failRate": 0,
     "durationMs": [
      [
@@ -374,58 +404,28 @@
      ],
      [
       0.25,
-      13
-     ],
-     [
-      0.5,
       20
      ],
      [
-      0.75,
-      26
-     ],
-     [
-      0.95,
-      26
-     ],
-     [
-      0.99,
-      26
-     ]
-    ]
-   },
-   "Skill": {
-    "share": 0.0018,
-    "failRate": 0,
-    "durationMs": [
-     [
-      0.05,
-      11
-     ],
-     [
-      0.25,
-      11
-     ],
-     [
       0.5,
-      11
+      21
      ],
      [
       0.75,
-      11
+      26
      ],
      [
       0.95,
-      11
+      26
      ],
      [
       0.99,
-      11
+      26
      ]
     ]
    },
    "TaskStop": {
-    "share": 0.0018,
+    "share": 0.0022,
     "failRate": 0,
     "durationMs": [
      [
@@ -438,19 +438,79 @@
      ],
      [
       0.5,
-      15
+      16
      ],
      [
       0.75,
-      15
+      45
      ],
      [
       0.95,
-      15
+      45
      ],
      [
       0.99,
-      15
+      45
+     ]
+    ]
+   },
+   "Skill": {
+    "share": 0.0007,
+    "failRate": 0,
+    "durationMs": [
+     [
+      0.05,
+      11
+     ],
+     [
+      0.25,
+      11
+     ],
+     [
+      0.5,
+      11
+     ],
+     [
+      0.75,
+      11
+     ],
+     [
+      0.95,
+      11
+     ],
+     [
+      0.99,
+      11
+     ]
+    ]
+   },
+   "Monitor": {
+    "share": 0.0007,
+    "failRate": 0,
+    "durationMs": [
+     [
+      0.05,
+      8
+     ],
+     [
+      0.25,
+      8
+     ],
+     [
+      0.5,
+      8
+     ],
+     [
+      0.75,
+      8
+     ],
+     [
+      0.95,
+      8
+     ],
+     [
+      0.99,
+      8
      ]
     ]
    }
@@ -463,107 +523,107 @@
     ],
     [
      0.25,
-     64
+     62
     ],
     [
      0.5,
-     76
+     71
     ],
     [
      0.75,
-     113
+     96
     ],
     [
      0.95,
-     1203
+     1093
     ],
     [
      0.99,
-     1899
+     1767
     ]
    ],
    "toolToRequest": [
     [
      0.05,
-     177
+     172
     ],
     [
      0.25,
-     207
+     205
     ],
     [
      0.5,
-     246
+     244
     ],
     [
      0.75,
-     437
+     403
     ],
     [
      0.95,
-     971
+     1263
     ],
     [
      0.99,
-     4327
+     3750
     ]
    ],
    "arrivalLag": [
     [
      0.05,
-     176
+     175
     ],
     [
      0.25,
-     229
+     211
     ],
     [
      0.5,
-     260
+     252
     ],
     [
      0.75,
-     315
+     300
     ],
     [
      0.95,
-     426
+     395
     ],
     [
      0.99,
-     691
+     620
     ]
    ],
    "stopAfterResponse": [
     [
      0.05,
-     181
+     172
     ],
     [
      0.25,
-     221
+     220
     ],
     [
      0.5,
-     372
+     356
     ],
     [
      0.75,
-     517
+     537
     ],
     [
      0.95,
-     577
+     3778
     ],
     [
      0.99,
-     2940
+     4521
     ]
    ],
    "idleBetweenTurns": [
     [
      0.05,
-     29131
+     617
     ],
     [
      0.25,
@@ -571,25 +631,25 @@
     ],
     [
      0.5,
-     141977
+     162060
     ],
     [
      0.75,
-     284379
+     554448
     ],
     [
      0.95,
-     3033794
+     42012250
     ],
     [
      0.99,
-     38493891
+     83039565
     ]
    ],
    "idleNotice": [
     [
      0.05,
-     60137
+     60125
     ],
     [
      0.25,
@@ -597,15 +657,15 @@
     ],
     [
      0.5,
-     60367
+     60380
     ],
     [
      0.75,
-     60569
+     60580
     ],
     [
      0.95,
-     60812
+     60708
     ],
     [
      0.99,
@@ -614,269 +674,405 @@
    ]
   },
   "perTurn": {
-   "compaction": 0.1373,
-   "subagent": 0.0784,
-   "notification": 0.4314,
-   "stopFailure": 0.0196
+   "compaction": 0.1771,
+   "subagent": 0.1354,
+   "notification": 0.3333,
+   "stopFailure": 0.0104
   },
   "perToolCall": {
-   "failure": 0.0274,
-   "permission": 0.0018
+   "failure": 0.02,
+   "permission": 0.0007
   }
  },
  "hooks": {
   "after_tool_call": {
-   "n": 587,
+   "n": 1413,
    "columns": {
-    "tool_name": 587,
+    "tool_name": 1413,
     "provider": 0,
     "model": 0,
     "session_key": 0,
     "block_reason": 0,
-    "deployment_name": 587
+    "deployment_name": 1413
    },
    "run_is_session": 0,
    "tools": {
-    "Bash": 307,
-    "Read": 32,
-    "Write": 16,
-    "Agent": 4,
-    "SubagentHandback": 4,
-    "mcp__*": 198,
-    "WebSearch": 4,
-    "WebFetch": 17,
+    "Bash": 618,
+    "Read": 73,
+    "Write": 25,
+    "Agent": 13,
+    "SubagentHandback": 13,
+    "mcp__*": 590,
+    "WebSearch": 22,
+    "WebFetch": 45,
     "Skill": 1,
-    "Edit": 3,
-    "TaskStop": 1
+    "Edit": 4,
+    "TaskStop": 3,
+    "Monitor": 1,
+    "Artifact": 5
    },
    "keys": {
     "agent_id": {
-     "n": 56,
-     "of": 587,
+     "n": 93,
+     "of": 1413,
      "types": [
       "string"
      ]
     },
     "agent_type": {
-     "n": 56,
-     "of": 587,
+     "n": 93,
+     "of": 1413,
      "types": [
       "string"
      ]
     },
     "cwd": {
-     "n": 587,
-     "of": 587,
+     "n": 1413,
+     "of": 1413,
      "types": [
       "string"
      ]
     },
     "duration_ms": {
-     "n": 587,
-     "of": 587,
+     "n": 1413,
+     "of": 1413,
      "types": [
       "number"
      ]
     },
     "effort": {
-     "n": 587,
-     "of": 587,
+     "n": 1413,
+     "of": 1413,
      "types": [
       "object"
      ]
     },
     "effort.level": {
-     "n": 587,
-     "of": 587,
+     "n": 1413,
+     "of": 1413,
      "types": [
       "string"
      ]
     },
     "hook_event_name": {
-     "n": 587,
-     "of": 587,
+     "n": 1413,
+     "of": 1413,
      "types": [
       "string"
      ]
     },
     "mcp_server": {
-     "n": 198,
-     "of": 587,
+     "n": 590,
+     "of": 1413,
      "types": [
       "object"
      ]
     },
     "mcp_server.name": {
-     "n": 198,
-     "of": 198,
+     "n": 590,
+     "of": 590,
      "types": [
       "string"
      ]
     },
     "mcp_server.source": {
-     "n": 198,
-     "of": 198,
+     "n": 590,
+     "of": 590,
      "types": [
       "string"
      ]
     },
     "permission_mode": {
-     "n": 587,
-     "of": 587,
+     "n": 1413,
+     "of": 1413,
      "types": [
       "string"
      ]
     },
     "prompt_id": {
-     "n": 587,
-     "of": 587,
+     "n": 1413,
+     "of": 1413,
      "types": [
       "string"
      ]
     },
     "scratchpad_dir": {
-     "n": 587,
-     "of": 587,
+     "n": 1413,
+     "of": 1413,
      "types": [
       "string"
      ]
     },
     "session_id": {
-     "n": 587,
-     "of": 587,
+     "n": 1413,
+     "of": 1413,
      "types": [
       "string"
      ]
     },
     "tool_input<Agent>": {
-     "n": 4,
-     "of": 4,
+     "n": 13,
+     "of": 13,
      "types": [
       "object"
      ]
     },
     "tool_input<Agent>.description": {
-     "n": 4,
-     "of": 4,
+     "n": 13,
+     "of": 13,
      "types": [
       "string"
      ]
     },
     "tool_input<Agent>.prompt": {
-     "n": 4,
-     "of": 4,
+     "n": 13,
+     "of": 13,
      "types": [
       "string"
      ]
     },
     "tool_input<Agent>.subagent_type": {
+     "n": 13,
+     "of": 13,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>": {
+     "n": 5,
+     "of": 5,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.action": {
+     "n": 3,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.description": {
+     "n": 1,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.file_path": {
+     "n": 2,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files": {
+     "n": 2,
+     "of": 5,
+     "types": [
+      "array",
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.o1.wav": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o2.wav": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o3.wav": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o4.wav": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.icon": {
+     "n": 1,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.label": {
+     "n": 1,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.path": {
+     "n": 1,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.root": {
+     "n": 1,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.scope": {
+     "n": 1,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.url": {
+     "n": 4,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>": {
+     "n": 618,
+     "of": 618,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Bash>.command": {
+     "n": 618,
+     "of": 618,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>.description": {
+     "n": 415,
+     "of": 618,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>.run_in_background": {
+     "n": 7,
+     "of": 618,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_input<Bash>.timeout": {
+     "n": 66,
+     "of": 618,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_input<Edit>": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Edit>.file_path": {
      "n": 4,
      "of": 4,
      "types": [
       "string"
      ]
     },
-    "tool_input<Bash>": {
-     "n": 307,
-     "of": 307,
-     "types": [
-      "object"
-     ]
-    },
-    "tool_input<Bash>.command": {
-     "n": 307,
-     "of": 307,
-     "types": [
-      "string"
-     ]
-    },
-    "tool_input<Bash>.description": {
-     "n": 251,
-     "of": 307,
-     "types": [
-      "string"
-     ]
-    },
-    "tool_input<Bash>.run_in_background": {
-     "n": 3,
-     "of": 307,
-     "types": [
-      "boolean"
-     ]
-    },
-    "tool_input<Bash>.timeout": {
-     "n": 15,
-     "of": 307,
-     "types": [
-      "number"
-     ]
-    },
-    "tool_input<Edit>": {
-     "n": 3,
-     "of": 3,
-     "types": [
-      "object"
-     ]
-    },
-    "tool_input<Edit>.file_path": {
-     "n": 3,
-     "of": 3,
-     "types": [
-      "string"
-     ]
-    },
     "tool_input<Edit>.new_string": {
-     "n": 3,
-     "of": 3,
+     "n": 4,
+     "of": 4,
      "types": [
       "string"
      ]
     },
     "tool_input<Edit>.old_string": {
-     "n": 3,
-     "of": 3,
+     "n": 4,
+     "of": 4,
      "types": [
       "string"
      ]
     },
     "tool_input<Edit>.replace_all": {
-     "n": 3,
-     "of": 3,
+     "n": 4,
+     "of": 4,
      "types": [
       "boolean"
      ]
     },
     "tool_input<mcp__*>": {
-     "n": 198,
-     "of": 198,
+     "n": 590,
+     "of": 590,
      "types": [
       "object"
      ]
     },
+    "tool_input<Monitor>": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Monitor>.command": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Monitor>.description": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Monitor>.timeout_ms": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "number"
+     ]
+    },
     "tool_input<Read>": {
-     "n": 32,
-     "of": 32,
+     "n": 73,
+     "of": 73,
      "types": [
       "object"
      ]
     },
     "tool_input<Read>.file_path": {
-     "n": 32,
-     "of": 32,
+     "n": 73,
+     "of": 73,
      "types": [
       "string"
      ]
     },
     "tool_input<Read>.limit": {
      "n": 7,
-     "of": 32,
+     "of": 73,
      "types": [
       "number"
      ]
     },
     "tool_input<Read>.offset": {
      "n": 6,
-     "of": 32,
+     "of": 73,
      "types": [
       "number"
      ]
@@ -896,750 +1092,1100 @@
      ]
     },
     "tool_input<SubagentHandback>": {
-     "n": 4,
-     "of": 4,
+     "n": 13,
+     "of": 13,
      "types": [
       "object"
      ]
     },
     "tool_input<SubagentHandback>.message": {
-     "n": 4,
-     "of": 4,
+     "n": 13,
+     "of": 13,
      "types": [
       "string"
      ]
     },
     "tool_input<TaskStop>": {
-     "n": 1,
-     "of": 1,
+     "n": 3,
+     "of": 3,
      "types": [
       "object"
      ]
     },
     "tool_input<TaskStop>.task_id": {
-     "n": 1,
-     "of": 1,
+     "n": 3,
+     "of": 3,
      "types": [
       "string"
      ]
     },
     "tool_input<WebFetch>": {
-     "n": 17,
-     "of": 17,
+     "n": 45,
+     "of": 45,
      "types": [
       "object"
      ]
     },
     "tool_input<WebFetch>.offset": {
      "n": 1,
-     "of": 17,
+     "of": 45,
      "types": [
       "number"
      ]
     },
     "tool_input<WebFetch>.prompt": {
-     "n": 17,
-     "of": 17,
+     "n": 45,
+     "of": 45,
      "types": [
       "string"
      ]
     },
     "tool_input<WebFetch>.url": {
-     "n": 17,
-     "of": 17,
+     "n": 45,
+     "of": 45,
      "types": [
       "string"
      ]
     },
     "tool_input<WebSearch>": {
-     "n": 4,
-     "of": 4,
+     "n": 22,
+     "of": 22,
      "types": [
       "object"
      ]
     },
     "tool_input<WebSearch>.mode": {
-     "n": 4,
-     "of": 4,
+     "n": 22,
+     "of": 22,
      "types": [
       "string"
      ]
     },
     "tool_input<WebSearch>.query": {
-     "n": 4,
-     "of": 4,
+     "n": 22,
+     "of": 22,
      "types": [
       "string"
      ]
     },
     "tool_input<Write>": {
-     "n": 16,
-     "of": 16,
+     "n": 25,
+     "of": 25,
      "types": [
       "object"
      ]
     },
     "tool_input<Write>.content": {
-     "n": 16,
-     "of": 16,
+     "n": 25,
+     "of": 25,
      "types": [
       "string"
      ]
     },
     "tool_input<Write>.file_path": {
-     "n": 16,
-     "of": 16,
+     "n": 25,
+     "of": 25,
      "types": [
       "string"
      ]
     },
     "tool_name": {
-     "n": 587,
-     "of": 587,
+     "n": 1413,
+     "of": 1413,
      "types": [
       "string"
      ]
     },
     "tool_response<Agent>": {
-     "n": 4,
-     "of": 4,
+     "n": 13,
+     "of": 13,
      "types": [
       "object"
      ]
     },
     "tool_response<Agent>.agentId": {
-     "n": 4,
-     "of": 4,
+     "n": 13,
+     "of": 13,
      "types": [
       "string"
      ]
     },
     "tool_response<Agent>.agentType": {
-     "n": 3,
-     "of": 4,
+     "n": 12,
+     "of": 13,
      "types": [
       "string"
      ]
     },
     "tool_response<Agent>.canContinueAgent": {
-     "n": 4,
-     "of": 4,
+     "n": 13,
+     "of": 13,
      "types": [
       "boolean"
      ]
     },
     "tool_response<Agent>.canReadOutputFile": {
      "n": 1,
-     "of": 4,
+     "of": 13,
      "types": [
       "boolean"
      ]
     },
     "tool_response<Agent>.content": {
-     "n": 3,
-     "of": 4,
+     "n": 12,
+     "of": 13,
      "types": [
       "array"
      ]
     },
     "tool_response<Agent>.description": {
      "n": 1,
-     "of": 4,
+     "of": 13,
      "types": [
       "string"
      ]
     },
     "tool_response<Agent>.handback": {
-     "n": 3,
-     "of": 4,
+     "n": 12,
+     "of": 13,
      "types": [
       "string"
      ]
     },
     "tool_response<Agent>.handbackReport": {
-     "n": 3,
-     "of": 4,
+     "n": 12,
+     "of": 13,
      "types": [
       "object"
      ]
     },
     "tool_response<Agent>.handbackReport.text": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "string"
      ]
     },
     "tool_response<Agent>.handbackReport.toolUseId": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "string"
      ]
     },
     "tool_response<Agent>.harnessNoteCount": {
-     "n": 3,
-     "of": 4,
+     "n": 12,
+     "of": 13,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.harnessSectionHash": {
-     "n": 3,
-     "of": 4,
+     "n": 12,
+     "of": 13,
      "types": [
       "string"
      ]
     },
     "tool_response<Agent>.harnessTailCount": {
-     "n": 3,
-     "of": 4,
+     "n": 12,
+     "of": 13,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.isAsync": {
      "n": 1,
-     "of": 4,
+     "of": 13,
      "types": [
       "boolean"
      ]
     },
     "tool_response<Agent>.outputFile": {
      "n": 1,
-     "of": 4,
+     "of": 13,
      "types": [
       "string"
      ]
     },
     "tool_response<Agent>.prompt": {
-     "n": 4,
-     "of": 4,
+     "n": 13,
+     "of": 13,
      "types": [
       "string"
      ]
     },
     "tool_response<Agent>.resolvedModel": {
-     "n": 4,
-     "of": 4,
+     "n": 13,
+     "of": 13,
      "types": [
       "string"
      ]
     },
     "tool_response<Agent>.status": {
-     "n": 4,
-     "of": 4,
+     "n": 13,
+     "of": 13,
      "types": [
       "string"
      ]
     },
     "tool_response<Agent>.toolStats": {
-     "n": 3,
-     "of": 4,
+     "n": 12,
+     "of": 13,
      "types": [
       "object"
      ]
     },
     "tool_response<Agent>.toolStats.bashCount": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.toolStats.editFileCount": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.toolStats.linesAdded": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.toolStats.linesRemoved": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.toolStats.otherToolCount": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.toolStats.readCount": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.toolStats.searchCount": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.toolsUsed": {
-     "n": 3,
-     "of": 4,
+     "n": 12,
+     "of": 13,
      "types": [
       "array"
      ]
     },
     "tool_response<Agent>.totalDurationMs": {
-     "n": 3,
-     "of": 4,
+     "n": 12,
+     "of": 13,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.totalTokens": {
-     "n": 3,
-     "of": 4,
+     "n": 12,
+     "of": 13,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.totalToolUseCount": {
-     "n": 3,
-     "of": 4,
+     "n": 12,
+     "of": 13,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.usage": {
-     "n": 3,
-     "of": 4,
+     "n": 12,
+     "of": 13,
      "types": [
       "object"
      ]
     },
     "tool_response<Agent>.usage.cache_creation": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "object"
      ]
     },
     "tool_response<Agent>.usage.cache_creation_input_tokens": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.usage.cache_creation.ephemeral_1h_input_tokens": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.usage.cache_creation.ephemeral_5m_input_tokens": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.usage.cache_read_input_tokens": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.usage.fallback_credit": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "null"
      ]
     },
     "tool_response<Agent>.usage.inference_geo": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "string"
      ]
     },
     "tool_response<Agent>.usage.input_tokens": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.usage.iterations": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "array"
      ]
     },
     "tool_response<Agent>.usage.output_tokens": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.usage.output_tokens_details": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "object"
      ]
     },
     "tool_response<Agent>.usage.output_tokens_details.thinking_tokens": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.usage.server_tool_use": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "object"
      ]
     },
     "tool_response<Agent>.usage.server_tool_use.web_fetch_requests": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.usage.server_tool_use.web_search_requests": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "number"
      ]
     },
     "tool_response<Agent>.usage.service_tier": {
-     "n": 3,
-     "of": 3,
+     "n": 12,
+     "of": 12,
      "types": [
       "string"
      ]
     },
     "tool_response<Agent>.usage.speed": {
+     "n": 12,
+     "of": 12,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>": {
+     "n": 5,
+     "of": 5,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Artifact>.artifact_id": {
+     "n": 2,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.artifactRead": {
+     "n": 1,
+     "of": 5,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Artifact>.artifactRead.slug": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.artifactRead.ver": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.audience": {
+     "n": 2,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.contract": {
+     "n": 2,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.file_list": {
+     "n": 1,
+     "of": 5,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Artifact>.file_list.audience": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.file_list.can_publish": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_response<Artifact>.file_list.files": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "array"
+     ]
+    },
+    "tool_response<Artifact>.file_list.owned": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_response<Artifact>.file_list.stored": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Artifact>.file_list.stored.contract": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.file_list.url": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.file_list.ver": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.file_read": {
+     "n": 1,
+     "of": 5,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Artifact>.file_read.content": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.file_read.content_type": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.file_read.path": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.file_read.saved_to": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.file_read.sha256": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.file_read.size_bytes": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Artifact>.file_read.source": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_response<Artifact>.file_read.title": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.file_read.url": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.file_read.ver": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.files_written": {
+     "n": 2,
+     "of": 5,
+     "types": [
+      "array"
+     ]
+    },
+    "tool_response<Artifact>.icon": {
+     "n": 1,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.liveSubscription": {
+     "n": 2,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.owned": {
      "n": 3,
-     "of": 3,
+     "of": 5,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_response<Artifact>.path": {
+     "n": 2,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.read": {
+     "n": 1,
+     "of": 5,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Artifact>.read.bytes": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Artifact>.read.code": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Artifact>.read.codeText": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.read.durationMs": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Artifact>.read.result": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.read.title": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.read.url": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.seq": {
+     "n": 2,
+     "of": 5,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_response<Artifact>.title": {
+     "n": 2,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.updated": {
+     "n": 2,
+     "of": 5,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_response<Artifact>.url": {
+     "n": 2,
+     "of": 5,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Artifact>.version": {
+     "n": 2,
+     "of": 5,
      "types": [
       "string"
      ]
     },
     "tool_response<Bash>": {
-     "n": 307,
-     "of": 307,
+     "n": 618,
+     "of": 618,
      "types": [
       "object"
      ]
     },
     "tool_response<Bash>.backgroundCwdHint": {
-     "n": 6,
-     "of": 307,
+     "n": 7,
+     "of": 618,
      "types": [
       "string"
      ]
     },
     "tool_response<Bash>.backgroundTaskId": {
-     "n": 7,
-     "of": 307,
+     "n": 12,
+     "of": 618,
      "types": [
       "string"
      ]
     },
     "tool_response<Bash>.gitOperation": {
-     "n": 5,
-     "of": 307,
+     "n": 9,
+     "of": 618,
      "types": [
       "object"
      ]
     },
     "tool_response<Bash>.gitOperation.pr": {
-     "n": 5,
-     "of": 5,
+     "n": 9,
+     "of": 9,
      "types": [
       "object"
      ]
     },
     "tool_response<Bash>.gitOperation.pr.action": {
-     "n": 5,
-     "of": 5,
+     "n": 9,
+     "of": 9,
      "types": [
       "string"
      ]
     },
     "tool_response<Bash>.gitOperation.pr.number": {
-     "n": 5,
-     "of": 5,
+     "n": 9,
+     "of": 9,
      "types": [
       "number"
      ]
     },
     "tool_response<Bash>.gitOperation.pr.url": {
-     "n": 4,
-     "of": 5,
+     "n": 8,
+     "of": 9,
      "types": [
       "string"
      ]
     },
     "tool_response<Bash>.interrupted": {
-     "n": 307,
-     "of": 307,
+     "n": 618,
+     "of": 618,
      "types": [
       "boolean"
      ]
     },
     "tool_response<Bash>.isImage": {
-     "n": 307,
-     "of": 307,
+     "n": 618,
+     "of": 618,
      "types": [
       "boolean"
      ]
     },
     "tool_response<Bash>.noOutputExpected": {
-     "n": 307,
-     "of": 307,
+     "n": 618,
+     "of": 618,
      "types": [
       "boolean"
      ]
     },
     "tool_response<Bash>.persistedOutputPath": {
-     "n": 2,
-     "of": 307,
+     "n": 6,
+     "of": 618,
      "types": [
       "string"
      ]
     },
     "tool_response<Bash>.persistedOutputSize": {
-     "n": 2,
-     "of": 307,
+     "n": 6,
+     "of": 618,
      "types": [
       "number"
      ]
     },
+    "tool_response<Bash>.returnCodeInterpretation": {
+     "n": 2,
+     "of": 618,
+     "types": [
+      "string"
+     ]
+    },
     "tool_response<Bash>.staleReadFileStateHint": {
-     "n": 1,
-     "of": 307,
+     "n": 5,
+     "of": 618,
      "types": [
       "string"
      ]
     },
     "tool_response<Bash>.stderr": {
-     "n": 307,
-     "of": 307,
+     "n": 618,
+     "of": 618,
      "types": [
       "string"
      ]
     },
     "tool_response<Bash>.stdout": {
-     "n": 307,
-     "of": 307,
+     "n": 618,
+     "of": 618,
      "types": [
       "string"
      ]
     },
     "tool_response<Bash>.timedOutAfterMs": {
-     "n": 4,
-     "of": 307,
+     "n": 5,
+     "of": 618,
      "types": [
       "number"
      ]
     },
     "tool_response<Edit>": {
-     "n": 3,
-     "of": 3,
+     "n": 4,
+     "of": 4,
      "types": [
       "object"
      ]
     },
     "tool_response<Edit>.contentNotInModelContext": {
-     "n": 3,
-     "of": 3,
+     "n": 4,
+     "of": 4,
      "types": [
       "boolean"
      ]
     },
     "tool_response<Edit>.filePath": {
-     "n": 3,
-     "of": 3,
+     "n": 4,
+     "of": 4,
      "types": [
       "string"
      ]
     },
     "tool_response<Edit>.newString": {
-     "n": 3,
-     "of": 3,
+     "n": 4,
+     "of": 4,
      "types": [
       "string"
      ]
     },
     "tool_response<Edit>.oldString": {
-     "n": 3,
-     "of": 3,
+     "n": 4,
+     "of": 4,
      "types": [
       "string"
      ]
     },
     "tool_response<Edit>.originalFile": {
-     "n": 3,
-     "of": 3,
+     "n": 4,
+     "of": 4,
      "types": [
       "string"
      ]
     },
     "tool_response<Edit>.replaceAll": {
-     "n": 3,
-     "of": 3,
+     "n": 4,
+     "of": 4,
      "types": [
       "boolean"
      ]
     },
     "tool_response<Edit>.structuredPatch": {
-     "n": 3,
-     "of": 3,
+     "n": 4,
+     "of": 4,
      "types": [
       "array"
      ]
     },
     "tool_response<Edit>.userModified": {
-     "n": 3,
-     "of": 3,
+     "n": 4,
+     "of": 4,
      "types": [
       "boolean"
      ]
     },
     "tool_response<mcp__*>": {
-     "n": 198,
-     "of": 198,
+     "n": 590,
+     "of": 590,
      "types": [
       "array"
      ]
     },
+    "tool_response<Monitor>": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_response<Monitor>.persistent": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_response<Monitor>.taskId": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_response<Monitor>.timeoutMs": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "number"
+     ]
+    },
     "tool_response<Read>": {
-     "n": 32,
-     "of": 32,
+     "n": 73,
+     "of": 73,
      "types": [
       "object"
      ]
     },
     "tool_response<Read>.file": {
-     "n": 32,
-     "of": 32,
+     "n": 73,
+     "of": 73,
      "types": [
       "object"
      ]
     },
     "tool_response<Read>.file.base64": {
-     "n": 15,
-     "of": 32,
+     "n": 56,
+     "of": 73,
      "types": [
       "string"
      ]
     },
     "tool_response<Read>.file.content": {
      "n": 17,
-     "of": 32,
+     "of": 73,
      "types": [
       "string"
      ]
     },
     "tool_response<Read>.file.dimensions": {
-     "n": 15,
-     "of": 32,
+     "n": 56,
+     "of": 73,
      "types": [
       "object"
      ]
     },
     "tool_response<Read>.file.dimensions.displayHeight": {
-     "n": 15,
-     "of": 15,
+     "n": 56,
+     "of": 56,
      "types": [
       "number"
      ]
     },
     "tool_response<Read>.file.dimensions.displayWidth": {
-     "n": 15,
-     "of": 15,
+     "n": 56,
+     "of": 56,
      "types": [
       "number"
      ]
     },
     "tool_response<Read>.file.dimensions.originalHeight": {
-     "n": 15,
-     "of": 15,
+     "n": 56,
+     "of": 56,
      "types": [
       "number"
      ]
     },
     "tool_response<Read>.file.dimensions.originalWidth": {
-     "n": 15,
-     "of": 15,
+     "n": 56,
+     "of": 56,
      "types": [
       "number"
      ]
     },
     "tool_response<Read>.file.filePath": {
      "n": 17,
-     "of": 32,
+     "of": 73,
      "types": [
       "string"
      ]
     },
     "tool_response<Read>.file.numLines": {
      "n": 17,
-     "of": 32,
+     "of": 73,
      "types": [
       "number"
      ]
     },
     "tool_response<Read>.file.originalSize": {
-     "n": 15,
-     "of": 32,
+     "n": 56,
+     "of": 73,
      "types": [
       "number"
      ]
     },
     "tool_response<Read>.file.startLine": {
      "n": 17,
-     "of": 32,
+     "of": 73,
      "types": [
       "number"
      ]
     },
     "tool_response<Read>.file.totalLines": {
      "n": 17,
-     "of": 32,
+     "of": 73,
      "types": [
       "number"
      ]
     },
     "tool_response<Read>.file.type": {
-     "n": 15,
-     "of": 32,
+     "n": 56,
+     "of": 73,
      "types": [
       "string"
      ]
     },
     "tool_response<Read>.type": {
-     "n": 32,
-     "of": 32,
+     "n": 73,
+     "of": 73,
      "types": [
       "string"
      ]
@@ -1666,211 +2212,211 @@
      ]
     },
     "tool_response<SubagentHandback>": {
-     "n": 4,
-     "of": 4,
+     "n": 13,
+     "of": 13,
      "types": [
       "object"
      ]
     },
     "tool_response<SubagentHandback>.message": {
-     "n": 4,
-     "of": 4,
+     "n": 13,
+     "of": 13,
      "types": [
       "string"
      ]
     },
     "tool_response<SubagentHandback>.success": {
-     "n": 4,
-     "of": 4,
+     "n": 13,
+     "of": 13,
      "types": [
       "boolean"
      ]
     },
     "tool_response<TaskStop>": {
-     "n": 1,
-     "of": 1,
+     "n": 3,
+     "of": 3,
      "types": [
       "object"
      ]
     },
     "tool_response<TaskStop>.command": {
-     "n": 1,
-     "of": 1,
+     "n": 3,
+     "of": 3,
      "types": [
       "string"
      ]
     },
     "tool_response<TaskStop>.message": {
-     "n": 1,
-     "of": 1,
+     "n": 3,
+     "of": 3,
      "types": [
       "string"
      ]
     },
     "tool_response<TaskStop>.task_id": {
-     "n": 1,
-     "of": 1,
+     "n": 3,
+     "of": 3,
      "types": [
       "string"
      ]
     },
     "tool_response<TaskStop>.task_type": {
-     "n": 1,
-     "of": 1,
+     "n": 3,
+     "of": 3,
      "types": [
       "string"
      ]
     },
     "tool_response<WebFetch>": {
-     "n": 17,
-     "of": 17,
+     "n": 45,
+     "of": 45,
      "types": [
       "object"
      ]
     },
     "tool_response<WebFetch>.bytes": {
-     "n": 17,
-     "of": 17,
+     "n": 45,
+     "of": 45,
      "types": [
       "number"
      ]
     },
     "tool_response<WebFetch>.code": {
-     "n": 17,
-     "of": 17,
+     "n": 45,
+     "of": 45,
      "types": [
       "number"
      ]
     },
     "tool_response<WebFetch>.codeText": {
-     "n": 17,
-     "of": 17,
+     "n": 45,
+     "of": 45,
      "types": [
       "string"
      ]
     },
     "tool_response<WebFetch>.durationMs": {
-     "n": 17,
-     "of": 17,
+     "n": 45,
+     "of": 45,
      "types": [
       "number"
      ]
     },
     "tool_response<WebFetch>.result": {
-     "n": 17,
-     "of": 17,
+     "n": 45,
+     "of": 45,
      "types": [
       "string"
      ]
     },
     "tool_response<WebFetch>.url": {
-     "n": 17,
-     "of": 17,
+     "n": 45,
+     "of": 45,
      "types": [
       "string"
      ]
     },
     "tool_response<WebSearch>": {
-     "n": 4,
-     "of": 4,
+     "n": 22,
+     "of": 22,
      "types": [
       "object"
      ]
     },
     "tool_response<WebSearch>.durationSeconds": {
-     "n": 4,
-     "of": 4,
+     "n": 22,
+     "of": 22,
      "types": [
       "number"
      ]
     },
     "tool_response<WebSearch>.query": {
-     "n": 4,
-     "of": 4,
+     "n": 22,
+     "of": 22,
      "types": [
       "string"
      ]
     },
     "tool_response<WebSearch>.results": {
-     "n": 4,
-     "of": 4,
+     "n": 22,
+     "of": 22,
      "types": [
       "array"
      ]
     },
     "tool_response<WebSearch>.searchCount": {
-     "n": 4,
-     "of": 4,
+     "n": 22,
+     "of": 22,
      "types": [
       "number"
      ]
     },
     "tool_response<Write>": {
-     "n": 16,
-     "of": 16,
+     "n": 25,
+     "of": 25,
      "types": [
       "object"
      ]
     },
     "tool_response<Write>.content": {
-     "n": 16,
-     "of": 16,
+     "n": 25,
+     "of": 25,
      "types": [
       "string"
      ]
     },
     "tool_response<Write>.filePath": {
-     "n": 16,
-     "of": 16,
+     "n": 25,
+     "of": 25,
      "types": [
       "string"
      ]
     },
     "tool_response<Write>.memdirStamped": {
-     "n": 2,
-     "of": 16,
+     "n": 4,
+     "of": 25,
      "types": [
       "boolean"
      ]
     },
     "tool_response<Write>.originalFile": {
-     "n": 16,
-     "of": 16,
+     "n": 25,
+     "of": 25,
      "types": [
       "null"
      ]
     },
     "tool_response<Write>.structuredPatch": {
-     "n": 16,
-     "of": 16,
+     "n": 25,
+     "of": 25,
      "types": [
       "array"
      ]
     },
     "tool_response<Write>.type": {
-     "n": 16,
-     "of": 16,
+     "n": 25,
+     "of": 25,
      "types": [
       "string"
      ]
     },
     "tool_response<Write>.userModified": {
-     "n": 16,
-     "of": 16,
+     "n": 25,
+     "of": 25,
      "types": [
       "boolean"
      ]
     },
     "tool_use_id": {
-     "n": 587,
-     "of": 587,
+     "n": 1413,
+     "of": 1413,
      "types": [
       "string"
      ]
     },
     "transcript_path": {
-     "n": 587,
-     "of": 587,
+     "n": 1413,
+     "of": 1413,
      "types": [
       "string"
      ]
@@ -1878,261 +2424,1342 @@
    },
    "enums": {
     "permission_mode": {
-     "auto": 587
+     "auto": 1413
     },
     "effort.level": {
-     "medium": 587
+     "medium": 1413
     },
     "hook_event_name": {
-     "PostToolUse": 587
+     "PostToolUse": 1413
     }
    }
   },
   "before_tool_call": {
-   "n": 603,
+   "n": 1441,
    "columns": {
-    "tool_name": 603,
+    "tool_name": 1441,
     "provider": 0,
     "model": 0,
     "session_key": 0,
     "block_reason": 0,
-    "deployment_name": 603
+    "deployment_name": 1441
    },
    "run_is_session": 0,
    "tools": {
-    "Bash": 315,
-    "Read": 32,
-    "Write": 16,
-    "Agent": 4,
-    "SubagentHandback": 4,
-    "mcp__*": 206,
-    "WebSearch": 4,
-    "WebFetch": 17,
+    "Bash": 635,
+    "Read": 73,
+    "Write": 25,
+    "Agent": 13,
+    "SubagentHandback": 13,
+    "mcp__*": 600,
+    "WebSearch": 22,
+    "WebFetch": 45,
     "Skill": 1,
-    "Edit": 3,
-    "TaskStop": 1
+    "Edit": 4,
+    "TaskStop": 3,
+    "Monitor": 1,
+    "Artifact": 6
    },
    "keys": {
     "agent_id": {
-     "n": 56,
-     "of": 603,
+     "n": 93,
+     "of": 1441,
      "types": [
       "string"
      ]
     },
     "agent_type": {
-     "n": 56,
-     "of": 603,
+     "n": 93,
+     "of": 1441,
      "types": [
       "string"
      ]
     },
     "cwd": {
-     "n": 603,
-     "of": 603,
+     "n": 1441,
+     "of": 1441,
      "types": [
       "string"
      ]
     },
     "effort": {
-     "n": 603,
-     "of": 603,
+     "n": 1441,
+     "of": 1441,
      "types": [
       "object"
      ]
     },
     "effort.level": {
-     "n": 603,
-     "of": 603,
+     "n": 1441,
+     "of": 1441,
      "types": [
       "string"
      ]
     },
     "hook_event_name": {
-     "n": 603,
-     "of": 603,
+     "n": 1441,
+     "of": 1441,
      "types": [
       "string"
      ]
     },
     "mcp_server": {
-     "n": 206,
-     "of": 603,
+     "n": 600,
+     "of": 1441,
      "types": [
       "object"
      ]
     },
     "mcp_server.name": {
-     "n": 206,
-     "of": 206,
+     "n": 600,
+     "of": 600,
      "types": [
       "string"
      ]
     },
     "mcp_server.source": {
-     "n": 206,
-     "of": 206,
+     "n": 600,
+     "of": 600,
      "types": [
       "string"
      ]
     },
     "permission_mode": {
-     "n": 603,
-     "of": 603,
+     "n": 1441,
+     "of": 1441,
      "types": [
       "string"
      ]
     },
     "prompt_id": {
-     "n": 603,
-     "of": 603,
+     "n": 1441,
+     "of": 1441,
      "types": [
       "string"
      ]
     },
     "scratchpad_dir": {
-     "n": 603,
-     "of": 603,
+     "n": 1441,
+     "of": 1441,
      "types": [
       "string"
      ]
     },
     "session_id": {
-     "n": 603,
-     "of": 603,
+     "n": 1441,
+     "of": 1441,
      "types": [
       "string"
      ]
     },
     "tool_input<Agent>": {
-     "n": 4,
-     "of": 4,
+     "n": 13,
+     "of": 13,
      "types": [
       "object"
      ]
     },
     "tool_input<Agent>.description": {
-     "n": 4,
-     "of": 4,
+     "n": 13,
+     "of": 13,
      "types": [
       "string"
      ]
     },
     "tool_input<Agent>.prompt": {
-     "n": 4,
-     "of": 4,
+     "n": 13,
+     "of": 13,
      "types": [
       "string"
      ]
     },
     "tool_input<Agent>.subagent_type": {
+     "n": 13,
+     "of": 13,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>": {
+     "n": 6,
+     "of": 6,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.action": {
+     "n": 3,
+     "of": 6,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.description": {
+     "n": 2,
+     "of": 6,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.file_path": {
+     "n": 3,
+     "of": 6,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files": {
+     "n": 3,
+     "of": 6,
+     "types": [
+      "array",
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.bhl.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.bhl.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.bhl.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.bqg.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.bqg.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.bqg.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ca.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.ca.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ca.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ccg.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.ccg.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ccg.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.df.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.df.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.df.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.dhlg.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.dhlg.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.dhlg.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.dntg.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.dntg.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.dntg.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.dsg.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.dsg.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.dsg.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ghg.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.ghg.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ghg.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.glz.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.glz.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.glz.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hfl.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.hfl.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hfl.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hfs.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.hfs.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hfs.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hgs.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.hgs.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hgs.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hyd.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.hyd.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hyd.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hys.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.hys.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hys.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i1.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.i1.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i1.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i2.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.i2.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i2.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i3.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.i3.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i3.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i4.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.i4.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i4.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i5.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.i5.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i5.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.jds.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.jds.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.jds.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ls1.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.ls1.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ls1.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ls2.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.ls2.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ls2.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.lsh.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.lsh.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.lsh.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.lxbd.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.lxbd.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.lxbd.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.neg.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.neg.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.neg.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o1.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.o1.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o1.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o1.wav": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o2.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.o2.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o2.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o2.wav": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o3.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.o3.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o3.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o3.wav": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o4.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.o4.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o4.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o4.wav": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o5.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.o5.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o5.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o6.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.o6.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o6.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o7.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.o7.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o7.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.pds.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.pds.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.pds.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.psd.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.psd.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.psd.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.pts.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.pts.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.pts.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.pty.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.pty.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.pty.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.stl.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.stl.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.stl.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.tg.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.tg.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.tg.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.tth.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.tth.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.tth.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.wdd.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.wdd.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.wdd.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.wxs.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.wxs.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.wxs.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.wzg.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.wzg.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.wzg.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.xlys.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.xlys.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.xlys.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ycj.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.ycj.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ycj.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.icon": {
+     "n": 2,
+     "of": 6,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.label": {
+     "n": 1,
+     "of": 6,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.path": {
+     "n": 1,
+     "of": 6,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.root": {
+     "n": 2,
+     "of": 6,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.scope": {
+     "n": 1,
+     "of": 6,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.url": {
+     "n": 4,
+     "of": 6,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>": {
+     "n": 635,
+     "of": 635,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Bash>.command": {
+     "n": 635,
+     "of": 635,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>.description": {
+     "n": 427,
+     "of": 635,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Bash>.run_in_background": {
+     "n": 7,
+     "of": 635,
+     "types": [
+      "boolean"
+     ]
+    },
+    "tool_input<Bash>.timeout": {
+     "n": 67,
+     "of": 635,
+     "types": [
+      "number"
+     ]
+    },
+    "tool_input<Edit>": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Edit>.file_path": {
      "n": 4,
      "of": 4,
      "types": [
       "string"
      ]
     },
-    "tool_input<Bash>": {
-     "n": 315,
-     "of": 315,
-     "types": [
-      "object"
-     ]
-    },
-    "tool_input<Bash>.command": {
-     "n": 315,
-     "of": 315,
-     "types": [
-      "string"
-     ]
-    },
-    "tool_input<Bash>.description": {
-     "n": 259,
-     "of": 315,
-     "types": [
-      "string"
-     ]
-    },
-    "tool_input<Bash>.run_in_background": {
-     "n": 3,
-     "of": 315,
-     "types": [
-      "boolean"
-     ]
-    },
-    "tool_input<Bash>.timeout": {
-     "n": 15,
-     "of": 315,
-     "types": [
-      "number"
-     ]
-    },
-    "tool_input<Edit>": {
-     "n": 3,
-     "of": 3,
-     "types": [
-      "object"
-     ]
-    },
-    "tool_input<Edit>.file_path": {
-     "n": 3,
-     "of": 3,
-     "types": [
-      "string"
-     ]
-    },
     "tool_input<Edit>.new_string": {
-     "n": 3,
-     "of": 3,
+     "n": 4,
+     "of": 4,
      "types": [
       "string"
      ]
     },
     "tool_input<Edit>.old_string": {
-     "n": 3,
-     "of": 3,
+     "n": 4,
+     "of": 4,
      "types": [
       "string"
      ]
     },
     "tool_input<Edit>.replace_all": {
-     "n": 3,
-     "of": 3,
+     "n": 4,
+     "of": 4,
      "types": [
       "boolean"
      ]
     },
     "tool_input<mcp__*>": {
-     "n": 206,
-     "of": 206,
+     "n": 600,
+     "of": 600,
      "types": [
       "object"
      ]
     },
+    "tool_input<Monitor>": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Monitor>.command": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Monitor>.description": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Monitor>.timeout_ms": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "number"
+     ]
+    },
     "tool_input<Read>": {
-     "n": 32,
-     "of": 32,
+     "n": 73,
+     "of": 73,
      "types": [
       "object"
      ]
     },
     "tool_input<Read>.file_path": {
-     "n": 32,
-     "of": 32,
+     "n": 73,
+     "of": 73,
      "types": [
       "string"
      ]
     },
     "tool_input<Read>.limit": {
      "n": 7,
-     "of": 32,
+     "of": 73,
      "types": [
       "number"
      ]
     },
     "tool_input<Read>.offset": {
      "n": 6,
-     "of": 32,
+     "of": 73,
      "types": [
       "number"
      ]
@@ -2152,120 +3779,120 @@
      ]
     },
     "tool_input<SubagentHandback>": {
-     "n": 4,
-     "of": 4,
+     "n": 13,
+     "of": 13,
      "types": [
       "object"
      ]
     },
     "tool_input<SubagentHandback>.message": {
-     "n": 4,
-     "of": 4,
+     "n": 13,
+     "of": 13,
      "types": [
       "string"
      ]
     },
     "tool_input<TaskStop>": {
-     "n": 1,
-     "of": 1,
+     "n": 3,
+     "of": 3,
      "types": [
       "object"
      ]
     },
     "tool_input<TaskStop>.task_id": {
-     "n": 1,
-     "of": 1,
+     "n": 3,
+     "of": 3,
      "types": [
       "string"
      ]
     },
     "tool_input<WebFetch>": {
-     "n": 17,
-     "of": 17,
+     "n": 45,
+     "of": 45,
      "types": [
       "object"
      ]
     },
     "tool_input<WebFetch>.offset": {
      "n": 1,
-     "of": 17,
+     "of": 45,
      "types": [
       "number"
      ]
     },
     "tool_input<WebFetch>.prompt": {
-     "n": 17,
-     "of": 17,
+     "n": 45,
+     "of": 45,
      "types": [
       "string"
      ]
     },
     "tool_input<WebFetch>.url": {
-     "n": 17,
-     "of": 17,
+     "n": 45,
+     "of": 45,
      "types": [
       "string"
      ]
     },
     "tool_input<WebSearch>": {
-     "n": 4,
-     "of": 4,
+     "n": 22,
+     "of": 22,
      "types": [
       "object"
      ]
     },
     "tool_input<WebSearch>.mode": {
-     "n": 4,
-     "of": 4,
+     "n": 22,
+     "of": 22,
      "types": [
       "string"
      ]
     },
     "tool_input<WebSearch>.query": {
-     "n": 4,
-     "of": 4,
+     "n": 22,
+     "of": 22,
      "types": [
       "string"
      ]
     },
     "tool_input<Write>": {
-     "n": 16,
-     "of": 16,
+     "n": 25,
+     "of": 25,
      "types": [
       "object"
      ]
     },
     "tool_input<Write>.content": {
-     "n": 16,
-     "of": 16,
+     "n": 25,
+     "of": 25,
      "types": [
       "string"
      ]
     },
     "tool_input<Write>.file_path": {
-     "n": 16,
-     "of": 16,
+     "n": 25,
+     "of": 25,
      "types": [
       "string"
      ]
     },
     "tool_name": {
-     "n": 603,
-     "of": 603,
+     "n": 1441,
+     "of": 1441,
      "types": [
       "string"
      ]
     },
     "tool_use_id": {
-     "n": 603,
-     "of": 603,
+     "n": 1441,
+     "of": 1441,
      "types": [
       "string"
      ]
     },
     "transcript_path": {
-     "n": 603,
-     "of": 603,
+     "n": 1441,
+     "of": 1441,
      "types": [
       "string"
      ]
@@ -2273,88 +3900,81 @@
    },
    "enums": {
     "permission_mode": {
-     "auto": 603
+     "auto": 1441
     },
     "effort.level": {
-     "medium": 603
+     "medium": 1441
     },
     "hook_event_name": {
-     "PreToolUse": 603
+     "PreToolUse": 1441
     }
    }
   },
-  "instructions_loaded": {
-   "n": 5,
+  "config_change": {
+   "n": 21,
    "columns": {
     "tool_name": 0,
     "provider": 0,
     "model": 0,
     "session_key": 0,
     "block_reason": 0,
-    "deployment_name": 5
+    "deployment_name": 21
    },
    "run_is_session": 0,
    "tools": {},
    "keys": {
     "cwd": {
-     "n": 5,
-     "of": 5,
+     "n": 21,
+     "of": 21,
      "types": [
       "string"
      ]
     },
     "file_path": {
-     "n": 5,
-     "of": 5,
+     "n": 21,
+     "of": 21,
      "types": [
       "string"
      ]
     },
     "hook_event_name": {
-     "n": 5,
-     "of": 5,
-     "types": [
-      "string"
-     ]
-    },
-    "load_reason": {
-     "n": 5,
-     "of": 5,
-     "types": [
-      "string"
-     ]
-    },
-    "memory_type": {
-     "n": 5,
-     "of": 5,
+     "n": 21,
+     "of": 21,
      "types": [
       "string"
      ]
     },
     "prompt_id": {
-     "n": 5,
-     "of": 5,
+     "n": 21,
+     "of": 21,
      "types": [
       "string"
      ]
     },
     "scratchpad_dir": {
-     "n": 5,
-     "of": 5,
+     "n": 21,
+     "of": 21,
      "types": [
       "string"
      ]
     },
     "session_id": {
-     "n": 5,
-     "of": 5,
+     "n": 21,
+     "of": 21,
+     "types": [
+      "string"
+     ]
+    },
+    "source": {
+     "n": 21,
+     "of": 21,
      "types": [
       "string"
      ]
     },
     "transcript_path": {
-     "n": 5,
-     "of": 5,
+     "n": 21,
+     "of": 21,
      "types": [
       "string"
      ]
@@ -2362,184 +3982,417 @@
    },
    "enums": {
     "hook_event_name": {
-     "InstructionsLoaded": 5
+     "ConfigChange": 21
     },
-    "memory_type": {
-     "Project": 5
-    },
-    "load_reason": {
-     "compact": 4,
-     "session_start": 1
+    "source": {
+     "skills": 21
     }
    }
   },
-  "llm_call": {
-   "n": 502,
-   "columns": {
-    "tool_name": 0,
-    "provider": 502,
-    "model": 502,
-    "session_key": 0,
-    "block_reason": 0,
-    "deployment_name": 502
-   },
-   "run_is_session": 0,
-   "tools": {},
-   "keys": {
-    "duration_ms": {
-     "n": 502,
-     "of": 502,
-     "types": [
-      "number"
-     ]
-    },
-    "is_sidechain": {
-     "n": 502,
-     "of": 502,
-     "types": [
-      "boolean"
-     ]
-    },
-    "message_id": {
-     "n": 502,
-     "of": 502,
-     "types": [
-      "string"
-     ]
-    },
-    "model": {
-     "n": 502,
-     "of": 502,
-     "types": [
-      "string"
-     ]
-    },
-    "prompt_id": {
-     "n": 502,
-     "of": 502,
-     "types": [
-      "string"
-     ]
-    },
-    "request_id": {
-     "n": 502,
-     "of": 502,
-     "types": [
-      "string"
-     ]
-    },
-    "started_at": {
-     "n": 502,
-     "of": 502,
-     "types": [
-      "string"
-     ]
-    },
-    "stop_reason": {
-     "n": 502,
-     "of": 502,
-     "types": [
-      "string"
-     ]
-    },
-    "subagent_id": {
-     "n": 47,
-     "of": 502,
-     "types": [
-      "string"
-     ]
-    },
-    "subagent_type": {
-     "n": 47,
-     "of": 502,
-     "types": [
-      "string"
-     ]
-    },
-    "usage": {
-     "n": 502,
-     "of": 502,
-     "types": [
-      "object"
-     ]
-    },
-    "usage.cache_creation_input_tokens": {
-     "n": 502,
-     "of": 502,
-     "types": [
-      "number"
-     ]
-    },
-    "usage.cache_read_input_tokens": {
-     "n": 502,
-     "of": 502,
-     "types": [
-      "number"
-     ]
-    },
-    "usage.input_tokens": {
-     "n": 502,
-     "of": 502,
-     "types": [
-      "number"
-     ]
-    },
-    "usage.output_tokens": {
-     "n": 502,
-     "of": 502,
-     "types": [
-      "number"
-     ]
-    },
-    "usage.total_tokens": {
-     "n": 502,
-     "of": 502,
-     "types": [
-      "number"
-     ]
-    }
-   },
-   "enums": {
-    "stop_reason": {
-     "tool_use": 459,
-     "end_turn": 43
-    },
-    "is_sidechain": {
-     "false": 455,
-     "true": 47
-    }
-   }
-  },
-  "llm_context": {
-   "n": 40,
+  "instructions_loaded": {
+   "n": 12,
    "columns": {
     "tool_name": 0,
     "provider": 0,
     "model": 0,
     "session_key": 0,
     "block_reason": 0,
-    "deployment_name": 40
+    "deployment_name": 12
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "cwd": {
+     "n": 12,
+     "of": 12,
+     "types": [
+      "string"
+     ]
+    },
+    "file_path": {
+     "n": 12,
+     "of": 12,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 12,
+     "of": 12,
+     "types": [
+      "string"
+     ]
+    },
+    "load_reason": {
+     "n": 12,
+     "of": 12,
+     "types": [
+      "string"
+     ]
+    },
+    "memory_type": {
+     "n": 12,
+     "of": 12,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt_id": {
+     "n": 12,
+     "of": 12,
+     "types": [
+      "string"
+     ]
+    },
+    "scratchpad_dir": {
+     "n": 12,
+     "of": 12,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 12,
+     "of": 12,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 12,
+     "of": 12,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "InstructionsLoaded": 12
+    },
+    "memory_type": {
+     "Project": 12
+    },
+    "load_reason": {
+     "compact": 9,
+     "session_start": 3
+    }
+   }
+  },
+  "llm_call": {
+   "n": 1331,
+   "columns": {
+    "tool_name": 0,
+    "provider": 1331,
+    "model": 1331,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 1331
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "duration_ms": {
+     "n": 1331,
+     "of": 1331,
+     "types": [
+      "number"
+     ]
+    },
+    "is_sidechain": {
+     "n": 1331,
+     "of": 1331,
+     "types": [
+      "boolean"
+     ]
+    },
+    "message_id": {
+     "n": 1331,
+     "of": 1331,
+     "types": [
+      "string"
+     ]
+    },
+    "model": {
+     "n": 1331,
+     "of": 1331,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt_id": {
+     "n": 1331,
+     "of": 1331,
+     "types": [
+      "string"
+     ]
+    },
+    "request": {
+     "n": 70,
+     "of": 1331,
+     "types": [
+      "object"
+     ]
+    },
+    "request_id": {
+     "n": 1331,
+     "of": 1331,
+     "types": [
+      "string"
+     ]
+    },
+    "request.effort": {
+     "n": 70,
+     "of": 70,
+     "types": [
+      "string"
+     ]
+    },
+    "request.max_tokens": {
+     "n": 70,
+     "of": 70,
+     "types": [
+      "number"
+     ]
+    },
+    "request.query_source": {
+     "n": 70,
+     "of": 70,
+     "types": [
+      "string"
+     ]
+    },
+    "request.requested_model": {
+     "n": 70,
+     "of": 70,
+     "types": [
+      "string"
+     ]
+    },
+    "request.thinking": {
+     "n": 70,
+     "of": 70,
+     "types": [
+      "string"
+     ]
+    },
+    "response": {
+     "n": 70,
+     "of": 1331,
+     "types": [
+      "object"
+     ]
+    },
+    "response.text": {
+     "n": 70,
+     "of": 70,
+     "types": [
+      "string"
+     ]
+    },
+    "response.text_chars": {
+     "n": 70,
+     "of": 70,
+     "types": [
+      "number"
+     ]
+    },
+    "response.thinking_duration_ms": {
+     "n": 50,
+     "of": 70,
+     "types": [
+      "number"
+     ]
+    },
+    "response.thinking_tokens": {
+     "n": 70,
+     "of": 70,
+     "types": [
+      "number"
+     ]
+    },
+    "response.tool_calls": {
+     "n": 70,
+     "of": 70,
+     "types": [
+      "array"
+     ]
+    },
+    "started_at": {
+     "n": 1331,
+     "of": 1331,
+     "types": [
+      "string"
+     ]
+    },
+    "stop_reason": {
+     "n": 1331,
+     "of": 1331,
+     "types": [
+      "string"
+     ]
+    },
+    "subagent_id": {
+     "n": 69,
+     "of": 1331,
+     "types": [
+      "string"
+     ]
+    },
+    "subagent_type": {
+     "n": 69,
+     "of": 1331,
+     "types": [
+      "string"
+     ]
+    },
+    "usage": {
+     "n": 1331,
+     "of": 1331,
+     "types": [
+      "object"
+     ]
+    },
+    "usage.cache_creation": {
+     "n": 70,
+     "of": 1331,
+     "types": [
+      "object"
+     ]
+    },
+    "usage.cache_creation_input_tokens": {
+     "n": 1331,
+     "of": 1331,
+     "types": [
+      "number"
+     ]
+    },
+    "usage.cache_creation.ephemeral_1h_input_tokens": {
+     "n": 70,
+     "of": 70,
+     "types": [
+      "number"
+     ]
+    },
+    "usage.cache_creation.ephemeral_5m_input_tokens": {
+     "n": 70,
+     "of": 70,
+     "types": [
+      "number"
+     ]
+    },
+    "usage.cache_read_input_tokens": {
+     "n": 1331,
+     "of": 1331,
+     "types": [
+      "number"
+     ]
+    },
+    "usage.inference_geo": {
+     "n": 70,
+     "of": 1331,
+     "types": [
+      "string"
+     ]
+    },
+    "usage.input_tokens": {
+     "n": 1331,
+     "of": 1331,
+     "types": [
+      "number"
+     ]
+    },
+    "usage.output_tokens": {
+     "n": 1331,
+     "of": 1331,
+     "types": [
+      "number"
+     ]
+    },
+    "usage.server_tool_use": {
+     "n": 70,
+     "of": 1331,
+     "types": [
+      "object"
+     ]
+    },
+    "usage.server_tool_use.web_fetch_requests": {
+     "n": 70,
+     "of": 70,
+     "types": [
+      "number"
+     ]
+    },
+    "usage.server_tool_use.web_search_requests": {
+     "n": 70,
+     "of": 70,
+     "types": [
+      "number"
+     ]
+    },
+    "usage.service_tier": {
+     "n": 70,
+     "of": 1331,
+     "types": [
+      "string"
+     ]
+    },
+    "usage.speed": {
+     "n": 70,
+     "of": 1331,
+     "types": [
+      "string"
+     ]
+    },
+    "usage.total_tokens": {
+     "n": 1331,
+     "of": 1331,
+     "types": [
+      "number"
+     ]
+    }
+   },
+   "enums": {
+    "stop_reason": {
+     "tool_use": 1256,
+     "end_turn": 75
+    },
+    "is_sidechain": {
+     "false": 1262,
+     "true": 69
+    }
+   }
+  },
+  "llm_context": {
+   "n": 69,
+   "columns": {
+    "tool_name": 0,
+    "provider": 0,
+    "model": 0,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 69
    },
    "run_is_session": 0,
    "tools": {},
    "keys": {
     "message_count": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "number"
      ]
     },
     "messages": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "array"
      ]
     },
     "prompt_id": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "string"
      ]
@@ -2548,189 +4401,189 @@
    "enums": {}
   },
   "llm_output": {
-   "n": 40,
+   "n": 69,
    "columns": {
     "tool_name": 0,
-    "provider": 40,
-    "model": 40,
+    "provider": 69,
+    "model": 69,
     "session_key": 0,
     "block_reason": 0,
-    "deployment_name": 40
+    "deployment_name": 69
    },
    "run_is_session": 0,
    "tools": {},
    "keys": {
     "_llm_usage": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "object"
      ]
     },
     "_llm_usage.cache_creation_input_tokens": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "number"
      ]
     },
     "_llm_usage.cache_read_input_tokens": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "number"
      ]
     },
     "_llm_usage.context_tokens": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "number"
      ]
     },
     "_llm_usage.duration_ms": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "number"
      ]
     },
     "_llm_usage.input_tokens": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "number"
      ]
     },
     "_llm_usage.llm_calls": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "number"
      ]
     },
     "_llm_usage.model": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "string"
      ]
     },
     "_llm_usage.models": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "array"
      ]
     },
     "_llm_usage.output_tokens": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "number"
      ]
     },
     "_llm_usage.scope": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "string"
      ]
     },
     "_llm_usage.total_tokens": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "number"
      ]
     },
     "background_tasks": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "array"
      ]
     },
     "cwd": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "string"
      ]
     },
     "effort": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "object"
      ]
     },
     "effort.level": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "string"
      ]
     },
     "hook_event_name": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "string"
      ]
     },
     "last_assistant_message": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "string"
      ]
     },
     "permission_mode": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "string"
      ]
     },
     "prompt_id": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "string"
      ]
     },
     "scratchpad_dir": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "string"
      ]
     },
     "session_crons": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "array"
      ]
     },
     "session_id": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "string"
      ]
     },
     "stop_hook_active": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "boolean"
      ]
     },
     "transcript_path": {
-     "n": 40,
-     "of": 40,
+     "n": 69,
+     "of": 69,
      "types": [
       "string"
      ]
@@ -2738,81 +4591,124 @@
    },
    "enums": {
     "permission_mode": {
-     "auto": 40
+     "auto": 63,
+     "default": 6
     },
     "effort.level": {
-     "medium": 40
+     "medium": 69
     },
     "hook_event_name": {
-     "Stop": 40
+     "Stop": 69
     }
    }
   },
-  "notification": {
-   "n": 22,
+  "model_switched": {
+   "n": 4,
    "columns": {
     "tool_name": 0,
     "provider": 0,
     "model": 0,
     "session_key": 0,
     "block_reason": 0,
-    "deployment_name": 22
+    "deployment_name": 4
    },
-   "run_is_session": 0,
+   "run_is_session": 4,
    "tools": {},
    "keys": {
+    "cache_ttl": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "context_tokens": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "number"
+     ]
+    },
     "cwd": {
-     "n": 22,
-     "of": 22,
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "estimated_cache_write_usd": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "number"
+     ]
+    },
+    "from_model": {
+     "n": 4,
+     "of": 4,
      "types": [
       "string"
      ]
     },
     "hook_event_name": {
-     "n": 22,
-     "of": 22,
+     "n": 4,
+     "of": 4,
      "types": [
       "string"
      ]
     },
-    "message": {
-     "n": 22,
-     "of": 22,
+    "pricing": {
+     "n": 4,
+     "of": 4,
      "types": [
       "string"
      ]
     },
-    "notification_type": {
-     "n": 22,
-     "of": 22,
+    "prompt_cache_warm": {
+     "n": 4,
+     "of": 4,
      "types": [
-      "string"
+      "boolean"
      ]
     },
-    "prompt_id": {
-     "n": 22,
-     "of": 22,
+    "requested_model": {
+     "n": 4,
+     "of": 4,
      "types": [
       "string"
      ]
     },
     "scratchpad_dir": {
-     "n": 22,
-     "of": 22,
+     "n": 4,
+     "of": 4,
      "types": [
       "string"
      ]
     },
     "session_id": {
-     "n": 22,
-     "of": 22,
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "source": {
+     "n": 4,
+     "of": 4,
+     "types": [
+      "string"
+     ]
+    },
+    "to_model": {
+     "n": 4,
+     "of": 4,
      "types": [
       "string"
      ]
     },
     "transcript_path": {
-     "n": 22,
-     "of": 22,
+     "n": 4,
+     "of": 4,
      "types": [
       "string"
      ]
@@ -2820,11 +4716,90 @@
    },
    "enums": {
     "hook_event_name": {
-     "Notification": 22
+     "PostModelSwitch": 4
+    },
+    "source": {
+     "sdk": 4
+    }
+   }
+  },
+  "notification": {
+   "n": 32,
+   "columns": {
+    "tool_name": 0,
+    "provider": 0,
+    "model": 0,
+    "session_key": 0,
+    "block_reason": 0,
+    "deployment_name": 32
+   },
+   "run_is_session": 0,
+   "tools": {},
+   "keys": {
+    "cwd": {
+     "n": 32,
+     "of": 32,
+     "types": [
+      "string"
+     ]
+    },
+    "hook_event_name": {
+     "n": 32,
+     "of": 32,
+     "types": [
+      "string"
+     ]
+    },
+    "message": {
+     "n": 32,
+     "of": 32,
+     "types": [
+      "string"
+     ]
+    },
+    "notification_type": {
+     "n": 32,
+     "of": 32,
+     "types": [
+      "string"
+     ]
+    },
+    "prompt_id": {
+     "n": 32,
+     "of": 32,
+     "types": [
+      "string"
+     ]
+    },
+    "scratchpad_dir": {
+     "n": 32,
+     "of": 32,
+     "types": [
+      "string"
+     ]
+    },
+    "session_id": {
+     "n": 32,
+     "of": 32,
+     "types": [
+      "string"
+     ]
+    },
+    "transcript_path": {
+     "n": 32,
+     "of": 32,
+     "types": [
+      "string"
+     ]
+    }
+   },
+   "enums": {
+    "hook_event_name": {
+     "Notification": 32
     },
     "notification_type": {
      "permission_prompt": 1,
-     "idle_prompt": 20,
+     "idle_prompt": 30,
      "quota_auto_resume_fired": 1
     }
    }
@@ -2956,70 +4931,70 @@
    }
   },
   "post_compact": {
-   "n": 6,
+   "n": 14,
    "columns": {
     "tool_name": 0,
     "provider": 0,
     "model": 0,
     "session_key": 0,
     "block_reason": 0,
-    "deployment_name": 6
+    "deployment_name": 14
    },
    "run_is_session": 0,
    "tools": {},
    "keys": {
     "compact_summary": {
-     "n": 6,
-     "of": 6,
+     "n": 14,
+     "of": 14,
      "types": [
       "string"
      ]
     },
     "cwd": {
-     "n": 6,
-     "of": 6,
+     "n": 14,
+     "of": 14,
      "types": [
       "string"
      ]
     },
     "hook_event_name": {
-     "n": 6,
-     "of": 6,
+     "n": 14,
+     "of": 14,
      "types": [
       "string"
      ]
     },
     "prompt_id": {
-     "n": 6,
-     "of": 6,
+     "n": 14,
+     "of": 14,
      "types": [
       "string"
      ]
     },
     "scratchpad_dir": {
-     "n": 6,
-     "of": 6,
+     "n": 14,
+     "of": 14,
      "types": [
       "string"
      ]
     },
     "session_id": {
-     "n": 6,
-     "of": 6,
+     "n": 14,
+     "of": 14,
      "types": [
       "string"
      ]
     },
     "transcript_path": {
-     "n": 6,
-     "of": 6,
+     "n": 14,
+     "of": 14,
      "types": [
       "string"
      ]
     },
     "trigger": {
-     "n": 6,
-     "of": 6,
+     "n": 14,
+     "of": 14,
      "types": [
       "string"
      ]
@@ -3027,78 +5002,78 @@
    },
    "enums": {
     "hook_event_name": {
-     "PostCompact": 6
+     "PostCompact": 14
     },
     "trigger": {
-     "auto": 6
+     "auto": 14
     }
    }
   },
   "pre_compact": {
-   "n": 7,
+   "n": 17,
    "columns": {
     "tool_name": 0,
     "provider": 0,
     "model": 0,
     "session_key": 0,
     "block_reason": 0,
-    "deployment_name": 7
+    "deployment_name": 17
    },
    "run_is_session": 0,
    "tools": {},
    "keys": {
     "custom_instructions": {
-     "n": 7,
-     "of": 7,
+     "n": 17,
+     "of": 17,
      "types": [
       "null"
      ]
     },
     "cwd": {
-     "n": 7,
-     "of": 7,
+     "n": 17,
+     "of": 17,
      "types": [
       "string"
      ]
     },
     "hook_event_name": {
-     "n": 7,
-     "of": 7,
+     "n": 17,
+     "of": 17,
      "types": [
       "string"
      ]
     },
     "prompt_id": {
-     "n": 7,
-     "of": 7,
+     "n": 17,
+     "of": 17,
      "types": [
       "string"
      ]
     },
     "scratchpad_dir": {
-     "n": 7,
-     "of": 7,
+     "n": 17,
+     "of": 17,
      "types": [
       "string"
      ]
     },
     "session_id": {
-     "n": 7,
-     "of": 7,
+     "n": 17,
+     "of": 17,
      "types": [
       "string"
      ]
     },
     "transcript_path": {
-     "n": 7,
-     "of": 7,
+     "n": 17,
+     "of": 17,
      "types": [
       "string"
      ]
     },
     "trigger": {
-     "n": 7,
-     "of": 7,
+     "n": 17,
+     "of": 17,
      "types": [
       "string"
      ]
@@ -3106,43 +5081,43 @@
    },
    "enums": {
     "hook_event_name": {
-     "PreCompact": 7
+     "PreCompact": 17
     },
     "trigger": {
-     "auto": 7
+     "auto": 17
     }
    }
   },
   "prompt_context": {
-   "n": 51,
+   "n": 92,
    "columns": {
     "tool_name": 0,
     "provider": 0,
     "model": 0,
     "session_key": 0,
     "block_reason": 0,
-    "deployment_name": 51
+    "deployment_name": 92
    },
    "run_is_session": 0,
    "tools": {},
    "keys": {
     "message_count": {
-     "n": 51,
-     "of": 51,
+     "n": 92,
+     "of": 92,
      "types": [
       "number"
      ]
     },
     "messages": {
-     "n": 51,
-     "of": 51,
+     "n": 92,
+     "of": 92,
      "types": [
       "array"
      ]
     },
     "prompt_id": {
-     "n": 51,
-     "of": 51,
+     "n": 92,
+     "of": 92,
      "types": [
       "string"
      ]
@@ -3151,63 +5126,63 @@
    "enums": {}
   },
   "session_end": {
-   "n": 2,
+   "n": 10,
    "columns": {
     "tool_name": 0,
     "provider": 0,
     "model": 0,
     "session_key": 0,
     "block_reason": 0,
-    "deployment_name": 2
+    "deployment_name": 10
    },
    "run_is_session": 0,
    "tools": {},
    "keys": {
     "cwd": {
-     "n": 2,
-     "of": 2,
+     "n": 10,
+     "of": 10,
      "types": [
       "string"
      ]
     },
     "hook_event_name": {
-     "n": 2,
-     "of": 2,
+     "n": 10,
+     "of": 10,
      "types": [
       "string"
      ]
     },
     "prompt_id": {
-     "n": 2,
-     "of": 2,
+     "n": 10,
+     "of": 10,
      "types": [
       "string"
      ]
     },
     "reason": {
-     "n": 2,
-     "of": 2,
+     "n": 10,
+     "of": 10,
      "types": [
       "string"
      ]
     },
     "scratchpad_dir": {
-     "n": 2,
-     "of": 2,
+     "n": 10,
+     "of": 10,
      "types": [
       "string"
      ]
     },
     "session_id": {
-     "n": 2,
-     "of": 2,
+     "n": 10,
+     "of": 10,
      "types": [
       "string"
      ]
     },
     "transcript_path": {
-     "n": 2,
-     "of": 2,
+     "n": 10,
+     "of": 10,
      "types": [
       "string"
      ]
@@ -3215,107 +5190,107 @@
    },
    "enums": {
     "hook_event_name": {
-     "SessionEnd": 2
+     "SessionEnd": 10
     },
     "reason": {
-     "other": 1,
-     "clear": 1
+     "other": 7,
+     "clear": 3
     }
    }
   },
   "session_start": {
-   "n": 8,
+   "n": 24,
    "columns": {
     "tool_name": 0,
-    "provider": 6,
-    "model": 6,
+    "provider": 14,
+    "model": 14,
     "session_key": 0,
     "block_reason": 0,
-    "deployment_name": 8
+    "deployment_name": 24
    },
-   "run_is_session": 2,
+   "run_is_session": 10,
    "tools": {},
    "keys": {
     "context_tokens": {
-     "n": 1,
-     "of": 8,
+     "n": 3,
+     "of": 24,
      "types": [
       "number"
      ]
     },
     "cwd": {
-     "n": 8,
-     "of": 8,
+     "n": 24,
+     "of": 24,
      "types": [
       "string"
      ]
     },
     "estimated_cache_write_usd": {
-     "n": 1,
-     "of": 8,
+     "n": 3,
+     "of": 24,
      "types": [
       "number"
      ]
     },
     "hook_event_name": {
-     "n": 8,
-     "of": 8,
+     "n": 24,
+     "of": 24,
      "types": [
       "string"
      ]
     },
     "model": {
-     "n": 6,
-     "of": 8,
+     "n": 14,
+     "of": 24,
      "types": [
       "string"
      ]
     },
     "prompt_cache_likely_expired": {
-     "n": 1,
-     "of": 8,
+     "n": 3,
+     "of": 24,
      "types": [
       "boolean"
      ]
     },
     "prompt_id": {
-     "n": 6,
-     "of": 8,
+     "n": 14,
+     "of": 24,
      "types": [
       "string"
      ]
     },
     "scratchpad_dir": {
-     "n": 8,
-     "of": 8,
+     "n": 24,
+     "of": 24,
      "types": [
       "string"
      ]
     },
     "seconds_since_last_response": {
-     "n": 1,
-     "of": 8,
+     "n": 3,
+     "of": 24,
      "types": [
       "number"
      ]
     },
     "session_id": {
-     "n": 8,
-     "of": 8,
+     "n": 24,
+     "of": 24,
      "types": [
       "string"
      ]
     },
     "source": {
-     "n": 8,
-     "of": 8,
+     "n": 24,
+     "of": 24,
      "types": [
       "string"
      ]
     },
     "transcript_path": {
-     "n": 8,
-     "of": 8,
+     "n": 24,
+     "of": 24,
      "types": [
       "string"
      ]
@@ -3323,12 +5298,13 @@
    },
    "enums": {
     "hook_event_name": {
-     "SessionStart": 8
+     "SessionStart": 24
     },
     "source": {
-     "compact": 6,
-     "resume": 1,
-     "clear": 1
+     "compact": 14,
+     "resume": 3,
+     "clear": 3,
+     "startup": 4
     }
    }
   },
@@ -3426,175 +5402,175 @@
    }
   },
   "subagent_ended": {
-   "n": 37,
+   "n": 83,
    "columns": {
     "tool_name": 0,
     "provider": 0,
     "model": 0,
     "session_key": 0,
     "block_reason": 0,
-    "deployment_name": 37
+    "deployment_name": 83
    },
    "run_is_session": 0,
    "tools": {},
    "keys": {
     "agent_id": {
-     "n": 37,
-     "of": 37,
+     "n": 83,
+     "of": 83,
      "types": [
       "string"
      ]
     },
     "agent_transcript_path": {
-     "n": 37,
-     "of": 37,
+     "n": 83,
+     "of": 83,
      "types": [
       "string"
      ]
     },
     "agent_type": {
-     "n": 37,
-     "of": 37,
+     "n": 83,
+     "of": 83,
      "types": [
       "string"
      ]
     },
     "background_tasks": {
-     "n": 34,
-     "of": 37,
+     "n": 71,
+     "of": 83,
      "types": [
       "array"
      ]
     },
     "cwd": {
-     "n": 34,
-     "of": 37,
+     "n": 71,
+     "of": 83,
      "types": [
       "string"
      ]
     },
     "effort": {
-     "n": 34,
-     "of": 37,
+     "n": 71,
+     "of": 83,
      "types": [
       "object"
      ]
     },
     "effort.level": {
-     "n": 34,
-     "of": 34,
+     "n": 71,
+     "of": 71,
      "types": [
       "string"
      ]
     },
     "hook_event_name": {
-     "n": 37,
-     "of": 37,
+     "n": 83,
+     "of": 83,
      "types": [
       "string"
      ]
     },
     "internal_helper": {
-     "n": 33,
-     "of": 37,
+     "n": 70,
+     "of": 83,
      "types": [
       "boolean"
      ]
     },
     "last_assistant_message": {
-     "n": 33,
-     "of": 37,
+     "n": 70,
+     "of": 83,
      "types": [
       "string"
      ]
     },
     "permission_mode": {
-     "n": 34,
-     "of": 37,
+     "n": 71,
+     "of": 83,
      "types": [
       "string"
      ]
     },
     "prompt_id": {
-     "n": 37,
-     "of": 37,
+     "n": 83,
+     "of": 83,
      "types": [
       "string"
      ]
     },
     "scratchpad_dir": {
-     "n": 34,
-     "of": 37,
+     "n": 71,
+     "of": 83,
      "types": [
       "string"
      ]
     },
     "session_crons": {
-     "n": 34,
-     "of": 37,
+     "n": 71,
+     "of": 83,
      "types": [
       "array"
      ]
     },
     "session_id": {
-     "n": 37,
-     "of": 37,
+     "n": 83,
+     "of": 83,
      "types": [
       "string"
      ]
     },
     "source": {
-     "n": 3,
-     "of": 37,
+     "n": 12,
+     "of": 83,
      "types": [
       "string"
      ]
     },
     "stop_hook_active": {
-     "n": 34,
-     "of": 37,
+     "n": 71,
+     "of": 83,
      "types": [
       "boolean"
      ]
     },
     "synthetic": {
-     "n": 3,
-     "of": 37,
+     "n": 12,
+     "of": 83,
      "types": [
       "boolean"
      ]
     },
     "tool_use_id": {
-     "n": 3,
-     "of": 37,
+     "n": 12,
+     "of": 83,
      "types": [
       "string"
      ]
     },
     "total_duration_ms": {
-     "n": 3,
-     "of": 37,
+     "n": 12,
+     "of": 83,
      "types": [
       "number"
      ]
     },
     "total_tokens": {
-     "n": 3,
-     "of": 37,
+     "n": 12,
+     "of": 83,
      "types": [
       "number"
      ]
     },
     "total_tool_use_count": {
-     "n": 3,
-     "of": 37,
+     "n": 12,
+     "of": 83,
      "types": [
       "number"
      ]
     },
     "transcript_path": {
-     "n": 34,
-     "of": 37,
+     "n": 71,
+     "of": 83,
      "types": [
       "string"
      ]
@@ -3602,16 +5578,17 @@
    },
    "enums": {
     "permission_mode": {
-     "auto": 34
+     "auto": 68,
+     "default": 3
     },
     "effort.level": {
-     "medium": 34
+     "medium": 71
     },
     "hook_event_name": {
-     "SubagentStop": 37
+     "SubagentStop": 83
     },
     "source": {
-     "agent_tool_result": 3
+     "agent_tool_result": 12
     }
    }
   },
@@ -3692,164 +5669,1159 @@
    }
   },
   "tool_call_failure": {
-   "n": 15,
+   "n": 27,
    "columns": {
-    "tool_name": 15,
+    "tool_name": 27,
     "provider": 0,
     "model": 0,
     "session_key": 0,
     "block_reason": 0,
-    "deployment_name": 15
+    "deployment_name": 27
    },
    "run_is_session": 0,
    "tools": {
-    "Bash": 7,
-    "mcp__*": 8
+    "Bash": 16,
+    "mcp__*": 10,
+    "Artifact": 1
    },
    "keys": {
     "cwd": {
-     "n": 15,
-     "of": 15,
+     "n": 27,
+     "of": 27,
      "types": [
       "string"
      ]
     },
     "duration_ms": {
-     "n": 15,
-     "of": 15,
+     "n": 27,
+     "of": 27,
      "types": [
       "number"
      ]
     },
     "effort": {
-     "n": 15,
-     "of": 15,
+     "n": 27,
+     "of": 27,
      "types": [
       "object"
      ]
     },
     "effort.level": {
-     "n": 15,
-     "of": 15,
+     "n": 27,
+     "of": 27,
      "types": [
       "string"
      ]
     },
     "error": {
-     "n": 15,
-     "of": 15,
+     "n": 27,
+     "of": 27,
      "types": [
       "string"
      ]
     },
     "hook_event_name": {
-     "n": 15,
-     "of": 15,
+     "n": 27,
+     "of": 27,
      "types": [
       "string"
      ]
     },
     "is_interrupt": {
-     "n": 15,
-     "of": 15,
+     "n": 27,
+     "of": 27,
      "types": [
       "boolean"
      ]
     },
     "mcp_server": {
-     "n": 8,
-     "of": 15,
+     "n": 10,
+     "of": 27,
      "types": [
       "object"
      ]
     },
     "mcp_server.name": {
-     "n": 8,
-     "of": 8,
+     "n": 10,
+     "of": 10,
      "types": [
       "string"
      ]
     },
     "mcp_server.source": {
-     "n": 8,
-     "of": 8,
+     "n": 10,
+     "of": 10,
      "types": [
       "string"
      ]
     },
     "permission_mode": {
-     "n": 15,
-     "of": 15,
+     "n": 27,
+     "of": 27,
      "types": [
       "string"
      ]
     },
     "prompt_id": {
-     "n": 15,
-     "of": 15,
+     "n": 27,
+     "of": 27,
      "types": [
       "string"
      ]
     },
     "scratchpad_dir": {
-     "n": 15,
-     "of": 15,
+     "n": 27,
+     "of": 27,
      "types": [
       "string"
      ]
     },
     "session_id": {
-     "n": 15,
-     "of": 15,
+     "n": 27,
+     "of": 27,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.description": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.file_path": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.bhl.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.bhl.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.bhl.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.bqg.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.bqg.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.bqg.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ca.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.ca.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ca.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ccg.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.ccg.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ccg.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.df.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.df.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.df.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.dhlg.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.dhlg.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.dhlg.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.dntg.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.dntg.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.dntg.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.dsg.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.dsg.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.dsg.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ghg.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.ghg.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ghg.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.glz.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.glz.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.glz.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hfl.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.hfl.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hfl.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hfs.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.hfs.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hfs.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hgs.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.hgs.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hgs.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hyd.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.hyd.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hyd.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hys.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.hys.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.hys.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i1.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.i1.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i1.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i2.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.i2.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i2.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i3.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.i3.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i3.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i4.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.i4.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i4.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i5.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.i5.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.i5.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.jds.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.jds.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.jds.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ls1.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.ls1.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ls1.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ls2.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.ls2.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ls2.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.lsh.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.lsh.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.lsh.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.lxbd.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.lxbd.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.lxbd.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.neg.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.neg.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.neg.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o1.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.o1.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o1.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o2.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.o2.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o2.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o3.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.o3.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o3.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o4.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.o4.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o4.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o5.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.o5.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o5.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o6.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.o6.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o6.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o7.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.o7.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.o7.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.pds.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.pds.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.pds.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.psd.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.psd.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.psd.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.pts.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.pts.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.pts.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.pty.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.pty.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.pty.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.stl.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.stl.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.stl.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.tg.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.tg.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.tg.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.tth.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.tth.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.tth.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.wdd.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.wdd.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.wdd.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.wxs.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.wxs.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.wxs.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.wzg.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.wzg.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.wzg.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.xlys.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.xlys.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.xlys.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ycj.flac": {
+     "n": 1,
+     "of": 0,
+     "types": [
+      "object"
+     ]
+    },
+    "tool_input<Artifact>.files.ycj.flac.contentType": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.files.ycj.flac.from": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.icon": {
+     "n": 1,
+     "of": 1,
+     "types": [
+      "string"
+     ]
+    },
+    "tool_input<Artifact>.root": {
+     "n": 1,
+     "of": 1,
      "types": [
       "string"
      ]
     },
     "tool_input<Bash>": {
-     "n": 7,
-     "of": 7,
+     "n": 16,
+     "of": 16,
      "types": [
       "object"
      ]
     },
     "tool_input<Bash>.command": {
-     "n": 7,
-     "of": 7,
+     "n": 16,
+     "of": 16,
      "types": [
       "string"
      ]
     },
     "tool_input<Bash>.description": {
-     "n": 7,
-     "of": 7,
+     "n": 12,
+     "of": 16,
      "types": [
       "string"
      ]
     },
+    "tool_input<Bash>.timeout": {
+     "n": 1,
+     "of": 16,
+     "types": [
+      "number"
+     ]
+    },
     "tool_input<mcp__*>": {
-     "n": 8,
-     "of": 8,
+     "n": 10,
+     "of": 10,
      "types": [
       "object"
      ]
     },
     "tool_name": {
-     "n": 15,
-     "of": 15,
+     "n": 27,
+     "of": 27,
      "types": [
       "string"
      ]
     },
     "tool_use_id": {
-     "n": 15,
-     "of": 15,
+     "n": 27,
+     "of": 27,
      "types": [
       "string"
      ]
     },
     "transcript_path": {
-     "n": 15,
-     "of": 15,
+     "n": 27,
+     "of": 27,
      "types": [
       "string"
      ]
@@ -3857,81 +6829,81 @@
    },
    "enums": {
     "permission_mode": {
-     "auto": 15
+     "auto": 27
     },
     "effort.level": {
-     "medium": 15
+     "medium": 27
     },
     "hook_event_name": {
-     "PostToolUseFailure": 15
+     "PostToolUseFailure": 27
     }
    }
   },
   "user_prompt_submit": {
-   "n": 51,
+   "n": 96,
    "columns": {
     "tool_name": 0,
     "provider": 0,
     "model": 0,
     "session_key": 0,
     "block_reason": 0,
-    "deployment_name": 51
+    "deployment_name": 96
    },
    "run_is_session": 0,
    "tools": {},
    "keys": {
     "cwd": {
-     "n": 51,
-     "of": 51,
+     "n": 96,
+     "of": 96,
      "types": [
       "string"
      ]
     },
     "hook_event_name": {
-     "n": 51,
-     "of": 51,
+     "n": 96,
+     "of": 96,
      "types": [
       "string"
      ]
     },
     "permission_mode": {
-     "n": 51,
-     "of": 51,
+     "n": 96,
+     "of": 96,
      "types": [
       "string"
      ]
     },
     "prompt": {
-     "n": 51,
-     "of": 51,
+     "n": 96,
+     "of": 96,
      "types": [
       "string"
      ]
     },
     "prompt_id": {
-     "n": 51,
-     "of": 51,
+     "n": 96,
+     "of": 96,
      "types": [
       "string"
      ]
     },
     "scratchpad_dir": {
-     "n": 51,
-     "of": 51,
+     "n": 96,
+     "of": 96,
      "types": [
       "string"
      ]
     },
     "session_id": {
-     "n": 51,
-     "of": 51,
+     "n": 96,
+     "of": 96,
      "types": [
       "string"
      ]
     },
     "transcript_path": {
-     "n": 51,
-     "of": 51,
+     "n": 96,
+     "of": 96,
      "types": [
       "string"
      ]
@@ -3939,10 +6911,11 @@
    },
    "enums": {
     "permission_mode": {
-     "auto": 51
+     "auto": 94,
+     "default": 2
     },
     "hook_event_name": {
-     "UserPromptSubmit": 51
+     "UserPromptSubmit": 96
     }
    }
   }
