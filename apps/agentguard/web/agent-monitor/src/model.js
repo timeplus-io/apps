@@ -29,6 +29,14 @@ export function sortTypes(types) {
 }
 
 const RANK = { session_start: 0, user_input: 1, tool_invoke: 2, permission_request: 3, tool_complete: 4, notification: 5, llm_response: 6, session_end: 7 };
+// Hooks that report one model request. Their `llm_response` row is not the end of a turn.
+const CALL_HOOKS = new Set(['llm_call', 'post_model_request']);
+/** An `llm_response` row of one model request: Codex writes it as the request ends, Claude Code when the turn ends. */
+export const isCallRow = r => r.event_type === 'llm_response' && !r.assistant_message && CALL_HOOKS.has(r.raw_hook_name);
+/** Key of an LLM call within its session: the time of the response, and whether a sub-agent made it. */
+const llmKey = (ts, side) => ts + '|' + (side ? 1 : 0);
+const idList = text => { try { const v = JSON.parse(text || '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string' && x) : []; } catch { return []; } };
+
 /** Order for applying a batch of event rows: by time, and at the same time a call opens before it closes. */
 export const byTime = (a, b) => (a.ts - b.ts) || ((RANK[a.event_type] || 0) - (RANK[b.event_type] || 0));
 
@@ -46,7 +54,7 @@ export class Fleet {
     if (!s) {
       s = { id, agentType: '', agent: 'Agent', host: '', cwd: '', name: sessionName(id), model: '', provider: '',
         startTs: 0, firstTs: 0, lastTs: 0, ended: false, turnEnded: false, waiting: null,
-        open: new Map(), tools: [], llm: [], llmKey: new Map(), prompts: [], events: [], ticks: [], seen: new Set(), compactions: [], agg: new Map(),
+        open: new Map(), tools: [], llm: [], llmKey: new Map(), asked: new Map(), prompts: [], events: [], ticks: [], seen: new Set(), compactions: [], agg: new Map(),
         ctx: 0, ctxTs: 0, ctxLimit: 200000 };
       this.sessions.set(id, s);
     }
@@ -63,9 +71,16 @@ export class Fleet {
   /** One row of eventsSQL. Rows must come in the order of `byTime`. */
   event(r) {
     const s = this.get(r), ts = Number(r.ts) || 0; if (!s || !ts) return;
-    const key = ts + '|' + r.event_type + '|' + (r.call_id || '') + '|' + (r.tool_name || '');
+    const key = ts + '|' + r.event_type + '|' + (r.call_id || '') + '|' + (r.tool_name || '') + '|' + (r.raw_hook_name || '');
     if (s.seen.has(key)) return; s.seen.add(key); // a reconnect can deliver a row twice
     this.touch(s, ts);
+    if (isCallRow(r)) {
+      // One model request. It counts as activity and says which tool calls the response asked for.
+      // The state of the session is left alone: a Claude Code row lies in the past when it arrives.
+      s.ticks.push(ts);
+      for (const id of idList(r.asked)) s.asked.set(id, llmKey(ts, r.side === 'true'));
+      return;
+    }
     const sub = r.sub_id ? (r.sub_name || 'sub-agent') : '';
     const log = (type, label, extra) => { s.events.push({ ts, type, label, ...extra }); if (s.events.length > MAX_EVENTS) s.events.shift(); };
     switch (r.event_type) {
@@ -131,7 +146,7 @@ export class Fleet {
   /** One row of metricsSQL. The rows of an LLM call share a timestamp (the response time). */
   metric(r) {
     const s = this.get(r), ts = Number(r.ts) || 0; if (!s || !ts || !String(r.metric_name).startsWith('llm.')) return;
-    const side = r.side === 'true', key = ts + '|' + (side ? 1 : 0);
+    const side = r.side === 'true', key = llmKey(ts, side);
     let c = s.llmKey.get(key);
     if (!c) {
       c = { key, ts, ms: 0, in: 0, out: 0, cr: 0, cw: 0, model: '', provider: '', side, live: this.live };
@@ -187,6 +202,7 @@ export class Fleet {
       s.tools = s.tools.filter(c => !c.end || c.end >= cutoff);
       s.llm = s.llm.filter(c => { if (c.ts >= cutoff) return true; s.llmKey.delete(c.key); return false; });
       s.ticks = s.ticks.filter(t => t >= cutoff);
+      for (const [id, key] of s.asked) if (parseInt(key, 10) < cutoff) s.asked.delete(id);
       for (const b of s.agg.keys()) if ((b + 1) * size <= cutoff) s.agg.delete(b);
     }
   }
@@ -267,14 +283,26 @@ export function turnsOf(s, now) {
 
 /**
  * Spans of one turn in time order: the prompt, LLM calls (by response time) and tool calls (by start).
- * { kind: 'user'|'llm'|'tool', start, end, running, failed, label, ref }
+ * A tool call whose LLM call is known (the response named its id) comes right after that LLM call,
+ * with `parent` set to the id of its span; an LLM span lists the calls it asked for in `asks`.
+ * { kind: 'user'|'llm'|'tool', start, end, running, failed, label, ref, parent, asks }
  */
 export function spansOf(s, turn, now, last) {
   const out = [], inTurn = t => t >= turn.start && (last ? true : t < turn.end);
   if (turn.prompt) out.push({ kind: 'user', id: 'u' + turn.start, start: turn.start, end: turn.start, label: short(turn.prompt.text, 200) || '(empty prompt)', ref: turn.prompt });
   for (const c of s.llm) if (inTurn(c.ts)) out.push({ kind: 'llm', id: 'l' + c.key, start: Math.max(turn.start, c.ts - c.ms), end: c.ts, label: (c.model || 'LLM call') + (c.side ? ' · sub-agent' : ''), ref: c });
-  for (const c of s.tools) if (inTurn(c.start)) out.push({ kind: 'tool', id: 't' + c.id, start: c.start, end: c.end || now, running: !c.end, failed: c.ok === false, label: c.label, ref: c });
-  return out.sort((a, b) => (a.kind === 'user' ? -1 : b.kind === 'user' ? 1 : 0) || a.start - b.start); // the prompt first
+  const llm = new Map(out.filter(x => x.kind === 'llm').map(x => [x.ref.key, x])); let linked = false;
+  for (const c of s.tools) if (inTurn(c.start)) {
+    const sp = { kind: 'tool', id: 't' + c.id, start: c.start, end: c.end || now, running: !c.end, failed: c.ok === false, label: c.label, ref: c };
+    const by = llm.get(s.asked.get(c.callId));
+    if (by) { sp.parent = by.id; (by.asks ||= []).push(sp); linked = true; }
+    out.push(sp);
+  }
+  out.sort((a, b) => (a.kind === 'user' ? -1 : b.kind === 'user' ? 1 : 0) || a.start - b.start); // the prompt first
+  if (!linked) return out;
+  const tree = [];
+  for (const sp of out) { if (sp.parent) continue; tree.push(sp); if (sp.asks) tree.push(...sp.asks.sort((a, b) => a.start - b.start)); }
+  return tree;
 }
 
 /**

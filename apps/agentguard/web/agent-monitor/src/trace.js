@@ -14,6 +14,34 @@ export function pretty(text) {
   try { let v = JSON.parse(t); if (Array.isArray(v) && v.length === 1) v = v[0]; return typeof v === 'string' ? v : JSON.stringify(v, null, 2); } catch { return t; }
 }
 const cut = (text, total) => { const more = (Number(total) || 0) - String(text || '').length; return pretty(text) + (more > 0 ? `\n… ${num(more)} more characters` : ''); };
+const list = text => { try { const v = JSON.parse(text || '[]'); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } };
+
+/**
+ * What one LLM call answered, from its `llm_call` row (`d` as main.js loads it): extra fields, the
+ * tool calls the response asked for and its text. Only the Claude Code plugin sends this, from 0.9.0.
+ * Without a response `asked` is null and `text` says why: the detail then has no boxes, and the reason is a note under the fields.
+ */
+export function llmResponse(c, s, d) {
+  const none = text => ({ fields: [], asked: null, text });
+  if (s.agentType !== 'claudecode') return none(`${s.agent || 'This agent'} does not report what the model answered in each call. The reply of the turn is shown with its prompt.`);
+  if (!d.done) return none('Loading…');
+  if (d.error) return none('Could not load: ' + d.error);
+  const r = (d.rows || [])[0];
+  if (!r) return none('What the model answered is not reported: this call has no llm_call row. The session reports through OpenTelemetry, or the row is no longer stored.');
+  const fields = [['stop_reason', r.stop_reason || '–']];
+  if (r.text_chars == null || r.text_chars === '') return { row: r, fields, asked: null, text: 'What the model answered is not reported: the row comes from a Claude Code plugin older than 0.9.0.' };
+  const names = list(r.tool_names), ids = list(r.tool_ids), chars = Number(r.text_chars) || 0;
+  fields.push(['response.tool_calls', names.length ? names.join(', ') : 'none'], ['response.text_chars', num(chars)]);
+  if (r.thinking_tokens) fields.push(['response.thinking', `${num(r.thinking_tokens)} tokens` + (r.thinking_ms ? ' · ' + dur(r.thinking_ms) : '')]);
+  const req = [r.effort && 'effort ' + r.effort, r.thinking && 'thinking ' + r.thinking, r.max_tokens && 'max ' + num(r.max_tokens) + ' tokens'].filter(Boolean);
+  if (req.length) fields.push(['request', req.join(' · ')]);
+  if (r.query_source) fields.push(['request.query_source', r.query_source]);
+  if (r.write_1h || r.write_5m) fields.push(['cache write, 1 h / 5 min', `${num(r.write_1h)} / ${num(r.write_5m)}`]);
+  if (r.message_id) fields.push(['message_id', r.message_id]);
+  const more = chars - String(r.text).length;
+  return { row: r, fields, asked: names.length ? names.map((n, i) => n + (ids[i] ? '   ' + ids[i] : '')).join('\n') : '(none)',
+    text: r.text ? r.text + (more > 0 ? `\n… ${num(more)} more characters` : '') : chars ? `Not sent: this deployment has AGENTGUARD_LLM_CONTENT=false. The response had ${num(chars)} characters of text.` : '(no text: the response is tool calls only)' };
+}
 
 /** The detail panel's content for a waterfall row: { title, status, tone, fields, inLabel, input, outLabel, output }. */
 export function detailOf(row, s, ctx) {
@@ -30,11 +58,14 @@ export function detailOf(row, s, ctx) {
     fields: [['event_type', 'user_input'], ['event_time', clock(sp.start)], ['session_id', s.id]],
     inLabel: 'user_message', input: c.text || '(empty)',
     outLabel: c.reply ? 'assistant_message, at the end of the turn' : 'What followed', output: c.reply || (c.replyTs ? '(empty reply)' : `${lines} spans in this turn. The reply text arrives once, with llm_response at the end of the turn.`) };
-  if (sp.kind === 'llm') return { title: 'LLM call · ' + (c.model || 'model not reported'), status: 'Completed · ' + (c.ms ? dur(c.ms) : 'latency not reported'), tone: '',
-    fields: [['metric', 'llm.call'], ['tags.model', c.model || '–'], ['tags.provider', c.provider || '–'], ['event_time', clock(c.ts) + ' (response)'], ['llm.input_tokens', num(c.in)], ['llm.output_tokens', num(c.out)],
-      ['llm.cache_read_tokens', num(c.cr)], ['llm.cache_write_tokens', num(c.cw)], ['llm.latency_ms', c.ms ? num(c.ms) : '–'], ['context used', num(contextOf(s, c))]].concat(c.side ? [['sub-agent', 'yes']] : []),
-    inLabel: 'Source', input: `${db}.agentguard_cim_metrics, one row per metric for this call`,
-    outLabel: 'assistant_message', output: 'Not reported per call. The reply text arrives once, with llm_response at the end of the turn.' };
+  if (sp.kind === 'llm') {
+    const a = llmResponse(c, s, s.agentType === 'claudecode' ? load(c, 'llm') : {}), sub = (a.row || {}).sub_name;
+    return { title: 'LLM call · ' + (c.model || 'model not reported'), status: 'Completed · ' + (c.ms ? dur(c.ms) : 'latency not reported'), tone: '',
+      fields: [['metric', 'llm.call'], ['tags.model', c.model || '–'], ['tags.provider', c.provider || '–'], ['event_time', clock(c.ts) + ' (response)'], ['llm.input_tokens', num(c.in)], ['llm.output_tokens', num(c.out)],
+        ['llm.cache_read_tokens', num(c.cr)], ['llm.cache_write_tokens', num(c.cw)], ['llm.latency_ms', c.ms ? num(c.ms) : '–'], ['context used', num(contextOf(s, c))]].concat(c.side ? [['sub-agent', sub || 'yes']] : [], a.fields),
+      ...(a.asked === null ? { inLabel: '', input: '', outLabel: '', output: '', note: a.text }
+        : { inLabel: 'response.tool_calls, the tool calls this response asked for', input: a.asked, outLabel: 'response.text', output: a.text }) };
+  }
   const d = load(c), rows = d.rows || [], inv = rows.find(r => r.event_type === 'tool_invoke') || rows[0], done = rows.find(r => r.event_type === 'tool_complete');
   const wait = d.error ? 'Could not load: ' + d.error : 'Loading…';
   return { title: sp.label, tone: sp.running ? 'run' : sp.failed ? 'bad' : '',
@@ -167,7 +198,7 @@ export function createTrace(ui) {
     const wbusy = spans.map(x => [x.start, x.end]); if (live && st.state === 'Thinking') wbusy.push([st.since, now]);
     const ws = timeScale(cur.start, t1, wbusy, ui.compact), rel = t => ws.pos(t);
     txt($('wf-h'), `${cur.n ? `Turn ${cur.n} of ${s.prompts.length}` : 'Before the first prompt'} · ${spans.length} spans in ${rows.length} lines · ${dur(span)}${live ? ' so far' : ''}`);
-    txt($('wf-sub'), (cur.prompt ? `User asked: “${short(cur.prompt.text, 220)}” ` : '') + 'Select a span to inspect it. Three or more calls to the same tool in a row are folded into one line; select it to unfold.');
+    txt($('wf-sub'), (cur.prompt ? `User asked: “${short(cur.prompt.text, 220)}” ` : '') + 'Select a span to inspect it. A tool call is indented under the LLM call that asked for it, when the agent reports that. Three or more calls to the same tool in a row are folded into one line; select it to unfold.');
     const wa = $('wf-axis'); cls(wa, 'abs', ws.breaks.length > 0);
     html(wa, ws.breaks.length ? `<span>0</span>${cutLabels(ws)}<span class="n">${dur(span)}</span>` : [0, 0.25, 0.5, 0.75, 1].map(f => `<span>${f ? dur(span * f) : '0'}</span>`).join(''));
     html($('wf-breaks'), strips(ws));
@@ -180,6 +211,7 @@ export function createTrace(ui) {
     }, (b, r) => {
       const p = b._p; b._key = r.key; b._group = !!r.group;
       attr(b, 'aria-pressed', r.key === selKey); cls(b, 'grp', r.group); cls(b, 'mem', r.member);
+      cls(b, 'kid', !!(r.group ? r.spans[0].parent : r.span.parent)); // asked for by the LLM call above it
       let l, e, text;
       if (r.group) {
         const t = r.spans, failed = t.filter(x => x.failed).length;
@@ -199,11 +231,11 @@ export function createTrace(ui) {
     const row = rows.find(r => r.key === selKey);
     if (!row) { txt($('sp-h'), 'No spans in this turn yet'); for (const k of ['status', 'inl', 'outl', 'src']) txt(P[k], ''); html(P.fields, ''); P.in.hidden = P.out.hidden = true; return; }
     const d = detailOf(row, s, { now, db, lines: Math.max(0, spans.length - 1), load: ui.loadDetail });
-    P.in.hidden = P.out.hidden = false;
+    P.in.hidden = P.out.hidden = false; P.in.parentNode.hidden = !d.inLabel; P.out.parentNode.hidden = !d.outLabel; // no box for what was not reported
     txt($('sp-h'), d.title); txt(P.status, d.status); P.status.className = 'status ' + d.tone;
     html(P.fields, d.fields.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join(''));
     txt(P.inl, d.inLabel); txt(P.in, d.input); txt(P.outl, d.outLabel); txt(P.out, d.output);
-    html(P.src, `Tool calls and prompts come from <code>${esc(db)}.agentguard_cim_event</code>; LLM calls come from <code>${esc(db)}.agentguard_cim_metrics</code>.`);
+    html(P.src, (d.note ? esc(d.note) + ' ' : '') + `Tool calls and prompts come from <code>${esc(db)}.agentguard_cim_event</code>; LLM calls come from <code>${esc(db)}.agentguard_cim_metrics</code>` + (d.note ? '.' : `, and what a call answered from its <code>llm_call</code> row in <code>${esc(db)}.agentguard_hook_events</code>.`));
   }
   return { render };
 }

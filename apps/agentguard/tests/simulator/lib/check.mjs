@@ -51,7 +51,7 @@ export function checkLogic(rows, o = {}) {
 
 function claude(session, bad, o) {
   const id = session[0].session_id;
-  const starts = new Map(), ended = new Set(), denied = new Set(), prompts = new Map(), stops = new Map();
+  const starts = new Map(), ended = new Set(), denied = new Set(), prompts = new Map(), stops = new Map(), asked = new Map();
   let compacting = false, context = null, compacted = false;
   // ---- every row on its own: what the plugin derives from the payload ----
   for (const row of session) {
@@ -106,6 +106,17 @@ function claude(session, bad, o) {
       if (d.duration_ms !== undefined && Math.abs(Date.parse(d.started_at) + d.duration_ms - row.event_time) > 1) bad('llm_call: started_at + duration_ms is not the event time');
       if ((d.subagent_id !== undefined) && d.is_sidechain !== true) bad('llm_call: a sub-agent request not marked as a side chain');
       if (!['tool_use', 'end_turn', 'max_tokens', 'stop_sequence', 'pause_turn', 'refusal', ''].includes(d.stop_reason)) bad(`llm_call: unknown stop_reason ${d.stop_reason}`);
+      if (d.response) {
+        // What the model answered (plugin 0.9.0 or later): the text is cut, its length is not.
+        const r = d.response, calls = r.tool_calls || [];
+        if (r.text !== undefined && r.text_chars < r.text.length) bad('llm_call: response.text is longer than response.text_chars');
+        if ((d.stop_reason === 'tool_use') !== (calls.length > 0)) bad('llm_call: stop_reason tool_use and response.tool_calls do not agree');
+        if (r.thinking_duration_ms !== undefined && d.duration_ms !== undefined && r.thinking_duration_ms > d.duration_ms) bad('llm_call: thinking took longer than the request');
+        for (const c of calls) {
+          if (asked.has(c.id)) bad('llm_call: two responses ask for the same tool call');
+          asked.set(c.id, { name: c.name, row });
+        }
+      }
       if (d.is_sidechain !== true) {
         // The prompt of a request only shrinks when the conversation was compacted or cleared.
         const size = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
@@ -129,6 +140,18 @@ function claude(session, bad, o) {
   for (const [toolUse, start] of starts) {
     if (ended.has(toolUse) || denied.has(toolUse)) continue;
     if (stops.has(start.run_id) && stops.get(start.run_id).event_time > start.event_time) bad('before_tool_call: the turn ended normally and the call has no end');
+  }
+  // A tool call a response asked for starts after that response, with the same tool and in the same agent.
+  for (const [toolUse, { name, row }] of asked) {
+    const start = starts.get(toolUse);
+    if (!start) { bad('llm_call: response.tool_calls names a tool call that never starts'); continue; }
+    if (start.d.tool_name !== name) bad('llm_call: response.tool_calls names another tool than the call has');
+    if (start.event_time < row.event_time) bad('llm_call: a tool call starts before the response that asked for it');
+    if ((start.d.agent_id || undefined) !== row.d.subagent_id) bad('llm_call: a tool call runs in another agent than the request that asked for it');
+  }
+  // With the responses reported, every tool call was asked for by one of them.
+  if (asked.size) for (const [toolUse, start] of starts) {
+    if (!asked.has(toolUse) && stops.has(start.run_id)) bad('before_tool_call: no response asked for this tool call');
   }
   // Every model request of the main agent is on exactly one Stop row.
   const main = session.filter(r => r.hook_name === 'llm_call' && r.d.subagent_id === undefined);

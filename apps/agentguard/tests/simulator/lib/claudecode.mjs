@@ -1,10 +1,12 @@
-// A simulated Claude Code session, as the AgentGuard Claude Code plugin (0.8.0) reports one.
+// A simulated Claude Code session, as the AgentGuard Claude Code plugin (0.9.0) reports one.
 //
 // What is copied from the plugin and from recorded sessions:
 // - one row per hook, `event_data` is the hook payload, `run_id` is the `prompt_id` of the turn;
 // - the model requests of a turn are not hooks: the plugin reads them from the transcript when the
 //   turn ends, and sends one `llm_call` row each, stamped with the time of the response. So they
 //   arrive after the tool calls they caused;
+// - an `llm_call` row says what the model answered: the text (cut to 4,000 characters), the ids of
+//   the tool calls it asked for, the size of thinking, and the settings of the request;
 // - a request reads from the cache what the request before it read and wrote; what it writes is
 //   what the session added since (the previous answer, tool results, the prompt);
 // - `prompt_context` goes with a prompt and `llm_context` with the end of a turn, both carrying
@@ -13,7 +15,7 @@ import { SessionBuilder, tokens } from './session.mjs';
 import { lineCount } from './content.mjs';
 
 const WINDOW = 200_000, COMPACT_AT = 0.9, CACHE_MS = 3_600_000;
-const TRANSCRIPT_MESSAGES = 50, TRANSCRIPT_CHARS = 10_000;
+const TRANSCRIPT_MESSAGES = 50, TRANSCRIPT_CHARS = 10_000, RESPONSE_CHARS = 4000; // the plugin's AGENTGUARD_LLM_CONTENT_CHARS
 const iso = ms => new Date(ms).toISOString();
 const clip = text => text.length > TRANSCRIPT_CHARS ? text.slice(0, TRANSCRIPT_CHARS) + `...[truncated ${text.length - TRANSCRIPT_CHARS} chars]` : text;
 
@@ -91,7 +93,7 @@ export class ClaudeSession extends SessionBuilder {
       if (this.cached + this.fresh > WINDOW * COMPACT_AT) cursor = this.compact(cursor, turn.prompt);
       // The request that asks for these tool calls writes their inputs.
       const asked = batch.map(step => this.call(step));
-      const response = this.request(cursor, asked.map(c => JSON.stringify(c.input)).join(''), 'tool_use');
+      const response = this.request(cursor, asked.map(c => JSON.stringify(c.input)).join(''), 'tool_use', null, asked[0].input.description);
       cursor = response + this.ms(this.stats.gapsMs.responseToTool, 1500);
       this.machine.go('tools');
       for (let i = 0; i < batch.length; i++) {
@@ -128,8 +130,12 @@ export class ClaudeSession extends SessionBuilder {
     this.t = stop + idle;
   }
 
-  /** One model request of the main agent, or of a sub-agent. Returns the time of the response. */
-  request(start, written, reason, sub = null) {
+  /**
+   * One model request of the main agent, or of a sub-agent. Returns the time of the response.
+   * `written` is what the model wrote: the answer, or the inputs of the tool calls it asks for.
+   * `lead` is what it may say before those tool calls; most such responses have no text.
+   */
+  request(start, written, reason, sub = null, lead = '') {
     const { rng } = this;
     const output = tokens(written) + rng.int(20, 260);
     const duration = this.llmMs(output), end = start + duration;
@@ -137,6 +143,12 @@ export class ClaudeSession extends SessionBuilder {
     const call = {
       message_id: 'msg_01' + rng.base62(22), request_id: 'req_011C' + rng.base62(20), model: sub ? sub.model : this.model, stop_reason: reason,
       prompt_id: this.promptId, timestamp: end, started_at: start, duration_ms: duration, is_sidechain: !!sub,
+      // The answer is the text of the last request. Before tool calls the model says something about one time in four.
+      text: reason === 'end_turn' ? written : lead && output % 4 === 0 ? lead.replace(/\.?$/, '.') : '',
+      tool_calls: [], // filled as the tool calls start: `tool` and `delegate` make the ids
+      // Thinking counts as output. A request that did not think reports 0 tokens and no time.
+      thinking_tokens: output % 3 ? Math.round(output * 0.35) : 0, thinking_duration_ms: output % 3 ? Math.round(duration * 0.3) : null,
+      query_source: sub ? `agent:builtin:${sub.type}` : 'repl_main_thread',
       // Nearly all of a prompt is read from or written to the cache; what is left is a few tokens.
       input_tokens: Math.round(Math.min(rng.quantile(this.stats.llm.inputTokens), 200)), output_tokens: output,
       // The cache lasts an hour: after a longer pause the whole prompt is written again.
@@ -153,8 +165,13 @@ export class ClaudeSession extends SessionBuilder {
     for (const c of calls) {
       this.row('llm_call', c.timestamp, {
         prompt_id: c.prompt_id, message_id: c.message_id, request_id: c.request_id, model: c.model, stop_reason: c.stop_reason,
-        usage: { input_tokens: c.input_tokens, output_tokens: c.output_tokens, cache_read_input_tokens: c.cache_read_input_tokens, cache_creation_input_tokens: c.cache_creation_input_tokens, total_tokens: c.input_tokens + c.output_tokens },
+        usage: { input_tokens: c.input_tokens, output_tokens: c.output_tokens, cache_read_input_tokens: c.cache_read_input_tokens, cache_creation_input_tokens: c.cache_creation_input_tokens, total_tokens: c.input_tokens + c.output_tokens,
+          service_tier: 'standard', speed: 'standard', inference_geo: 'global',
+          cache_creation: { ephemeral_1h_input_tokens: c.cache_creation_input_tokens, ephemeral_5m_input_tokens: 0 }, server_tool_use: { web_search_requests: 0, web_fetch_requests: 0 } },
         duration_ms: c.duration_ms, started_at: iso(c.started_at), is_sidechain: c.is_sidechain, ...(sub ? { subagent_id: sub.id, subagent_type: sub.type } : {}),
+        response: { text: c.text.slice(0, RESPONSE_CHARS), text_chars: c.text.length, tool_calls: c.tool_calls, thinking_tokens: c.thinking_tokens,
+          ...(c.thinking_duration_ms === null ? {} : { thinking_duration_ms: c.thinking_duration_ms }) },
+        request: { query_source: c.query_source, max_tokens: 128000, effort: this.effort.level, thinking: 'adaptive', requested_model: c.model },
       }, { run: c.prompt_id, model: c.model, provider: 'anthropic', at });
     }
   }
@@ -222,6 +239,7 @@ export class ClaudeSession extends SessionBuilder {
   tool(call, at, sub = null) {
     const { rng } = this, id = 'toolu_01' + rng.base62(22), run = { run: this.promptId, tool: call.name };
     const common = { tool_name: call.name, tool_input: call.input };
+    (sub ? sub.calls : this.calls).at(-1).tool_calls.push({ id, name: call.name }); // the request before it asked for this call
     this.row('before_tool_call', at, this.inTurn('PreToolUse', { sub }, { ...common, tool_use_id: id }), run);
     if (!sub) this.say('assistant', [{ type: 'tool_use', id, name: call.name, input: call.input }], at);
     this.remember(call.step);
@@ -261,6 +279,7 @@ export class ClaudeSession extends SessionBuilder {
     const sub = { id: 'a' + rng.hex(16), type: step.agent, model: this.subModel, calls: [], cached: rng.int(9000, 16000), fresh: tokens(step.task) + rng.int(400, 1500) };
     const transcript = `${this.home}/.claude/projects/${this.slug}/${this.id.session}/subagents/agent-${sub.id}.jsonl`;
     const common = { tool_name: 'Agent', tool_input: call.input };
+    this.calls.at(-1).tool_calls.push({ id, name: 'Agent' });
     this.row('before_tool_call', at, this.inTurn('PreToolUse', {}, { ...common, tool_use_id: id }), { ...run, tool: 'Agent' });
     this.say('assistant', [{ type: 'tool_use', id, name: 'Agent', input: call.input }], at);
     // Claude Code fires SubagentStart and SubagentStop for some agent types only; for the others

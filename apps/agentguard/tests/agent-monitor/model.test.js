@@ -7,10 +7,10 @@ import { timeScale, bucketColumns } from '../../web/agent-monitor/src/scale.js';
 import { fleetBuckets, weightedMedian } from '../../web/agent-monitor/src/model.js';
 import { lastTurnSQL, sessionBucketsSQL, toolBucketsSQL, llmBucketsSQL, contextSQL } from '../../web/agent-monitor/src/queries.js';
 import { Fleet, byTime, toolType, mcpServer, sortTypes, stateOf, turnsOf, spansOf, foldRows, buckets, heat, heatAt, median, contextOf, newTokens, BUCKET_MS } from '../../web/agent-monitor/src/model.js';
-import { eventsSQL, metricsSQL, hooksSQL, detailSQL, validSession } from '../../web/agent-monitor/src/queries.js';
+import { eventsSQL, metricsSQL, hooksSQL, detailSQL, llmDetailSQL, validSession } from '../../web/agent-monitor/src/queries.js';
 import { mmss, dur, tok, pct, esc, span, axis } from '../../web/agent-monitor/src/fmt.js';
 import { visible, MAX_LANES } from '../../web/agent-monitor/src/monitor.js';
-import { pretty, detailOf } from '../../web/agent-monitor/src/trace.js';
+import { pretty, detailOf, llmResponse } from '../../web/agent-monitor/src/trace.js';
 
 const T = 1800000000000, S = 'sess-1';
 const ev = (dt, event_type, more = {}) => ({ ts: T + dt, event_type, session_id: S, agent_type: 'claudecode', agent_id: 'host.local', cwd: '/w/payments-api', ...more });
@@ -107,6 +107,62 @@ test('three or more calls to the same tool in a row fold, LLM calls in between a
   assert.deepEqual(open.map(r => r.group ? 'G' : (r.member ? '+' : '') + r.span.id), ['u0', 'l1', 'G', '+t2', '+l3', '+t4', '+t5', 'l6', 't7', 't8']);
 });
 
+// One model request as mv_cim_claudecode_v4 writes it: an llm_response row at the time of the response.
+const callRow = (dt, asked = [], more = {}) => ev(dt, 'llm_response', { raw_hook_name: 'llm_call', assistant_message: '', asked: asked.length ? JSON.stringify(asked) : '', side: 'false', ...more });
+
+test('an llm_response row of one model request is not the end of a turn', () => {
+  // Claude Code: the rows of a turn's requests arrive after the reply, stamped with their own times
+  const rows = [ev(0, 'user_input', { user_message: 'go' }), call(2000, 'a', 'Bash', 'ls'), done(3000, 'a', 'Bash', 1000), ev(6000, 'llm_response', { raw_hook_name: 'llm_output', assistant_message: 'Done.' })];
+  const f = fleet(rows), s = f.sessions.get(S);
+  f.event(callRow(1900, ['a'])); f.event(callRow(5900));
+  assert.equal(s.prompts[0].reply, 'Done.', 'the reply of the turn is kept');
+  assert.deepEqual([stateOf(s, T + 7000).state, s.lastTs - T, s.events.filter(e => e.type === 'llm_response').length], ['Idle', 6000, 1]);
+  assert.equal(s.ticks.length, 6, 'a model request counts as activity');
+  // while a call is running, a late row does not close it
+  const g = fleet([ev(0, 'user_input', { user_message: 'go' }), call(2000, 'a', 'Agent', 'explore')]), t = g.sessions.get(S);
+  g.event(callRow(1500, ['x'], { side: 'true' }));
+  assert.deepEqual([stateOf(t, T + 3000).state, t.open.size], ['Operating', 1]);
+  // Codex: the row of a request comes as it ends, and the turn goes on until `stop`
+  const c = fleet([ev(0, 'user_input', { user_message: 'go', agent_type: 'codex' }), ev(1000, 'llm_response', { raw_hook_name: 'post_model_request', agent_type: 'codex' })]);
+  assert.equal(stateOf(c.sessions.get(S), T + 2000).state, 'Thinking');
+});
+
+test('a tool call comes under the LLM call that asked for it', () => {
+  // two requests of the main agent; the first asks for two calls, and a sub-agent request (same ms as nothing else) asks for one
+  const rows = [ev(0, 'user_input', { user_message: 'go' }), call(1100, 'a', 'Read', 'a.js'), call(1150, 'b', 'Agent', 'explore'), done(1300, 'a', 'Read', 200),
+    call(1600, 'c', 'Grep', 'x', { sub_id: 'sub1', sub_name: 'Explore' }), done(1700, 'c', 'Grep', 100, { sub_id: 'sub1' }), done(2500, 'b', 'Agent', 1350), call(4100, 'd', 'Bash', 'ls'), call(4200, 'e', 'Bash', 'pwd')];
+  const f = fleet(rows, [llm(1000, { 'llm.latency_ms': 900 }), llm(1500, { 'llm.latency_ms': 200 }, { side: 'true' }), llm(4000, { 'llm.latency_ms': 1000 })]), s = f.sessions.get(S), now = T + 5000;
+  const flat = spansOf(s, turnsOf(s, now)[0], now, true);
+  assert.ok(flat.every(x => !x.parent), 'nothing is linked before the rows of the requests are in');
+  [callRow(1000, ['a', 'b']), callRow(1500, ['c'], { side: 'true' }), callRow(4000, ['d'])].forEach(r => f.event(r)); f.event(callRow(1000, ['a', 'b'])); // one delivered twice
+  const spans = spansOf(s, turnsOf(s, now)[0], now, true), id = k => k.kind === 'llm' ? 'llm' + (k.ref.ts - T) : k.kind === 'tool' ? k.ref.callId : 'user';
+  assert.deepEqual(spans.map(id), ['user', 'llm1000', 'a', 'b', 'llm1500', 'c', 'llm4000', 'd', 'e']);
+  assert.deepEqual(spans.map(k => k.parent ? id(spans.find(x => x.id === k.parent)) : ''), ['', '', 'llm1000', 'llm1000', '', 'llm1500', '', 'llm4000', '']); // `e` was asked for by a request not reported yet
+  assert.deepEqual(spans[1].asks.map(id), ['a', 'b']);
+  f.prune(T + 1200); assert.deepEqual([...s.asked.keys()], ['c', 'd'], 'links older than the window are dropped');
+});
+
+test('what an LLM call answered: text, tool calls, and what a row can lack', () => {
+  const s = { agentType: 'claudecode' }, c = { ts: T, side: false }, of = (row, extra) => llmResponse(c, s, { done: true, rows: row ? [row] : [], ...extra });
+  const full = { stop_reason: 'tool_use', message_id: 'msg_1', text: 'I will read the file first.', text_chars: '27', tool_names: '["Read", "Bash"]', tool_ids: '["toolu_1", "toolu_2"]', thinking_tokens: '375', thinking_ms: '3867',
+    effort: 'medium', thinking: 'adaptive', max_tokens: '128000', query_source: 'repl_main_thread', write_1h: '1265', write_5m: '0', sub_name: '' };
+  const a = of(full);
+  assert.deepEqual([a.text, a.asked], ['I will read the file first.', 'Read   toolu_1\nBash   toolu_2']);
+  assert.deepEqual(a.fields, [['stop_reason', 'tool_use'], ['response.tool_calls', 'Read, Bash'], ['response.text_chars', '27'], ['response.thinking', '375 tokens · 3.9 s'],
+    ['request', 'effort medium · thinking adaptive · max 128,000 tokens'], ['request.query_source', 'repl_main_thread'], ['cache write, 1 h / 5 min', '1,265 / 0'], ['message_id', 'msg_1']]);
+  assert.match(of({ ...full, text: 'abc', text_chars: '9000' }).text, /^abc\n… 8,997 more characters$/, 'a cut text says how much is missing');
+  assert.equal(of({ ...full, text: '', text_chars: '0', tool_names: '["Bash"]', tool_ids: '["t"]' }).text, '(no text: the response is tool calls only)');
+  assert.match(of({ ...full, text: '', text_chars: '812' }).text, /AGENTGUARD_LLM_CONTENT=false. The response had 812 characters/);
+  const old = of({ stop_reason: 'end_turn', message_id: 'm', text: '', text_chars: '', tool_names: '', tool_ids: '' });
+  assert.match(old.text, /plugin older than 0\.9\.0/); assert.equal(old.asked, null); assert.deepEqual(old.fields, [['stop_reason', 'end_turn']]);
+  assert.match(of(null).text, /no llm_call row/); assert.equal(llmResponse(c, s, { done: false }).text, 'Loading…'); assert.match(of(null, { error: 'boom' }).text, /Could not load: boom/);
+  assert.equal(llmResponse(c, { agentType: 'codex', agent: 'Codex' }, {}).text, 'Codex does not report what the model answered in each call. The reply of the turn is shown with its prompt.');
+  const sql = llmDetailSQL('ag', S, { ts: T + 0.4, side: true });
+  assert.match(sql, /FROM table\(ag\.agentguard_hook_events\) WHERE hook_name = 'llm_call' AND session_id = 'sess-1' AND _tp_time >= to_datetime64\(1799999999\.000, 3, 'UTC'\) AND to_unix_timestamp64_milli\(event_time\) = 1800000000000 AND json_value\(event_data, '\$\.is_sidechain'\) = 'true' LIMIT 1$/);
+  assert.match(llmDetailSQL('ag', S, { ts: T, side: false }), /is_sidechain'\) != 'true' LIMIT 1$/);
+  assert.throws(() => llmDetailSQL('ag', "x' OR 1=1", c));
+});
+
 test('buckets, heat steps and median', () => {
   const now = 100 * BUCKET_MS + 5000;
   assert.deepEqual(buckets([now, now - BUCKET_MS, now - BUCKET_MS - 1, now - 10 * BUCKET_MS, now + BUCKET_MS], now, 3), [0, 2, 1]);
@@ -153,13 +209,13 @@ test('queries: a range that ends now, a resumed stream, one session', () => {
 test('span detail: tool, LLM call, prompt and folded group', () => {
   const f = fleet([ev(0, 'user_input', { user_message: 'go' }), call(1000, 'a', 'Bash', 'npm test'), done(3000, 'a', 'Bash', 2000, { raw_hook_name: 'tool_call_failure', tool_success: false }), call(4000, 'b', 'Bash', 'ls')], [llm(900, {})]);
   const s = f.sessions.get(S), now = T + 10000, spans = spansOf(s, turnsOf(s, now)[0], now, true);
-  const ctx = { now, db: 'ag', lines: 3, load: () => ({ done: true, rows: [{ event_type: 'tool_invoke', raw_hook_name: 'before_tool_call', tool_input: '[{"command":"npm test"}]', input_chars: 24 }, { event_type: 'tool_complete', raw_hook_name: 'tool_call_failure', tool_result: 'exit 1', result_chars: 9000 }] }) };
+  const ctx = { now, db: 'ag', lines: 3, load: (c, kind) => kind === 'llm' ? { done: true, rows: [] } : ({ done: true, rows: [{ event_type: 'tool_invoke', raw_hook_name: 'before_tool_call', tool_input: '[{"command":"npm test"}]', input_chars: 24 }, { event_type: 'tool_complete', raw_hook_name: 'tool_call_failure', tool_result: 'exit 1', result_chars: 9000 }] }) };
   const d = k => detailOf({ key: k.id, span: k }, s, ctx);
   const failed = d(spans[2]);
   assert.equal(failed.status, 'Failed · 2.0 s'); assert.equal(failed.tone, 'bad'); assert.equal(failed.input, '{\n  "command": "npm test"\n}'); assert.match(failed.output, /^exit 1\n… 8,994 more characters$/);
   assert.deepEqual(failed.fields.find(x => x[0] === 'raw_hook_name'), ['raw_hook_name', 'before_tool_call → tool_call_failure']);
   const running = d(spans[3]); assert.equal(running.status, 'Running · 0:06'); assert.equal(running.output, 'Waiting for the call to return…');
-  assert.match(d(spans[1]).title, /^LLM call · claude-x/); assert.match(d(spans[1]).output, /Not reported per call/);
+  assert.match(d(spans[1]).title, /^LLM call · claude-x/); assert.match(d(spans[1]).note, /has no llm_call row/); assert.deepEqual([d(spans[1]).inLabel, d(spans[1]).outLabel], ['', ''], 'no box for a response that was not reported');
   assert.equal(d(spans[0]).input, 'go');
   const g = detailOf({ group: true, spans: [spans[2], spans[3]], all: [spans[2], spans[3]] }, s, ctx);
   assert.equal(g.title, 'Bash ×2'); assert.match(g.status, /1 failed/); assert.equal(g.input, 'npm test   (failed)\nls   (running)');

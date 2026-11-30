@@ -1,4 +1,4 @@
-// SQL for the streaming queries behind both views, and the one bounded query of the span detail.
+// SQL for the streaming queries behind both views, and the two bounded queries of the span detail.
 // The backfill window and the JSON helpers are the ones Agent Rooms uses.
 import { ident, jv, firstArg } from '../../agent-rooms/src/queries.js';
 
@@ -27,7 +27,9 @@ const EVENT_COLS = `to_unix_timestamp64_milli(event_time) AS ts, event_type, age
   `substring(json_value(raw_event_data, '$.message'), 1, 200) AS note, ` +
   `json_value(raw_event_data, '$.cwd') AS cwd, json_value(raw_event_data, '$.source') AS source, json_value(raw_event_data, '$.tool_use_id') AS call_id, ` +
   `if(json_value(raw_event_data, '$.agent_id') != '', json_value(raw_event_data, '$.agent_id'), json_extract_string(raw_event_data, 'agentguard.subagent.id')) AS sub_id, ` +
-  `if(json_value(raw_event_data, '$.agent_type') != '', json_value(raw_event_data, '$.agent_type'), json_extract_string(raw_event_data, 'agentguard.subagent.type')) AS sub_name`;
+  `if(json_value(raw_event_data, '$.agent_type') != '', json_value(raw_event_data, '$.agent_type'), json_extract_string(raw_event_data, 'agentguard.subagent.type')) AS sub_name, ` +
+  // one model request: the ids of the tool calls its response asked for, as a JSON list, and whether a sub-agent made it
+  `if(event_type = 'llm_response', json_query(raw_event_data, '$.response.tool_calls[*].id'), '') AS asked, json_value(raw_event_data, '$.is_sidechain') AS side`;
 /** The newest `r.limit` rows of a bounded query, so a very busy range cannot fill the browser. */
 const newest = r => r.bounded && r.limit ? ` ORDER BY event_time DESC LIMIT ${Math.round(r.limit)}` : '';
 /** Rows whose own time is at or after `r.floor`: older ones are read as counts per bucket instead. */
@@ -114,4 +116,22 @@ export function detailSQL(db, session, span) {
     `AND _tp_time >= to_datetime64(${from}, 3, 'UTC') AND _tp_time <= to_datetime64(${to}, 3, 'UTC') ` +
     (span.callId ? `AND json_value(raw_event_data, '$.tool_use_id') = ${lit(span.callId)} ` : '') +
     `ORDER BY event_time LIMIT 4`;
+}
+
+/**
+ * What the model answered in one LLM call (bounded): the `llm_call` row of the Claude Code plugin,
+ * found by the session and the time of the response, which the metrics of the call carry as well.
+ * Plugin 0.9.0 or later sends `response` and `request`; an older row has the stop reason only.
+ */
+export function llmDetailSQL(db, session, c) {
+  const j = (path, as) => `json_value(event_data, '$.${path}') AS ${as}`;
+  return `SELECT ${j('stop_reason', 'stop_reason')}, ${j('message_id', 'message_id')}, substring(json_value(event_data, '$.response.text'), 1, 6000) AS text, ${j('response.text_chars', 'text_chars')}, ` +
+    `json_query(event_data, '$.response.tool_calls[*].name') AS tool_names, json_query(event_data, '$.response.tool_calls[*].id') AS tool_ids, ` +
+    `${j('response.thinking_tokens', 'thinking_tokens')}, ${j('response.thinking_duration_ms', 'thinking_ms')}, ` +
+    `${j('request.effort', 'effort')}, ${j('request.thinking', 'thinking')}, ${j('request.max_tokens', 'max_tokens')}, ${j('request.query_source', 'query_source')}, ` +
+    `${j('usage.cache_creation.ephemeral_1h_input_tokens', 'write_1h')}, ${j('usage.cache_creation.ephemeral_5m_input_tokens', 'write_5m')}, ${j('subagent_type', 'sub_name')} ` +
+    `FROM table(${ident(db, 'database')}.agentguard_hook_events) ` +
+    // the row is written when the turn ends, so it is never older than the response
+    `WHERE hook_name = 'llm_call'${one(session)} AND _tp_time >= ${at(c.ts - 1000)} AND to_unix_timestamp64_milli(event_time) = ${Math.round(c.ts)} ` +
+    `AND json_value(event_data, '$.is_sidechain') ${c.side ? '=' : '!='} 'true' LIMIT 1`;
 }

@@ -17,6 +17,7 @@ test('reports a failed query', () => {
 });
 test('queries target the app streams and reject bad database names', () => {
   assert.match(eventsSQL('ag', 30), /FROM ag\.agentguard_cim_event WHERE .*_tp_time > now\(\) - 30m$/);
+  assert.match(eventsSQL('ag', 30), / AND raw_hook_name != 'llm_call' AND /, 'the rows of Claude Code model requests are not read');
   assert.match(metricsSQL('ag', 30), /FROM ag\.agentguard_cim_metrics/);
   assert.match(hooksSQL('ag', 30), /FROM ag\.agentguard_hook_events/);
   assert.match(skillsSQL('ag', 30), /FROM ag\.agentguard_skills/); assert.match(memorySQL('ag', 30), /FROM ag\.agentguard_memory_ops/);
