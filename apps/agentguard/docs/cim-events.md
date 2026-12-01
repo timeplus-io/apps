@@ -6,11 +6,11 @@ This document describes the stream, each event type, and the mapping for Claude 
 
 | Described here | Version |
 |---|---|
-| AgentGuard app | 0.13.0 |
+| AgentGuard app | 0.14.0 |
 | Claude Code plugin ([source](https://github.com/timeplus-io/AgentGuard/tree/main/agents/claudecode/agentguard-plugin)) | 0.9.0 |
-| Codex plugin ([source](https://github.com/timeplus-io/AgentGuard/tree/main/agents/codex/agentguard-plugin)) | 0.3.0 |
+| Codex plugin ([source](https://github.com/timeplus-io/AgentGuard/tree/main/agents/codex/agentguard-plugin)) | 0.4.1 |
 
-How it was checked: the Claude Code mapping against stored rows of real sessions (seven sessions, about 3,200 hook rows), which contain every mapped hook except `permission_denied`. The rows of Claude Code model requests (0.13.0) were checked with one real session of plugin 0.9.0, with `make test-hook-events`, and with simulated sessions that have sub-agents. No real Codex session was available. The Codex mapping was checked against the plugin source, the plugin's fixture (`tests/codex-hooks/hook-rows.json`) and simulated sessions.
+How it was checked: the Claude Code mapping against stored rows of real sessions (seven sessions, about 3,200 hook rows), which contain every mapped hook except `permission_denied`. The rows of Claude Code model requests (0.13.0) were checked with one real session of plugin 0.9.0, with `make test-hook-events`, and with simulated sessions that have sub-agents. No real Codex session was available. The Codex mapping was checked against the plugin source, the plugin's fixture (`tests/codex-hooks/hook-rows.json`) and simulated sessions. The response of a Codex model request was checked the same way, on both export paths, with `make test-codex-hooks`, and then with five real sessions on the hooks path (Codex CLI 0.172.0, `codex exec`; one with plugin 0.4.0, four with plugin 0.4.1: shell commands one by one, several commands in one response, a sub-agent, a patch). What they showed is under "The response of a Codex model request". The OTel path was not run with a real session here.
 
 OpenClaw and Hermes write to the same stream through `mv_cim_openclaw` and `mv_cim_hermes`. They are not described here.
 
@@ -32,6 +32,7 @@ Codex ── hook ──▶ plugin ─┬─ hooks path ─▶ agentguard_hook_e
 - **Codex** runs the plugin once per hook too. A deployment uses one of two export paths:
   - **hooks path** (`AGENTGUARD_CODEX_EXPORT=hooks`): one row per hook in `agentguard_hook_events`. `event_data` is the hook payload plus `"agentguard.export": "hooks"` and, on a closing hook, `"agentguard.duration_ms"` (the time since its opening hook).
   - **OTel path** (the default): one span per hook in `otel_traces`, with the service name `codex`. `PreToolUse` has no span; the `tool` span of `PostToolUse` covers the call.
+  - On both paths, from plugin 0.4.1 (0.4.0 in a session that has ended, see below), the plugin adds what the model answered to `PostModelRequest`. The hook payload does not have it, so the plugin reads it from the Codex session file (the rollout file).
 
 Claude Code's own telemetry (`CLAUDE_CODE_ENABLE_TELEMETRY=1`) gives token metrics only. It writes nothing to `agentguard_cim_event`.
 
@@ -136,7 +137,7 @@ A request to the model started.
 | Written | When the turn ends (`Stop`); for a sub-agent, when the sub-agent ends | When the request ends |
 | `event_time` | The start of the request: the time of the response minus `duration_ms` | The start of the request: the time of the hook minus `agentguard.duration_ms` |
 | `provider`, `model` | Set | Set |
-| Payload | `message_id`, `request_id`, `stop_reason`, `usage`, `duration_ms`, `started_at`, `is_sidechain`; from plugin 0.9.0 also `response` and `request` (see `llm_response`) | `request_id`, `attempt_number`, `kind`, `status` (`completed`, `failed`), `error`, `token_usage` |
+| Payload | `message_id`, `request_id`, `stop_reason`, `usage`, `duration_ms`, `started_at`, `is_sidechain`; from plugin 0.9.0 also `response` and `request` (see `llm_response`) | `request_id`, `attempt_number`, `kind`, `status` (`completed`, `failed`), `error`, `token_usage`; from plugin 0.4.0 also `response` and `request` (see `llm_response`) |
 
 Notes:
 
@@ -160,6 +161,8 @@ The turn ended with a reply, or one model request ended. Both agents have both k
 | `provider`, `model` | The model of the last request of the turn | The model of the request | Set | Set |
 | Payload | `last_assistant_message`, `stop_hook_active`, `_llm_usage` (token totals of the turn, added by the plugin) | As `llm_request` | `last_assistant_message`, `stop_hook_active` | As `llm_request` |
 
+#### The response of a Claude Code model request
+
 What the model answered in one Claude Code request is in `raw_event_data` (plugin 0.9.0 or later):
 
 | Key | Meaning |
@@ -171,13 +174,43 @@ What the model answered in one Claude Code request is in `raw_event_data` (plugi
 | `request.*` | Settings of the request: `effort`, `thinking`, `max_tokens`, `requested_model`, and `query_source` (`repl_main_thread` for the main agent, `agent:builtin:Explore` and the like for a sub-agent) |
 | `stop_reason` | `tool_use`, `end_turn`, ... (also sent by older plugins) |
 
+#### The response of a Codex model request
+
+What the model answered in one Codex request is in `raw_event_data` too (plugin 0.4.1 or later). The two export paths name the keys differently: the hooks path nests them, the OTel path has one span attribute each, and `mv_cim_openinference` writes the span attributes as flat keys.
+
+| Hooks path (`json_value(raw_event_data, '$.…')`) | OTel path (`json_extract_string(raw_event_data, '…')`) | Meaning |
+|---|---|---|
+| `response.text` | `agentguard.response.text` | The assistant text of the response, cut to 4,000 characters. Left out when the deployment sets `AGENTGUARD_LLM_CONTENT=false`; `""` for a response with tool calls only |
+| `response.text_chars` | `agentguard.response.text_chars` | The full length of the text |
+| `response.tool_calls` | `agentguard.response.tool_calls` | `{id, name}` of each tool call the response asked for; `[]` when none. On the OTel path the value is this list as a JSON string. `id` is the model's call id. It is the `tool_use_id` of the `tool_invoke` and `tool_complete` rows for a function the model calls directly, and not for shell commands and patches (see below). `name` is the function the model called (`exec`, `spawn_agent`), which is not the `tool_name` of those rows (`Bash`, `apply_patch`, `collaborationspawn_agent`) |
+| `response.phase` | `agentguard.response.phase` | `commentary` (text before a tool call) or `final_answer`. Left out when Codex does not record it, as for a response with tool calls only |
+| `request.effort`, `request.summary` | `agentguard.request.effort`, `agentguard.request.summary` | The reasoning settings of the turn. Each is left out when not known |
+
+How this differs from a Claude Code row:
+
+- There is no `stop_reason`, `message_id` or `request_id` of the API. `response.phase` says whether the response is the answer.
+- There is no size of thinking: Codex stores reasoning encrypted. `token_usage.reasoning_output_tokens` is its token count.
+- `request` has `effort` and `summary` only.
+- **A row can lack `response` and `request`.** A failed or cancelled attempt never has them, and neither does a compaction request (`kind` contains `compaction`), a row sent when the plugin could not read the session file, a row of plugin 0.3.0 or older, or a row of plugin 0.4.0 in a live session.
+- On the OTel path the text is **not** in `llm.output_messages.0.message.content`, so `assistant_message` stays empty on these rows, as for Claude Code.
+
+What real sessions showed ([#106](https://github.com/timeplus-io/apps/issues/106); Codex CLI 0.172.0 run with `codex exec`, hooks path, 2026-11-30):
+
+- **Plugin 0.4.1 sends the response in a live session.** In four sessions (19 model requests, two of them by a sub-agent) every completed request had `response` and `request`.
+- **Plugin 0.4.0 sent none.** Codex writes the line that closes a request in its session file after the `PostModelRequest` hook has returned. Plugin 0.4.0 looked for that line, waited 0.5 seconds and sent the row without a response ([AgentGuard#335](https://github.com/timeplus-io/AgentGuard/issues/335)). Plugin 0.4.1 takes the response items written since the request before, and does not wait.
+- **A shell command or a patch does not have the id the response names.** The model calls one function, `exec`, with a script. The response has that call as `{"id": "call_<32 hex>", "name": "exec"}`. Each command the script runs is a tool call with a `tool_use_id` of its own, `exec-<uuid>`, and `tool_name` `Bash` or `apply_patch`. One `exec` call ran four commands in one session and none in another.
+- **A function the model calls directly has the id the response names.** Seen for `spawn_agent` and `wait_agent`, whose tool rows have `tool_name` `collaborationspawn_agent` and `collaborationwait_agent`.
+- **A tool call is linked to its model request by time.** Codex starts the tool calls of a response at about the time it reports the request as completed: `pre_tool_use` came from 43 ms before `post_model_request` to 118 ms after it. So the `tool_invoke` row of a call can come before the `llm_response` row of the request that asked for it. A tool call belongs to the request of the same agent (same `agent_id`, or none for the main agent) that began last before it: its `pre_model_request` is before the call, and the next one is after. The Agent Monitor links a call this way when no response names its id.
+- **A sub-agent's rows are in the session of the main agent**, with `agent_id` and `agent_type` in the payload. While the main agent waits (`wait_agent`), the sub-agent's model requests and tool calls lie inside that tool call.
+- The hook payload has a `response_id`, and it equals the `response_id` of the closing line in the session file.
+- Not seen in these sessions: a compaction, a failed request, a permission request, `update_plan` (not available in `codex exec`), MCP tools, and the interactive Codex.
+
 Notes:
 
 - To read replies only, filter on `assistant_message != ''` or on `raw_hook_name IN ('llm_output', 'stop')`. Counting `llm_response` rows counts model requests plus turns.
 - The text of a model request is **not** in `assistant_message`, so that the column keeps one meaning and the final reply is not in two rows. Rule rp-002 therefore does not read the text an agent writes between tool calls.
 - A turn that the user interrupts, or that ends on an API error, has no `llm_response` row for the end of the turn.
 - A `Stop` fired inside a Codex sub-agent is left out, as a prompt is. The end of a sub-agent is `SubagentStop` for both agents, which is not mapped.
-- Codex rows have no `response` yet (timeplus-io/AgentGuard#330).
 
 ### `tool_invoke`
 
@@ -312,7 +345,7 @@ What a consumer still has to know about the agent. Each is a gap in the normaliz
 
 | # | Difference | Claude Code | Codex |
 |---|---|---|---|
-| 1 | Model requests | An `llm_request` and an `llm_response` row per request, written when the turn ends. With the response (plugin 0.9.0) | An `llm_request` and an `llm_response` row per attempt, written when the request ends. No response yet |
+| 1 | Model requests | An `llm_request` and an `llm_response` row per request, written when the turn ends. With the response (plugin 0.9.0) | An `llm_request` and an `llm_response` row per attempt, written when the request ends. With the response (plugin 0.4.1): other key names on the OTel path, no stop reason, no size of thinking, and the ids of shell commands are not in it |
 | 2 | `provider` and `model` | Only on `session_start`, `llm_request` and `llm_response` rows | On every row |
 | 3 | A failed tool call | `tool_success = false` | `false` only for an MCP error; a failed shell command counts as a success |
 | 4 | A denied tool call | `tool_invoke` with no `tool_complete`; `permission_denied` when Claude Code denies it itself | `permission_request` with no `tool_invoke` |

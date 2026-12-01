@@ -116,7 +116,7 @@
    "gpt-5-codex",
    "observe",
    "",
-   "{\"session_id\": \"codex-hooks-fixture\", \"transcript_path\": null, \"cwd\": \"/work/demo-repo\", \"model\": \"gpt-5-codex\", \"turn_id\": \"t1\", \"request_id\": \"req_1\", \"attempt_number\": 2, \"kind\": \"sampling\", \"hook_event_name\": \"PostModelRequest\", \"status\": \"completed\", \"error\": null, \"token_usage\": {\"input_tokens\": 1200, \"cached_input_tokens\": 800, \"output_tokens\": 300, \"reasoning_output_tokens\": 120, \"total_tokens\": 1500}, \"agentguard.export\": \"hooks\", \"agentguard.duration_ms\": 219}",
+   "{\"session_id\": \"codex-hooks-fixture\", \"transcript_path\": null, \"cwd\": \"/work/demo-repo\", \"model\": \"gpt-5-codex\", \"turn_id\": \"t1\", \"request_id\": \"req_1\", \"attempt_number\": 2, \"kind\": \"sampling\", \"hook_event_name\": \"PostModelRequest\", \"status\": \"completed\", \"error\": null, \"token_usage\": {\"input_tokens\": 1200, \"cached_input_tokens\": 800, \"output_tokens\": 300, \"reasoning_output_tokens\": 120, \"total_tokens\": 1500}, \"agentguard.export\": \"hooks\", \"agentguard.duration_ms\": 219, \"response\": {\"text\": \"I'll read the skill, then run the failing test.\", \"text_chars\": 47, \"tool_calls\": [{\"id\": \"call_e1\", \"name\": \"exec\"}, {\"id\": \"c2\", \"name\": \"update_plan\"}], \"phase\": \"commentary\"}, \"request\": {\"effort\": \"medium\", \"summary\": \"auto\"}}",
    "codex"
   ],
   [
@@ -405,7 +405,7 @@
    "gpt-5-codex",
    "observe",
    "",
-   "{\"session_id\": \"codex-hooks-fixture\", \"transcript_path\": null, \"cwd\": \"/work/demo-repo\", \"model\": \"gpt-5-codex\", \"turn_id\": \"t1\", \"request_id\": \"req_2\", \"attempt_number\": 1, \"kind\": \"sampling\", \"hook_event_name\": \"PostModelRequest\", \"status\": \"completed\", \"error\": null, \"token_usage\": {\"input_tokens\": 2000, \"cached_input_tokens\": 1500, \"output_tokens\": 100, \"reasoning_output_tokens\": 40, \"total_tokens\": 2100, \"cache_write_input_tokens\": 64}, \"agentguard.export\": \"hooks\", \"agentguard.duration_ms\": 213}",
+   "{\"session_id\": \"codex-hooks-fixture\", \"transcript_path\": null, \"cwd\": \"/work/demo-repo\", \"model\": \"gpt-5-codex\", \"turn_id\": \"t1\", \"request_id\": \"req_2\", \"attempt_number\": 1, \"kind\": \"sampling\", \"hook_event_name\": \"PostModelRequest\", \"status\": \"completed\", \"error\": null, \"token_usage\": {\"input_tokens\": 2000, \"cached_input_tokens\": 1500, \"output_tokens\": 100, \"reasoning_output_tokens\": 40, \"total_tokens\": 2100, \"cache_write_input_tokens\": 64}, \"agentguard.export\": \"hooks\", \"agentguard.duration_ms\": 213, \"response\": {\"text\": \"Fixed.\", \"text_chars\": 6, \"tool_calls\": [], \"phase\": \"final_answer\"}, \"request\": {\"effort\": \"medium\", \"summary\": \"auto\"}}",
    "codex"
   ],
   [

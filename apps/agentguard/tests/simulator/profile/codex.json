@@ -356,11 +356,67 @@
       "string"
      ]
     },
+    "request": {
+     "n": 2,
+     "of": 4,
+     "types": [
+      "object"
+     ]
+    },
     "request_id": {
      "n": 4,
      "of": 4,
      "types": [
       "string"
+     ]
+    },
+    "request.effort": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "string"
+     ]
+    },
+    "request.summary": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "string"
+     ]
+    },
+    "response": {
+     "n": 2,
+     "of": 4,
+     "types": [
+      "object"
+     ]
+    },
+    "response.phase": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "string"
+     ]
+    },
+    "response.text": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "string"
+     ]
+    },
+    "response.text_chars": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "number"
+     ]
+    },
+    "response.tool_calls": {
+     "n": 2,
+     "of": 2,
+     "types": [
+      "array"
      ]
     },
     "session_id": {

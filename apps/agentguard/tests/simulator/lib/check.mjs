@@ -176,6 +176,7 @@ function claude(session, bad, o) {
 function codex(session, bad, o) {
   const id = session[0].session_id;
   const requests = new Map(), tools = new Map(), turns = new Map(), subs = new Map();
+  const asked = new Map(), begun = new Map(); // tool call id -> the response that asked for it; agent -> the request it began last
   let start = null, compacting = null;
   for (const row of session) {
     const d = row.d, hook = row.hook_name, sub = d.agent_id || '';
@@ -207,18 +208,40 @@ function codex(session, bad, o) {
     if (hook === 'pre_model_request') {
       if (requests.has(request)) bad('pre_model_request: the same request and attempt twice');
       requests.set(request, row);
+      begun.set(sub, row);
       if (d.attempt_number > 1 && requests.get(`${sub}|${d.request_id}|${d.attempt_number - 1}`)?.status !== 'failed') bad('pre_model_request: a retry without a failed attempt before it');
     }
     if (hook === 'post_model_request') {
       paired(requests.get(request), 'pre_model_request');
-      if (requests.has(request)) requests.get(request).status = d.status;
+      if (requests.has(request)) { requests.get(request).status = d.status; requests.get(request).answer = row; }
       const u = d.token_usage;
       if ((d.status === 'failed') !== (u === null)) bad('post_model_request: token_usage must be null for a failed attempt and only then');
       if (u && u.total_tokens !== u.input_tokens + u.output_tokens) bad('post_model_request: total_tokens is not input + output');
       if (u && (u.cached_input_tokens > u.input_tokens || u.reasoning_output_tokens > u.output_tokens)) bad('post_model_request: cached or reasoning tokens exceed the count they are part of');
       if (d.status === 'failed' && !d.error) bad('post_model_request: a failed attempt without an error');
+      // Plugin 0.4.1: what the model answered, read from the rollout file.
+      const r = d.response;
+      if (d.status === 'failed' && (r !== undefined || d.request !== undefined)) bad('post_model_request: a failed attempt with a response or request settings');
+      if (d.request !== undefined && r === undefined) bad('post_model_request: request settings without a response');
+      if (d.request !== undefined && !Object.entries(d.request).every(([k, v]) => ['effort', 'summary'].includes(k) && typeof v === 'string' && v)) bad('post_model_request: request holds something else than a named effort or summary');
+      if (r !== undefined) {
+        const calls = r.tool_calls || [];
+        if (r.text !== undefined && r.text_chars < r.text.length) bad('post_model_request: response.text is longer than response.text_chars');
+        if (r.text !== undefined && r.text.length > 4000) bad('post_model_request: response.text is longer than the plugin sends');
+        if (![undefined, 'commentary', 'final_answer'].includes(r.phase)) bad(`post_model_request: unknown response.phase ${r.phase}`);
+        if (r.phase === 'final_answer' && calls.length) bad('post_model_request: a final answer that asks for tool calls');
+        if (r.phase === 'commentary' && !r.text_chars) bad('post_model_request: commentary without text');
+        for (const c of calls) {
+          if (asked.has(c.id)) bad('post_model_request: two responses ask for the same tool call');
+          asked.set(c.id, row);
+        }
+      }
     }
-    if (hook === 'pre_tool_use') { if (tools.has(d.tool_use_id)) bad('pre_tool_use: the same tool_use_id twice'); tools.set(d.tool_use_id, row); }
+    if (hook === 'pre_tool_use') {
+      if (tools.has(d.tool_use_id)) bad('pre_tool_use: the same tool_use_id twice');
+      tools.set(d.tool_use_id, row);
+      row.within = begun.get(sub); // the response row of this request can come after the tool hook, so the link is checked at the end
+    }
     if (hook === 'post_tool_use') {
       const opened = tools.get(d.tool_use_id);
       paired(opened, 'pre_tool_use');
@@ -229,6 +252,15 @@ function codex(session, bad, o) {
     if (hook === 'subagent_ended') { paired(subs.get(sub)?.row, 'subagent_start'); if (subs.has(sub)) subs.get(sub).ended = true; }
     if (hook === 'pre_compact') compacting = row;
     if (hook === 'post_compact') { paired(compacting, 'pre_compact'); compacting = null; }
+  }
+  // A tool call starts inside the request that asked for it: after its pre_model_request and before the next one of the agent.
+  // A function the model calls directly has the id the response names. A shell command has an id of its own, and its
+  // response asks for `exec`, the function the model runs commands with.
+  for (const [use, call] of tools) {
+    const by = asked.get(use), answer = call.within?.answer;
+    if (by && (by.d.agent_id || '') !== (call.d.agent_id || '')) bad('pre_tool_use: the call runs in another agent than the request that asked for it');
+    else if (by && by !== answer) bad('pre_tool_use: the call starts outside the request that asked for it');
+    if (!by && answer?.d.response && !(answer.d.response.tool_calls || []).some(c => c.name === 'exec')) bad('pre_tool_use: no response asked for this tool call');
   }
   if (!o.complete) return;
   for (const opened of tools.values()) if (!opened.done && turns.get(opened.d.turn_id)?.end === 'stop') bad('pre_tool_use: the turn ended normally and the call has no end');

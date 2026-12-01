@@ -54,7 +54,7 @@ export class Fleet {
     if (!s) {
       s = { id, agentType: '', agent: 'Agent', host: '', cwd: '', name: sessionName(id), model: '', provider: '',
         startTs: 0, firstTs: 0, lastTs: 0, ended: false, turnEnded: false, waiting: null,
-        open: new Map(), tools: [], llm: [], llmKey: new Map(), asked: new Map(), prompts: [], events: [], ticks: [], seen: new Set(), compactions: [], agg: new Map(),
+        open: new Map(), tools: [], llm: [], llmKey: new Map(), asked: new Map(), asks: new Map(), prompts: [], events: [], ticks: [], seen: new Set(), compactions: [], agg: new Map(),
         ctx: 0, ctxTs: 0, ctxLimit: 200000 };
       this.sessions.set(id, s);
     }
@@ -78,7 +78,9 @@ export class Fleet {
       // One model request. It counts as activity and says which tool calls the response asked for.
       // The state of the session is left alone: a Claude Code row lies in the past when it arrives.
       s.ticks.push(ts);
-      for (const id of idList(r.asked)) s.asked.set(id, llmKey(ts, r.side === 'true'));
+      const ids = idList(r.asked), k = llmKey(ts, r.side === 'true');
+      for (const id of ids) s.asked.set(id, k);
+      if (ids.length) s.asks.set(k, { ids, sub: r.sub_id || '' });
       return;
     }
     const sub = r.sub_id ? (r.sub_name || 'sub-agent') : '';
@@ -110,7 +112,7 @@ export class Fleet {
         const id = r.call_id || 'auto-' + (++this.auto);
         if (s.open.has(id)) break;
         const c = { id, callId: r.call_id || '', tool: r.tool_name || 'tool', arg: r.tool_arg || '', type: toolType(r.tool_name, r.tool_arg, s.agentType),
-          label: toolLabel(r.tool_name, r.tool_arg), start: ts, end: 0, ms: 0, ok: null, lost: false, sub };
+          label: toolLabel(r.tool_name, r.tool_arg), start: ts, end: 0, ms: 0, ok: null, lost: false, sub, subId: r.sub_id || '' };
         s.open.set(id, c); s.tools.push(c); s.ticks.push(ts); s.ended = false; s.turnEnded = false;
         s.waiting = isAskTool(c.tool) ? { ts, text: r.ask_text ? 'asked “' + short(r.ask_text, 80) + '”' : 'asked a question', call: id } : null;
         log('tool_invoke', c.label, { call: c });
@@ -121,7 +123,7 @@ export class Fleet {
         const ms = Number(r.tool_duration_ms) || 0;
         if (!c) { // the call started before the loaded range
           c = { id: r.call_id || 'auto-' + (++this.auto), callId: r.call_id || '', tool: r.tool_name || 'tool', arg: r.tool_arg || '', type: toolType(r.tool_name, r.tool_arg, s.agentType),
-            label: toolLabel(r.tool_name, r.tool_arg), start: ts - ms, end: 0, ms: 0, ok: null, lost: false, sub };
+            label: toolLabel(r.tool_name, r.tool_arg), start: ts - ms, end: 0, ms: 0, ok: null, lost: false, sub, subId: r.sub_id || '' };
           s.tools.push(c);
         }
         s.open.delete(c.id);
@@ -203,6 +205,7 @@ export class Fleet {
       s.llm = s.llm.filter(c => { if (c.ts >= cutoff) return true; s.llmKey.delete(c.key); return false; });
       s.ticks = s.ticks.filter(t => t >= cutoff);
       for (const [id, key] of s.asked) if (parseInt(key, 10) < cutoff) s.asked.delete(id);
+      for (const key of s.asks.keys()) if (parseInt(key, 10) < cutoff) s.asks.delete(key);
       for (const b of s.agg.keys()) if ((b + 1) * size <= cutoff) s.agg.delete(b);
     }
   }
@@ -285,6 +288,9 @@ export function turnsOf(s, now) {
  * Spans of one turn in time order: the prompt, LLM calls (by response time) and tool calls (by start).
  * A tool call whose LLM call is known (the response named its id) comes right after that LLM call,
  * with `parent` set to the id of its span; an LLM span lists the calls it asked for in `asks`.
+ * Codex names the model's call, and a shell command has an id of its own (the model calls `exec` with a script,
+ * which can run several commands). Such a call is linked by time (`byTime` on the span): to the last LLM call of
+ * the same agent that began before it, when that response asked for a call no tool call has the id of.
  * { kind: 'user'|'llm'|'tool', start, end, running, failed, label, ref, parent, asks }
  */
 export function spansOf(s, turn, now, last) {
@@ -292,9 +298,16 @@ export function spansOf(s, turn, now, last) {
   if (turn.prompt) out.push({ kind: 'user', id: 'u' + turn.start, start: turn.start, end: turn.start, label: short(turn.prompt.text, 200) || '(empty prompt)', ref: turn.prompt });
   for (const c of s.llm) if (inTurn(c.ts)) out.push({ kind: 'llm', id: 'l' + c.key, start: Math.max(turn.start, c.ts - c.ms), end: c.ts, label: (c.model || 'LLM call') + (c.side ? ' · sub-agent' : ''), ref: c });
   const llm = new Map(out.filter(x => x.kind === 'llm').map(x => [x.ref.key, x])); let linked = false;
+  // Codex LLM calls that asked for a call with an id no tool call has
+  const codex = s.agentType === 'codex', ran = codex ? new Set(s.tools.map(c => c.callId)) : null, open = [];
+  if (codex) for (const [key, a] of s.asks) { const span = llm.get(key); if (span && a.ids.some(id => !ran.has(id))) open.push({ span, sub: a.sub }); }
   for (const c of s.tools) if (inTurn(c.start)) {
     const sp = { kind: 'tool', id: 't' + c.id, start: c.start, end: c.end || now, running: !c.end, failed: c.ok === false, label: c.label, ref: c };
-    const by = llm.get(s.asked.get(c.callId));
+    let by = llm.get(s.asked.get(c.callId));
+    if (!by && codex) {
+      for (const x of open) if (x.sub === (c.subId || '') && x.span.start <= c.start && (!by || x.span.start > by.start)) by = x.span;
+      if (by) sp.byTime = true;
+    }
     if (by) { sp.parent = by.id; (by.asks ||= []).push(sp); linked = true; }
     out.push(sp);
   }

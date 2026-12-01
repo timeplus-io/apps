@@ -19,6 +19,8 @@ function range(r) {
 }
 const lit = s => "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
 
+/** `agentguard.response.tool_calls` of a Codex span: `[{id, name}]` as text. Empty on every other row. */
+const OTEL_CALLS = `json_extract_string(raw_event_data, 'agentguard.response.tool_calls')`;
 const EVENT_TYPES = `'session_start', 'session_end', 'user_input', 'llm_response', 'tool_invoke', 'tool_complete', 'notification', 'permission_request'`;
 const EVENT_COLS = `to_unix_timestamp64_milli(event_time) AS ts, event_type, agent_type, agent_id, session_id, tool_name, ` +
   `substring(${firstArg('tool_input')}, 1, 240) AS tool_arg, tool_success, tool_duration_ms, raw_hook_name, ` +
@@ -28,8 +30,9 @@ const EVENT_COLS = `to_unix_timestamp64_milli(event_time) AS ts, event_type, age
   `json_value(raw_event_data, '$.cwd') AS cwd, json_value(raw_event_data, '$.source') AS source, json_value(raw_event_data, '$.tool_use_id') AS call_id, ` +
   `if(json_value(raw_event_data, '$.agent_id') != '', json_value(raw_event_data, '$.agent_id'), json_extract_string(raw_event_data, 'agentguard.subagent.id')) AS sub_id, ` +
   `if(json_value(raw_event_data, '$.agent_type') != '', json_value(raw_event_data, '$.agent_type'), json_extract_string(raw_event_data, 'agentguard.subagent.type')) AS sub_name, ` +
-  // one model request: the ids of the tool calls its response asked for, as a JSON list, and whether a sub-agent made it
-  `if(event_type = 'llm_response', json_query(raw_event_data, '$.response.tool_calls[*].id'), '') AS asked, json_value(raw_event_data, '$.is_sidechain') AS side`;
+  // one model request: the ids of the tool calls its response asked for, as a JSON list, and whether a sub-agent made it.
+  // A Codex session on the OTel export has the list as a JSON string in one span attribute.
+  `if(event_type = 'llm_response', if(${OTEL_CALLS} != '', json_query(${OTEL_CALLS}, '$[*].id'), json_query(raw_event_data, '$.response.tool_calls[*].id')), '') AS asked, json_value(raw_event_data, '$.is_sidechain') AS side`;
 /** The newest `r.limit` rows of a bounded query, so a very busy range cannot fill the browser. */
 const newest = r => r.bounded && r.limit ? ` ORDER BY event_time DESC LIMIT ${Math.round(r.limit)}` : '';
 /** Rows whose own time is at or after `r.floor`: older ones are read as counts per bucket instead. */
@@ -119,11 +122,14 @@ export function detailSQL(db, session, span) {
 }
 
 /**
- * What the model answered in one LLM call (bounded): the `llm_call` row of the Claude Code plugin,
- * found by the session and the time of the response, which the metrics of the call carry as well.
- * Plugin 0.9.0 or later sends `response` and `request`; an older row has the stop reason only.
+ * What the model answered in one LLM call (bounded), found by the session and the time of the
+ * response, which the metrics of the call carry as well.
+ * - Claude Code: the `llm_call` row of the plugin. Plugin 0.9.0 or later sends `response` and
+ *   `request`; an older row has the stop reason only.
+ * - Codex: the `llm_response` row of its `post_model_request`, see codexLlmDetailSQL.
  */
-export function llmDetailSQL(db, session, c) {
+export function llmDetailSQL(db, session, c, agentType = 'claudecode') {
+  if (agentType === 'codex') return codexLlmDetailSQL(db, session, c);
   const j = (path, as) => `json_value(event_data, '$.${path}') AS ${as}`;
   return `SELECT ${j('stop_reason', 'stop_reason')}, ${j('message_id', 'message_id')}, substring(json_value(event_data, '$.response.text'), 1, 6000) AS text, ${j('response.text_chars', 'text_chars')}, ` +
     `json_query(event_data, '$.response.tool_calls[*].name') AS tool_names, json_query(event_data, '$.response.tool_calls[*].id') AS tool_ids, ` +
@@ -134,4 +140,23 @@ export function llmDetailSQL(db, session, c) {
     // the row is written when the turn ends, so it is never older than the response
     `WHERE hook_name = 'llm_call'${one(session)} AND _tp_time >= ${at(c.ts - 1000)} AND to_unix_timestamp64_milli(event_time) = ${Math.round(c.ts)} ` +
     `AND json_value(event_data, '$.is_sidechain') ${c.side ? '=' : '!='} 'true' LIMIT 1`;
+}
+
+/**
+ * The same for Codex (plugin 0.4.1 or later): the `llm_response` row a `post_model_request` gives in
+ * the CIM stream, which keeps what the plugin sent in `raw_event_data`. The `hooks` export nests it
+ * under `response` and `request`; the `otel` export has one span attribute each, as flat keys.
+ * A failed attempt, and a request the plugin did not find in the Codex session file, have neither.
+ */
+function codexLlmDetailSQL(db, session, c) {
+  const flat = key => `json_extract_string(raw_event_data, '${key}')`;
+  const v = (path, key) => `if(${flat(key)} != '', ${flat(key)}, json_value(raw_event_data, '$.${path}'))`;
+  const calls = field => `if(${OTEL_CALLS} != '', json_query(${OTEL_CALLS}, '$[*].${field}'), json_query(raw_event_data, '$.response.tool_calls[*].${field}'))`;
+  return `SELECT ${v('status', 'codex.request.status')} AS status, substring(${v('error', 'codex.request.error')}, 1, 400) AS error, ${v('attempt_number', 'codex.request.attempt')} AS attempt, ` +
+    `substring(${v('response.text', 'agentguard.response.text')}, 1, 6000) AS text, ${v('response.text_chars', 'agentguard.response.text_chars')} AS text_chars, ` +
+    `${calls('name')} AS tool_names, ${calls('id')} AS tool_ids, ${v('response.phase', 'agentguard.response.phase')} AS phase, ` +
+    `${v('request.effort', 'agentguard.request.effort')} AS effort, ${v('request.summary', 'agentguard.request.summary')} AS summary, ${v('agent_type', 'agentguard.subagent.type')} AS sub_name ` +
+    `FROM table(${ident(db, 'database')}.agentguard_cim_event) ` +
+    // the row is written as the request ends; a minute allows for a clock that differs from the server's
+    `WHERE event_type = 'llm_response' AND raw_hook_name = 'post_model_request'${one(session)} AND _tp_time >= ${at(c.ts - 60000)} AND to_unix_timestamp64_milli(event_time) = ${Math.round(c.ts)} LIMIT 1`;
 }
