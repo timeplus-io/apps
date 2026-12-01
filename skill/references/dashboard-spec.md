@@ -320,8 +320,8 @@ Time-series charts. Requires a datetime column for X, numeric column for Y.
     "gridlines": true,
     "unit": { "position": "left", "value": "" },
     "fractionDigits": 2,
-    "colors": ["#4E79A7", "#F28E2B", "#E15759", "#76B7B2", "#59A14F",
-                "#EDC948", "#B07AA1", "#FF9DA7", "#9C755F", "#BAB0AC"],
+    "colors": ["#ED64A6", "#F0BE3E", "#DA4B36", "#9A1563", "#FF4A71",
+                "#D12D50", "#8934D9", "#D53F8C", "#F7775A", "#8934D9"],
     "yTickLabel": { "maxChar": 25 }
   }
 }
@@ -369,8 +369,8 @@ Categorical charts. `bar` = horizontal bars, `column` = vertical bars.
     "gridlines": true,
     "unit": { "position": "left", "value": "" },
     "fractionDigits": 0,
-    "colors": ["#4E79A7", "#F28E2B", "#E15759", "#76B7B2", "#59A14F",
-                "#EDC948", "#B07AA1", "#FF9DA7", "#9C755F", "#BAB0AC"],
+    "colors": ["#ED64A6", "#F0BE3E", "#DA4B36", "#9A1563", "#FF4A71",
+                "#D12D50", "#8934D9", "#D53F8C", "#F7775A", "#8934D9"],
     "yTickLabel": { "maxChar": 25 },
     "xTickLabel": { "maxChar": 20 }
   }
@@ -586,7 +586,7 @@ Map scatter chart. Requires two numeric columns for longitude and latitude.
     "updateMode": "all",
     "updateKey": "",
     "visibleColumns": ["city", "category"],
-    "colors": ["#4E79A7", "#F28E2B", "#E15759"],
+    "colors": ["#ED64A6", "#F0BE3E", "#DA4B36"],
     "opacity": 0.8,
     "zoom": 4,
     "center": [20, 0],
@@ -792,7 +792,16 @@ Trace waterfall (Gantt): one horizontal bar per row, from a start to an end. An 
 
 ## Default Color Palette
 
-Use this 10-color categorical palette (Tableau 10, the same as d3's `schemeTableau10`). Each color has a different hue, so stacked series stay apart:
+Use this standard 10-color palette for consistency:
+
+```json
+"colors": [
+  "#ED64A6", "#F0BE3E", "#DA4B36", "#9A1563", "#FF4A71",
+  "#D12D50", "#8934D9", "#D53F8C", "#F7775A", "#8934D9"
+]
+```
+
+**Classic (Tableau 10)** is an alternative for charts with several series that must be told apart, such as stacked columns by tool or by rule. Its colors all have different hues, while most of the default's are pinks and reds:
 
 ```json
 "colors": [
@@ -804,7 +813,6 @@ Use this 10-color categorical palette (Tableau 10, the same as d3's `schemeTable
 - Series are colored in the order they first appear, so keep a chart to about 8 series (top N plus "other").
 - Ordered series such as p50 / p95 / p99 read better as one hue from light to dark: `["#9ECAE9", "#4E79A7", "#1F3A5F"]`.
 - Outcome series such as failed / blocked can use the warm colors: `["#E15759", "#F28E2B"]`.
-- Don't use the older pink "Dawn" palette (`#ED64A6`, `#F0BE3E`, `#DA4B36`, …): six of its ten colors are pinks and reds, and one is repeated.
 
 ---
 
@@ -873,8 +881,8 @@ GROUP BY repo ORDER BY cnt DESC LIMIT 5 BY emit_version()
         "yTickLabel": { "maxChar": 25 },
         "xTitle": "",
         "yTitle": "",
-        "colors": ["#4E79A7","#F28E2B","#E15759","#76B7B2","#59A14F",
-                   "#EDC948","#B07AA1","#FF9DA7","#9C755F","#BAB0AC"]
+        "colors": ["#ED64A6","#F0BE3E","#DA4B36","#9A1563","#FF4A71",
+                   "#D12D50","#8934D9","#D53F8C","#F7775A","#8934D9"]
       }
     }
   }
