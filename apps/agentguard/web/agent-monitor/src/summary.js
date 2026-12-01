@@ -117,6 +117,10 @@ export function createSummary(ui, cfg, deps) {
     const e = s && shown && shown.startsWith(s.id + '|') ? store.get(shown) : null;
     panel.hidden = !ok || !s || (!e && !ask);
     if (panel.hidden) return;
+    // a session summary opens under the header, above the session panel; a turn summary between that panel and the waterfall
+    const river = $('river'), kind = e ? e.kind : ask.kind;
+    if (kind === 'session') { if (panel.nextElementSibling !== river) river.before(panel); }
+    else if (panel.previousElementSibling !== river) river.after(panel);
     const model = (e ? e.model : status.model) || 'the model set up for Tabby';
     $('sm-ask').hidden = !ask || !!e; $('sm-body').hidden = !e; $('sm-foot').hidden = !e;
     for (const id of ['sm-stop', 'sm-again', 'sm-copy']) $(id).hidden = true;
