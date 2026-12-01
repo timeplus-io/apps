@@ -112,6 +112,13 @@ What to expect:
 
 Editing a dashboard: a column or bar chart with a series (`color`) must update by a key that is unique per row (`updateMode: "key"`, with `updateKey` naming a column made of x and series together), or it draws one series per bar and looks unstacked; the console's table shows the last `rowCount` rows of a result and opens at its last row, the controls of a row must fill it (a panel beside a narrower control row is lifted into it; a control can sit lower than the first row, as Turn does right above the steps panel it drives), and every control needs a default value. A selector takes its options from the first column of the query in its `viz_content`; the chosen text is put into the panel queries as it is, so the Session and Turn lists build each option without quote characters and the queries take the id as its last word. The two waterfalls are `grammar` charts: an interval mark with a start (`y`) and an end (`y1`) on a transposed coordinate, with the tooltip fields named in the spec. `make test` checks these.
 
+## Upgrading to 0.15.0
+
+0.15.0 adds an **AI summary** of a turn or of a whole session to the Agent Monitor ([#108](https://github.com/timeplus-io/apps/issues/108)). Only the Agent Monitor page changes: no stream or view changes.
+
+- The two buttons show on **Timeplus app server 3.5.5 or later** with the data agent (Tabby) turned on. On an older server, or with the agent turned off, they are not shown and the page works as before. With no chat model set up for Tabby they are disabled.
+- A summary sends the content of the turn or session to the model your administrator set up for Tabby. Nothing is sent until a viewer chooses it. See [AI summary](#ai-summary).
+
 ## Upgrading to 0.14.0
 
 0.14.0 shows what the model answered in each Codex LLM call ([#106](https://github.com/timeplus-io/apps/issues/106)), as 0.13.0 did for Claude Code. Only the Agent Monitor page changes: no view is dropped or created, and nothing stored is written again.
@@ -205,6 +212,22 @@ A live page for monitoring and tracing: one entry point shows what every agent i
 - **Turn waterfall**: one line per prompt, LLM call and tool call. A running call grows; a failed call is red. A tool call is indented under the LLM call that asked for it, when the agent reports which one that was. Three or more calls to the same tool in a row fold into one line (`Read ×3`); select it to unfold.
 - **Span detail**: the fields of the selected line. For a tool call the input and result are read when you select it. For an LLM call it is the response: its text (the plugin cuts it to 4,000 characters), the stop reason, the tool calls it asked for, the size of thinking and the request settings.
 
+### AI summary
+
+A long turn has hundreds of calls. **AI summary** on the turn waterfall asks the workspace's model what the selected turn did: what the user asked for, the main steps, what changed, what failed, and what a reviewer should look at. **AI summary of the session** in the page header does the same for the session, turn by turn. The answer streams into a panel above the waterfall, with **Stop**, **Regenerate**, **Copy** and **Close**.
+
+- **Requirements**: Timeplus app server 3.5.5 or later, the data agent (Tabby) turned on, and a chat model set up for it (**Settings** in the console). The buttons are hidden when the server has no completion endpoint or the agent is off, and disabled when no model is set up. Every signed-in user of the workspace can use them.
+- **What is sent**: the page builds a text from what it shows. For a turn: the user's prompt and the agent's reply (up to 4,000 characters each), one line per line of the waterfall (tool name and type, the first 240 characters of the command or file name, duration, failed or not; model, latency and tokens of an LLM call), and for up to 8 failed calls the first characters of their input and result. For a session: per turn, the prompt and the reply cut short, the number of LLM calls and of tool calls by type, and the calls that failed. Tool inputs and results of calls that succeeded are not sent.
+- **Where it goes**: to the model set up for Tabby, at the provider your administrator chose, through the app server (`POST /{workspace}/api/v1beta2/agent/complete`). The first time, and again when the model changes, the page says what will be sent, how much and to which model, and waits for **Send and summarize**. The app server logs who asked, the app, the model and the token counts, not the content.
+- **Nothing is stored**: the request is one model call with no conversation in Tabby. A summary is kept in the page's memory: opening the same turn's summary again shows the kept one, and a reload forgets them all.
+- **The model has no tools.** A session holds text the agent read from files, web pages and tool results, and some of it may try to instruct a model. The endpoint offers the model no tools and adds nothing of Tabby's, and the page sends the trace as data to describe. The worst such text can do is a wrong summary.
+- **Size**: at most 60,000 characters. A longer turn keeps its first and last steps and replaces the middle by counts per tool type; a longer session cuts the prompts and replies shorter, then leaves out its oldest turns. The panel says when something was left out. When the server still answers that the request is too large (an administrator lowered Tabby's token budget), the page sends half, twice at most.
+- **One at a time.** While a summary is being written the buttons are disabled: the answer holds one of the browser's connections, next to the three streaming queries of the trace.
+- **A running turn** can be summarized; the panel says at what time the trace was read and that the turn was still running.
+- **It can be wrong.** The model sees one line per call, not what a command printed or what a file contains. Check a step in the trace before you rely on a summary.
+
+Checked on a workspace with Claude Opus as Tabby's model, with real Claude Code sessions: a turn of 140 spans took about 10 seconds and 6,400 input tokens. Not checked with other models, with a model that answers through a tool-call format, or with a workspace where the token budget was lowered.
+
 ### Compact idle time
 
 Time is drawn to scale, so a session that worked for forty minutes in twenty hours would show its work as a few slivers. With **Compact idle time** ticked:
@@ -263,6 +286,10 @@ The monitor holds rows one by one only for about the last hour, which is what th
 | `src/scale.js` | Time axes and bucket strips with idle stretches cut (pure) |
 | `src/queries.js` | SQL of the three streams, of the counts per bucket and of the span detail |
 | `src/monitor.js`, `src/trace.js` | The two screens |
+| `src/summary.js` | AI summary: the two buttons, the panel and its states |
+| `src/digest.js` | The text sent to the model for a turn or a session, with the size limits, and the instruction (pure) |
+| `src/tabby.js` | Client of the app server's completion endpoint: status check, streamed answer |
+| `src/md.js` | Markdown of the answer to HTML, with everything escaped (pure) |
 | `src/dom.js`, `src/fmt.js` | DOM and formatting helpers |
 
 ## Agent Rooms 3D

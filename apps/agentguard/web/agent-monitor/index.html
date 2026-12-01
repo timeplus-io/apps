@@ -182,6 +182,18 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 #detail dt{font-family:var(--mono);color:var(--dim);overflow-wrap:anywhere}#detail dd{margin:0;color:var(--fgh);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 #detail pre{margin:0;background:var(--well);border:1px solid var(--line);border-radius:4px;padding:12px;font:400 12px/1.5 var(--mono);color:var(--fgh);white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}
 #detail code{font-family:var(--mono)}
+/* AI summary (#108) */
+.btn.ai svg{color:var(--acc2);flex:none}.btn.sm.ai{padding:0 10px}.btn.sm.p{padding:0 10px}
+.btn:disabled{opacity:.5;cursor:default}.btn:disabled:hover{border-color:var(--line3)}
+#summary{gap:14px}#summary .acts{display:flex;flex-wrap:wrap;gap:8px}
+#sm-ask{display:flex;flex-direction:column;gap:12px;max-width:760px}#sm-ask p{margin:0;font-size:14px;line-height:1.5;color:var(--fg2)}
+.md{max-width:820px;font-size:14px;line-height:1.55;color:var(--fgh);overflow-wrap:anywhere}.md.wait{color:var(--dim)}
+.md>*{margin:0 0 10px}.md>*:last-child{margin-bottom:0}.md h3{font-size:14px;font-weight:600;margin-top:14px}
+.md ul,.md ol{padding-left:22px}.md li{margin:2px 0}.md .in{display:inline-block;padding-left:16px}
+.md code{font:400 12px/1.5 var(--mono);background:var(--well);border:1px solid var(--line2);border-radius:3px;padding:0 4px}
+.md pre{background:var(--well);border:1px solid var(--line);border-radius:4px;padding:12px;font:400 12px/1.5 var(--mono);white-space:pre-wrap;max-height:320px;overflow:auto}
+.md hr{border:none;border-top:1px solid var(--line)}
+#sm-foot .bad{color:var(--err-fg);font-weight:600}
 @media (prefers-reduced-motion:reduce){.bub,.chev{transition:none}}
 </style>
 </head>
@@ -262,7 +274,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px"><h1 id="t-name"></h1><span class="nowline" id="t-now"></span></div>
       <div class="meta" id="t-meta"></div>
     </div>
-    <div style="display:flex;flex-wrap:wrap;gap:8px"><a class="btn" id="rooms">Open in Agent Rooms 3D</a></div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn ai" id="sum-session" type="button" hidden></button><a class="btn" id="rooms">Open in Agent Rooms 3D</a></div>
   </div>
   <section class="card" aria-labelledby="river-h">
     <div class="between">
@@ -282,9 +294,10 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
       </div>
     </div></div>
   </section>
+  <section class="card hot" id="summary" aria-labelledby="sm-h" hidden></section>
   <div class="row" style="align-items:flex-start">
     <section class="card" id="wf" aria-labelledby="wf-h">
-      <div class="col"><h2 id="wf-h" class="num"></h2><span class="sub" id="wf-sub"></span></div>
+      <div class="between" style="align-items:flex-start;flex-wrap:nowrap"><div class="col" style="flex:1"><h2 id="wf-h" class="num"></h2><span class="sub" id="wf-sub"></span></div><button class="btn sm ai" id="sum-turn" type="button" hidden></button></div>
       <div class="scroll"><div style="min-width:640px"><div class="wfh"><span>Span</span><div class="axis" id="wf-axis"></div></div><div class="rows"><div id="spans"></div><div id="wf-breaks" class="brks" aria-hidden="true"></div></div></div></div>
     </section>
     <section class="card hot" id="detail" aria-labelledby="sp-h"></section>

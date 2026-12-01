@@ -8,6 +8,7 @@ import { eventsSQL, metricsSQL, hooksSQL, detailSQL, llmDetailSQL, validSession,
 import { Fleet, byTime, BUCKETS } from './model.js';
 import { createMonitor } from './monitor.js';
 import { createTrace } from './trace.js';
+import { createSummary } from './summary.js';
 import { $, txt, html } from './dom.js';
 import { esc, clock, span, num } from './fmt.js';
 
@@ -36,7 +37,7 @@ const ui = {
 };
 
 let paused = false, now = Date.now();
-const monitor = createMonitor(ui), trace = createTrace(ui);
+const monitor = createMonitor(ui), trace = createTrace(ui), summary = createSummary(ui, cfg, { runQuery });
 
 // ---------- pipelines ----------
 // A pipeline first reads what is stored with bounded queries, applies it in time order (the state
@@ -144,6 +145,7 @@ function render() {
   if (ui.session) {
     ui.traceText = !validSession(ui.session) ? 'This is not a session id.' : tracePipe && tracePipe.settled ? `No events for this session in the last ${span(Math.max(SESSION_MS, ui.winMs))}.` : 'Loading session…';
     trace.render(s && s.firstTs ? s : null, now, cfg.db);
+    summary.render(s && s.firstTs ? s : null, now);
   } else if (fleetPipe && !fleetPipe.stopped) monitor.render(fleetPipe.fleet, now);
 }
 
@@ -156,7 +158,7 @@ function route() {
   const m = /^#s=(.+)$/.exec(location.hash), id = m ? decodeURIComponent(m[1]) : null;
   if (id === ui.session) return;
   if (tracePipe) { tracePipe.stop(); tracePipe = null; }
-  ui.session = id; ui.view = null; ui.turn = null; ui.spanKey = null; ui.openGroups = new Set(); details.clear();
+  ui.session = id; ui.view = null; ui.turn = null; ui.spanKey = null; ui.openGroups = new Set(); details.clear(); summary.reset();
   if (id) { ui.sel = id; if (fleetPipe) fleetPipe.stop(); if (validSession(id)) tracePipe = startTrace(id); window.scrollTo(0, 0); }
   else if (!fleetPipe || fleetPipe.stopped) fleetPipe = startFleet();
   render();
