@@ -3,7 +3,7 @@
     "package_format_version": 1,
     "id": "io.timeplus.agentguard",
     "name": "AgentGuard",
-    "version": "0.13.0",
+    "version": "0.15.0",
     "author": "Timeplus",
     "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJiZyIgeDE9IjAiIHkxPSIwIiB4Mj0iNDgiIHkyPSI0OCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiNENTNGOEMiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiM5RjJCQzAiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHJ4PSIxMSIgZmlsbD0idXJsKCNiZykiLz48cGF0aCBkPSJNMjQgMTEgTDM1IDE1LjUgVjI0IEMzNSAzMC41IDMwIDM2IDI0IDM4IEMxOCAzNiAxMyAzMC41IDEzIDI0IFYxNS41IFoiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PHBhdGggZD0iTTIxIDIwIEwxNy41IDI0LjUgTDIxIDI5IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PHBhdGggZD0iTTI3IDIwIEwzMC41IDI0LjUgTDI3IDI5IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PC9zdmc+",
     "description": "AgentGuard core telemetry pipeline for AI coding agents (Claude Code, Codex, OpenClaw, Hermes, OpenInference/OTLP), with two live pages: Agent Monitor (what every agent is doing now, with a trace of each session) and Agent Rooms 3D. Ingests OTLP traces/logs/metrics and agent hook events, normalizes them into a Common Information Model (agentguard_cim_event), computes per-call token/cost/latency metrics, and ships four Core Protection detection rules (prompt injection, DLP, privilege escalation, supply chain) that run from install. Eight dashboards cover the overview, sessions and activity, token usage, tool calls, a per-session trace, threats, usage by agent, and latency and errors. Agent Rooms 3D is an optional custom UI, shown on Timeplus app server 3.5.2 or later; older versions install the app without it. Pause a rule with:\n  SYSTEM PAUSE MATERIALIZED VIEW <db>.mv_rule_rp001;\n",
@@ -413,7 +413,7 @@
         "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJiZyIgeDE9IjAiIHkxPSIwIiB4Mj0iNDgiIHkyPSI0OCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiNENTNGOEMiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiM5RjJCQzAiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHJ4PSIxMSIgZmlsbD0idXJsKCNiZykiLz48ZyBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIj48cGF0aCBkPSJNMTIgMTdoN00yMyAxN2gxM00xMiAyNGgxMk0yOCAyNGg4TTEyIDMxaDRNMjAgMzFoMTAiLz48cGF0aCBkPSJNMzYgMTN2MjIiIHN0cm9rZS1kYXNoYXJyYXk9IjIgMyIvPjwvZz48L3N2Zz4="
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.14/agentguard.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.15/agentguard.tpapp"
   },
   {
     "package_format_version": 1,
@@ -660,7 +660,7 @@
         "description": "Cumulative PnL, Sharpe and hit rate \u2014 pick the alpha via the dropdown"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.14/alpha-101.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.15/alpha-101.tpapp"
   },
   {
     "package_format_version": 1,
@@ -826,7 +826,7 @@
         "description": "Realtime AWS spend by service, region, and creator"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.14/aws-cost.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.15/aws-cost.tpapp"
   },
   {
     "package_format_version": 1,
@@ -924,7 +924,7 @@
         "description": "Real-time post volume, engagement, language breakdown, and live feed"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.14/bluesky.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.15/bluesky.tpapp"
   },
   {
     "package_format_version": 1,
@@ -984,7 +984,7 @@
         "description": "Real-time complex event processing visualization"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.14/cep.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.15/cep.tpapp"
   },
   {
     "package_format_version": 1,
@@ -1202,7 +1202,7 @@
         "description": "Real-time spike ratio monitoring, baseline tables, and live traffic"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.14/cisco-asa-ddos.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.15/cisco-asa-ddos.tpapp"
   },
   {
     "package_format_version": 1,
@@ -1389,7 +1389,7 @@
         "name": "spending_alert"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.14/game-feature-pipeline.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.15/game-feature-pipeline.tpapp"
   },
   {
     "package_format_version": 1,
@@ -1471,7 +1471,7 @@
         "description": "Type an IP, see the city."
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.14/geo-ip-lookup.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.15/geo-ip-lookup.tpapp"
   },
   {
     "package_format_version": 1,
@@ -1522,7 +1522,7 @@
         "description": "Real-time view of GitHub public events"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.14/github.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.15/github.tpapp"
   },
   {
     "package_format_version": 1,
@@ -1663,7 +1663,7 @@
         "description": "Ask questions over live HN stories with vector search + LLM, plus embedding-pipeline health"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.14/hacker-news.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.15/hacker-news.tpapp"
   },
   {
     "package_format_version": 1,
@@ -1834,7 +1834,7 @@
         "description": "Real-time trading metrics \u2014 participation rate and P&L"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.14/invest-insights.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.15/invest-insights.tpapp"
   },
   {
     "package_format_version": 1,
@@ -1983,7 +1983,7 @@
         "description": "Real-time OHLC, returns, and RSI for Coinbase crypto pairs"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.14/market-data.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.15/market-data.tpapp"
   },
   {
     "package_format_version": 1,
@@ -2096,7 +2096,7 @@
         "description": "Findings (class 2001) \u2014 severity trends, malware, top finding titles"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.14/ocsf.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.15/ocsf.tpapp"
   },
   {
     "package_format_version": 1,
@@ -2174,6 +2174,6 @@
         "description": "Live map, speed analytics, and fleet KPIs"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.14/taxi-fleet.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.15/taxi-fleet.tpapp"
   }
 ]
