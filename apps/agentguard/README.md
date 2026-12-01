@@ -112,6 +112,16 @@ What to expect:
 
 Editing a dashboard: a column or bar chart with a series (`color`) must update by a key that is unique per row (`updateMode: "key"`, with `updateKey` naming a column made of x and series together), or it draws one series per bar and looks unstacked; the console's table shows the last `rowCount` rows of a result and opens at its last row, the controls of a row must fill it (a panel beside a narrower control row is lifted into it; a control can sit lower than the first row, as Turn does right above the steps panel it drives), and every control needs a default value. A selector takes its options from the first column of the query in its `viz_content`; the chosen text is put into the panel queries as it is, so the Session and Turn lists build each option without quote characters and the queries take the id as its last word. The two waterfalls are `grammar` charts: an interval mark with a start (`y`) and an end (`y1`) on a transposed coordinate, with the tooltip fields named in the spec. `make test` checks these.
 
+## Upgrading to 0.14.0
+
+0.14.0 shows what the model answered in each Codex LLM call ([#106](https://github.com/timeplus-io/apps/issues/106)), as 0.13.0 did for Claude Code. Only the Agent Monitor page changes: no view is dropped or created, and nothing stored is written again.
+
+- **Agent Monitor**: the span detail of a Codex LLM call shows the text of the response, its phase (`commentary` before a tool call, `final_answer`), the tool calls it asked for and the reasoning settings of the turn. A Codex tool call is drawn under the LLM call that asked for it: by its id for a function the model calls directly (`spawn_agent`, `wait_agent`), and by time for a shell command or a patch, which has an id of its own. A failed attempt is shown as failed, with its error.
+- It needs the **Codex plugin 0.4.1** or later (`pip install -U timeplus-agentguard-codex-plugin`), on either export path. With an older plugin the detail says that the response is not reported, and tool calls stay in time order. Plugin 0.4.0 sends the response only for a session that has already ended ([AgentGuard#335](https://github.com/timeplus-io/AgentGuard/issues/335)).
+- The plugin reads the response from the Codex session file. A failed attempt and a compaction request have none, and neither has a request sent when the file could not be read. Such a call says so in its detail, and no tool call is placed under it.
+- A deployment that sets `AGENTGUARD_LLM_CONTENT=false` sends no text, and the detail shows its length only.
+- Checked with four real sessions of Codex CLI 0.172.0 and plugin 0.4.1 on the hook-event path. See [Known limits](#known-limits) for what was not.
+
 ## Upgrading to 0.13.0
 
 0.13.0 puts Claude Code model requests in the CIM stream ([#80](https://github.com/timeplus-io/apps/issues/80)) and shows what the model answered in each LLM call ([#96](https://github.com/timeplus-io/apps/issues/96)).
@@ -212,8 +222,9 @@ Unticked, every axis is linear. In a running Claude Code turn the time the model
 |---|---|---|
 | Sessions, prompts, tool calls | `agentguard_cim_event` | `tool_invoke` opens a span and `tool_complete` closes it, matched by the tool use id. A failed call is `raw_hook_name = 'tool_call_failure'` or `tool_success = false` |
 | LLM calls, model, tokens | `agentguard_cim_metrics` | The `llm.*` rows of one call share `event_time`, which is the time of the response; the bar starts `llm.latency_ms` earlier |
-| Response of an LLM call | `agentguard_hook_events` | The `llm_call` row of the call (Claude Code plugin 0.9.0 or later), found by the session and the time of the response. Read when the call is selected |
-| LLM call of a tool call | `agentguard_cim_event` | The `llm_response` row of a model request lists the tool use ids its response asked for (`response.tool_calls` in `raw_event_data`) |
+| Response of an LLM call, Claude Code | `agentguard_hook_events` | The `llm_call` row of the call (Claude Code plugin 0.9.0 or later), found by the session and the time of the response. Read when the call is selected |
+| Response of an LLM call, Codex | `agentguard_cim_event` | The `llm_response` row of the call's `post_model_request` (Codex plugin 0.4.1 or later), found the same way. Its `raw_event_data` has `response` and `request` on the hook-event path, and the span attributes `agentguard.response.*` and `agentguard.request.*` on the OTel path |
+| LLM call of a tool call | `agentguard_cim_event` | The `llm_response` row of a model request lists the tool use ids its response asked for (`response.tool_calls` in `raw_event_data`; `agentguard.response.tool_calls` for Codex on the OTel path) |
 | New tokens | `agentguard_cim_metrics` | input + output + cache-write tokens; cache reads are left out |
 | Context window | `agentguard_cim_metrics` | Per call: input + cache-read + cache-write tokens (Codex: input tokens). The limit is not reported: 200k, then 1M once a call exceeded it, as in Agent Rooms |
 | Turn | `agentguard_cim_event` | One `user_input` to the next |
@@ -229,8 +240,11 @@ The monitor holds rows one by one only for about the last hour, which is what th
 ### Known limits
 
 - **Claude Code reports the LLM calls of a turn when the turn ends** (the plugin reads them from the transcript on Stop). Until then the LLM lanes, new tokens and the context window of a running turn are behind; "Thinking" and its timer are inferred from the events. Codex reports each call as it returns.
-- **The response of each LLM call needs the Claude Code plugin 0.9.0 or later.** With an older plugin, on Claude Code's OpenTelemetry path, and for Codex and the other agents (timeplus-io/AgentGuard#330), the span detail has the tokens and the latency only, and tool calls are not placed under an LLM call. The reply that ends a turn is shown with the prompt of the turn for every agent.
-- **A tool call is linked to its LLM call when the turn ends** for Claude Code, because that is when the rows of the model requests arrive. Until then the lines of a running turn are in time order. A session whose model requests were stored before the upgrade to 0.13.0 has the response in the span detail, and no links.
+- **The response of each LLM call needs the Claude Code plugin 0.9.0 or the Codex plugin 0.4.1, or later.** With an older plugin, on Claude Code's OpenTelemetry path, and for the other agents, the span detail has the tokens and the latency only, and tool calls are not placed under an LLM call.
+- **A Codex shell command is placed under an LLM call by time, not by id.** The model runs commands and patches through one function, `exec`, and the response names that call (`call_…`); each command it runs has a tool use id of its own (`exec-…`). The page places such a call under the last LLM call of the same agent that began before it, when that response asked for a call no tool call has the id of. Codex reports the end of a request and the start of its tool calls at about the same time, so this holds in the real sessions checked (Codex CLI 0.172.0, plugin 0.4.1, hook-event path, `codex exec`: shell commands, several commands in one response, a patch, a sub-agent). Not checked with a real session: the OTel path, a compaction, a failed request, a permission request, MCP tools, and the interactive Codex. Rows written as the plugin sends them cover both paths (`make test-codex-hooks`). Details: [`docs/cim-events.md`](docs/cim-events.md#the-response-of-a-codex-model-request).
+- **A Codex tool call can start a few milliseconds before its LLM call ends.** The two hooks run at about the same time, in no fixed order, so the bar of a tool call can begin just inside the bar of the LLM call above it.
+- **A Codex response has no stop reason and no size of thinking.** Its phase is shown instead of a stop reason; Codex stores reasoning encrypted. The name of a tool in `response.tool_calls` is the function the model called (`exec`), which differs from the tool name of the call (`Bash`, `apply_patch`). The reply that ends a turn is shown with the prompt of the turn for every agent.
+- **A tool call is linked to its LLM call when the turn ends** for Claude Code, because that is when the rows of the model requests arrive. Until then the lines of a running turn are in time order. For Codex the row of a request arrives as the request ends. A session whose model requests were stored before the upgrade to 0.13.0 has the response in the span detail, and no links.
 - **Thinking is reported by size only** (tokens and time). Claude Code does not store its text.
 - **A session is listed while it has events in the window**, and the 12 most recently active are shown. The figures "per minute" and the activity map always describe the last 60 seconds. A session longer than the loaded range starts at "Before the first prompt".
 - **Counts before the last hour are approximate in two places.** The tool type comes from the tool name alone, so a Codex shell command that only reads counts as Terminal there, not as Local file. The window's latency p50 is the median of the bucket medians, weighted by calls.
@@ -314,6 +328,7 @@ Codex sessions come from the [AgentGuard Codex plugin](https://github.com/timepl
 |---|---|---|
 | Plugin | 0.2.0 or later | 0.3.0 or later, `AGENTGUARD_CODEX_EXPORT=hooks` |
 | App | 0.5.0 or later | 0.6.0 or later |
+| What the model answered in each model request | plugin 0.4.1 or later; span attributes `agentguard.response.*`, `agentguard.request.*` | plugin 0.4.1 or later; `response` and `request` in `event_data` |
 | What is sent | one OTLP span per Codex hook, service name `codex` | one `agentguard_hook_events` row per Codex hook, `agent_type = 'codex'`, the hook payload in `event_data` |
 | Port on the Timeplus host | `otel_port` (4318) | 3218 (timeplusd ingest, the plugin's default) or 8000 (Timeplus REST API, `AGENTGUARD_INGEST_API=rest`) |
 | Lands in | `otel_traces` | `agentguard_hook_events` |

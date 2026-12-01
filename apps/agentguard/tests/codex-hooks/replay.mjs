@@ -1,11 +1,14 @@
 // Live check of the Codex hook-event path (timeplus-io/apps#71). Needs a Timeplus with this app installed.
 //
-// hook-rows.json is one Codex session as the AgentGuard Codex plugin 0.3.0 writes it with
+// hook-rows.json is one Codex session as the AgentGuard Codex plugin 0.4.1 writes it with
 // AGENTGUARD_CODEX_EXPORT=hooks: all 14 hooks, a failed and a retried model request, a skill read,
 // a plan, a permission request, one sub-agent, one compaction and an interrupted second turn.
+// Of its three completed model requests, two say what the model answered (`response`, `request`)
+// and the one of the sub-agent does not, as when the plugin finds no match in the Codex session file.
 // This script writes those rows to agentguard_hook_events under a new session id, waits for the
-// views, and checks the CIM rows, the metrics, the skill row, and the room Agent Rooms builds from
-// its own queries.
+// views, and checks the CIM rows, the metrics, the skill row, the room Agent Rooms builds from
+// its own queries, and what the Agent Monitor shows for each LLM call (timeplus-io/apps#106).
+// It then writes three spans as the plugin's `otel` export sends them and checks the same there.
 //
 //   TIMEPLUS_URL=http://localhost:8123 TIMEPLUS_USER=... TIMEPLUS_PASSWORD=... make test-codex-hooks
 //
@@ -14,6 +17,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { eventsSQL, metricsSQL, hooksSQL, skillsSQL } from '../../web/agent-rooms/src/queries.js';
 import { Store } from '../../web/agent-rooms/src/store.js';
+import * as monitor from '../../web/agent-monitor/src/queries.js';
+import { Fleet, byTime, turnsOf, spansOf } from '../../web/agent-monitor/src/model.js';
+import { llmResponse } from '../../web/agent-monitor/src/trace.js';
 
 const URL_ = (process.env.TIMEPLUS_URL || 'http://localhost:8123').replace(/\/$/, '');
 const DB = process.env.TIMEPLUS_DB || 'ag';
@@ -126,4 +132,59 @@ for (const want of ['Load skill: openai-docs', 'Asked permission: Bash make test
   assert.ok(log.includes(want), 'activity log has: ' + want);
 assert.ok(log.some(l => l.startsWith('Compacted ')), 'activity log has the compaction');
 
-console.log(`ok: Codex hook-event path, session ${SESSION}: ${cim.length} CIM rows, ${metrics.length} metric rows, ${skills.length} skill row, room checked`);
+// ---- Agent Monitor: the page's own queries, read as history, fed to its session model (#106) ----
+/** The LLM calls of a session as the trace view has them, each with the tool calls under it and the span detail of its response. */
+async function monitorCalls(session) {
+  const range = { from: Date.now() - 3600_000, session, bounded: true }, f = new Fleet();
+  (await rows(monitor.eventsSQL(DB, range))).map(r => ({ ...r, ts: Number(r.ts) })).sort(byTime).forEach(r => f.event(r));
+  (await rows(monitor.metricsSQL(DB, range))).forEach(r => f.metric(r));
+  const s = f.sessions.get(session), now = Date.now() + 5000, spans = turnsOf(s, now).flatMap((t, i, all) => spansOf(s, t, now, i === all.length - 1));
+  const calls = [];
+  for (const sp of spans.filter(x => x.kind === 'llm')) {
+    const detail = await rows(monitor.llmDetailSQL(DB, session, sp.ref, s.agentType));
+    calls.push({ asks: (sp.asks || []).map(x => x.ref.callId), ...llmResponse(sp.ref, s, { done: true, rows: detail }) });
+  }
+  return { s, calls, unlinked: spans.filter(x => x.kind === 'tool' && !x.parent).map(x => x.ref.callId) };
+}
+const field = (call, name) => (call.fields.find(x => x[0] === name) || [])[1];
+
+const hooksPath = await monitorCalls(SESSION);
+assert.equal(hooksPath.s.agentType, 'codex');
+// in time order: the failed attempt, its retry, the sub-agent's request (no response sent), the answer.
+// The retry asks for `exec` and `update_plan`: c2 has the id the response names, the shell commands c1 and c3 have ids of their own and are linked by time.
+assert.deepEqual(hooksPath.calls.map(c => c.asks), [[], ['c1', 'c2', 'c3'], [], []], 'a tool call is under the LLM call that asked for it');
+assert.deepEqual(hooksPath.unlinked, ['c4'], 'the call of the request without a response stays on its own');
+const [failed, retry, noMatch, answer] = hooksPath.calls;
+assert.match(failed.text, /^This attempt failed, so it has no response: /); assert.equal(failed.asked, null);
+assert.deepEqual([retry.text, retry.asked], ["I'll read the skill, then run the failing test.", 'exec   call_e1\nupdate_plan   c2']);
+assert.deepEqual(retry.fields, [['status', 'completed · attempt 2'], ['response.phase', 'commentary'], ['response.tool_calls', 'exec, update_plan'], ['response.text_chars', '47'], ['request', 'effort medium · summary auto']]);
+assert.match(noMatch.text, /Codex plugin older than 0\.4\.1, the request is a compaction/); assert.equal(field(noMatch, 'sub-agent'), 'explorer');
+assert.deepEqual([answer.text, answer.asked, field(answer, 'response.phase')], ['Fixed.', '(none)', 'final_answer']);
+
+// ---- the `otel` export: the same fields as span attributes, flat in raw_event_data ----
+const OTEL = SESSION + '-otel', t0 = Date.now() - 20_000, ns = ms => String(BigInt(Math.round(ms)) * 1000000n);
+const span = (name, start, end, attributes) => JSON.stringify({ trace_id: OTEL, span_id: name + start, span_name: name, service_name: 'codex',
+  resource_attributes: { 'agent.id': 'fixture-host', 'deployment.id': 'local' }, start_time_ns: ns(start), end_time_ns: ns(end),
+  span_attributes: { 'session.id': OTEL, 'run.id': 't1', 'agentguard.hook_name': name === 'tool' ? 'post_tool_use' : name, 'llm.model_name': 'gpt-5-codex', 'llm.provider': 'openai', ...attributes } });
+const request = { 'openinference.span.kind': 'LLM', 'codex.request.id': 'req_1', 'codex.request.kind': 'sampling' };
+await post(`INSERT INTO ${DB}.otel_traces (trace_id, span_id, span_name, service_name, resource_attributes, start_time_ns, end_time_ns, span_attributes) FORMAT JSONEachRow`, [
+  span('post_model_request', t0, t0 + 400, { ...request, 'codex.request.attempt': '1', 'codex.request.status': 'failed', 'codex.request.error': 'stream disconnected before completion' }),
+  span('post_model_request', t0 + 1000, t0 + 3000, { ...request, 'codex.request.attempt': '2', 'codex.request.status': 'completed',
+    'llm.token_count.prompt': '1200', 'llm.token_count.completion': '300', 'llm.token_count.total': '1500', 'llm.token_count.prompt_details.cache_read': '800',
+    'agentguard.response.text': 'Running the test.', 'agentguard.response.text_chars': '5200', 'agentguard.response.tool_calls': JSON.stringify([{ id: 'call_o1', name: 'exec' }]),
+    'agentguard.response.phase': 'commentary', 'agentguard.request.effort': 'high', 'agentguard.request.summary': 'none' }),
+  span('tool', t0 + 3100, t0 + 3900, { 'openinference.span.kind': 'TOOL', 'tool.name': 'Bash', 'tool.parameters': '{"command":"make test"}', tool_use_id: 'exec-o1', 'output.value': 'ok' }),
+].join('\n'));
+for (let i = 0; i < 40; i++) {
+  if (Number((await rows(`SELECT count() AS n FROM table(${DB}.agentguard_cim_metrics) WHERE session_id = '${OTEL}' AND metric_name = 'llm.call'`))[0].n) >= 2
+    && Number((await rows(`SELECT count() AS n FROM table(${DB}.agentguard_cim_event) WHERE session_id = '${OTEL}'`))[0].n) >= 6) break;
+  await new Promise(r => setTimeout(r, 500));
+}
+const otelPath = await monitorCalls(OTEL);
+assert.deepEqual([otelPath.calls.map(c => c.asks), otelPath.unlinked], [[[], ['exec-o1']], []], 'OTel export: the shell command is under the LLM call that began before it');
+assert.match(otelPath.calls[0].text, /^This attempt failed, so it has no response: stream disconnected/);
+assert.deepEqual([otelPath.calls[1].text, otelPath.calls[1].asked], ['Running the test.\n… 5,183 more characters', 'exec   call_o1']);
+assert.deepEqual(otelPath.calls[1].fields, [['status', 'completed · attempt 2'], ['response.phase', 'commentary'], ['response.tool_calls', 'exec'], ['response.text_chars', '5,200'], ['request', 'effort high · summary none']]);
+assert.deepEqual(await rows(`SELECT assistant_message FROM table(${DB}.agentguard_cim_event) WHERE session_id = '${OTEL}' AND assistant_message != ''`), [], 'the text of one response is not an assistant message');
+
+console.log(`ok: Codex hook-event path, session ${SESSION}: ${cim.length} CIM rows, ${metrics.length} metric rows, ${skills.length} skill row, room checked; Agent Monitor: ${hooksPath.calls.length} LLM calls on the hooks export and ${otelPath.calls.length} on the otel export`);

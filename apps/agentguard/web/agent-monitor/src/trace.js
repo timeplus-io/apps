@@ -16,31 +16,41 @@ export function pretty(text) {
 const cut = (text, total) => { const more = (Number(total) || 0) - String(text || '').length; return pretty(text) + (more > 0 ? `\n… ${num(more)} more characters` : ''); };
 const list = text => { try { const v = JSON.parse(text || '[]'); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } };
 
+/** Agents whose plugin says what the model answered in each call: Claude Code from plugin 0.9.0, Codex from 0.4.1. */
+export const reportsResponse = s => s.agentType === 'claudecode' || s.agentType === 'codex';
+/** Where the response of an LLM call is read from, for the line under the span detail. */
+export const responseSource = (s, db) => s.agentType === 'codex' ? `<code>post_model_request</code> row in <code>${esc(db)}.agentguard_cim_event</code>` : `<code>llm_call</code> row in <code>${esc(db)}.agentguard_hook_events</code>`;
+
 /**
- * What one LLM call answered, from its `llm_call` row (`d` as main.js loads it): extra fields, the
- * tool calls the response asked for and its text. Only the Claude Code plugin sends this, from 0.9.0.
+ * What one LLM call answered, from the row llmDetailSQL reads (`d` as main.js loads it): extra
+ * fields, the tool calls the response asked for and its text.
  * Without a response `asked` is null and `text` says why: the detail then has no boxes, and the reason is a note under the fields.
  */
 export function llmResponse(c, s, d) {
   const none = text => ({ fields: [], asked: null, text });
-  if (s.agentType !== 'claudecode') return none(`${s.agent || 'This agent'} does not report what the model answered in each call. The reply of the turn is shown with its prompt.`);
+  const codex = s.agentType === 'codex', NOT = 'What the model answered is not reported: ';
+  if (!reportsResponse(s)) return none(`${s.agent || 'This agent'} does not report what the model answered in each call. The reply of the turn is shown with its prompt.`);
   if (!d.done) return none('Loading…');
   if (d.error) return none('Could not load: ' + d.error);
   const r = (d.rows || [])[0];
-  if (!r) return none('What the model answered is not reported: this call has no llm_call row. The session reports through OpenTelemetry, or the row is no longer stored.');
-  const fields = [['stop_reason', r.stop_reason || '–']];
-  if (r.text_chars == null || r.text_chars === '') return { row: r, fields, asked: null, text: 'What the model answered is not reported: the row comes from a Claude Code plugin older than 0.9.0.' };
+  if (!r) return none(NOT + (codex ? 'this call has no post_model_request row. The row is no longer stored.' : 'this call has no llm_call row. The session reports through OpenTelemetry, or the row is no longer stored.'));
+  // Codex has no stop reason: the phase of the response stands in for it, further down.
+  const fields = codex ? [['status', (r.status || '–') + (Number(r.attempt) > 1 ? ` · attempt ${r.attempt}` : '')]].concat(r.sub_name ? [['sub-agent', r.sub_name]] : []) : [['stop_reason', r.stop_reason || '–']];
+  if (codex && r.status && r.status !== 'completed') return { row: r, fields, asked: null, text: `This attempt ${r.status === 'failed' ? 'failed' : 'was ' + r.status}, so it has no response` + (r.error ? ': ' + r.error : '') + '. When Codex sends the request again, that is the next LLM call.' };
+  if (r.text_chars == null || r.text_chars === '') return { row: r, fields, asked: null, text: NOT + (codex ? 'the row comes from a Codex plugin older than 0.4.1, the request is a compaction, or the plugin could not read the Codex session file.' : 'the row comes from a Claude Code plugin older than 0.9.0.') };
   const names = list(r.tool_names), ids = list(r.tool_ids), chars = Number(r.text_chars) || 0;
+  if (codex) fields.push(['response.phase', r.phase || '–']);
   fields.push(['response.tool_calls', names.length ? names.join(', ') : 'none'], ['response.text_chars', num(chars)]);
+  if (codex) { const set = [r.effort && 'effort ' + r.effort, r.summary && 'summary ' + r.summary].filter(Boolean); if (set.length) fields.push(['request', set.join(' · ')]); }
   if (r.thinking_tokens) fields.push(['response.thinking', `${num(r.thinking_tokens)} tokens` + (r.thinking_ms ? ' · ' + dur(r.thinking_ms) : '')]);
-  const req = [r.effort && 'effort ' + r.effort, r.thinking && 'thinking ' + r.thinking, r.max_tokens && 'max ' + num(r.max_tokens) + ' tokens'].filter(Boolean);
+  const req = codex ? [] : [r.effort && 'effort ' + r.effort, r.thinking && 'thinking ' + r.thinking, r.max_tokens && 'max ' + num(r.max_tokens) + ' tokens'].filter(Boolean);
   if (req.length) fields.push(['request', req.join(' · ')]);
   if (r.query_source) fields.push(['request.query_source', r.query_source]);
   if (r.write_1h || r.write_5m) fields.push(['cache write, 1 h / 5 min', `${num(r.write_1h)} / ${num(r.write_5m)}`]);
   if (r.message_id) fields.push(['message_id', r.message_id]);
   const more = chars - String(r.text).length;
   return { row: r, fields, asked: names.length ? names.map((n, i) => n + (ids[i] ? '   ' + ids[i] : '')).join('\n') : '(none)',
-    text: r.text ? r.text + (more > 0 ? `\n… ${num(more)} more characters` : '') : chars ? `Not sent: this deployment has AGENTGUARD_LLM_CONTENT=false. The response had ${num(chars)} characters of text.` : '(no text: the response is tool calls only)' };
+    text: r.text ? r.text + (more > 0 ? `\n… ${num(more)} more characters` : '') : chars ? `Not sent: this deployment has AGENTGUARD_LLM_CONTENT=false. The response had ${num(chars)} characters of text.` : names.length ? '(no text: the response is tool calls only)' : '(no text)' };
 }
 
 /** The detail panel's content for a waterfall row: { title, status, tone, fields, inLabel, input, outLabel, output }. */
@@ -59,8 +69,9 @@ export function detailOf(row, s, ctx) {
     inLabel: 'user_message', input: c.text || '(empty)',
     outLabel: c.reply ? 'assistant_message, at the end of the turn' : 'What followed', output: c.reply || (c.replyTs ? '(empty reply)' : `${lines} spans in this turn. The reply text arrives once, with llm_response at the end of the turn.`) };
   if (sp.kind === 'llm') {
-    const a = llmResponse(c, s, s.agentType === 'claudecode' ? load(c, 'llm') : {}), sub = (a.row || {}).sub_name;
-    return { title: 'LLM call · ' + (c.model || 'model not reported'), status: 'Completed · ' + (c.ms ? dur(c.ms) : 'latency not reported'), tone: '',
+    const a = llmResponse(c, s, reportsResponse(s) ? load(c, 'llm', s.agentType) : {}), sub = (a.row || {}).sub_name;
+    const st = (a.row || {}).status, ended = !st || st === 'completed' ? 'Completed' : st === 'failed' ? 'Failed' : st[0].toUpperCase() + st.slice(1); // a Codex attempt can fail or be cancelled
+    return { title: 'LLM call · ' + (c.model || 'model not reported'), status: ended + ' · ' + (c.ms ? dur(c.ms) : 'latency not reported'), tone: st === 'failed' ? 'bad' : '',
       fields: [['metric', 'llm.call'], ['tags.model', c.model || '–'], ['tags.provider', c.provider || '–'], ['event_time', clock(c.ts) + ' (response)'], ['llm.input_tokens', num(c.in)], ['llm.output_tokens', num(c.out)],
         ['llm.cache_read_tokens', num(c.cr)], ['llm.cache_write_tokens', num(c.cw)], ['llm.latency_ms', c.ms ? num(c.ms) : '–'], ['context used', num(contextOf(s, c))]].concat(c.side ? [['sub-agent', sub || 'yes']] : [], a.fields),
       ...(a.asked === null ? { inLabel: '', input: '', outLabel: '', output: '', note: a.text }
@@ -198,7 +209,7 @@ export function createTrace(ui) {
     const wbusy = spans.map(x => [x.start, x.end]); if (live && st.state === 'Thinking') wbusy.push([st.since, now]);
     const ws = timeScale(cur.start, t1, wbusy, ui.compact), rel = t => ws.pos(t);
     txt($('wf-h'), `${cur.n ? `Turn ${cur.n} of ${s.prompts.length}` : 'Before the first prompt'} · ${spans.length} spans in ${rows.length} lines · ${dur(span)}${live ? ' so far' : ''}`);
-    txt($('wf-sub'), (cur.prompt ? `User asked: “${short(cur.prompt.text, 220)}” ` : '') + 'Select a span to inspect it. A tool call is indented under the LLM call that asked for it, when the agent reports that. Three or more calls to the same tool in a row are folded into one line; select it to unfold.');
+    txt($('wf-sub'), (cur.prompt ? `User asked: “${short(cur.prompt.text, 220)}” ` : '') + 'Select a span to inspect it. A tool call is indented under the LLM call that asked for it, when the agent reports that.' + (s.agentType === 'codex' ? ' A Codex shell command has an id of its own, so it is placed by time: under the last LLM call of the same agent that began before it.' : '') + ' Three or more calls to the same tool in a row are folded into one line; select it to unfold.');
     const wa = $('wf-axis'); cls(wa, 'abs', ws.breaks.length > 0);
     html(wa, ws.breaks.length ? `<span>0</span>${cutLabels(ws)}<span class="n">${dur(span)}</span>` : [0, 0.25, 0.5, 0.75, 1].map(f => `<span>${f ? dur(span * f) : '0'}</span>`).join(''));
     html($('wf-breaks'), strips(ws));
@@ -235,7 +246,7 @@ export function createTrace(ui) {
     txt($('sp-h'), d.title); txt(P.status, d.status); P.status.className = 'status ' + d.tone;
     html(P.fields, d.fields.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join(''));
     txt(P.inl, d.inLabel); txt(P.in, d.input); txt(P.outl, d.outLabel); txt(P.out, d.output);
-    html(P.src, (d.note ? esc(d.note) + ' ' : '') + `Tool calls and prompts come from <code>${esc(db)}.agentguard_cim_event</code>; LLM calls come from <code>${esc(db)}.agentguard_cim_metrics</code>` + (d.note ? '.' : `, and what a call answered from its <code>llm_call</code> row in <code>${esc(db)}.agentguard_hook_events</code>.`));
+    html(P.src, (d.note ? esc(d.note) + ' ' : '') + `Tool calls and prompts come from <code>${esc(db)}.agentguard_cim_event</code>; LLM calls come from <code>${esc(db)}.agentguard_cim_metrics</code>` + (d.note ? '.' : `, and what a call answered from its ${responseSource(s, db)}.`));
   }
   return { render };
 }

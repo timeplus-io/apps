@@ -156,7 +156,7 @@ test('what an LLM call answered: text, tool calls, and what a row can lack', () 
   const old = of({ stop_reason: 'end_turn', message_id: 'm', text: '', text_chars: '', tool_names: '', tool_ids: '' });
   assert.match(old.text, /plugin older than 0\.9\.0/); assert.equal(old.asked, null); assert.deepEqual(old.fields, [['stop_reason', 'end_turn']]);
   assert.match(of(null).text, /no llm_call row/); assert.equal(llmResponse(c, s, { done: false }).text, 'Loading…'); assert.match(of(null, { error: 'boom' }).text, /Could not load: boom/);
-  assert.equal(llmResponse(c, { agentType: 'codex', agent: 'Codex' }, {}).text, 'Codex does not report what the model answered in each call. The reply of the turn is shown with its prompt.');
+  assert.equal(llmResponse(c, { agentType: 'openclaw', agent: 'OpenClaw' }, {}).text, 'OpenClaw does not report what the model answered in each call. The reply of the turn is shown with its prompt.');
   const sql = llmDetailSQL('ag', S, { ts: T + 0.4, side: true });
   assert.match(sql, /FROM table\(ag\.agentguard_hook_events\) WHERE hook_name = 'llm_call' AND session_id = 'sess-1' AND _tp_time >= to_datetime64\(1799999999\.000, 3, 'UTC'\) AND to_unix_timestamp64_milli\(event_time\) = 1800000000000 AND json_value\(event_data, '\$\.is_sidechain'\) = 'true' LIMIT 1$/);
   assert.match(llmDetailSQL('ag', S, { ts: T, side: false }), /is_sidechain'\) != 'true' LIMIT 1$/);
@@ -206,6 +206,63 @@ test('queries: a range that ends now, a resumed stream, one session', () => {
   assert.doesNotMatch(detailSQL('ag', 'abc', { tool: 'Bash', callId: '', start: T, end: 0 }), /tool_use_id/);
 });
 
+test('what a Codex LLM call answered (plugin 0.4.1), and the rows that have no response', () => {
+  const s = { agentType: 'codex', agent: 'Codex' }, c = { ts: T, side: false }, of = (row, extra) => llmResponse(c, s, { done: true, rows: row ? [row] : [], ...extra });
+  const full = { status: 'completed', error: '', attempt: '1', text: 'Running the tests.', text_chars: '18', tool_names: '["exec_command"]', tool_ids: '["call_1"]', phase: 'commentary', effort: 'medium', summary: 'auto', sub_name: '' };
+  const a = of(full);
+  assert.deepEqual([a.text, a.asked], ['Running the tests.', 'exec_command   call_1']);
+  // no stop reason, thinking size or message id: the phase stands where Claude Code has the stop reason
+  assert.deepEqual(a.fields, [['status', 'completed'], ['response.phase', 'commentary'], ['response.tool_calls', 'exec_command'], ['response.text_chars', '18'], ['request', 'effort medium · summary auto']]);
+  const last = of({ ...full, attempt: '2', text: 'Done.', text_chars: '5', tool_names: '', tool_ids: '', phase: 'final_answer', summary: '', sub_name: 'explorer' });
+  assert.deepEqual([last.asked, last.fields], ['(none)', [['status', 'completed · attempt 2'], ['sub-agent', 'explorer'], ['response.phase', 'final_answer'], ['response.tool_calls', 'none'], ['response.text_chars', '5'], ['request', 'effort medium']]]);
+  assert.deepEqual(of({ ...full, phase: '', effort: '', summary: '' }).fields.map(x => x.join('=')), ['status=completed', 'response.phase=–', 'response.tool_calls=exec_command', 'response.text_chars=18'], 'phase and settings are optional');
+  assert.match(of({ ...full, text: 'abc', text_chars: '9000' }).text, /^abc\n… 8,997 more characters$/);
+  assert.equal(of({ ...full, text: '', text_chars: '0' }).text, '(no text: the response is tool calls only)');
+  assert.equal(of({ ...full, text: '', text_chars: '0', tool_names: '', tool_ids: '' }).text, '(no text)');
+  assert.match(of({ ...full, text: '', text_chars: '812' }).text, /AGENTGUARD_LLM_CONTENT=false. The response had 812 characters/);
+  // a failed attempt, a row of an older plugin or one the plugin found no match for, and no row at all
+  const failed = of({ status: 'failed', error: 'stream disconnected before completion', attempt: '1', text: '', text_chars: '', tool_names: '', tool_ids: '' });
+  assert.equal(failed.text, 'This attempt failed, so it has no response: stream disconnected before completion. When Codex sends the request again, that is the next LLM call.');
+  assert.deepEqual([failed.asked, failed.fields], [null, [['status', 'failed']]]);
+  assert.match(of({ status: 'cancelled', error: '', text_chars: '' }).text, /^This attempt was cancelled, so it has no response\. /);
+  const old = of({ status: 'completed', error: '', attempt: '1', text: '', text_chars: '', tool_names: '', tool_ids: '' });
+  assert.match(old.text, /Codex plugin older than 0\.4\.1, the request is a compaction, or the plugin could not read the Codex session file/); assert.equal(old.asked, null);
+  assert.match(of(null).text, /no post_model_request row/); assert.equal(llmResponse(c, s, { done: false }).text, 'Loading…');
+  // the row is the llm_response of the request in the CIM stream; both exports are read
+  const sql = llmDetailSQL('ag', S, { ts: T + 0.4, side: false }, 'codex');
+  assert.match(sql, /FROM table\(ag\.agentguard_cim_event\) WHERE event_type = 'llm_response' AND raw_hook_name = 'post_model_request' AND session_id = 'sess-1' AND _tp_time >= to_datetime64\(1799999940\.000, 3, 'UTC'\) AND to_unix_timestamp64_milli\(event_time\) = 1800000000000 LIMIT 1$/);
+  for (const part of ["json_value(raw_event_data, '$.response.text')", "json_extract_string(raw_event_data, 'agentguard.response.text')", "json_query(raw_event_data, '$.response.tool_calls[*].name')",
+    "json_query(json_extract_string(raw_event_data, 'agentguard.response.tool_calls'), '$[*].id')", "json_extract_string(raw_event_data, 'codex.request.status')"]) assert.ok(sql.includes(part), part);
+  assert.throws(() => llmDetailSQL('ag', "x' OR 1=1", c, 'codex'));
+  // the events query reads the tool calls a response asked for from either export
+  const events = eventsSQL('ag', { from: T });
+  assert.ok(events.includes("json_query(raw_event_data, '$.response.tool_calls[*].id')") && events.includes("json_query(json_extract_string(raw_event_data, 'agentguard.response.tool_calls'), '$[*].id')"));
+});
+
+test('a Codex shell command comes under the LLM call of its agent that began before it', () => {
+  // As a real session with plugin 0.4.1 has it: the response names the model's call (`call_…`), a shell command has an id of its own
+  // (`exec-…`), one `exec` call runs several commands, a tool hook can come before the response row, and a sub-agent works in between.
+  const cx = { agent_type: 'codex' }, sub = { ...cx, sub_id: 'sub1', sub_name: 'worker' };
+  const resp = (dt, asked, more) => ev(dt, 'llm_response', { ...cx, raw_hook_name: 'post_model_request', assistant_message: '', asked: asked.length ? JSON.stringify(asked) : '', side: '', ...more });
+  const rows = [ev(0, 'user_input', { ...cx, user_message: 'go' }),
+    resp(2000, ['call_1']), call(1990, 'exec-a', 'Bash', 'wc -l x', cx), call(1990, 'exec-b', 'Bash', 'ls', cx), done(2100, 'exec-a', 'Bash', 100, cx), done(2100, 'exec-b', 'Bash', 100, cx), call(2200, 'exec-c', 'Bash', 'cat y', cx),
+    resp(4000, ['call_2']), call(4100, 'call_2', 'spawn_agent', 'count', cx), done(4200, 'call_2', 'spawn_agent', 100, cx),
+    resp(5000, ['call_3']), call(5050, 'call_3', 'wait_agent', '', cx),
+    resp(6000, ['call_s'], sub), call(6100, 'exec-s', 'Bash', 'wc -w x', sub), done(6200, 'exec-s', 'Bash', 100, sub), resp(7000, [], sub),
+    done(7100, 'call_3', 'wait_agent', 2050, cx), resp(8000, [])];
+  const m = (dt, ms) => llm(dt, { 'llm.latency_ms': ms }, { agent_type: 'codex', model: 'gpt-x' });
+  const f = fleet(rows, [m(2000, 1500), m(4000, 1500), m(5000, 900), m(6000, 800), m(7000, 700), m(8000, 800)]), s = f.sessions.get(S), now = T + 9000;
+  const spans = spansOf(s, turnsOf(s, now)[0], now, true), name = k => k.kind === 'llm' ? 'llm' + (k.ref.ts - T) : k.kind === 'tool' ? k.ref.callId : 'user';
+  assert.deepEqual(spans.map(k => name(k) + (k.parent ? ' < ' + name(spans.find(x => x.id === k.parent)) + (k.byTime ? ' by time' : '') : '')),
+    ['user', 'llm2000', 'exec-a < llm2000 by time', 'exec-b < llm2000 by time', 'exec-c < llm2000 by time', 'llm4000', 'call_2 < llm4000', 'llm5000', 'call_3 < llm5000',
+      'llm6000', 'exec-s < llm6000 by time', 'llm7000', 'llm8000']);
+  // without a response (plugin older than 0.4.1) nothing is linked, and another agent's sessions are not linked by time
+  const old = fleet(rows.map(r => ({ ...r, asked: '' })), [m(2000, 1500)]).sessions.get(S);
+  assert.ok(spansOf(old, turnsOf(old, now)[0], now, true).every(k => !k.parent));
+  const cc = fleet(rows.map(r => ({ ...r, agent_type: 'claudecode' })), [m(2000, 1500), m(6000, 800)]).sessions.get(S);
+  assert.deepEqual(spansOf(cc, turnsOf(cc, now)[0], now, true).filter(k => k.byTime), []);
+});
+
 test('span detail: tool, LLM call, prompt and folded group', () => {
   const f = fleet([ev(0, 'user_input', { user_message: 'go' }), call(1000, 'a', 'Bash', 'npm test'), done(3000, 'a', 'Bash', 2000, { raw_hook_name: 'tool_call_failure', tool_success: false }), call(4000, 'b', 'Bash', 'ls')], [llm(900, {})]);
   const s = f.sessions.get(S), now = T + 10000, spans = spansOf(s, turnsOf(s, now)[0], now, true);
@@ -217,6 +274,9 @@ test('span detail: tool, LLM call, prompt and folded group', () => {
   const running = d(spans[3]); assert.equal(running.status, 'Running · 0:06'); assert.equal(running.output, 'Waiting for the call to return…');
   assert.match(d(spans[1]).title, /^LLM call · claude-x/); assert.match(d(spans[1]).note, /has no llm_call row/); assert.deepEqual([d(spans[1]).inLabel, d(spans[1]).outLabel], ['', ''], 'no box for a response that was not reported');
   assert.equal(d(spans[0]).input, 'go');
+  // a Codex attempt that failed says so in the status line
+  const cx = { ...s, agentType: 'codex' }, attempt = status => detailOf({ key: spans[1].id, span: spans[1] }, cx, { ...ctx, load: () => ({ done: true, rows: [{ status, error: 'boom', text_chars: '' }] }) });
+  assert.deepEqual([attempt('failed').status.split(' · ')[0], attempt('failed').tone, attempt('completed').status.split(' · ')[0], attempt('completed').tone], ['Failed', 'bad', 'Completed', '']);
   const g = detailOf({ group: true, spans: [spans[2], spans[3]], all: [spans[2], spans[3]] }, s, ctx);
   assert.equal(g.title, 'Bash ×2'); assert.match(g.status, /1 failed/); assert.equal(g.input, 'npm test   (failed)\nls   (running)');
   assert.equal(pretty('not json'), 'not json');

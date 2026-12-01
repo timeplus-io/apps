@@ -164,6 +164,48 @@ test('the checks notice a row that differs from the recordings', () => {
   assert.match(logic(first(r => { r.text = 'longer than it says'; })), /response.text is longer/);
 });
 
+test('Codex: a model request says what the model answered, as plugin 0.4.1 sends it', () => {
+  const rows = many(CodexSession, { ...EVERY_BEAT, noResponse: 0.1 }, 60), posts = rows.filter(r => r.hook_name === 'post_model_request').map(r => r.event_data);
+  const done = posts.filter(d => d.status === 'completed'), answered = done.filter(d => d.response);
+  assert.ok(posts.filter(d => d.status === 'failed').every(d => d.response === undefined && d.request === undefined), 'a failed attempt has no response');
+  assert.ok(answered.length > done.length * 0.8 && answered.length < done.length, 'for some requests the plugin could not read the rollout file');
+  assert.ok(answered.every(d => ['high', 'medium', 'low'].includes(d.request.effort) && ['none', 'auto'].includes(d.request.summary)));
+  // the last response of a turn is the answer; one that asks for tool calls has text about one time in ten
+  const asking = answered.filter(d => d.response.tool_calls.length), talk = asking.filter(d => d.response.text_chars > 0);
+  assert.ok(answered.some(d => d.response.phase === 'final_answer' && d.response.text) && asking.every(d => d.response.phase !== 'final_answer'));
+  assert.ok(talk.length > 0 && talk.length < asking.length * 0.25 && talk.every(d => d.response.phase === 'commentary') && asking.every(d => d.response.text_chars > 0 || d.response.phase === undefined));
+  // A shell command or a patch runs through the model's `exec` call and has an id of its own; a function the model calls
+  // directly (the plan) has the id the response names. A tool hook can come just before the response row of its request.
+  const rows2 = many(CodexSession, { ...NO_BEAT, noResponse: 0 }, 20);
+  const starts = rows2.filter(r => r.hook_name === 'pre_tool_use'), calls = rows2.filter(r => r.hook_name === 'post_model_request').flatMap(r => r.event_data.response.tool_calls);
+  const named = new Set(calls.map(c => c.id)), viaExec = starts.filter(r => r.tool_name === 'Bash' || r.tool_name === 'apply_patch');
+  assert.ok(calls.length > 0 && calls.every(c => /^call_[0-9a-f]{32}$/.test(c.id)) && named.size === calls.length);
+  assert.ok(viaExec.length > 0 && viaExec.every(r => /^exec-[0-9a-f-]{36}$/.test(r.event_data.tool_use_id) && !named.has(r.event_data.tool_use_id)));
+  assert.ok(starts.length > viaExec.length && starts.filter(r => !viaExec.includes(r)).every(r => named.has(r.event_data.tool_use_id) && calls.find(c => c.id === r.event_data.tool_use_id).name === r.tool_name));
+  assert.ok(calls.some(c => c.name === 'exec') && calls.every(c => c.name !== 'Bash' && c.name !== 'apply_patch'), 'the response names the function, not the tool of the hook');
+  assert.ok(viaExec.length > calls.filter(c => c.name === 'exec').length, 'one exec call can run several commands');
+  const before = rows2.filter((r, i) => r.hook_name === 'pre_tool_use' && rows2.slice(i + 1).some(x => x.hook_name === 'post_model_request' && x.event_data.response.tool_calls.length && x.event_time - r.event_time >= 0 && x.event_time - r.event_time <= 45 && x.session_id === r.session_id));
+  assert.ok(before.length > 0, 'some tool hooks come before the response row of their request');
+
+  // the checks notice a response that does not fit its session
+  const base = session(CodexSession, 21, { ...NO_BEAT, noResponse: 0 });
+  const logic = changed => checkLogic(changed, { complete: true }).join(' | ');
+  assert.equal(logic(base), '');
+  const first = (pick, fn) => { let hit = false; return base.map(r => { if (hit || r.hook_name !== 'post_model_request' || !pick(r.event_data)) return r; hit = true; const c = structuredClone(r); fn(c.event_data); return c; }); };
+  const asks = d => d.response.tool_calls.length > 0;
+  assert.match(logic(first(asks, d => { d.response.tool_calls[0].name = 'other'; })), /no response asked for this tool call|starts outside the request/);
+  // a function called directly is found by its id
+  const direct = d => d.response && d.response.tool_calls.some(c => c.name !== 'exec');
+  const planned = [...Array(40).keys()].map(seed => session(CodexSession, seed, { ...NO_BEAT, noResponse: 0 })).find(rows => rows.some(r => r.hook_name === 'post_model_request' && direct(r.event_data)));
+  const renamed = planned.map(r => { if (r.hook_name !== 'post_model_request' || !direct(r.event_data)) return r; const c = structuredClone(r); c.event_data.response.tool_calls[0].id = 'call_none'; return c; });
+  assert.equal(logic(planned), ''); assert.match(logic(renamed), /no response asked for this tool call/);
+  assert.match(logic(first(asks, d => { d.response.phase = 'final_answer'; })), /a final answer that asks for tool calls/);
+  assert.match(logic(first(d => !asks(d), d => { d.response.text += '!'; })), /response.text is longer than response.text_chars/);
+  assert.match(logic(first(asks, d => { delete d.response; })), /request settings without a response/);
+  assert.match(logic(first(asks, d => { d.status = 'failed'; d.error = 'x'; d.token_usage = null; })), /a failed attempt with a response/);
+  assert.match(logic(first(asks, d => { d.request.max_tokens = 1; })), /request holds something else/);
+});
+
 test('a profile holds names, types and numbers, and nothing a session said', () => {
   for (const agent of ['claudecode', 'codex']) {
     const text = readFileSync(here(`./profile/${agent}.json`), 'utf8');

@@ -106,14 +106,14 @@ let fleetPipe = null, tracePipe = null;
 
 // ---------- span detail: the input and result of one tool call, or what one LLM call answered, fetched when it is selected ----------
 const details = new Map();
-function loadDetail(c, kind = 'tool') {
+function loadDetail(c, kind = 'tool', agentType = '') {
   const key = kind === 'llm' ? 'llm|' + c.key : c.id + '|' + (c.end ? 1 : 0); // a tool call is fetched again once it has returned
   let d = details.get(key);
   if (!d) {
     d = { rows: null, done: false, error: '' }; details.set(key, d);
     if (details.size > 300) details.delete(details.keys().next().value);
     const rows = [];
-    runQuery(cfg, (kind === 'llm' ? llmDetailSQL : detailSQL)(cfg.db, ui.session, c), { onRows: r => rows.push(...r) })
+    runQuery(cfg, kind === 'llm' ? llmDetailSQL(cfg.db, ui.session, c, agentType) : detailSQL(cfg.db, ui.session, c), { onRows: r => rows.push(...r) })
       .then(() => { d.rows = rows; d.done = true; }, e => { d.error = e.message; d.done = true; }).then(render);
   }
   return d;

@@ -44,6 +44,7 @@ export const DEFAULT_RATES = {
   threat: 0.03,       // per turn: content that matches a detection rule
   interrupt: 0.02,    // per turn: the user stops the agent
   apiError: 0.01,     // per turn: the model request fails
+  noResponse: 0.02,   // per Codex model request: the plugin could not read it from the rollout file, so the row has no `response`
 };
 
 const CAPS_MS = { tool: 90_000, llm: 120_000, idle: 15 * 60_000 };
