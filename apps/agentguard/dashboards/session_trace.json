@@ -190,16 +190,16 @@
         },
         "fractionDigits": 0,
         "colors": [
-          "#ED64A6",
-          "#F0BE3E",
-          "#DA4B36",
-          "#9A1563",
-          "#FF4A71",
-          "#D12D50",
-          "#8934D9",
-          "#D53F8C",
-          "#F7775A",
-          "#8934D9"
+          "#4E79A7",
+          "#F28E2B",
+          "#E15759",
+          "#76B7B2",
+          "#59A14F",
+          "#EDC948",
+          "#B07AA1",
+          "#FF9DA7",
+          "#9C755F",
+          "#BAB0AC"
         ],
         "yTickLabel": {
           "maxChar": 25
@@ -220,7 +220,7 @@
       "nextY": 18
     },
     "viz_type": "chart",
-    "viz_content": "SELECT tool_name, round(sum(tool_duration_ms) / 1000, 1) AS seconds, count() AS calls FROM table([[ .DB ]].agentguard_cim_event) WHERE session_id = (SELECT if(array_element(split_by_char(' ', '{{filter_session}}'), -1) IN ('', 'latest'), arg_max(session_id, event_time), array_element(split_by_char(' ', '{{filter_session}}'), -1)) FROM table([[ .DB ]].agentguard_cim_event) WHERE event_type IN ('user_input', 'tool_invoke')) AND event_type = 'tool_complete' GROUP BY tool_name ORDER BY seconds DESC LIMIT 15",
+    "viz_content": "SELECT * REPLACE (replace_regex(tool_name, '^mcp__(?:plugin_[^_]+_)?(.+?)__', '\\\\1 \u00b7 ') AS tool_name) FROM (SELECT tool_name, round(sum(tool_duration_ms) / 1000, 1) AS seconds, count() AS calls FROM table([[ .DB ]].agentguard_cim_event) WHERE session_id = (SELECT if(array_element(split_by_char(' ', '{{filter_session}}'), -1) IN ('', 'latest'), arg_max(session_id, event_time), array_element(split_by_char(' ', '{{filter_session}}'), -1)) FROM table([[ .DB ]].agentguard_cim_event) WHERE event_type IN ('user_input', 'tool_invoke')) AND event_type = 'tool_complete' GROUP BY tool_name ORDER BY seconds DESC LIMIT 15) ORDER BY seconds DESC",
     "viz_config": {
       "chartType": "bar",
       "config": {
@@ -242,16 +242,16 @@
         },
         "fractionDigits": 1,
         "colors": [
-          "#ED64A6",
-          "#F0BE3E",
-          "#DA4B36",
-          "#9A1563",
-          "#FF4A71",
-          "#D12D50",
-          "#8934D9",
-          "#D53F8C",
-          "#F7775A",
-          "#8934D9"
+          "#4E79A7",
+          "#F28E2B",
+          "#E15759",
+          "#76B7B2",
+          "#59A14F",
+          "#EDC948",
+          "#B07AA1",
+          "#FF9DA7",
+          "#9C755F",
+          "#BAB0AC"
         ],
         "yTickLabel": {
           "maxChar": 40

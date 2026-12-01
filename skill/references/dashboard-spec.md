@@ -320,8 +320,8 @@ Time-series charts. Requires a datetime column for X, numeric column for Y.
     "gridlines": true,
     "unit": { "position": "left", "value": "" },
     "fractionDigits": 2,
-    "colors": ["#ED64A6", "#F0BE3E", "#DA4B36", "#9A1563", "#FF4A71",
-                "#D12D50", "#8934D9", "#D53F8C", "#F7775A", "#8934D9"],
+    "colors": ["#4E79A7", "#F28E2B", "#E15759", "#76B7B2", "#59A14F",
+                "#EDC948", "#B07AA1", "#FF9DA7", "#9C755F", "#BAB0AC"],
     "yTickLabel": { "maxChar": 25 }
   }
 }
@@ -369,8 +369,8 @@ Categorical charts. `bar` = horizontal bars, `column` = vertical bars.
     "gridlines": true,
     "unit": { "position": "left", "value": "" },
     "fractionDigits": 0,
-    "colors": ["#ED64A6", "#F0BE3E", "#DA4B36", "#9A1563", "#FF4A71",
-                "#D12D50", "#8934D9", "#D53F8C", "#F7775A", "#8934D9"],
+    "colors": ["#4E79A7", "#F28E2B", "#E15759", "#76B7B2", "#59A14F",
+                "#EDC948", "#B07AA1", "#FF9DA7", "#9C755F", "#BAB0AC"],
     "yTickLabel": { "maxChar": 25 },
     "xTickLabel": { "maxChar": 20 }
   }
@@ -409,10 +409,10 @@ Categorical charts. `bar` = horizontal bars, `column` = vertical bars.
 >
 > A single-series chart (one row per x) is fine with `updateMode: "all"`. To check a multi-series chart, compare one bar with the query result: the bar's height must be the sum of that x value's rows.
 
-**Time on the x axis of a column chart.** Select the bucket as text, so the label is what you want and the order is the query's:
+**Time on the x axis of a column chart.** Select the bucket as a `datetime`, not as text. The chart then keeps empty periods as gaps, labels a few round times (`17:00`, `17:30`, with the date on the first label and where the day changes) and shows the full time in the tooltip. This needs a Timeplus Web build whose vistral includes the time-aware column axis (timeplus-io/vistral#72). Older builds print the raw timestamp on every bar, so on those, use `format_datetime(..., '%m-%d %H:%M')`.
 
 ```sql
-SELECT format_datetime(window_start, '%m-%d %H:%M') AS time, count() AS events
+SELECT window_start AS time, count() AS events
 FROM tumble(table([[ .DB ]].events), event_time, 5m)
 WHERE event_time > now() - {{filter_time_range}}
 GROUP BY window_start ORDER BY window_start
@@ -422,12 +422,14 @@ A fixed bucket gives too many bars on a long range (5 minutes over 7 days is 2,0
 
 ```sql
 -- step in seconds: the selected range divided by 60, at least 60
-format_datetime(to_datetime(int_div(to_unix_timestamp(event_time),
+to_datetime(int_div(to_unix_timestamp(event_time),
     greatest(60, int_div(date_diff('second', now() - {{filter_time_range}}, now()), 60)))
-  * greatest(60, int_div(date_diff('second', now() - {{filter_time_range}}, now()), 60))), '%m-%d %H:%M') AS time
+  * greatest(60, int_div(date_diff('second', now() - {{filter_time_range}}, now()), 60))) AS time
 ```
 
-Only buckets with at least one row are drawn; an empty period shows as missing bars, not as a gap.
+Empty buckets between the first and last bar keep their width, so a quiet hour shows as a gap.
+
+**Long category names.** Labels longer than `xTickLabel.maxChar` are cut in the middle. Names that share a long prefix (MCP tools such as `mcp__plugin_playwright_playwright__browser_evaluate`) are easier to read shortened in SQL: `replace_regex(tool_name, '^mcp__(?:plugin_[^_]+_)?(.+?)__', '\\1 · ')` gives `playwright · browser_evaluate`. Apply it in an outer query (`SELECT * REPLACE (… AS tool_name) FROM (…)`), because an alias named like the column would also change `WHERE` and `IN` filters inside.
 
 ---
 
@@ -584,7 +586,7 @@ Map scatter chart. Requires two numeric columns for longitude and latitude.
     "updateMode": "all",
     "updateKey": "",
     "visibleColumns": ["city", "category"],
-    "colors": ["#ED64A6", "#F0BE3E", "#DA4B36"],
+    "colors": ["#4E79A7", "#F28E2B", "#E15759"],
     "opacity": 0.8,
     "zoom": 4,
     "center": [20, 0],
@@ -790,14 +792,19 @@ Trace waterfall (Gantt): one horizontal bar per row, from a start to an end. An 
 
 ## Default Color Palette
 
-Use this standard 10-color palette for consistency:
+Use this 10-color categorical palette (Tableau 10, the same as d3's `schemeTableau10`). Each color has a different hue, so stacked series stay apart:
 
 ```json
 "colors": [
-  "#ED64A6", "#F0BE3E", "#DA4B36", "#9A1563", "#FF4A71",
-  "#D12D50", "#8934D9", "#D53F8C", "#F7775A", "#8934D9"
+  "#4E79A7", "#F28E2B", "#E15759", "#76B7B2", "#59A14F",
+  "#EDC948", "#B07AA1", "#FF9DA7", "#9C755F", "#BAB0AC"
 ]
 ```
+
+- Series are colored in the order they first appear, so keep a chart to about 8 series (top N plus "other").
+- Ordered series such as p50 / p95 / p99 read better as one hue from light to dark: `["#9ECAE9", "#4E79A7", "#1F3A5F"]`.
+- Outcome series such as failed / blocked can use the warm colors: `["#E15759", "#F28E2B"]`.
+- Don't use the older pink "Dawn" palette (`#ED64A6`, `#F0BE3E`, `#DA4B36`, …): six of its ten colors are pinks and reds, and one is repeated.
 
 ---
 
@@ -866,8 +873,8 @@ GROUP BY repo ORDER BY cnt DESC LIMIT 5 BY emit_version()
         "yTickLabel": { "maxChar": 25 },
         "xTitle": "",
         "yTitle": "",
-        "colors": ["#ED64A6","#F0BE3E","#DA4B36","#9A1563","#FF4A71",
-                   "#D12D50","#8934D9","#D53F8C","#F7775A","#8934D9"]
+        "colors": ["#4E79A7","#F28E2B","#E15759","#76B7B2","#59A14F",
+                   "#EDC948","#B07AA1","#FF9DA7","#9C755F","#BAB0AC"]
       }
     }
   }
@@ -893,7 +900,7 @@ GROUP BY repo ORDER BY cnt DESC LIMIT 5 BY emit_version()
 | Every panel says "No value assigned for variable(s)" | A control has an empty `defaultValue` (typically a text control) |
 | The user has to paste an id into a text control | Make it a selector with its options from a query — see "Options from a query" |
 | A table that always has one row (a summary of the selected item) | Use a `md` panel: the query returns the row, the `content` lays its columns out as text with `{{column}}`. Format dates and numbers in SQL |
-| Column chart x axis shows `2026-11-27T16:35:00Z` | Select the time bucket as text with `format_datetime` |
+| Column chart x axis shows `2026-11-27T16:35:00Z` on every bar | The console's vistral predates timeplus-io/vistral#72. Upgrade, or select the time bucket as text with `format_datetime` |
 | Line chart draws long diagonals between far-apart points | A line joins points across empty periods; use a column chart for counts on sparse data |
 | `Aggregate function any(col) is found in WHERE` | `any(col) AS col` plus a filter on `col`: the alias replaces the column in `WHERE`. Alias it under another name |
 | `Aggregate function min(x) is found inside another aggregate function` | `min(x) AS x` next to another aggregate of `x` in the same `SELECT`: the alias replaces the column there too. Aggregate under other names in an inner query and rename outside |
