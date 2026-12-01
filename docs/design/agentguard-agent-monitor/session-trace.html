@@ -44,11 +44,56 @@ Following live · {{ clock }}
 <span>Claude Code · claude-opus-4-5</span><span>gang@mbp-14</span><span>~/code/payments-api</span><span>started 20:07:12</span><span>14 turns · 48 tool calls · 52 LLM calls</span>
 </div>
 </div>
-<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+<span style="position: relative; display: inline-flex">
+<button type="button" onClick="{{ sesBtn.click }}" disabled="{{ sesBtn.disabled }}" title="{{ sesBtn.tip }}" style="display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 4px; border: 1px solid #B5B4B8; background: #FFFFFF; color: {{ sesBtn.fg }}; font: 600 14px/1 Inter, sans-serif; cursor: pointer; white-space: nowrap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"></path><path d="M18 14l1.2 2.8L22 18l-2.8 1.2L18 22l-1.2-2.8L14 18l2.8-1.2z"></path></svg>{{ sesBtn.label }}</button>
+<span style="position: absolute; top: 100%; right: 0; margin-top: 2px; white-space: nowrap; font-size: 11px; color: #514E58; font-variant-numeric: tabular-nums">{{ sesBtn.note }}</span>
+</span>
 <x-import component-from-global-scope="TimeplusDesignSystem_a03896.Button" variant="secondary">Open in Agent Rooms 3D</x-import>
 <x-import component-from-global-scope="TimeplusDesignSystem_a03896.Button" variant="secondary">Export trace</x-import>
 </div>
 </div>
+<section aria-label="{{ ss.title }}" style="display: {{ ss.blockD }}; flex-direction: column; gap: 12px; background: #FFFFFF; border: 1px solid #D53F8C; border-radius: 4px; padding: 20px 24px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px 24px">
+<div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #D53F8C">AI summary</span>
+<h2 style="margin: 0; font-size: 14px; font-weight: 600; color: #231F2B">{{ ss.title }}</h2>
+<span style="font-size: 12px; color: {{ ss.statusC }}; font-variant-numeric: tabular-nums">{{ ss.status }}</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button type="button" onClick="{{ ss.stop }}" style="display: {{ ss.stopD }}; align-items: center; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid #B5B4B8; background: #FFFFFF; color: #231F2B; font: 600 12px/1 Inter, sans-serif; cursor: pointer; white-space: nowrap">Stop</button>
+<button type="button" onClick="{{ ss.regen }}" style="display: {{ ss.doneD }}; align-items: center; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid #B5B4B8; background: #FFFFFF; color: #231F2B; font: 600 12px/1 Inter, sans-serif; cursor: pointer; white-space: nowrap">Regenerate</button>
+<button type="button" onClick="{{ ss.copy }}" style="display: {{ ss.doneD }}; align-items: center; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid #B5B4B8; background: #FFFFFF; color: #231F2B; font: 600 12px/1 Inter, sans-serif; cursor: pointer; white-space: nowrap">{{ ss.copyLabel }}</button>
+<button type="button" onClick="{{ ss.hide }}" style="display: {{ ss.hideD }}; align-items: center; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid #B5B4B8; background: #FFFFFF; color: #231F2B; font: 600 12px/1 Inter, sans-serif; cursor: pointer; white-space: nowrap">Hide</button>
+</div>
+</div>
+<div style="display: {{ ss.consentD }}; flex-direction: column; gap: 10px">
+<span style="font-weight: 600; color: #231F2B">This sends session content outside the workspace</span>
+<span style="font-size: 12px; color: #3A3741">The summary is written by the model configured for Tabby, <strong style="font-weight: 600">{{ ss.model }}</strong>. Nothing is sent until you choose to.</span>
+<dl style="margin: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px 12px; font-size: 12px; max-width: 720px">
+<sc-for list="{{ ss.sent }}" as="x" hint-placeholder-count="4">
+<dt style="color: #514E58">{{ x.k }}</dt>
+<dd style="margin: 0; color: #231F2B; font-variant-numeric: tabular-nums">{{ x.v }}</dd>
+</sc-for>
+</dl>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px">
+<button type="button" onClick="{{ ss.send }}" style="height: 32px; padding: 0 12px; border-radius: 4px; border: 1px solid #D53F8C; background: #D53F8C; color: #FFFFFF; font: 600 14px/1 Inter, sans-serif; cursor: pointer">Send and summarize</button>
+<button type="button" onClick="{{ ss.cancel }}" style="height: 32px; padding: 0 12px; border-radius: 4px; border: 1px solid #B5B4B8; background: #FFFFFF; color: #231F2B; font: 600 14px/1 Inter, sans-serif; cursor: pointer">Cancel</button>
+<span style="font-size: 12px; color: #514E58">Shown the first time only. After that, the button says how much it will send.</span>
+</div>
+</div>
+<div aria-live="polite" style="display: {{ ss.bodyD }}; column-width: 340px; column-gap: 32px">
+<sc-for list="{{ ss.secs }}" as="c" hint-placeholder-count="6">
+<div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; break-inside: avoid; margin-bottom: 12px">
+<h3 style="margin: 0; font-size: 12px; font-weight: 600; color: #3A3741">{{ c.h }}</h3>
+<sc-for list="{{ c.lines }}" as="ln" hint-placeholder-count="2">
+<div style="display: grid; grid-template-columns: {{ c.cols }}; gap: {{ c.gap }}; color: #231F2B"><span style="color: #514E58; font-variant-numeric: tabular-nums">{{ ln.b }}</span><span style="overflow-wrap: anywhere">{{ ln.t }}<span aria-hidden="true" style="display: {{ ln.caretD }}; width: 7px; height: 14px; margin-left: 2px; vertical-align: -2px; background: #D53F8C"></span></span></div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+<p style="display: {{ ss.footD }}; margin: 0; font-size: 12px; color: #514E58; font-variant-numeric: tabular-nums">{{ ss.foot }}</p>
+</section>
 <section aria-labelledby="river-h" style="background: #FFFFFF; border: 1px solid #DAD9DB; border-radius: 4px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; align-items: flex-end">
 <div style="display: flex; flex-direction: column; gap: 2px">
@@ -108,10 +153,57 @@ Following live · {{ clock }}
 </section>
 <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
 <section aria-labelledby="wf-h" style="flex: 999 1 720px; min-width: 0; background: #FFFFFF; border: 1px solid #DAD9DB; border-radius: 4px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
-<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px 24px">
+<div style="display: flex; flex-direction: column; gap: 2px; flex: 1 1 420px; min-width: 0">
 <h2 id="wf-h" style="margin: 0; font-size: 14px; font-weight: 600; color: #231F2B; font-variant-numeric: tabular-nums">{{ wfTitle }}</h2>
 <span style="font-size: 12px; color: #514E58">User asked: “{{ wfPrompt }}” Select a span to inspect it. Three or more calls to the same tool in a row are folded into one line; select it to unfold.</span>
 </div>
+<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px">
+<button type="button" onClick="{{ turnBtn.click }}" disabled="{{ turnBtn.disabled }}" title="{{ turnBtn.tip }}" style="display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid #B5B4B8; background: #FFFFFF; color: {{ turnBtn.fg }}; font: 600 12px/1 Inter, sans-serif; cursor: pointer; white-space: nowrap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"></path><path d="M18 14l1.2 2.8L22 18l-2.8 1.2L18 22l-1.2-2.8L14 18l2.8-1.2z"></path></svg>{{ turnBtn.label }}</button>
+<span style="font-size: 11px; color: #514E58; font-variant-numeric: tabular-nums">{{ turnBtn.note }}</span>
+</div>
+</div>
+<section aria-label="{{ ts.title }}" style="display: {{ ts.blockD }}; flex-direction: column; gap: 12px; background: #F7F6F6; border-left: 3px solid #D53F8C; border-radius: 0 4px 4px 0; padding: 14px 16px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px 24px">
+<div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #D53F8C">AI summary</span>
+<h2 style="margin: 0; font-size: 14px; font-weight: 600; color: #231F2B">{{ ts.title }}</h2>
+<span style="font-size: 12px; color: {{ ts.statusC }}; font-variant-numeric: tabular-nums">{{ ts.status }}</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button type="button" onClick="{{ ts.stop }}" style="display: {{ ts.stopD }}; align-items: center; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid #B5B4B8; background: #FFFFFF; color: #231F2B; font: 600 12px/1 Inter, sans-serif; cursor: pointer; white-space: nowrap">Stop</button>
+<button type="button" onClick="{{ ts.regen }}" style="display: {{ ts.doneD }}; align-items: center; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid #B5B4B8; background: #FFFFFF; color: #231F2B; font: 600 12px/1 Inter, sans-serif; cursor: pointer; white-space: nowrap">Regenerate</button>
+<button type="button" onClick="{{ ts.copy }}" style="display: {{ ts.doneD }}; align-items: center; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid #B5B4B8; background: #FFFFFF; color: #231F2B; font: 600 12px/1 Inter, sans-serif; cursor: pointer; white-space: nowrap">{{ ts.copyLabel }}</button>
+<button type="button" onClick="{{ ts.hide }}" style="display: {{ ts.hideD }}; align-items: center; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid #B5B4B8; background: #FFFFFF; color: #231F2B; font: 600 12px/1 Inter, sans-serif; cursor: pointer; white-space: nowrap">Hide</button>
+</div>
+</div>
+<div style="display: {{ ts.consentD }}; flex-direction: column; gap: 10px">
+<span style="font-weight: 600; color: #231F2B">This sends session content outside the workspace</span>
+<span style="font-size: 12px; color: #3A3741">The summary is written by the model configured for Tabby, <strong style="font-weight: 600">{{ ts.model }}</strong>. Nothing is sent until you choose to.</span>
+<dl style="margin: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px 12px; font-size: 12px; max-width: 720px">
+<sc-for list="{{ ts.sent }}" as="x" hint-placeholder-count="4">
+<dt style="color: #514E58">{{ x.k }}</dt>
+<dd style="margin: 0; color: #231F2B; font-variant-numeric: tabular-nums">{{ x.v }}</dd>
+</sc-for>
+</dl>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px">
+<button type="button" onClick="{{ ts.send }}" style="height: 32px; padding: 0 12px; border-radius: 4px; border: 1px solid #D53F8C; background: #D53F8C; color: #FFFFFF; font: 600 14px/1 Inter, sans-serif; cursor: pointer">Send and summarize</button>
+<button type="button" onClick="{{ ts.cancel }}" style="height: 32px; padding: 0 12px; border-radius: 4px; border: 1px solid #B5B4B8; background: #FFFFFF; color: #231F2B; font: 600 14px/1 Inter, sans-serif; cursor: pointer">Cancel</button>
+<span style="font-size: 12px; color: #514E58">Shown the first time only. After that, the button says how much it will send.</span>
+</div>
+</div>
+<div aria-live="polite" style="display: {{ ts.bodyD }}; column-width: 340px; column-gap: 32px">
+<sc-for list="{{ ts.secs }}" as="c" hint-placeholder-count="6">
+<div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; break-inside: avoid; margin-bottom: 12px">
+<h3 style="margin: 0; font-size: 12px; font-weight: 600; color: #3A3741">{{ c.h }}</h3>
+<sc-for list="{{ c.lines }}" as="ln" hint-placeholder-count="2">
+<div style="display: grid; grid-template-columns: {{ c.cols }}; gap: {{ c.gap }}; color: #231F2B"><span style="color: #514E58; font-variant-numeric: tabular-nums">{{ ln.b }}</span><span style="overflow-wrap: anywhere">{{ ln.t }}<span aria-hidden="true" style="display: {{ ln.caretD }}; width: 7px; height: 14px; margin-left: 2px; vertical-align: -2px; background: #D53F8C"></span></span></div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+<p style="display: {{ ts.footD }}; margin: 0; font-size: 12px; color: #514E58; font-variant-numeric: tabular-nums">{{ ts.foot }}</p>
+</section>
 <div style="overflow-x: auto">
 <div style="min-width: 640px">
 <div style="display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 12px; font-size: 12px; color: #514E58; padding: 0 8px 4px; border-bottom: 1px solid #DAD9DB">
@@ -138,9 +230,9 @@ Following live · {{ clock }}
 </div>
 </div>
 </section>
-<section aria-labelledby="sp-h" style="flex: 1 1 380px; min-width: 0; background: #FFFFFF; border: 1px solid #D53F8C; border-radius: 4px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+<section aria-labelledby="sp-h" style="flex: 1 1 380px; min-width: 0; background: #FFFFFF; border: 1px solid #DAD9DB; border-radius: 4px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
 <div style="display: flex; flex-direction: column; gap: 4px">
-<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #D53F8C">Span detail</span>
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #514E58">Span detail · turn {{ selTurn }}</span>
 <h2 id="sp-h" style="margin: 0; font-size: 18px; font-weight: 600; color: #231F2B; overflow-wrap: anywhere">{{ d.title }}</h2>
 <span style="font-size: 12px; color: {{ d.statusC }}; font-weight: 600; font-variant-numeric: tabular-nums">{{ d.status }}</span>
 </div>
@@ -169,8 +261,16 @@ class Component extends DCLogic {
   componentDidMount() {
     var self = this;
     this._timer = setInterval(function () { self.setState({ tick: ((self.state && self.state.tick) || 0) + 1 }); }, 1000);
+    // the mock "stream": reveals the summary a few characters at a time while one is being written
+    this._stream = setInterval(function () {
+      var st = self.state || {}, k = st.busy; if (!k) return;
+      var all = {}, x; for (x in (st.sums || {})) all[x] = st.sums[x];
+      var c = {}; for (x in all[k]) c[x] = all[k][x];
+      c.n += 14; if (c.n >= c.len) { c.n = c.len; c.status = 'done'; }
+      all[k] = c; self.setState({ sums: all, busy: c.status === 'done' ? null : k });
+    }, 70);
   }
-  componentWillUnmount() { clearInterval(this._timer); }
+  componentWillUnmount() { clearInterval(this._timer); clearInterval(this._stream); }
   renderVals() {
     var self = this, st = this.state || {};
     var tick = st.tick || 0, sel = st.turn || 14;
@@ -332,12 +432,95 @@ class Component extends DCLogic {
       base.pick = function () { self.setState({ spanKey: rw.key, spanTurn: sel }); };
       return base;
     });
+    // ---- AI summary: digest size, mock summaries, panel state
+    var MODEL = 'claude-sonnet-4-5', sums = st.sums || {}, busy = st.busy || null;
+    function num(v) { return Math.round(v).toLocaleString('en-US'); }
+    function digestOf(tn) { var c = 420 + prompts[tn.n - 1].length; foldCount(tn).forEach(function (l) { c += 46 + l; }); return c; }
+    function foldCount(tn) { var out = [], run = 0, last = null; tn.marks.forEach(function (k) { var t = k.fam + tname(k); if (isTool(k) && t === last) { run++; if (run >= 3) return; } else { run = 1; last = isTool(k) ? t : last; } out.push(Math.min(60, k.label.length)); }); return out; }
+    var turnChars = digestOf(cur), sesChars = turns.length * 520 + 300;
+    function uniq(a) { return a.filter(function (v, i) { return a.indexOf(v) === i; }); }
+    function turnSummary(tn) {
+      if (tn.n === 14) return [
+        ['Goal', ['Run the full test suite once more and fix anything that fails.']],
+        ['What the agent did', ['Ran npm test: 1 of 38 tests failed, "rejects an expired signature".', 'Read the failing test, src/lib/verify.ts and src/api/webhook.ts.', 'Edited src/lib/verify.ts.', 'Is rerunning npm test -- webhook. That call has not returned yet.'], true],
+        ['What it changed', ['src/lib/verify.ts, one edit. No other file was written.']],
+        ['Failures and retries', ['npm test exited with code 1. One retry, still running.']],
+        ['Anything risky', ['Nothing found: all commands ran inside the project, no network access, no permission request.']],
+        ['Outcome', ['Not finished. The fix is not confirmed until the rerun returns.']]
+      ];
+      var tools = tn.marks.filter(isTool), by = {}, order = [];
+      tools.forEach(function (k) { var t = tname(k); if (!by[t]) { by[t] = 0; order.push(t); } by[t]++; });
+      var changed = uniq(tools.filter(function (k) { return /^(Edit|Write)$/.test(tname(k)); }).map(function (k) { return k.label.slice(tname(k).length + 1); }));
+      var failed = tools.filter(function (k) { return k.failed; }), net = uniq(tools.filter(function (k) { return k.fam === 'Search' || k.fam === 'MCP'; }).map(function (k) { return k.label; }));
+      var sub = tools.filter(function (k) { return k.fam === 'Sub-agent'; }).length;
+      return [
+        ['Goal', [prompts[tn.n - 1]]],
+        ['What the agent did', [order.map(function (t) { return t + ' ×' + by[t]; }).join(', ') + ', across ' + tn.marks.filter(function (k) { return k.fam === 'LLM'; }).length + ' LLM calls.'].concat(sub ? ['Handed the review to a sub-agent, code-reviewer.'] : []), true],
+        ['What it changed', [changed.length ? changed.join(', ') + '.' : 'No file was written in this turn.']],
+        ['Failures and retries', [failed.length ? failed.length + ' failed: ' + uniq(failed.map(function (k) { return k.label; })).join(', ') + '.' : 'None.']],
+        ['Anything risky', [net.length ? 'Reached outside the project: ' + net.join(', ') + '.' : 'Nothing found: no network access, no permission request.']],
+        ['Outcome', ['The turn ended after ' + fmt(tn.act - tn.s) + ' and the user sent the next prompt.']]
+      ];
+    }
+    var nFailAll = 0; turns.forEach(function (tn) { tn.marks.forEach(function (k) { if (k.failed) nFailAll++; }); });
+    var sesSummary = [
+      ['Goal', ['Harden webhook signature checking in payments-api: test it, refactor it, get it reviewed and merged.']],
+      ['What the agent did', ['Turns 1 to 4: read the webhook handler, added an expired-signature test, and replaced a sleep with the fake clock after the test failed on CI.', 'Turns 5 to 7: moved verifySignature into its own module, fixed lint, and matched the tolerance window to the Stripe docs.', 'Turns 8 to 10: opened a draft PR, had a code-reviewer sub-agent read the diff, and applied its two comments.', 'Turns 11 to 13: summarized the work, updated the README, and bumped the Stripe SDK.', 'Turn 14, running: the full test suite failed once; a fix is being tested.'], true],
+      ['What it changed', ['src/lib/verify.ts, src/api/webhook.ts, tests/webhook.test.ts, README, package.json. One draft pull request.']],
+      ['Failures and retries', [nFailAll + ' shell commands failed across the session, all test or lint runs that were then fixed and rerun.']],
+      ['Anything risky', ['Network access: Stripe documentation pages and one web search.', 'Wrote outside the machine: created a pull request through the GitHub MCP server.', 'The context window reached 960k of 1M and was compacted at 20:32.']],
+      ['Outcome', ['In progress. 13 turns finished; the last test run has not returned.']]
+    ];
+    function lenOf(d0) { var c = 0; d0.forEach(function (x) { x[1].forEach(function (l) { c += l.length; }); }); return c; }
+    function setSum(k, v, extra) { var all = {}, x; for (x in sums) all[x] = sums[x]; all[k] = v; var o = { sums: all }; for (x in (extra || {})) o[x] = extra[x]; self.setState(o); }
+    var hid = st.hid || {};
+    function setHid(k, v) { var o = {}, x; for (x in hid) o[x] = hid[x]; o[k] = v; return o; }
+    // one summary block per target: 'session' sits under the session header, 'turn' sits inside the selected turn
+    function view(sc) {
+      var isSes = sc === 'session', key = isSes ? 'session' : 't' + sel, def = isSes ? sesSummary : turnSummary(cur), sum = sums[key], chars = isSes ? sesChars : turnChars;
+      var what = isSes ? 'the whole session' : 'turn ' + sel;
+      function begin() {
+        if (busy) return;
+        setSum(key, { status: 'stream', n: 0, len: lenOf(def), asOf: clockAt(TOTAL), running: isSes || sel === 14, chars: chars }, { busy: key, consented: true, pending: null, hid: setHid(key, false) });
+      }
+      function ask() { if (busy) return; if (st.consented) begin(); else self.setState({ pending: key }); }
+      var pending = st.pending === key && !sum, streaming = sum && sum.status === 'stream', finished = sum && (sum.status === 'done' || sum.status === 'stopped'), hidden = !!hid[key] && !!sum && !streaming;
+      var left = sum ? sum.n : 0, secs = [];
+      if (sum) def.forEach(function (x) {
+        if (left <= 0) return;
+        var lines = []; x[1].forEach(function (l, i) { if (left <= 0) return; var t = l.slice(0, left); left -= l.length; lines.push({ b: x[2] ? (i + 1) + '.' : '', t: t, caretD: 'none' }); });
+        secs.push({ h: x[0], lines: lines, cols: x[2] ? '16px minmax(0, 1fr)' : '0 minmax(0, 1fr)', gap: x[2] ? '6px' : '0' });
+      });
+      if (streaming && secs.length) { var ls = secs[secs.length - 1].lines; ls[ls.length - 1].caretD = 'inline-block'; }
+      var mine = busy === key, off = !!busy && !mine;
+      return {
+        blockD: (sum && !hidden) || pending ? 'flex' : 'none', title: isSes ? 'Summary of the whole session, 14 turns' : 'Summary of turn ' + sel, model: MODEL,
+        status: streaming ? 'Tabby · ' + MODEL + ' · writing…' : sum && sum.status === 'stopped' ? 'Stopped before the end' : finished ? (sum.running ? 'As of ' + sum.asOf + ', while the ' + (isSes ? 'session' : 'turn') + ' was still running · ' + MODEL : 'Tabby · ' + MODEL) : 'Not sent yet',
+        statusC: streaming ? '#B83280' : '#514E58',
+        consentD: pending ? 'flex' : 'none', send: begin, cancel: function () { self.setState({ pending: null }); },
+        sent: isSes
+          ? [{ k: 'What', v: 'One short block per turn: the prompt, the reply, tool calls counted by type, failures, duration and tokens' }, { k: 'Left out', v: 'Individual spans, tool inputs and tool results' }, { k: 'Size', v: turns.length + ' turns · ' + num(chars) + ' characters' }, { k: 'Goes to', v: MODEL + ', at the provider set up for Tabby' }]
+          : [{ k: 'What', v: 'The prompt and reply of turn ' + sel + ', and one line per span: time, kind, tool, first argument, duration, success, tokens' }, { k: 'Left out', v: 'Other turns. Full tool inputs and results, except a short cut of each for failed calls' }, { k: 'Size', v: rows.length + ' lines · ' + num(chars) + ' characters' }, { k: 'Goes to', v: MODEL + ', at the provider set up for Tabby' }],
+        bodyD: sum ? 'block' : 'none', secs: secs,
+        stopD: streaming ? 'inline-flex' : 'none', doneD: finished ? 'inline-flex' : 'none', hideD: finished ? 'inline-flex' : 'none',
+        stop: function () { var c = {}, x; for (x in sum) c[x] = sum[x]; c.status = 'stopped'; setSum(key, c, { busy: null }); },
+        regen: begin, copy: function () { self.setState({ copied: key }); }, copyLabel: st.copied === key ? 'Copied' : 'Copy',
+        hide: function () { self.setState({ hid: setHid(key, true) }); },
+        footD: finished ? 'block' : 'none', foot: sum ? 'Sent ' + num(sum.chars) + ' characters · ' + num(sum.chars / 3.6) + ' tokens in, ' + num(sum.len / 3.8) + ' out · kept for this visit only, not stored' : '',
+        btn: { label: mine ? 'Writing summary…' : sum ? (hidden ? 'Show ' : 'Hide ') + (isSes ? 'session' : 'turn') + ' summary' : isSes ? 'Summarize session' : 'Summarize turn ' + sel,
+          disabled: off || mine, fg: off ? '#7D7B82' : '#231F2B', note: off ? 'one summary at a time' : sum || mine ? '' : 'sends ' + num(chars) + ' characters',
+          tip: off ? 'One summary at a time. Another one is being written.' : 'Summarize ' + what + ' with Tabby (' + MODEL + '). Sends ' + num(chars) + ' characters.',
+          click: function () { if (off || mine) return; if (sum) self.setState({ hid: setHid(key, !hidden) }); else ask(); } }
+      };
+    }
+    var ss = view('session'), ts = view('turn');
     return {
+      turnBtn: ts.btn, sesBtn: ss.btn, ss: ss, ts: ts, selTurn: sel,
       clock: clockAt(TOTAL), runTimer: mmss(RUN0 + tick),
       lanes: lanes,
       turns: turns.map(function (tn) {
         var isSel = tn.n === sel, w = tn.e - tn.s;
-        return { grow: Math.round(w * 100), label: w > 1.2 ? String(tn.n) : '', bg: isSel ? PINK : '#ECECED', fg: isSel ? '#FFFFFF' : '#3A3741', pressed: isSel ? 'true' : 'false', aria: 'Turn ' + tn.n + (tn.n === 14 ? ', in progress' : ''), pick: function () { self.setState({ turn: tn.n, spanKey: null }); } };
+        return { grow: Math.round(w * 100), label: w > 1.2 ? String(tn.n) : '', bg: isSel ? PINK : '#ECECED', fg: isSel ? '#FFFFFF' : '#3A3741', pressed: isSel ? 'true' : 'false', aria: 'Turn ' + tn.n + (tn.n === 14 ? ', in progress' : ''), pick: function () { self.setState({ turn: tn.n, spanKey: null, pending: st.pending === 'session' ? 'session' : null }); } };
       }),
       band: { left: pct(cur.s / TOTAL), width: pct((cur.e - cur.s) / TOTAL) },
       ctx: ctx,

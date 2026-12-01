@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentGuard — AI summary states (design mock)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#B83280;text-decoration:none}a:hover{color:#D53F8C;text-decoration:underline}
+:focus-visible{outline:2px solid #D53F8C;outline-offset:2px}
+</style>
+</head>
+<body>
+<!-- Design mock, exported from the design canvas. All data is simulated in the script at the bottom; nothing is fetched. -->
+<div id="root"></div>
+<template id="dc"><div style="min-height: 100vh; background: #F7F6F6; color: #120F1A; font-family: Inter, -apple-system, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.5; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 18px; font-weight: 600; color: #231F2B">AI summary: the states the session trace cannot show by clicking</h1>
+<span style="font-size: 12px; color: #514E58">The first-time notice, writing, Stop, Regenerate, Copy and Hide are live on the session trace artboard. A summary always appears next to what it summarizes: the session summary under the session header, a turn summary inside that turn. These six are the remaining conditions from issue #108.</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start">
+<section style="background: #FFFFFF; border: 1px solid #DAD9DB; border-radius: 4px; padding: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #D53F8C">Tabby is off, or an older server</span>
+<h2 style="margin: 0; font-size: 14px; font-weight: 600; color: #231F2B">The button is not shown</h2>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 16px; background: #F7F6F6; border-radius: 4px"><div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; background: #FFFFFF; border: 1px solid #DAD9DB; border-radius: 4px; padding: 12px"><span style="font-weight: 600; color: #231F2B">Turn 9 of 14</span><span style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px"><span style="font-size: 11px; color: #514E58">no Summarize button</span></span></div></div>
+<p style="margin: 0; font-size: 12px; color: #514E58">When <code>agent/status</code> returns 404, or the server has no <code>agent/complete</code>, both buttons are hidden. Nothing else on the page changes.</p>
+</section>
+<section style="background: #FFFFFF; border: 1px solid #DAD9DB; border-radius: 4px; padding: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #D53F8C">Tabby has no model set up</span>
+<h2 style="margin: 0; font-size: 14px; font-weight: 600; color: #231F2B">The button is disabled, with the reason</h2>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 16px; background: #F7F6F6; border-radius: 4px"><div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; background: #FFFFFF; border: 1px solid #DAD9DB; border-radius: 4px; padding: 12px"><span style="font-weight: 600; color: #231F2B">Turn 9 of 14</span><span style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px"><span style="display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid #DAD9DB; background: #FFFFFF; color: #7D7B82; font: 600 12px/1 Inter, sans-serif; white-space: nowrap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"></path><path d="M18 14l1.2 2.8L22 18l-2.8 1.2L18 22l-1.2-2.8L14 18l2.8-1.2z"></path></svg>Summarize turn 9</span><span style="font-size: 11px; color: #514E58">Set up a model for Tabby in workspace settings</span></span></div></div>
+<p style="margin: 0; font-size: 12px; color: #514E58">When <code>configured</code> is false. The hint sits under the button and is also its tooltip, so it is readable without hovering.</p>
+</section>
+<section style="background: #FFFFFF; border: 1px solid #DAD9DB; border-radius: 4px; padding: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #D53F8C">Another summary is being written</span>
+<h2 style="margin: 0; font-size: 14px; font-weight: 600; color: #231F2B">One summary at a time</h2>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 16px; background: #F7F6F6; border-radius: 4px"><div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; background: #FFFFFF; border: 1px solid #DAD9DB; border-radius: 4px; padding: 12px"><span style="font-weight: 600; color: #231F2B">Turn 9 of 14</span><span style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px"><span style="display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid #DAD9DB; background: #FFFFFF; color: #7D7B82; font: 600 12px/1 Inter, sans-serif; white-space: nowrap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"></path><path d="M18 14l1.2 2.8L22 18l-2.8 1.2L18 22l-1.2-2.8L14 18l2.8-1.2z"></path></svg>Summarize turn 9</span><span style="font-size: 11px; color: #514E58">Waiting for the session summary to finish</span></span></div></div>
+<p style="margin: 0; font-size: 12px; color: #514E58">A summary holds one of the browser’s connections while it streams, and the monitor already holds three. The other button is disabled until it ends or is stopped.</p>
+</section>
+<section style="background: #FFFFFF; border: 1px solid #DAD9DB; border-radius: 4px; padding: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #D53F8C">The turn is over the size limit</span>
+<h2 style="margin: 0; font-size: 14px; font-weight: 600; color: #231F2B">Says what was shortened before sending</h2>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 16px; background: #F7F6F6; border-radius: 4px"><div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; background: #FFFFFF; border: 1px solid #DAD9DB; border-radius: 4px; padding: 12px"><span style="font-weight: 600; color: #231F2B">Turn 9 of 14</span><span style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px"><span style="display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid #B5B4B8; background: #FFFFFF; color: #231F2B; font: 600 12px/1 Inter, sans-serif; white-space: nowrap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"></path><path d="M18 14l1.2 2.8L22 18l-2.8 1.2L18 22l-1.2-2.8L14 18l2.8-1.2z"></path></svg>Summarize turn 9</span><span style="font-size: 11px; color: #514E58">sends 60,000 characters · shortened</span></span></div></div>
+<p style="margin: 0; font-size: 12px; color: #514E58">Over the cap, the middle spans are replaced by counts per tool type. The first-time notice and the footer under the summary say so: “412 of 640 spans sent as counts”. A long session keeps the newest turns and counts the rest.</p>
+</section>
+<section style="background: #FFFFFF; border: 1px solid #DAD9DB; border-radius: 4px; padding: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #D53F8C">The model stopped early</span>
+<h2 style="margin: 0; font-size: 14px; font-weight: 600; color: #231F2B">The reason is shown under the summary</h2>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 16px; background: #F7F6F6; border-radius: 4px"><div style="display: flex; flex-direction: column; gap: 10px; background: #FFFFFF; border: 1px solid #D53F8C; border-radius: 4px; padding: 14px"><span style="font-size: 14px; font-weight: 600; color: #231F2B">Summary of turn 9</span><span style="font-size: 12px; font-weight: 600; color: #3A3741">Tabby · claude-sonnet-4-5</span><span style="color: #231F2B">Goal, what the agent did, what it changed…</span><div style="padding: 10px 12px; border: 1px solid #DAD9DB; border-radius: 4px; font-size: 12px; color: #3A3741">Cut short: the model reached its output limit. The summary above may be incomplete.</div><div style="display: flex; flex-wrap: wrap; gap: 8px"><span style="display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid #B5B4B8; background: #FFFFFF; color: #231F2B; font: 600 12px/1 Inter, sans-serif; white-space: nowrap">Regenerate</span><span style="display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid #B5B4B8; background: #FFFFFF; color: #231F2B; font: 600 12px/1 Inter, sans-serif; white-space: nowrap">Copy</span></div></div></div>
+<p style="margin: 0; font-size: 12px; color: #514E58">For any <code>finish_reason</code> other than a normal stop: cut short, refused, or filtered. The text that did arrive stays on screen.</p>
+</section>
+<section style="background: #FFFFFF; border: 1px solid #DAD9DB; border-radius: 4px; padding: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #D53F8C">The request failed</span>
+<h2 style="margin: 0; font-size: 14px; font-weight: 600; color: #231F2B">A message in the summary block, with Retry</h2>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 16px; background: #F7F6F6; border-radius: 4px"><div style="display: flex; flex-direction: column; gap: 10px; background: #FFFFFF; border: 1px solid #D53F8C; border-radius: 4px; padding: 14px"><span style="font-size: 14px; font-weight: 600; color: #231F2B">Summary of turn 9</span><span style="font-size: 12px; font-weight: 600; color: #751025">Could not write the summary</span><div style="padding: 10px 12px; border: 1px solid #D12D50; border-radius: 4px; font-size: 12px; color: #751025">Tabby has no model available right now (503). Nothing was saved.</div><div style="display: flex; flex-wrap: wrap; gap: 8px"><span style="display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid #B5B4B8; background: #FFFFFF; color: #231F2B; font: 600 12px/1 Inter, sans-serif; white-space: nowrap">Retry</span></div><span style="font-size: 11px; color: #514E58">Other messages: too many requests, try again in a moment (429) · the turn is too large for this model · the connection dropped while writing</span></div></div>
+<p style="margin: 0; font-size: 12px; color: #514E58">Errors before the stream starts and <code>error</code> events during it look the same. If some text had arrived, it stays above the message. Retry sends the same digest again.</p>
+</section>
+</div>
+</div></template>
+<script src="runtime.js"></script>
+<script>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+mountDC(Component);
+</script>
+</body>
+</html>
