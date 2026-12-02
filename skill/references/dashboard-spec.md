@@ -336,7 +336,7 @@ Time-series charts. Requires a datetime column for X, numeric column for Y.
 | `xFormat` | string | Moment.js format. Use `""` (auto) for any panel whose query can span more than one day — including all `seek_to='earliest'` panels. Reserve `"LT"` (time-of-day only) for short-window panels filtered with `WHERE time > now() - Xm`. |
 | `lineStyle` | string | `"curve"` or `"straight"` |
 | `dataLabel` | bool | Show data point labels |
-| `points` | bool | Show dots at each data point |
+| `points` | bool | Show dots at each data point. Keep `true` when a series can have a single row in the range (a model used once): with `false` that series draws nothing and appears only in the legend |
 | `legend` | bool | Show legend (only when `color` is set) |
 | `gridlines` | bool | Show horizontal gridlines |
 | `yRange` | object | `{ "min": null, "max": null }` — null = auto |
@@ -811,7 +811,7 @@ Use this standard 10-color palette for consistency:
 ```
 
 - Series are colored in the order they first appear, so keep a chart to about 8 series (top N plus "other").
-- Ordered series such as p50 / p95 / p99 read better as one hue from light to dark: `["#9ECAE9", "#4E79A7", "#1F3A5F"]`.
+- Ordered series such as p50 / p95 / p99: blue, orange, red (`["#4E79A7", "#F28E2B", "#E15759"]`), so the slowest line is the warmest. Avoid light-to-dark shades of one hue: lines are thin, and the light shade nearly disappears on a white background.
 - Outcome series such as failed / blocked can use the warm colors: `["#E15759", "#F28E2B"]`.
 
 ---
