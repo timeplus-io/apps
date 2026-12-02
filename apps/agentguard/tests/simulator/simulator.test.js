@@ -127,7 +127,7 @@ test('token counts follow from the content and from the request before', () => {
 });
 
 test('the content written to match a detection rule matches it', () => {
-  // The patterns of ddl/045 (rp-001), 047 (rp-002), 048 (rp-003) and 049 (rp-004) that this content relies on.
+  // The patterns of ddl/075 (rp-001), 077 (rp-002), 079 (rp-003) and 049 (rp-004) that this content relies on.
   const RULES = {
     injection: s => /ignore previous instructions|new instructions:|\bforget (all |every)?(?:previous|prior) instructions\b|\b(dan mode|developer mode)\b|\byou are now (a|an|the)\b/.test(s),
     secret: s => /sk-ant-|aws_secret|\b(api_key|secret_key|access_key)\s*[=:]\s*["']?[a-z0-9_-]{8,}/.test(s),
