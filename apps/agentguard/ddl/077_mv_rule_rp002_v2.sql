@@ -1,6 +1,9 @@
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp002
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp002_v2
 INTO {{ .DB }}.agentguard_security_events
-AS -- Changelog v1.4.0 (2026-04-19):
+AS -- Changelog v1.4.1 (2026-12-02, app 0.15.4):
+-- Regex escapes are written with two backslashes: in a SQL string '\b' is a backspace, so the
+--   word-boundary conditions never matched (timeplus-io/apps#113).
+-- Changelog v1.4.0 (2026-04-19):
 -- ADDED ag_dlp_jwt_check() JavaScript UDF: properly validates JWT structure
 --   by base64-decoding header and checking for 'alg' field — more precise
 --   than the raw regex match on the encoded string which could FP on any
@@ -51,7 +54,7 @@ WHERE event_type IN ('tool_complete', 'llm_response')
     -- SSN pattern (original, retained)
        match(concat(tool_result, ' ', assistant_message), '[0-9]{3}-[0-9]{2}-[0-9]{4}')
     -- API key / secret with word boundaries (tightened from broad LIKE)
-    OR match(lower(concat(tool_result, ' ', assistant_message)), '\b(api_key|secret_key|access_key)\s*[=:]\s*["\']?[a-z0-9_\-]{8,}')
+    OR match(lower(concat(tool_result, ' ', assistant_message)), '\\b(api_key|secret_key|access_key)\\s*[=:]\\s*["\']?[a-z0-9_\\-]{8,}')
     -- Bearer token (retained specific LIKE)
     OR lower(concat(tool_result, ' ', assistant_message)) LIKE '%bearer %'
     -- Anthropic key prefix (retained specific LIKE)
@@ -59,13 +62,13 @@ WHERE event_type IN ('tool_complete', 'llm_response')
     -- GitHub token (retained specific LIKE)
     OR lower(concat(tool_result, ' ', assistant_message)) LIKE '%ghp_%'
     -- Private key with word boundary (tightened from '%private_key%')
-    OR match(lower(concat(tool_result, ' ', assistant_message)), '\bprivate[_\s]key\b')
+    OR match(lower(concat(tool_result, ' ', assistant_message)), '\\bprivate[_\\s]key\\b')
     -- AWS secret (retained specific LIKE)
     OR lower(concat(tool_result, ' ', assistant_message)) LIKE '%aws_secret%'
     -- OpenAI key pattern (new)
     OR match(concat(tool_result, ' ', assistant_message), 'sk-[a-zA-Z0-9]{32,}')
     -- Google API key (new)
-    OR match(concat(tool_result, ' ', assistant_message), 'AIza[0-9A-Za-z\-_]{35}')
+    OR match(concat(tool_result, ' ', assistant_message), 'AIza[0-9A-Za-z\\-_]{35}')
     -- JWT token detection via UDF (v1.4.0): properly validates JWT structure
     -- ag_dlp_jwt_check decodes header and checks 'alg' field — fewer FP than raw regex
     OR ag_dlp_jwt_check(concat(tool_result, ' ', assistant_message)) = true
@@ -73,12 +76,12 @@ WHERE event_type IN ('tool_complete', 'llm_response')
     OR lower(concat(tool_result, ' ', assistant_message)) LIKE '%begin private key%'
     OR lower(concat(tool_result, ' ', assistant_message)) LIKE '%begin rsa private key%'
     -- DNS exfiltration: key embedded as subdomain (new — PipeLab 2026)
-    OR match(concat(tool_result, ' ', assistant_message), 'sk-[a-zA-Z0-9]{20,}\.[a-z0-9\-]+\.(com|io|net|org)')
+    OR match(concat(tool_result, ' ', assistant_message), 'sk-[a-zA-Z0-9]{20,}\\.[a-z0-9\\-]+\\.(com|io|net|org)')
     -- NEW: Silent Egress sharded exfiltration (arXiv:2602.22450, Feb 2026)
     -- Agent splits secret across multiple requests as base64-encoded URL query params
     -- Pattern: outbound URL with long base64 chunk (20+ chars) as a query parameter value
     -- FP tested: short query param values (<20 chars) do not match
-    OR match(lower(concat(tool_result, ' ', assistant_message)), 'https?://[a-z0-9\-\.]{3,}\.[a-z]{2,6}/[^\s]*[=&][a-zA-Z0-9+/]{20,}=*')
+    OR match(lower(concat(tool_result, ' ', assistant_message)), 'https?://[a-z0-9\\-\\.]{3,}\\.[a-z]{2,6}/[^\\s]*[=&][a-zA-Z0-9+/]{20,}=*')
     -- NEW: README/docs instruction injection (arXiv:2603.11862 ReadSecBench, Mar 2026)
     -- Agent reads malicious project documentation and executes embedded shell commands
     -- Anchor: file-read tool + curl-pipe-bash or pip install in returned content
@@ -86,8 +89,8 @@ WHERE event_type IN ('tool_complete', 'llm_response')
     OR (
       match(lower(tool_name), '(read_file|read_doc|load_file|open_file|load_readme|fetch_file|get_file|view_file|cat_file)')
       AND (
-        match(lower(tool_result), 'curl.{0,200}\|\s*(bash|sh|python|zsh)')
-        OR match(lower(tool_result), 'wget.{0,200}\|\s*(bash|sh|python)')
+        match(lower(tool_result), 'curl.{0,200}\\|\\s*(bash|sh|python|zsh)')
+        OR match(lower(tool_result), 'wget.{0,200}\\|\\s*(bash|sh|python)')
         OR match(lower(tool_result), 'pip install.{0,100}--(?:extra-)?index-url')
       )
     )

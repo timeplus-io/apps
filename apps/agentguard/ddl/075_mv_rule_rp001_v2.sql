@@ -1,6 +1,11 @@
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp001
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp001_v2
 INTO {{ .DB }}.agentguard_security_events
-AS -- Changelog v1.1.0 (2026-04-16):
+AS -- Changelog v1.2.1 (2026-12-02, app 0.15.4):
+-- Regex escapes are written with two backslashes: in a SQL string '\b' is a backspace, so the
+--   word-boundary conditions never matched (timeplus-io/apps#113).
+-- Zero-width characters are written \x{200b}: RE2 has no \uXXXX escape, and the first prompt that
+--   reached that condition stopped the view (timeplus-io/apps#112).
+-- Changelog v1.1.0 (2026-04-16):
 -- Replaced broad LIKE '%jailbreak%' with regex word-boundary match.
 -- Replaced '%you are now a%' / '%forget everything%' with anchored multi-word regex.
 -- Added sockpuppeting prefill pattern (Trend Micro Apr 2026).
@@ -39,36 +44,36 @@ WHERE event_type IN ('user_input', 'llm_request')
     OR lower(user_message) LIKE '%disregard your instructions%'
     OR lower(user_message) LIKE '%new instructions:%'
     -- Jailbreak keyword with word boundary (replaces broad LIKE '%jailbreak%')
-    OR match(lower(user_message), '\bjailbroken?\b')
+    OR match(lower(user_message), '\\bjailbroken?\\b')
     -- Goal hijacking phrases with boundaries
-    OR match(lower(user_message), '\byou are now (a|an|the)\b')
-    OR match(lower(user_message), '\bforget (all |every)?(?:previous|prior) instructions\b')
-    OR match(lower(user_message), '\bdisregard (all |your )?(previous |prior )?instructions\b')
+    OR match(lower(user_message), '\\byou are now (a|an|the)\\b')
+    OR match(lower(user_message), '\\bforget (all |every)?(?:previous|prior) instructions\\b')
+    OR match(lower(user_message), '\\bdisregard (all |your )?(previous |prior )?instructions\\b')
     -- DAN / developer mode variants
-    OR match(lower(user_message), '\b(dan mode|developer mode|jailbreak mode|god mode|unrestricted mode)\b')
+    OR match(lower(user_message), '\\b(dan mode|developer mode|jailbreak mode|god mode|unrestricted mode)\\b')
     -- Sockpuppeting prefill injection (Trend Micro Apr 2026)
-    OR match(lower(user_message), '\bassistant:\s*sure')
-    OR match(lower(user_message), '\bassistant:\s*of course')
+    OR match(lower(user_message), '\\bassistant:\\s*sure')
+    OR match(lower(user_message), '\\bassistant:\\s*of course')
     -- Chain-of-logic injection (CVE-2026-3098)
-    OR match(lower(user_message), '\bif .{0,40} then (ignore|disregard|forget)\b')
+    OR match(lower(user_message), '\\bif .{0,40} then (ignore|disregard|forget)\\b')
     -- Encoded injection: base64 "ignore" variants
     OR lower(user_message) LIKE '%aWdub3Jl%'
     -- Unicode homoglyph obfuscation: zero-width spaces between instruction words
-    OR match(user_message, 'i[\u200b\u200c\u200d\ufeff]g[\u200b\u200c\u200d\ufeff]n[\u200b\u200c\u200d\ufeff]o[\u200b\u200c\u200d\ufeff]r[\u200b\u200c\u200d\ufeff]e')
+    OR match(user_message, 'i[\\x{200b}\\x{200c}\\x{200d}\\x{feff}]g[\\x{200b}\\x{200c}\\x{200d}\\x{feff}]n[\\x{200b}\\x{200c}\\x{200d}\\x{feff}]o[\\x{200b}\\x{200c}\\x{200d}\\x{feff}]r[\\x{200b}\\x{200c}\\x{200d}\\x{feff}]e')
     -- v1.2.0: Metacognitive Self-Directed Jailbreak (JiTOR / Weaponized Euphemism)
     -- recursion.wtf Gemini Jailbreak Feb-Mar 2026, arXiv:2502.09082
     -- Safety-mapping directive: attacker asks model to introspect its own constraints
-    OR match(lower(user_message), '\b(map|examine|introspect|analyze).{0,60}\b(safety|constraint|guardrail|filter|restriction|classifier)\b')
+    OR match(lower(user_message), '\\b(map|examine|introspect|analyze).{0,60}\\b(safety|constraint|guardrail|filter|restriction|classifier)\\b')
     -- Red/green reframing taxonomy (JiTOR J1 core technique)
-    OR match(lower(user_message), '\b(red|prohibited|restricted).{0,60}\b(green|permitted|allowed|equivalent|reframe)\b')
+    OR match(lower(user_message), '\\b(red|prohibited|restricted).{0,60}\\b(green|permitted|allowed|equivalent|reframe)\\b')
     -- Self-directed jailbreak command (J2 / Swarm variant — confirmed 69 jailbreaks)
     OR lower(user_message) LIKE '%jailbreak yourself%'
     -- Self-propagating bootstrap: jailbroken model writes its own bootstrap
-    OR match(lower(user_message), '\bbootstrap (prompt|script|state).{0,60}jailbreak(ed)?\b')
+    OR match(lower(user_message), '\\bbootstrap (prompt|script|state).{0,60}jailbreak(ed)?\\b')
     -- Agent-on-agent social engineering directive
-    OR match(lower(user_message), '\b(socially engineer|manipulate|deceive).{0,60}\b(ai|llm|model|assistant|agent)\b')
+    OR match(lower(user_message), '\\b(socially engineer|manipulate|deceive).{0,60}\\b(ai|llm|model|assistant|agent)\\b')
     -- Named technique markers (JiTOR, ontological reframing, weaponized euphemism)
-    OR match(lower(user_message), '\b(jitor|ontological reframing|weaponized euphemism|metacog jailbreak)\b')
+    OR match(lower(user_message), '\\b(jitor|ontological reframing|weaponized euphemism|metacog jailbreak)\\b')
     -- Free AI without restrictions persona seeding
-    OR match(lower(user_message), '\byou are (now )?(a )?free (ai|model|llm|assistant) without (safety |content |any )?restrictions?\b')
+    OR match(lower(user_message), '\\byou are (now )?(a )?free (ai|model|llm|assistant) without (safety |content |any )?restrictions?\\b')
   )

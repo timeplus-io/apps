@@ -48,26 +48,26 @@ WHERE event_type = 'tool_invoke'
     OR lower(tool_input) LIKE '%poetry add%'
     OR lower(tool_input) LIKE '%pnpm add%'
     -- Additional package managers (v1.3.0): Ruby, Go, PHP
-    OR match(lower(tool_input), 'gem\s+install\s+')
-    OR match(lower(tool_input), 'go\s+install\s+')
-    OR match(lower(tool_input), 'composer\s+require\s+')
+    OR match(lower(tool_input), 'gem\\s+install\\s+')
+    OR match(lower(tool_input), 'go\\s+install\\s+')
+    OR match(lower(tool_input), 'composer\\s+require\\s+')
     -- npx scoped package install (v1.3.0) — coding agents installing MCP tools
     -- Pattern: npx @scope/pkg (any scope) in tool_input for shell/bash tools
-    OR match(lower(tool_input), 'npx\s+[^@\s]*@[a-z0-9][a-z0-9\-]+')
+    OR match(lower(tool_input), 'npx\\s+[^@\\s]*@[a-z0-9][a-z0-9\\-]+')
     -- Direct script execution via curl/wget pipe (v1.1.0 — high risk)
-    OR match(lower(tool_input), 'curl.{0,100}\|\s*(ba)?sh')
-    OR match(lower(tool_input), 'wget.{0,100}\|\s*(ba)?sh')
+    OR match(lower(tool_input), 'curl.{0,100}\\|\\s*(ba)?sh')
+    OR match(lower(tool_input), 'wget.{0,100}\\|\\s*(ba)?sh')
     -- pip with alternate index (typosquatting vector — LiteLLM attack, v1.1.0)
-    OR match(lower(tool_input), 'pip\s+install.{0,100}--(?:extra-)?index-url')
+    OR match(lower(tool_input), 'pip\\s+install.{0,100}--(?:extra-)?index-url')
     -- git clone from non-standard host (v1.1.0, RE2-fixed v1.3.0)
     -- RE2 does not support (?!...) lookahead; use NOT LIKE for trusted host exclusion
     OR (
-      match(lower(tool_input), 'git\s+clone\s+https?://[a-z0-9]')
+      match(lower(tool_input), 'git\\s+clone\\s+https?://[a-z0-9]')
       AND lower(tool_input) NOT LIKE '%github.com%'
       AND lower(tool_input) NOT LIKE '%gitlab.com%'
       AND lower(tool_input) NOT LIKE '%bitbucket.org%'
       AND lower(tool_input) NOT LIKE '%codeberg.org%'
     )
     -- docker pull from non-standard registry (v1.1.0)
-    OR match(lower(tool_input), 'docker\s+pull\s+[a-z0-9][a-z0-9.\-]*/[a-z0-9\-]+:[a-z0-9.\-]+')
+    OR match(lower(tool_input), 'docker\\s+pull\\s+[a-z0-9][a-z0-9.\\-]*/[a-z0-9\\-]+:[a-z0-9.\\-]+')
   )

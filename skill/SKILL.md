@@ -627,6 +627,13 @@ SELECT window_start AS time, product_id, ...
 **Cause:** A `SELECT` alias with the name of a column replaces that column in `WHERE`. `SELECT 'codex' AS agent_type … WHERE agent_type = 'codex'` compares the constant with itself and passes every row; `SELECT any(agent_type) AS agent_type … WHERE agent_type = 'x'` puts an aggregate in `WHERE` and fails.
 **Fix:** Select the column itself, or give the alias another name (`AS agent`). This applies to materialized views as much as to dashboard queries: a view written this way reads every row of its source.
 
+### A `match()` condition never matches, or a materialized view stops with `CANNOT_COMPILE_REGEXP`
+**Cause:** Two mistakes in a regex written inside a SQL string. Neither fails at install.
+- One backslash. `'\b'` in a SQL string is the backspace character, so `match(x, '\bword\b')` is valid SQL that never matches. `\s`, `\d`, `\w` and `\.` reach the regex unchanged, which hides the problem.
+- An escape the regex engine (RE2) does not have: `\uXXXX`, a backreference (`\1`), lookahead or lookbehind. The pattern is compiled when the first row reaches it. The view then stops and cannot get past that row, so every condition of the view is off.
+
+**Fix:** Write every regex backslash twice (`'\\bword\\b'`), and a code point as `'\\x{200b}'`. Before packaging, run each pattern on the server once (`SELECT match('', '<pattern>')`) and test it with one text that must match and one that must not. `apps/agentguard/tests/rules/` does both for a set of rule views (`make test`, `make test-rules`).
+
 ### An edited view does not change on upgrade
 **Cause:** The upgrade re-runs the file with `IF NOT EXISTS` and keeps the installed view. A view taken out of the manifest is not removed either.
 **Fix:** Replace it under a new name and drop the old one with a `type: system` resource. See [Changing a view on an installed app](#changing-a-view-on-an-installed-app).

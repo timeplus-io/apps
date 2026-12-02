@@ -15,7 +15,7 @@ Installs the [AgentGuard](https://github.com/timeplus-io/AgentGuard) streaming p
 | Security | `agentguard_security_events`, `agentguard_threats` + `mv_threats` |
 | Derived | `agentguard_skills` + `mv_skills_*`, `agentguard_memory_ops` + `mv_memory_*` |
 | Cost | `agentguard_pricing`, `agentguard_cost_budgets` (schema only) |
-| Rules | `agentguard_rules` + four Core Protection detections `mv_rule_rp001..rp004`, running from install |
+| Rules | `agentguard_rules` + four Core Protection detections (`mv_rule_rp001_v2`, `mv_rule_rp002_v2`, `mv_rule_rp003_v2`, `mv_rule_rp004`), running from install |
 | Dashboards | Eight dashboards: overview, sessions and activity, token usage, tool calls, session trace, threats, usage by agent, latency and errors (see below) |
 | Custom UI | Agent Monitor, what every agent is doing now with a trace of each session; Agent Rooms 3D, a live 3D view of agent sessions (see below) |
 
@@ -51,17 +51,19 @@ The four Core Protection rules run from the moment the app is installed:
 
 | MV | Rule |
 |---|---|
-| `mv_rule_rp001` | Prompt Injection Shield |
-| `mv_rule_rp002` | DLP Sentinel |
-| `mv_rule_rp003` | Privilege Guard |
+| `mv_rule_rp001_v2` | Prompt Injection Shield |
+| `mv_rule_rp002_v2` | DLP Sentinel |
+| `mv_rule_rp003_v2` | Privilege Guard |
 | `mv_rule_rp004` | Supply Chain Watch |
 
 Matches land in `ag.agentguard_security_events`; `mv_threats` folds them into `ag.agentguard_threats` (one row per agent/session/rule). To switch a rule off or back on:
 
 ```sql
-SYSTEM PAUSE MATERIALIZED VIEW ag.mv_rule_rp002;
-SYSTEM RESUME MATERIALIZED VIEW ag.mv_rule_rp002;
+SYSTEM PAUSE MATERIALIZED VIEW ag.mv_rule_rp002_v2;
+SYSTEM RESUME MATERIALIZED VIEW ag.mv_rule_rp002_v2;
 ```
+
+The rules are checked by `make test` (every regex escape is written the way a SQL string needs it) and, against a Timeplus with the app installed, by `make test-rules`: the server compiles every pattern of every rule, and the cases in `tests/rules/cases.json` must raise the rules they name and no other. Add a case with every condition you add.
 
 (The package deliberately does not pause rules at install time: a `SYSTEM PAUSE` issued right after a distributed `CREATE` fails on multi-node clusters, and re-running it on upgrade would re-pause rules you had enabled.)
 
@@ -111,6 +113,16 @@ What to expect:
 - Charts over time use up to 60 bars, at least a minute wide, so the bar width follows the time range. Tables that rank show the top eight; tables that list show the newest 100 rows with the latest at the bottom.
 
 Editing a dashboard: a column or bar chart with a series (`color`) must update by a key that is unique per row (`updateMode: "key"`, with `updateKey` naming a column made of x and series together), or it draws one series per bar and looks unstacked; the console's table shows the last `rowCount` rows of a result and opens at its last row, the controls of a row must fill it (a panel beside a narrower control row is lifted into it; a control can sit lower than the first row, as Turn does right above the steps panel it drives), and every control needs a default value. A selector takes its options from the first column of the query in its `viz_content`; the chosen text is put into the panel queries as it is, so the Session and Turn lists build each option without quote characters and the queries take the id as its last word. The two waterfalls are `grammar` charts: an interval mark with a start (`y`) and an end (`y1`) on a transposed coordinate, with the tooltip fields named in the spec. `make test` checks these.
+
+## Upgrading to 0.15.4
+
+0.15.4 repairs the regular expressions of three detection rules ([#112](https://github.com/timeplus-io/apps/issues/112), [#113](https://github.com/timeplus-io/apps/issues/113)).
+
+- **rp-001 Prompt Injection Shield did not run.** One pattern used `\uXXXX`, which the regex engine (RE2) does not have. The first prompt that reached that condition stopped the view, and it could not restart. The pattern is now written with `\x{XXXX}`.
+- **Word-boundary conditions never matched.** `\b` was written with one backslash, which in a SQL string is a backspace character. This disabled 14 conditions of rp-001, 2 of rp-002 and 8 of rp-003, with no error. Every regex escape in the rules is now written with two backslashes. rp-004 had no such condition; its file changes in spelling only and its view is kept.
+- `mv_rule_rp001`, `mv_rule_rp002` and `mv_rule_rp003` are dropped and `mv_rule_rp001_v2`, `mv_rule_rp002_v2` and `mv_rule_rp003_v2` created. **A rule you had paused runs again after the upgrade**; pause the `_v2` view.
+- The new views read from the upgrade on. Events stored before it are not scanned again, so no old detections appear, and what the rules missed before stays missed.
+- **Expect more detections.** Conditions that were silent now fire, among them broad ones: rp-001 reports any prompt that has "red" or "restricted" within 60 characters before "green" or "allowed", and "you are now a/an/the". The rules still have the wider problems recorded in [#86](https://github.com/timeplus-io/apps/issues/86) (rp-003 reports every shell call); this version does not change what a rule looks for.
 
 ## Upgrading to 0.15.0
 

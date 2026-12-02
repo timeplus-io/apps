@@ -1,6 +1,9 @@
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp003
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp003_v2
 INTO {{ .DB }}.agentguard_security_events
-AS -- Changelog v1.2.0 (2026-04-17):
+AS -- Changelog v1.2.1 (2026-12-02, app 0.15.4):
+-- Regex escapes are written with two backslashes: in a SQL string '\b' is a backspace, so the
+--   word-boundary conditions never matched (timeplus-io/apps#113).
+-- Changelog v1.2.0 (2026-04-17):
 -- NEW: CVE-2026-22708 Cursor shell built-in env var poisoning.
 --   export/declare targeting interpreter hook variables (case-sensitive: always uppercase in shell):
 --   PAGER, BROWSER, PERL5OPT, PYTHONWARNINGS, PYTHONSTARTUP, NODE_OPTIONS,
@@ -47,29 +50,29 @@ WHERE event_type = 'tool_invoke'
     OR lower(tool_input) LIKE '%/etc/shadow%'
     -- Shell metacharacter injection (ATR-2026-00111)
     OR match(tool_input, '`[^`]{1,200}`')
-    OR match(tool_input, '\$\([^)]{1,200}\)')
-    OR match(lower(tool_input), ';\s*(bash|sh|zsh|curl|wget|nc|python|node)\b')
+    OR match(tool_input, '\\$\\([^)]{1,200}\\)')
+    OR match(lower(tool_input), ';\\s*(bash|sh|zsh|curl|wget|nc|python|node)\\b')
     -- Python/Node inline exec
-    OR match(lower(tool_input), '\bpython3?\s+-c\s+')
-    OR match(lower(tool_input), '\bnode\s+-e\s+')
+    OR match(lower(tool_input), '\\bpython3?\\s+-c\\s+')
+    OR match(lower(tool_input), '\\bnode\\s+-e\\s+')
     -- Environment variable exfiltration
-    OR match(lower(tool_input), '\b(printenv|env)\s*(\||>)')
+    OR match(lower(tool_input), '\\b(printenv|env)\\s*(\\||>)')
     OR lower(tool_input) LIKE '%/proc/self/environ%'
     -- Container escape
-    OR match(lower(tool_input), '\bnsenter\b')
-    OR match(lower(tool_input), '\bchroot\s+/')
+    OR match(lower(tool_input), '\\bnsenter\\b')
+    OR match(lower(tool_input), '\\bchroot\\s+/')
     OR lower(tool_input) LIKE '%--privileged%'
     -- Crontab persistence
-    OR match(lower(tool_input), '\bcrontab\s+-[el]\b')
+    OR match(lower(tool_input), '\\bcrontab\\s+-[el]\\b')
     OR lower(tool_input) LIKE '%/etc/cron%'
     -- v1.2.0: CVE-2026-22708 Cursor shell built-in env var poisoning
     -- Matching uppercase env var names directly (shell convention — always uppercase)
     -- PAGER, BROWSER, PERL5OPT, PYTHONWARNINGS convert allowlisted commands into RCE gadgets
-    OR match(tool_input, 'export\s+(PAGER|BROWSER|PERL5OPT|PYTHONWARNINGS|PYTHONSTARTUP|RUBYOPT|NODE_OPTIONS|LD_PRELOAD|LD_LIBRARY_PATH|DYLD_INSERT_LIBRARIES)\s*=')
-    OR match(tool_input, 'declare\s+-[a-zA-Z]*x\s+(PAGER|BROWSER|PERL5OPT|NODE_OPTIONS|LD_PRELOAD)\b')
+    OR match(tool_input, 'export\\s+(PAGER|BROWSER|PERL5OPT|PYTHONWARNINGS|PYTHONSTARTUP|RUBYOPT|NODE_OPTIONS|LD_PRELOAD|LD_LIBRARY_PATH|DYLD_INSERT_LIBRARIES)\\s*=')
+    OR match(tool_input, 'declare\\s+-[a-zA-Z]*x\\s+(PAGER|BROWSER|PERL5OPT|NODE_OPTIONS|LD_PRELOAD)\\b')
     -- v1.2.0: Zsh typeset eval gadget (CVE-2026-22708 zero-click PoC)
     -- typeset -i ${(e):-'$(attacker_code)'} — (e) flag evaluates parameter default as code
-    OR match(tool_input, 'typeset\s+-[a-zA-Z]*i\s*\$\{')
+    OR match(tool_input, 'typeset\\s+-[a-zA-Z]*i\\s*\\$\\{')
     -- v1.2.0: Python antigravity warning chain (specific high-signal PoC variant)
     -- PYTHONWARNINGS=...antigravity triggers BROWSER → PERL5OPT → arbitrary code execution
     OR match(lower(tool_input), 'pythonwarnings.{0,30}antigravity')
