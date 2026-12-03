@@ -144,6 +144,9 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 #turns{display:flex;gap:1px;height:24px}
 #turns button{min-width:0;padding:0;height:24px;border:none;border-radius:2px;background:var(--line2);color:var(--fg2);font:600 11px/1 var(--ff);cursor:pointer;overflow:hidden}
 #turns button[aria-pressed=true]{background:var(--acc);color:var(--acc-fg)}
+/* The lanes are spaced like their labels at the left (.river .names: 22px rows, 2px apart). Without the gap
+   every lane sat 2px higher than the one before it against its label, which shows once Tool call is opened. */
+#r-lanes{display:flex;flex-direction:column;gap:2px}
 .rl{position:relative;height:22px;background:var(--well);overflow:hidden}.rl i{position:absolute;top:4px;height:14px;min-width:2px;border-radius:1px}
 #ctx{position:relative;height:72px;border-bottom:1px solid var(--line)}
 #ctx i{position:absolute;bottom:0;width:3px;margin-left:-1px;background:var(--llm)}#ctx i.hi{background:var(--mut)}#ctx i.cp{top:0;width:1px;margin:0;background:var(--acc)}
