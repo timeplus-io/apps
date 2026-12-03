@@ -96,6 +96,8 @@ function agSha256Hex8(str) {
 
 function agMask(v) {
   var one = v.replace(/\s+/g, ' ');
+  var pem = /^-----BEGIN [A-Z ]+-----/.exec(one);
+  if (pem) return pem[0] + ' ••••';
   if (one.length <= 8) return '••••';
   if (one.length <= 16) return one.slice(0, 2) + '••••';
   return one.slice(0, 4) + '••••' + one.slice(-2);

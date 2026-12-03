@@ -10,7 +10,7 @@ const pat = (pack, type, regex, entropy = false) => ['secret_pattern', regex, 0,
 
 export const RULE_ID = 'rp-002';
 export const FLOWS = ['seen', 'handled', 'leaves'];
-export const PACKS_ON = ['cloud_keys', 'vcs_tokens', 'ai_keys', 'saas_tokens', 'private_keys', 'db_urls', 'key_value'];
+export const PACKS_ON = ['cloud_keys', 'vcs_tokens', 'ai_keys', 'saas_tokens', 'private_keys', 'db_urls', 'key_value', 'custom'];
 
 export const rows = [
   ...list('pack', 'Detection packs that are on (pii_basic is off)', PACKS_ON),

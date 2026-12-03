@@ -10,6 +10,7 @@ FROM (SELECT array_join([
     ('pack', 'private_keys', 0, '', 'Detection packs that are on (pii_basic is off)', true),
     ('pack', 'db_urls', 0, '', 'Detection packs that are on (pii_basic is off)', true),
     ('pack', 'key_value', 0, '', 'Detection packs that are on (pii_basic is off)', true),
+    ('pack', 'custom', 0, '', 'Detection packs that are on (pii_basic is off)', true),
     ('pack', 'pii_basic', 0, '', 'Personal data: card numbers and US social security numbers', false),
     ('secret_pattern', '\\b((?:AKIA|ASIA)[0-9A-Z]{16})\\b', 0, 'cloud_keys/AWS access key', 'AWS access key', true),
     ('secret_pattern', '(?i)aws_?secret_?(?:access_?)?key["\']?\\s*[=:]\\s*["\']?([A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])', 0, 'cloud_keys/AWS secret key', 'AWS secret key', true),
