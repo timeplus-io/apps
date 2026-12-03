@@ -88,10 +88,10 @@ assert.deepEqual(wrong, [], `rules fired per case (installed views: ${installed.
 const { AGENTS, hookRows, client } = await import('../lib/agents.mjs');
 const { insertHooks } = client();
 const { withFakes } = await import('../lib/agents.mjs');
-const RANK = { seen: 1, handled: 2, leaves: 3 };
+const RANK = { seen: 1, handled: 2, leaves: 3, info: 1, warning: 2, critical: 3 };
 // Replays the cases of one rule for every agent and compares, per session, the value of `field`
 // in the rule's findings (for flows, the highest one of the session) with what the case expects.
-async function matrix(rule, file, field, ready) {
+async function matrix(rule, file, field, ready, stepwise = false) {
   const list = JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8')).cases;
   const mark = rule.replace('-', ''), want = new Map();
   const lines = [];
@@ -105,10 +105,16 @@ async function matrix(rule, file, field, ready) {
     if (r.n > 0) break;
     await new Promise(r => setTimeout(r, 500));
   }
-  await insertHooks(lines);
+  if (stepwise) {
+    // A chain rule looks up what the session read before: write the actions one after the other.
+    for (let step = 0; lines.some(l => l.step === step); step++) {
+      await insertHooks(lines.filter(l => l.step === step));
+      await new Promise(r => setTimeout(r, 2500));
+    }
+  } else await insertHooks(lines);
   const read = async () => {
     const m = new Map();
-    for (const r of await rows(`SELECT session_id, json_extract_string(event_data, '${field}') AS v FROM table(${DB}.agentguard_security_events) WHERE rule_id = '${rule}' AND session_id LIKE '${TAG}-${mark}-%'`)) {
+    for (const r of await rows(`SELECT session_id, ${field === 'severity' ? 'severity' : `json_extract_string(event_data, '${field}')`} AS v FROM table(${DB}.agentguard_security_events) WHERE rule_id = '${rule}' AND session_id LIKE '${TAG}-${mark}-%'`)) {
       if (!m.has(r.session_id) || (RANK[r.v] ?? 0) > (RANK[m.get(r.session_id)] ?? 0)) m.set(r.session_id, r.v);
     }
     return m;
@@ -127,6 +133,7 @@ async function matrix(rule, file, field, ready) {
   return list.length;
 }
 const n3 = await matrix('rp-003', './cases-rp003.json', 'tier', `length(lists['pattern_escape']) > 0`);
+const n1 = await matrix('rp-001', './cases-rp001.json', 'severity', `length(lists['sink_install']) > 0`, true);
 const n2 = await matrix('rp-002', './cases-rp002.json', 'flow', `length(lists['secret_pattern']) > 0`);
 
 // ---- 4. a saved setting changes the running rule, with no restart (#117) ----
@@ -164,5 +171,5 @@ try {
   await inForce(`texts['tier:tamper'] = 'block'`);
 }
 
-console.log(`ok: for ${AGENTS.join(', ')} alike, rp-003 gives the same tier on ${n3} cases and rp-002 the same flow on ${n2}; an exception and a tier switch reach the running rule`);
+console.log(`ok: for ${AGENTS.join(', ')} alike, rp-003 gives the same tier on ${n3} cases, rp-002 the same flow on ${n2} and rp-001 the same severity on ${n1}; an exception and a tier switch reach the running rule`);
 console.log(`ok: ${compiled} patterns compile; ${cases.length} cases (${out.length} rows) raised the expected rules (${installed.join(', ')})`);

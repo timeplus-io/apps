@@ -54,7 +54,12 @@ export function hookRows(agent, session, actions, end = Date.now() - 5000) {
   const row = (hook, tool, data) => [hook, stamp(), session, 'r1', 'matrix-host', 'test', tool, '', '', 'observe',
     JSON.stringify(agent === 'codex' ? { session_id: session, ...data, 'agentguard.export': 'hooks' } : { session_id: session, ...data }), agent];
   const out = [];
+  // Each row carries the index of its action (`step`), for a replay that writes action by action.
+  const push = out.push.bind(out);
+  let step = -1;
+  out.push = (...rs) => { for (const r of rs) r.step = step; return push(...rs); };
   for (const a of actions) {
+    step++;
     if (a.kind === 'prompt') {
       out.push({
         claudecode: () => row('user_prompt_submit', '', { prompt: a.text }),

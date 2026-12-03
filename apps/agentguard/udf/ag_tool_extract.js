@@ -390,7 +390,9 @@ function agAnalyzeSegment(seg, depth, st) {
     var eq2 = av.indexOf('=');
     if (eq2 > 0 && /^(-{1,2})?[A-Za-z][\w-]*=/.test(av)) av = av.slice(eq2 + 1);    // --file=/x, of=/dev/x
     if (agPathLike(av, program)) {
-      var write = AG_WRITERS[program] === 1 || (program === 'dd' && /^of=/.test(aw.v)) ||
+      // cp, mv, install and ln read their first paths and write the last one
+      var copies = program === 'cp' || program === 'mv' || program === 'install' || program === 'ln';
+      var write = (AG_WRITERS[program] === 1 && (!copies || a2 === args.length - 1)) || (program === 'dd' && /^of=/.test(aw.v)) ||
         (program === 'sed' && /(^| )-[a-zA-Z]*i/.test(argStr));
       agAddPath(st, av, write);
     }
@@ -546,6 +548,31 @@ function agCategory(name, out) {
   return 'other';
 }
 
+// The text of a tool result. Agents hand over a string, a JSON string, or JSON such as
+// `[{"type": "text", "text": "…"}]` and `{"stdout": "…"}`. JSON is read into lines, `key: value`
+// for the fields of an object, so that the text is what the tool printed (a line break is a line
+// break, not the two characters `\n`) and a field name still stands before its value.
+function agResultText(toolResult) {
+  var res = toolResult === null || toolResult === undefined ? '' : String(toolResult);
+  if (!/^\s*[\[{"]/.test(res)) return res;
+  var parsed;
+  try { parsed = JSON.parse(res); } catch (e) { return res; }
+  var lines = [], budget = 400;
+  (function walk(node, key, depth) {
+    if (node === null || node === undefined || depth > 6 || budget <= 0) return;
+    if (typeof node === 'string') {
+      budget--;
+      if (key === 'data' && /^[A-Za-z0-9+\/=_-]{64,}$/.test(node)) { lines.push('[base64 data]'); return; }
+      lines.push(key && key !== 'text' && key !== 'content' && key !== 'stdout' && key !== 'output' && key !== 'result' ? key + ': ' + node : node);
+      return;
+    }
+    if (typeof node !== 'object') { budget--; if (key) lines.push(key + ': ' + String(node)); return; }
+    if (Array.isArray(node)) { for (var i = 0; i < node.length && i < 200; i++) walk(node[i], key, depth + 1); return; }
+    for (var k in node) if (Object.prototype.hasOwnProperty.call(node, k)) walk(node[k], k, depth + 1);
+  })(parsed, '', 0);
+  return lines.join('\n');
+}
+
 function agExtract(toolName, toolInput, toolResult) {
   var out = {
     mcp_server: '', mcp_tool: '',
@@ -661,11 +688,7 @@ function agExtract(toolName, toolInput, toolResult) {
   out.tool_category = agCategory(name, out);
 
   // result: text only
-  var res = toolResult === null || toolResult === undefined ? '' : String(toolResult);
-  if (res.length > 2 && res.indexOf('"type":"image"') >= 0 || res.indexOf('"type": "image"') >= 0) {
-    res = res.replace(/"data"\s*:\s*"[A-Za-z0-9+\/=_-]{64,}"/g, '"data":"[base64 data]"');
-  }
-  out.result_text = agCleanText(res);
+  out.result_text = agCleanText(agResultText(toolResult));
   return out;
 }
 

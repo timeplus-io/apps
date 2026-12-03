@@ -226,9 +226,6 @@ resources:
   - file: ddl/074_drop_mv_rule_rp001.sql
     type: system
     name: drop_mv_rule_rp001
-  - file: ddl/075_mv_rule_rp001_v2.sql
-    type: materialized_view
-    name: mv_rule_rp001_v2
   - file: ddl/076_drop_mv_rule_rp002.sql
     type: system
     name: drop_mv_rule_rp002
@@ -301,6 +298,39 @@ resources:
   - file: ddl/102_drop_mv_rule_rp002_v2.sql
     type: system
     name: drop_mv_rule_rp002_v2
+  - file: ddl/103_agentguard_outside_content.sql
+    type: stream
+    name: agentguard_outside_content
+  - file: ddl/104_mv_outside_content.sql
+    type: materialized_view
+    name: mv_outside_content
+  - file: ddl/105_agentguard_session_source.sql
+    type: mutable_stream
+    name: agentguard_session_source
+  - file: ddl/106_mv_session_source.sql
+    type: materialized_view
+    name: mv_session_source
+  - file: ddl/107_agentguard_session_marked_source.sql
+    type: mutable_stream
+    name: agentguard_session_marked_source
+  - file: ddl/108_mv_session_marked_source.sql
+    type: materialized_view
+    name: mv_session_marked_source
+  - file: ddl/109_agentguard_session_prompt.sql
+    type: mutable_stream
+    name: agentguard_session_prompt
+  - file: ddl/110_mv_session_prompt.sql
+    type: materialized_view
+    name: mv_session_prompt
+  - file: ddl/111_seed_rule_config_rp001.sql
+    type: system
+    name: seed_rule_config_rp001
+  - file: ddl/112_mv_rule_rp001_v3.sql
+    type: materialized_view
+    name: mv_rule_rp001_v3
+  - file: ddl/113_drop_mv_rule_rp001_v2.sql
+    type: system
+    name: drop_mv_rule_rp001_v2
 
 dashboards:
   - file: dashboards/main.json

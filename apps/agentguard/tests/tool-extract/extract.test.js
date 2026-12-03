@@ -92,6 +92,16 @@ test('images and base64 payloads are taken out of results and content', () => {
   assert.equal(agExtract('Read', '[]', 'x'.repeat(100) + ' ghp_' + 'A'.repeat(36)).result_text.includes('ghp_'), true, 'a token in short text stays');
 });
 
+test('a JSON result is read as the text the tool printed', () => {
+  const r = t => agExtract('Read', '[]', t).result_text;
+  assert.equal(r(JSON.stringify(['# Agents\nPre-task setup'])), '# Agents\nPre-task setup');
+  assert.equal(r(JSON.stringify({ stdout: 'a\nb', stderr: '', interrupted: false })), 'a\nb\nstderr: \ninterrupted: false');
+  assert.equal(r(JSON.stringify({ content: [{ type: 'text', text: 'hello' }], isError: true })), 'type: text\nhello\nisError: true');
+  assert.equal(r(JSON.stringify({ db: { password: 'hG7kq2Lm9xTz' } })), 'password: hG7kq2Lm9xTz');
+  assert.equal(r('plain text {not json'), 'plain text {not json');
+  assert.equal(r('{broken'), '{broken');
+});
+
 test('bad input never throws, and the batch form returns one JSON string per row', () => {
   const out = ag_tool_extract(['Bash', 'X', 'Y', 'Z'], ['[{"command":', null, '"just a string"', '(((('], ['', undefined, '', '']);
   assert.equal(out.length, 4);

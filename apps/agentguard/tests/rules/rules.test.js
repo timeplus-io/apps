@@ -39,7 +39,8 @@ test('every pattern of a rule can be read, and none uses an escape RE2 does not 
 
 test('the cases cover every rule, with benign cases beside them', () => {
   const rp003 = JSON.parse(readFileSync(new URL('./cases-rp003.json', import.meta.url), 'utf8')).cases;
-  const expected = new Set([...cases.flatMap(c => c.expect), ...(rp003.some(c => c.tier) ? ['rp-003'] : [])]);
+  const own = id => JSON.parse(readFileSync(new URL(`./cases-${id.replace('-', '')}.json`, import.meta.url), 'utf8')).cases;
+  const expected = new Set([...cases.flatMap(c => c.expect), ...(rp003.some(c => c.tier) ? ['rp-003'] : []), ...(own('rp-001').some(c => c.severity) ? ['rp-001'] : [])]);
   for (const f of ruleFiles()) {
     const id = ruleSql(f).match(/'(rp-\d+)'\s+AS rule_id/)[1];
     assert.ok(expected.has(id), `no case expects ${id}`);
