@@ -19,6 +19,7 @@ test('values are quoted and names are checked', () => {
     assert.ok(sql.includes('table(ag.'), 'bounded read');
   }
   assert.match(eventsSQL('ag', 'rp-001', { hours: 99999 }), /add_hours\(now\(\), -720\)/, 'the range is capped');
+  for (const sql of [countsSQL('ag', f), eventsSQL('ag', 'rp-003', f)]) assert.match(sql, /rule_name IN \('Injection Chains', 'Sensitive Data', 'Dangerous Commands', 'Supply Chain'\)/, 'events of the replaced rules are left out');
   assert.match(configSQL('ag', "rp-003'"), /rule_id = 'rp-003\\''/);
   assert.throws(() => viewSQL('ag', 'x y'), /bad name/);
 });
@@ -73,6 +74,9 @@ test('a finding of each rule reads as a story, a list row and an outcome', () =>
     assert.equal(outcome(e), 'Block');
     assert.equal(sc.kpis(tally([], rule), {}).length, 4);
     assert.ok(sc.story(ev('not json')).parts, 'a row that is not JSON does not break the page');
+    // an event of a replaced rule holds the raw hook event: nothing reads as "undefined"
+    const old = ev({ session_id: 's', tool_name: 'Bash', tool_input: { command: 'ls' } });
+    assert.ok(!/undefined/.test(sc.what(old) + sc.kind(old)), rule);
   }
   assert.deepEqual(tally([{ rule_id: 'rp-001', severity: 'critical', n: 2, sessions: 1 }, { rule_id: 'rp-001', severity: 'info', n: 5, sessions: 3 }, { rule_id: 'rp-002', severity: 'critical', n: 9, sessions: 9 }], 'rp-001'),
     { total: 7, info: 5, warning: 0, critical: 2, sessions: 4, criticalSessions: 1 });
