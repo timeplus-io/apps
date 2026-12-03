@@ -89,9 +89,9 @@ Eight dashboards, each on one question and with at most six charts. All but Sess
 | Agents: Overview | `dashboards/main.json` | Active sessions, tool calls, tokens and open threats as numbers; events over time; the most active sessions |
 | Agents: Sessions and Activity | `dashboards/sessions.json` | Active sessions over time, activity mix (prompts, model requests, tool calls, replies), sessions by project, session profile per agent type, time waiting on a person, the session list |
 | Agents: Token Usage | `dashboards/tokens.json` | Tokens by model and by type, cache hit ratio, model request latency (p95), usage per model, the sessions using the most tokens |
-| Agents: Tool Calls | `dashboards/tools.json` | Tool calls over time, top tools, tool duration (p95), failed and blocked calls, MCP servers and skills, repeated calls |
+| Agents: Tool Calls | `dashboards/tools.json` | Tool calls over time, top tools, tool duration (p95), failed calls, MCP servers and skills, repeated calls |
 | Agents: Session Trace | `dashboards/session_trace.json` | One session as a trace: a two-line summary (project, agent, model, state, times, counts and tokens), a waterfall of its turns, a waterfall of the steps of one turn (prompt, model requests, tool calls, waits on a person, reply), context growth, time by tool, detections. Pick the session in **Session**, at the top, and the turn in **Turn**, right above the steps; both default to `latest` |
-| Agents: Threats | `dashboards/threats.json` | Open threats by severity, detections over time by rule, by rule and tool, by session, blocked actions, recent threats |
+| Agents: Threats | `dashboards/threats.json` | Open threats by severity, detections over time by rule, by rule and tool, by session, recent threats |
 | Agents: Usage by Agent | `dashboards/agents.json` | Sessions and tokens over time per agent, tokens by agent and model, tool calls by agent (worked and failed), usage per agent and per deployment |
 | Agents: Latency and Errors | `dashboards/latency.json` | Model request latency p50/p95/p99 over time and its distribution, turn duration by agent type, model request errors and retries, the slowest requests, reliability by agent type |
 
@@ -161,6 +161,7 @@ The time range and the agent filter apply to every screen. The page reads with b
 ### Upgrading to 0.16.2
 
 - **A finding is an alert.** The app does not stop or pause an agent: the rules read the event stream after a tool call was reported, and nothing sends a decision back. The Threat Monitoring page no longer offers "Block" or "Pause and ask the user" and no longer shows a response per finding; a tier of rp-003 is switched on or off. The rules still store a response with each tier and finding (`response` in `event_data`, `tier:<name>`, `response:*` and `install_method_response` in the settings) for a version that can enforce one. Until then it has no effect.
+- **Dashboards**: the "Blocked actions" panel of Agents: Threats is removed, and "Failed and blocked tool calls" of Agents: Tool Calls is now "Failed tool calls". Both read `hook_decision`, which this app's plugins always send as `observe`. A permission the user denied in the agent still shows where it did (Sessions, Session Trace, Agent Rooms): that is the user's decision, not AgentGuard's.
 - The live checks (`make test-rules`, `make test-tool-extract`) also run against a hosted workspace: give its https URL as `TIMEPLUS_URL` and they use the REST API.
 
 ### Upgrading to 0.16.1

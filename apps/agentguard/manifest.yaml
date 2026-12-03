@@ -369,13 +369,13 @@ dashboards:
     description: Tokens by model and by type, cache hit ratio, model request latency and the sessions using the most tokens.
   - file: dashboards/tools.json
     name: "Agents: Tool Calls"
-    description: Which tools are used, slow or failing. Top tools, duration, failed and blocked calls, MCP servers and skills, repeated calls.
+    description: Which tools are used, slow or failing. Top tools, duration, failed calls, MCP servers and skills, repeated calls.
   - file: dashboards/session_trace.json
     name: "Agents: Session Trace"
     description: One session step by step. Prompts, model requests, tool calls and replies, turns, context growth and detections.
   - file: dashboards/threats.json
     name: "Agents: Threats"
-    description: Security detections. Open threats by severity, detections by rule, tool and session, blocked actions and recent threats.
+    description: Security detections. Open threats by severity, detections by rule, tool and session, and recent threats.
   - file: dashboards/agents.json
     name: "Agents: Usage by Agent"
     description: Who is using the agents. Sessions and tokens over time per agent, tokens by agent and model, tool calls by agent, usage per agent and per deployment.
