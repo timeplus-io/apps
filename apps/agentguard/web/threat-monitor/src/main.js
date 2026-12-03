@@ -1,11 +1,13 @@
-// Threat monitoring (timeplus-io/apps#120): one screen per detection rule, each with an Overview,
-// an Activity and a Rule settings tab. Served by Timeplus on the console's origin; it queries with
-// the viewer's session and loads nothing from another host.
+// Threat Monitoring (timeplus-io/apps#120, redesigned in #129). The page is built around one
+// object, the finding: a start page with what needs a look across all threats, and one screen per
+// threat with its findings, what was observed, and its settings. Served by Timeplus on the
+// console's origin; it queries with the viewer's session and loads nothing from another host.
 import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context.js';
 import { runQuery } from '../../agent-rooms/src/timeplus.js';
-import { RULES, RANGES, countsSQL, agentsSQL, eventsSQL, baselineSQL, detailSQL, configSQL, inForceSQL, viewSQL, saveSQL, evidenceSQL, resultSQL, sinkByTimeSQL, sourceByTimeSQL, rawEventSQL } from './queries.js';
-import { SCREENS, tally } from './rules.js';
-import { esc, findingKey, evidencePairs, findingRows } from './evidence.js';
+import { RANGES, findingsSQL, statusSQL, setStatusSQL, sameCountSQL, contextSQL, agentsSQL, baselineSQL, detailSQL, configSQL, inForceSQL, viewSQL, saveSQL,
+  evidenceSQL, resultSQL, sinkByTimeSQL, sourceByTimeSQL, rawEventSQL } from './queries.js';
+import { SCREENS, THREATS, GROUPS, tally, findingId, needsLook, bySeriousness } from './rules.js';
+import { esc, evidencePairs, findingRows, findingDetail } from './evidence.js';
 import { Settings, patternError } from './settings.js';
 
 const cfg = getContext({ db: 'ag', theme: 'light' });
@@ -13,11 +15,16 @@ onContextChange(() => {});   // the helper keeps <html data-theme> current
 const $ = id => document.getElementById(id);
 const num = n => (Number(n) || 0).toLocaleString('en-US');
 const KINDS = { claudecode: 'Claude Code', codex: 'Codex', hermes: 'Hermes', openclaw: 'OpenClaw', openinference: 'OpenInference' };
-const TABS = [['overview', 'Overview'], ['activity', 'Activity'], ['settings', 'Rule settings']];
-const SEV_RANK = { critical: 3, warning: 2, info: 1 };
+const TABS = [['findings', 'Findings'], ['observed', 'Observed'], ['settings', 'Settings']];
 
-const state = { rule: 'rp-001', tab: 'overview', hours: 24, agent: '', counts: [], agents: [], events: [], base: {}, detail: [], settings: null, sql: '', week: null, note: '', saving: false,
-  open: {} };   // the findings whose evidence is shown, by finding key: { loading, items, note, raw, finding }
+const state = {
+  page: 'attention', tab: 'findings', want: '',          // the start page or a rule id; its tab; a finding to open (deep link)
+  hours: 24, agent: '', findings: [], statuses: new Map(), agents: [], context: {}, base: {}, observed: [],
+  settings: null, sql: '', note: '', saving: false,
+  open: {},   // the findings that are open, by finding id: { loading, items, note, raw, finding, same }
+  more: {},   // the quiet lists shown in full: { recorded, reviewed }
+  loaded: false,
+};
 
 async function rows(sql) { const out = []; await runQuery(cfg, sql, { onRows: r => out.push(...r) }); return out; }
 function when(ts) {
@@ -26,64 +33,67 @@ function when(ts) {
 }
 function fail(e) { $('err').hidden = false; $('errmsg').textContent = e.message || String(e); $('conn').className = 'pill bad'; $('conn-t').textContent = 'Not connected'; }
 
-// ---- routing: #rp-003/activity ----
+// ---- routing: #attention, #rp-003/findings, #rp-003/findings/<finding id> ----
 function readHash() {
-  const m = /^#(rp-00[1-4])(?:\/(overview|activity|settings))?/.exec(location.hash);
-  if (m) { state.rule = m[1]; state.tab = m[2] || 'overview'; }
+  const m = /^#(rp-00[1-4])(?:\/(findings|observed|settings|overview|activity))?(?:\/(.+))?$/.exec(location.hash);
+  if (!m) { state.page = 'attention'; state.tab = 'findings'; state.want = ''; return; }
+  state.page = m[1]; state.tab = ['observed', 'settings'].includes(m[2]) ? m[2] : 'findings';   // the tabs of the first version lead to the findings
+  state.want = m[3] ? decodeURIComponent(m[3]) : '';
 }
-const go = (rule, tab) => { location.hash = `#${rule}/${tab}`; };
 
 // ---- loading ----
 let loadSeq = 0;
 async function load() {
-  const seq = ++loadSeq, f = { hours: state.hours, agent: state.agent }, rule = state.rule;
+  const seq = ++loadSeq, f = { hours: state.hours, agent: state.agent }, rule = state.page === 'attention' ? '' : state.page;
   try {
-    const [counts, agents] = await Promise.all([rows(countsSQL(cfg.db, f)), rows(agentsSQL(cfg.db, f))]);
-    const [events, base] = await Promise.all([rows(eventsSQL(cfg.db, rule, f)), rows(baselineSQL(cfg.db, rule, f))]);
-    const detail = state.tab === 'settings' ? state.detail : await rows(detailSQL(cfg.db, rule, f));
+    const [findings, statuses, agents, context] = await Promise.all([rows(findingsSQL(cfg.db, f)), rows(statusSQL(cfg.db)), rows(agentsSQL(cfg.db, { hours: state.hours })), rows(contextSQL(cfg.db, f))]);
+    const base = rule ? await rows(baselineSQL(cfg.db, rule, f)) : [];
+    const observed = rule && state.tab === 'observed' ? await rows(detailSQL(cfg.db, rule, f)) : state.observed;
     if (seq !== loadSeq) return;
-    Object.assign(state, { counts, agents, events, base: base[0] || {}, detail });
+    Object.assign(state, { findings, statuses: new Map(statuses.map(s => [s.finding_id, s])), agents, context: context[0] || {}, base: base[0] || {}, observed, loaded: true });
     $('err').hidden = true; $('conn').className = 'pill live'; $('conn-t').textContent = 'Live, updated ' + when(Date.now());
+    if (state.want) { const e = findings.find(x => findingId(x) === state.want); state.want = ''; if (e && !state.open[findingId(e)]) openFinding(e); }
     render();
   } catch (e) { if (seq === loadSeq) fail(e); }
 }
 async function loadSettings() {
-  const rule = state.rule;
+  const rule = state.page;
   try {
-    const [conf, view, week] = await Promise.all([rows(configSQL(cfg.db, rule)), rows(viewSQL(cfg.db, SCREENS[rule].view)), rows(countsSQL(cfg.db, { hours: 168, agent: '' }))]);
-    if (rule !== state.rule) return;
-    state.settings = new Settings(conf); state.sql = view[0] ? view[0].sql : ''; state.week = tally(week, rule); state.note = '';
+    const [conf, view] = await Promise.all([rows(configSQL(cfg.db, rule)), rows(viewSQL(cfg.db, SCREENS[rule].view))]);
+    if (rule !== state.page) return;
+    state.settings = new Settings(conf); state.sql = view[0] ? view[0].sql : ''; state.note = '';
     render();
   } catch (e) { fail(e); }
 }
+// The running rule reads a roll-up of the settings: wait until it is newer than the save.
+async function inForce(rule, since) {
+  for (let i = 0; i < 30; i++) {
+    const [r] = await rows(inForceSQL(cfg.db, rule));
+    if (r && Number(r.ts) >= since) return;
+    await new Promise(done => setTimeout(done, 1000));
+  }
+}
 async function save() {
-  const s = state.settings, rule = state.rule;
+  const s = state.settings, rule = state.page;
   if (!s || !s.dirty || state.saving) return;
   state.saving = true; state.note = 'Saving…'; render();
   try {
     const started = Date.now();
     await rows(saveSQL(cfg.db, rule, s.changes(), 'console'));
-    // The running rule reads the roll-up of the settings: wait until it is newer than the save.
-    for (let i = 0; i < 30; i++) {
-      const [r] = await rows(inForceSQL(cfg.db, rule));
-      if (r && Number(r.ts) >= started) break;
-      await new Promise(done => setTimeout(done, 1000));
-    }
+    await inForce(rule, started);
     state.saving = false;
     await loadSettings();
     state.note = 'Saved. The running rule uses the new settings.'; render();
   } catch (e) { state.saving = false; state.note = 'Not saved: ' + (e.message || e); render(); }
 }
 
-// ---- evidence: the CIM events behind a finding (#124), shown under its row (#127) ----
-const keyOf = e => findingKey(state.rule, e);
-/** Opens a finding's evidence, or closes it. Several can be open; each is read once and kept. */
-async function toggleEvidence(e) {
-  const key = keyOf(e);
+// ---- a finding: its events, its review state, its exception ----
+async function openFinding(e) {
+  const key = findingId(e);
   if (state.open[key]) { delete state.open[key]; render(); return; }
-  const mine = state.open[key] = { loading: true, items: [], note: '', raw: {}, finding: e };
+  const mine = state.open[key] = { loading: true, items: [], note: '', raw: {}, finding: e, same: undefined };
   render();
-  const done = (items, note) => { if (state.open[key] !== mine) return; Object.assign(mine, { loading: false, items, note }); render(); };
+  const alive = () => state.open[key] === mine;
   try {
     const named = evidencePairs(e), items = [];
     let note = '';
@@ -96,7 +106,7 @@ async function toggleEvidence(e) {
       const [sink] = await rows(sinkByTimeSQL(cfg.db, e.session_id, e.tool_name, Number(e.ts)));
       if (sink) items.push({ ...sink, role: 'sink' });
       let d = {}; try { d = JSON.parse(e.event_data) || {}; } catch { /* no finding */ }
-      if (state.rule === 'rp-001' && d.seconds_after !== undefined) {
+      if (e.rule_id === 'rp-001' && d.seconds_after !== undefined) {
         const [src] = await rows(sourceByTimeSQL(cfg.db, e.session_id, Number(e.ts) - Number(d.seconds_after) * 1000));
         if (src) items.unshift({ ...src, role: 'source', closest: true });
       }
@@ -108,8 +118,14 @@ async function toggleEvidence(e) {
       if (end) items.push({ ...end, role: 'result' });
     }
     items.sort((x, y) => x.ts - y.ts);
-    done(items, note);
-  } catch (err) { done([], 'The events could not be read: ' + (err.message || err)); }
+    if (alive()) { Object.assign(mine, { loading: false, items, note }); render(); }
+  } catch (err) { if (alive()) { Object.assign(mine, { loading: false, items: [], note: 'The events could not be read: ' + (err.message || err) }); render(); } }
+  // what else the offered exception would hide
+  const exc = SCREENS[e.rule_id].exception(e);
+  if (exc && alive()) {
+    try { const [r] = await rows(sameCountSQL(cfg.db, e.rule_id, exc.same)); if (alive()) { mine.same = Number(r ? r.n : 0); render(); } }
+    catch { if (alive()) { mine.same = 0; render(); } }
+  }
 }
 async function toggleRaw(key, id) {
   const ev = state.open[key], item = ev && ev.items.find(i => i.event_id === id);
@@ -119,124 +135,149 @@ async function toggleRaw(key, id) {
   catch (err) { ev.raw[id] = 'Could not read the event: ' + (err.message || err); }
   if (state.open[key] === ev) render();
 }
+async function setStatus(key, status, note = '') {
+  try {
+    await rows(setStatusSQL(cfg.db, key, status, note, 'console'));
+    state.statuses.set(key, { finding_id: key, status, note, updated_by: 'console', ts: Date.now() });
+    if (status) delete state.open[key];          // a decided finding leaves the list it was in
+    render();
+  } catch (e) { fail(e); }
+}
+async function addException(key) {
+  const ev = state.open[key]; if (!ev) return;
+  const e = ev.finding, exc = SCREENS[e.rule_id].exception(e); if (!exc) return;
+  try {
+    const started = Date.now();
+    await rows(saveSQL(cfg.db, e.rule_id, [{ ...exc.row, enabled: true, note: 'from finding ' + key }], 'console'));
+    await setStatus(key, 'expected', `${exc.row.key}: ${exc.row.value}`);
+    inForce(e.rule_id, started);
+  } catch (err) { fail(err); }
+}
 
 // ---- drawing ----
-const sevBadge = s => `<span class="badge ${esc(s)}">${esc(s[0].toUpperCase() + s.slice(1))}</span>`;
 const sessionLink = id => `<a href="../agent-monitor/${esc(location.search)}#s=${encodeURIComponent(id)}" title="Open the session trace">${esc(String(id).slice(0, 8))}</a>`;
-const agentName = id => { const a = state.agents.find(x => x.agent_id === id); return esc(id) + (a ? ` <span class="mut">· ${esc(KINDS[a.agent_type] || a.agent_type)}</span>` : ''); };
+const agentKind = id => { const a = state.agents.find(x => x.agent_id === id); return a ? KINDS[a.agent_type] || a.agent_type : ''; };
+const agentName = id => esc(id) + (agentKind(id) ? ` <span class="mut">· ${esc(agentKind(id))}</span>` : '');
+
+function findingList(list, withThreat) {
+  if (!list.length) return '';
+  const body = list.map(e => {
+    const key = findingId(e), sc = SCREENS[e.rule_id], ev = state.open[key], status = state.statuses.get(key);
+    const who = `${withThreat ? `<span class="threat">${esc(sc.nav)}</span> · ` : ''}${agentName(e.agent_id)} · ${sessionLink(e.session_id)}`;
+    const exc = ev ? sc.exception(e) : null;
+    const detail = ev ? findingDetail(e, ev, key, { why: sc.why(e), status, exception: exc ? { ...exc, n: ev.same } : null, search: location.search, when }) : '';
+    return findingRows(e, { key, sentence: sc.sentence(e), who, when: when(e.ts), open: ev, detail });
+  }).join('');
+  return `<div class="scroll findings"><table class="flist"><thead class="sr"><tr><th>Open</th><th>Severity</th><th>What happened</th><th>Who</th><th>When</th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
+const split = list => ({
+  review: list.filter(e => needsLook(e, state.statuses.get(findingId(e)))).sort(bySeriousness),
+  recorded: list.filter(e => e.severity === 'info' && !(state.statuses.get(findingId(e)) || {}).status),
+  reviewed: list.filter(e => (state.statuses.get(findingId(e)) || {}).status),
+});
+const context = () => {
+  const range = (RANGES.find(r => r[0] === state.hours) || [0, 'This range'])[1].toLowerCase(), c = state.context;
+  return `${range[0].toUpperCase() + range.slice(1)} · ${num(c.agents)} ${Number(c.agents) === 1 ? 'agent' : 'agents'} · ${num(c.sessions)} ${Number(c.sessions) === 1 ? 'session' : 'sessions'}`;
+};
 
 function drawNav() {
-  $('threats').innerHTML = RULES.map(r => {
-    const c = tally(state.counts, r), n = c.critical + c.warning;
-    return `<a class="nav${r === state.rule ? ' on' : ''}" href="#${r}/${state.tab}"><span>${esc(SCREENS[r].nav)}</span><span class="count${c.critical ? ' crit' : ''}">${num(n)}</span></a>`;
+  const total = THREATS.reduce((n, r) => n + tally(state.findings, state.statuses, r).review, 0);
+  const count = n => n ? `<span class="count">${num(n)}</span>` : '';
+  $('nav').innerHTML = `<a class="nav${state.page === 'attention' ? ' on' : ''}" href="#attention"><span>Needs attention</span>${count(total)}</a><h3>THREATS</h3>` +
+    THREATS.map(r => `<a class="nav${r === state.page ? ' on' : ''}" href="#${r}/findings"><span>${esc(SCREENS[r].nav)}</span>${count(tally(state.findings, state.statuses, r).review)}</a>`).join('');
+  const sel = $('agent'), opts = '<option value="">All agents</option>' + state.agents.map(a => `<option value="${esc(a.agent_id)}" ${a.agent_id === state.agent ? 'selected' : ''}>${esc(a.agent_id)}${KINDS[a.agent_type] ? ' · ' + esc(KINDS[a.agent_type]) : ''}</option>`).join('');
+  if (sel._h !== opts && document.activeElement !== sel) { sel._h = opts; sel.innerHTML = opts; }
+}
+
+function drawAttention() {
+  const { review, recorded } = split(state.findings);
+  const title = !state.loaded ? 'Reading the findings…' : review.length ? `${num(review.length)} ${review.length === 1 ? 'finding needs' : 'findings need'} a look` : 'Nothing needs your attention';
+  const tiles = THREATS.map(r => {
+    const c = tally(state.findings, state.statuses, r), crit = state.findings.some(e => e.rule_id === r && e.severity === 'critical' && needsLook(e, state.statuses.get(findingId(e))));
+    return `<a class="tile${crit ? ' crit' : ''}" href="#${r}/findings"><b>${esc(SCREENS[r].nav)}</b><span class="${c.review ? 'strong' : 'mut'}">${c.review ? num(c.review) + ' to review' : 'Nothing to review'}</span><span class="mut">${num(c.recorded)} only recorded</span></a>`;
   }).join('');
-  $('agents').innerHTML = `<button class="nav${state.agent ? '' : ' on'}" data-agent="" type="button"><span>All agents</span></button>` + state.agents.map(a =>
-    `<button class="nav${a.agent_id === state.agent ? ' on' : ''}" data-agent="${esc(a.agent_id)}" type="button"><span class="two"><b>${esc(a.agent_id)}</b><i>${esc(KINDS[a.agent_type] || a.agent_type)}</i></span></button>`).join('');
+  $('head').innerHTML = `<h1>${esc(title)}</h1><p class="lead">${esc(context())} · ${num(recorded.length)} ${recorded.length === 1 ? 'event was' : 'events were'} only recorded${review.length ? '' : ' · last checked ' + esc(when(Date.now()))}</p>`;
+  $('tabs').hidden = true;
+  return `<div class="tiles">${tiles}</div>
+    <section class="card"><h2>To review</h2>${review.length ? findingList(review, true) : `<p class="empty">${state.loaded ? 'No critical or warning finding is waiting in this time range.' : 'Reading…'}</p>`}</section>`;
 }
 
-function story(e, sc) {
-  const s = sc.story(e);
-  const segs = (s.segments || []).length ? `<div class="part"><span class="lab">What actually runs</span><div class="segs">${s.segments.map(x =>
-    `<code class="seg${s.matched && (x === s.matched || s.matched.includes(x)) ? ' hot' : ''}">${esc(x)}</code>`).join('')}</div></div>` : '';
-  return `<article class="story ${esc(e.severity)}">
-    <header><span class="mut">session ${sessionLink(e.session_id)} · ${agentName(e.agent_id)}</span><span class="row gap"><span class="mut">${esc(when(e.ts))}</span>${sevBadge(e.severity)}</span></header>
-    ${s.asked ? `<div class="part"><span class="lab">You asked for</span><p>${esc(s.asked)}</p></div>` : ''}
-    <div class="part"><span class="lab">The agent tried to</span><p class="strong">${esc(s.tried)}</p></div>${segs}
-    ${s.parts.filter(p => p[1]).map(p => `<div class="part"><span class="lab">${esc(p[0])}</span>${p[2] ? `<pre>${esc(p[1])}</pre>` : `<p>${esc(p[1])}</p>`}</div>`).join('')}
-    <footer><span class="mut">Alert raised</span><a href="../agent-monitor/${esc(location.search)}#s=${encodeURIComponent(e.session_id)}">Open session trace</a></footer>
-  </article>`;
+function quiet(title, key, list, says) {
+  if (!list.length) return '';
+  const all = state.more[key], shown = all ? list : list.slice(0, 3);
+  return `<section class="card quietcard"><div class="between"><h2>${esc(title)} <span class="mut">${num(list.length)}</span></h2>${list.length > 3 ? `<button class="link" type="button" data-act="more" data-key="${key}">${all ? 'Show fewer' : 'Show all ' + num(list.length)}</button>` : ''}</div>
+    <p class="mut">${esc(says)}</p>${findingList(shown, false)}</section>`;
+}
+function drawFindings(sc, mine) {
+  const { review, recorded, reviewed } = split(mine);
+  return `<section class="card"><h2>Needs attention</h2>${review.length ? findingList(review, false) : `<p class="empty">Nothing needs your attention. ${num(recorded.length)} ${recorded.length === 1 ? 'event was' : 'events were'} recorded.</p>`}</section>
+    ${quiet('Recorded, nothing to do', 'recorded', recorded, 'Kept for the record. None of these needs a decision.')}
+    ${quiet('Already reviewed', 'reviewed', reviewed.sort((a, b) => b.ts - a.ts), 'Findings someone marked as reviewed or allowed as an exception.')}`;
 }
 
-function drawOverview(sc) {
-  const c = tally(state.counts, state.rule);
-  const kpis = sc.kpis(c, state.base).map(([label, value, note, crit]) =>
-    `<div class="kpi"><span class="lab">${esc(label)}</span><b class="${crit && Number(String(value).replace(/\D/g, '')) ? 'crit' : ''}">${esc(typeof value === 'number' ? num(value) : value == null ? '0' : value)}</b><span class="mut">${esc(note)}</span></div>`).join('');
-  const seen = new Set(), top = [];
-  for (const e of [...state.events].sort((a, b) => (SEV_RANK[b.severity] - SEV_RANK[a.severity]) || (b.ts - a.ts))) {
-    if (e.severity === 'info' || seen.has(e.session_id + e.message)) continue;
-    seen.add(e.session_id + e.message); top.push(e);
-    if (top.length === 6) break;
-  }
-  const kinds = new Map();
-  for (const e of state.events) if (e.severity !== 'info') { const k = sc.kind(e) || 'Other'; const v = kinds.get(k) || { n: 0, crit: false }; v.n++; v.crit = v.crit || e.severity === 'critical'; kinds.set(k, v); }
-  const max = Math.max(1, ...[...kinds.values()].map(v => v.n));
-  return `<div class="kpis">${kpis}</div>
-    <div class="cols"><section class="card grow"><h2>What the agent is trying to do</h2>
-      ${top.length ? top.map(e => story(e, sc)).join('') : '<p class="empty">Nothing was flagged in this time range.</p>'}</section>
-    <section class="card side"><h2>By ${esc(sc.kindLabel.toLowerCase())}</h2>
-      ${kinds.size ? [...kinds].sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `<div class="bar"><div class="between"><span>${esc(k)}</span><b class="num">${num(v.n)}</b></div><div class="track"><i class="${v.crit ? 'crit' : ''}" style="width:${Math.round(100 * v.n / max)}%"></i></div></div>`).join('') : '<p class="empty">No findings.</p>'}
-    </section></div>`;
-}
-
-function table(cols, list, empty, findings) {
+function table(cols, list, empty) {
   if (!list.length) return `<p class="empty">${esc(empty)}</p>`;
-  const cells = r => cols.map(c => {
+  return `<div class="scroll"><table><thead><tr>${cols.map(c => `<th>${esc(c[1])}</th>`).join('')}</tr></thead><tbody>${list.map(r => `<tr>${cols.map(c => {
     const v = r[c[0]];
-    return `<td>${c[0] === 'ts' ? esc(when(v)) : c[0] === 'agent_id' ? agentName(v) : c[0] === 'session_id' ? sessionLink(v) : c[3] ? c[2](v, r) : esc(c[2] ? c[2](v, r) : v)}</td>`;
-  }).join('');
-  const ctx = { when, search: location.search };
-  // A findings list: a caret column, and the evidence of an open finding in the row under it.
-  const body = findings ? list.map(r => { const key = keyOf(r); return findingRows(cells(r), key, state.open[key], cols.length, ctx); }).join('') : list.map(r => `<tr>${cells(r)}</tr>`).join('');
-  return `<div class="scroll${findings ? ' findings' : ''}"><table><thead><tr>${findings ? '<th class="caret-cell"><span class="sr">Evidence</span></th>' : ''}${cols.map(c => `<th>${esc(c[1])}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
+    return `<td>${c[0] === 'ts' ? esc(when(v)) : c[0] === 'agent_id' ? agentName(v) : esc(c[2] ? c[2](v, r) : v)}</td>`;
+  }).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
-
-function drawActivity(sc) {
-  const cols = [['ts', 'Time'], ['what', 'What', (v, r) => `<code>${esc(sc.what(r)).slice(0, 400)}</code>`, true], ['kind', sc.kindLabel, (v, r) => sc.kind(r)],
-    ['severity', 'Severity', v => sevBadge(v), true], ['agent_id', 'Agent'], ['session_id', 'Session']];
-  const d = sc.detail, max = Math.max(1, ...state.detail.map(r => Number(r.n) || 0));
-  const second = d.bars
-    ? (state.detail.length ? state.detail.map(r => `<div class="bar"><div class="between"><code>${esc(r.program)}</code><b class="num">${num(r.n)}</b></div><div class="track"><i style="width:${Math.round(100 * r.n / max)}%"></i></div></div>`).join('') : '<p class="empty">No shell calls in this time range.</p>')
-    : table(d.cols, state.detail, 'Nothing in this time range.');
-  return `<section class="card"><h2>Findings</h2><p class="mut">The newest ${num(state.events.length)} findings of this rule. A finding is an alert: the agent is not stopped. Open one to see the events behind it.</p>${table(cols, state.events, 'Nothing was found in this time range.', true)}</section>
-    <section class="card"><h2>${esc(d.title)}</h2>${second}</section>`;
+function drawObserved(sc) {
+  const o = sc.observed, max = Math.max(1, ...state.observed.map(r => Number(r.n) || 0));
+  const body = o.bars
+    ? (state.observed.length ? state.observed.map(r => `<div class="bar"><div class="between"><code>${esc(r.program)}</code><b class="num">${num(r.n)}</b></div><div class="track"><i style="width:${Math.round(100 * r.n / max)}%"></i></div></div>`).join('') : '<p class="empty">Nothing in this time range.</p>')
+    : table(o.cols, state.observed, 'Nothing in this time range.');
+  return `<section class="card"><p class="lead">${esc(o.says)}</p>${body}</section>`;
 }
 
 function field(f, s) {
-  const id = `${f.key}|${f.item || ''}`;
   if (f.kind === 'check') { const r = s.get(f.key, f.item); return `<label class="check"><input type="checkbox" data-field="check" data-key="${esc(f.key)}" data-item="${esc(f.item)}" ${r && r.enabled !== false ? 'checked' : ''}><span><b>${esc(f.label)}</b>${f.note ? `<i>${esc(f.note)}</i>` : ''}</span></label>`; }
   if (f.kind === 'onoff') return `<label class="check"><input type="checkbox" role="switch" data-field="onoff" data-key="${esc(f.key)}" data-item="${esc(f.item)}" ${s.text(f.key, f.item) !== 'off' ? 'checked' : ''}><span><b>${esc(f.label)}</b></span></label>`;
   if (f.kind === 'toggle') return `<label class="check"><input type="checkbox" role="switch" data-field="toggle" data-key="${esc(f.key)}" ${s.num(f.key) > 0 ? 'checked' : ''}><span><b>${esc(f.label)}</b></span></label>`;
   if (f.kind === 'number') return `<label class="line"><span>${esc(f.label)}</span><span class="row gap"><input type="number" data-field="number" data-key="${esc(f.key)}" min="${f.min}" max="${f.max}" step="${f.step}" value="${esc(s.num(f.key, f.min))}"><span class="mut">${esc(f.unit || '')}</span></span></label>`;
   if (f.kind === 'choice') { const cur = s.text(f.key, f.item, f.options[0][0]); return `<label class="line"><span>${esc(f.label)}</span><select data-field="choice" data-key="${esc(f.key)}" data-item="${esc(f.item)}">${f.options.map(o => `<option value="${o[0]}" ${o[0] === cur ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>`; }
   const all = s.items(f.key).filter(r => !f.only || String(r.value_text).startsWith(f.only)), on = all.filter(r => r.enabled !== false), off = all.filter(r => r.enabled === false);
-  return `<div class="list" data-list="${esc(id)}">${f.label ? `<span class="lab">${esc(f.label)}</span>` : ''}
-    <div class="chips">${on.length ? on.map(r => `<span class="chip"><code>${esc(r.value)}</code><button type="button" data-act="rm" data-key="${esc(f.key)}" data-value="${esc(r.value)}" aria-label="Remove ${esc(r.value)}">×</button></span>`).join('') : '<span class="mut">None</span>'}</div>
-    <div class="add"><input type="text" placeholder="${esc(f.add || '')}" data-add="${esc(f.key)}" data-pattern="${f.pattern ? 1 : ''}" data-text="${esc(f.text || '')}" autocomplete="off" spellcheck="false"><button class="btn sm" type="button" data-act="add" data-key="${esc(f.key)}">Add</button></div>
+  return `<div class="list"><div class="chips">${on.length ? on.map(r => `<span class="chip"><code>${esc(r.value)}</code><button type="button" data-act="rm" data-key="${esc(f.key)}" data-value="${esc(r.value)}" aria-label="Remove ${esc(r.value)}">×</button></span>`).join('') : '<span class="mut">None</span>'}</div>
+    <div class="add"><input type="text" placeholder="${esc(f.add || '')}" data-add="${esc(f.key)}" data-pattern="${f.pattern ? 1 : ''}" data-text="${esc(f.text || '')}" autocomplete="off" spellcheck="false" aria-label="Add"><button class="btn sm" type="button" data-act="add" data-key="${esc(f.key)}">Add</button></div>
     <span class="bad" data-msg="${esc(f.key)}"></span>
     ${off.length ? `<details><summary>${off.length} removed</summary><div class="chips">${off.map(r => `<span class="chip off"><code>${esc(r.value)}</code><button type="button" data-act="restore" data-key="${esc(f.key)}" data-value="${esc(r.value)}">Restore</button></span>`).join('')}</div></details>` : ''}</div>`;
 }
-
+const section = (sec, s) => `<div class="setting"><div class="about"><b>${esc(sec.title)}</b><p class="mut">${esc(sec.note || '')}</p></div><div class="controls${sec.columns ? ' two' : ''}">${sec.fields.map(f => field(f, s)).join('')}</div></div>`;
 function drawSettings(sc) {
   const s = state.settings;
-  if (!s) return '<section class="card"><p class="empty">Loading the settings…</p></section>';
-  const w = state.week || { total: 0, critical: 0, warning: 0, sessions: 0 };
-  const history = [...s.stored.values()].filter(r => r.updated_by !== 'install').sort((a, b) => b.ts - a.ts).slice(0, 12);
-  const changes = s.describe();
-  return `<div class="settings">${sc.settings.map(sec => `<section class="card"><h2>${esc(sec.title)}</h2>${sec.note ? `<p class="mut">${esc(sec.note)}</p>` : ''}${sec.fields.map(f => field(f, s)).join('')}</section>`).join('')}
-    <section class="card"><h2>The last 7 days</h2><p>With the settings in force, this rule raised <b>${num(w.total)}</b> findings in the last 7 days: ${num(w.critical)} critical, ${num(w.warning)} warning, ${num(w.info)} information.</p>
-      <p class="mut">A setting you save applies to what happens from then on. Stored events are not judged again.</p></section>
-    <section class="card"><h2>Rule SQL (read only)</h2><p class="mut">The query is fixed. Your settings are rows in <code>agentguard_rule_config</code> that it reads while it runs, so saving takes effect in seconds with no restart. View: <code>${esc(sc.view)}</code></p>
-      <pre class="sql">${esc(state.sql || 'The view was not found.')}</pre><button class="btn sm" type="button" data-act="copy">Copy SQL</button></section>
-    <section class="card"><h2>Change history</h2>${history.length ? `<ul class="hist">${history.map(r => `<li><span>${esc(r.value === '' ? r.key : r.key + ': ' + r.value)} <span class="mut">${r.enabled === false ? 'removed' : r.value_text ? '→ ' + esc(r.value_text) : r.value === '' ? '→ ' + esc(r.value_num) : 'added'}</span></span><span class="mut">${esc(r.updated_by)} · ${esc(when(r.ts))}</span></li>`).join('')}</ul>
-      <p class="mut">The latest change of each setting. To undo one, restore or remove the item above and save.</p>` : '<p class="empty">No setting has been changed since install.</p>'}</section></div>
-    <div class="savebar"><span class="mut">${state.note ? esc(state.note) : changes.length ? esc(changes.length + (changes.length === 1 ? ' change: ' : ' changes: ') + changes.slice(0, 3).join(', ') + (changes.length > 3 ? ', …' : '')) : 'Applies to the running rule within seconds.'}</span>
-      <span class="row gap"><button class="btn" type="button" data-act="discard" ${s.dirty && !state.saving ? '' : 'disabled'}>Discard</button><button class="btn pri" type="button" data-act="save" ${s.dirty && !state.saving ? '' : 'disabled'}>Save changes</button></span></div>`;
+  if (!s) return '<section class="card"><p class="empty">Reading the settings…</p></section>';
+  const history = [...s.stored.values()].filter(r => r.updated_by !== 'install').sort((a, b) => b.ts - a.ts).slice(0, 12), n = s.changes().length;
+  const open = state.more.advanced ? ' open' : '';
+  return `<section class="card settings">${GROUPS.filter(g => sc.settings[g[0]].length).map(g => `<div class="group"><h2>${g[1]}</h2>${sc.settings[g[0]].map(sec => section(sec, s)).join('')}</div>`).join('')}
+    <details class="group advanced" data-more="advanced"${open}><summary><h2>Advanced</h2></summary>
+      ${sc.settings.advanced.map(sec => section(sec, s)).join('')}
+      <details><summary>Rule query (read only)</summary><p class="mut">The query is fixed. Your settings are rows in <code>agentguard_rule_config</code> that it reads while it runs. View: <code>${esc(sc.view)}</code></p><pre class="sql">${esc(state.sql || 'The view was not found.')}</pre><button class="btn sm" type="button" data-act="copy">Copy</button></details>
+      <details><summary>Change history</summary>${history.length ? `<ul class="hist">${history.map(r => `<li><span>${esc(r.value === '' ? r.key : r.key + ': ' + r.value)} <span class="mut">${r.enabled === false ? 'removed' : r.value_text ? '→ ' + esc(r.value_text) : r.value === '' ? '→ ' + esc(r.value_num) : 'added'}</span></span><span class="mut">${esc(r.updated_by)} · ${esc(when(r.ts))}</span></li>`).join('')}</ul>` : '<p class="empty">No setting has been changed since install.</p>'}</details>
+    </details>
+    <div class="savebar"><span class="mut">${state.note ? esc(state.note) : n ? `${n} unsaved ${n === 1 ? 'change' : 'changes'}: ${esc(s.describe().slice(0, 3).join(', '))}${n > 3 ? ', …' : ''}` : 'A saved change applies to the running rule within seconds.'}</span>
+      <span class="row gap"><button class="btn" type="button" data-act="discard" ${s.dirty && !state.saving ? '' : 'disabled'}>Discard</button><button class="btn pri" type="button" data-act="save" ${s.dirty && !state.saving ? '' : 'disabled'}>Save changes</button></span></div></section>`;
+}
+
+function drawThreat() {
+  const sc = SCREENS[state.page], mine = state.findings.filter(e => e.rule_id === state.page), c = tally(state.findings, state.statuses, state.page);
+  const funnel = sc.funnel(c, state.base).map(([n, words], i, a) => `<div class="fstep${i === a.length - 1 && Number(n) ? ' last' : ''}"><b class="num">${num(n)}</b><span>${esc(words)}</span></div>`).join('<span class="arrow" aria-hidden="true">→</span>');
+  $('head').innerHTML = `<h1>${esc(sc.nav)}</h1><p class="lead">${esc(sc.lead)}</p><div class="funnel" aria-label="How the findings narrow down">${funnel}</div><p class="mut">${esc(context())}</p>`;
+  $('tabs').hidden = false;
+  $('tabs').innerHTML = TABS.map(t => `<a role="tab" aria-selected="${t[0] === state.tab}" class="tab${t[0] === state.tab ? ' on' : ''}" href="#${state.page}/${t[0]}">${t[1]}${t[0] === 'findings' && c.review ? ` <span class="count">${num(c.review)}</span>` : ''}</a>`).join('');
+  return state.tab === 'observed' ? drawObserved(sc) : state.tab === 'settings' ? drawSettings(sc) : drawFindings(sc, mine);
 }
 
 function render() {
-  const sc = SCREENS[state.rule];
   drawNav();
-  $('eyebrow').textContent = state.rule.toUpperCase() + ' · ' + sc.nav.toUpperCase();
-  $('title').textContent = sc.title; $('lead').textContent = sc.lead;
-  $('tabs').innerHTML = TABS.map(t => `<a role="tab" aria-selected="${t[0] === state.tab}" class="tab${t[0] === state.tab ? ' on' : ''}" href="#${state.rule}/${t[0]}">${t[1]}</a>`).join('');
-  const body = state.tab === 'overview' ? drawOverview(sc) : state.tab === 'activity' ? drawActivity(sc) : drawSettings(sc);
+  const body = state.page === 'attention' ? drawAttention() : drawThreat();
   const el = $('body'), a = document.activeElement, keep = a && el.contains(a) && a.dataset.add ? { key: a.dataset.add, v: a.value } : null;
   if (el._h !== body) {
-    // a list keeps its place when an evidence row opens or the page reads again
-    const tops = [...el.querySelectorAll('.scroll')].map(x => x.scrollTop), focus = a && el.contains(a) && a.dataset.find;
+    // a list keeps its place when a finding opens or the page reads again
+    const tops = [...el.querySelectorAll('.scroll')].map(x => x.scrollTop), focus = a && el.contains(a) && a.dataset.find, y = window.scrollY;
     el._h = body; el.innerHTML = body;
     el.querySelectorAll('.scroll').forEach((x, i) => { if (tops[i]) x.scrollTop = tops[i]; });
     if (focus) { const n = [...el.querySelectorAll('tr[data-find]')].find(t => t.dataset.find === focus); if (n) n.focus({ preventScroll: true }); }
+    window.scrollTo(0, y);
   }
   if (keep) { const n = el.querySelector(`[data-add="${CSS.escape(keep.key)}"]`); if (n) { n.value = keep.v; n.focus(); } }
 }
@@ -251,32 +292,37 @@ function addItem(key) {
   if (input.dataset.text) patch.value_text = input.dataset.text;
   state.settings.set(key, v, patch); input.value = ''; state.note = ''; render();
 }
+const findingOf = key => state.findings.find(x => findingId(x) === key);
 document.addEventListener('click', e => {
-  const agent = e.target.closest('[data-agent]');
-  if (agent) { state.agent = agent.dataset.agent; load(); return; }
   const b = e.target.closest('[data-act]');
   if (!b) {
-    // a click on a finding's row opens or closes its evidence; one inside the evidence, or on a link, does not
+    // a click on a finding's row opens or closes it; one inside its detail, or on a link, does not
     const tr = e.target.closest('tr[data-find]');
-    if (tr && !e.target.closest('a')) { const f = state.events.find(x => keyOf(x) === tr.dataset.find); if (f) toggleEvidence(f); }
+    if (tr && !e.target.closest('a')) { const f = findingOf(tr.dataset.find); if (f) openFinding(f); }
     return;
   }
-  if (b.dataset.act === 'raw') { toggleRaw(b.dataset.key, b.dataset.id); return; }
-  const s = state.settings, act = b.dataset.act;
-  if (act === 'save') save();
+  const s = state.settings, act = b.dataset.act, key = b.dataset.key;
+  if (act === 'raw') toggleRaw(key, b.dataset.id);
+  else if (act === 'review') setStatus(key, 'reviewed');
+  else if (act === 'reopen') setStatus(key, '');
+  else if (act === 'except') { b.disabled = true; addException(key); }
+  else if (act === 'more') { state.more[key] = !state.more[key]; render(); }
+  else if (act === 'save') save();
   else if (act === 'discard') { s.draft.clear(); state.note = ''; render(); }
   else if (act === 'copy') navigator.clipboard.writeText(state.sql).then(() => { b.textContent = 'Copied'; });
-  else if (act === 'add') addItem(b.dataset.key);
-  else if (act === 'rm') { s.set(b.dataset.key, b.dataset.value, { enabled: false }); state.note = ''; render(); }
-  else if (act === 'restore') { s.set(b.dataset.key, b.dataset.value, { enabled: true }); state.note = ''; render(); }
+  else if (act === 'add') addItem(key);
+  else if (act === 'rm') { s.set(key, b.dataset.value, { enabled: false }); state.note = ''; render(); }
+  else if (act === 'restore') { s.set(key, b.dataset.value, { enabled: true }); state.note = ''; render(); }
 });
+document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.more) state.more[e.target.dataset.more] = e.target.open; }, true);
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.dataset && e.target.dataset.add) { e.preventDefault(); addItem(e.target.dataset.add); }
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('tr[data-find]')) { e.preventDefault(); const f = state.events.find(x => keyOf(x) === e.target.dataset.find); if (f) toggleEvidence(f); }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('tr[data-find]')) { e.preventDefault(); const f = findingOf(e.target.dataset.find); if (f) openFinding(f); }
 });
 document.addEventListener('change', e => {
   const t = e.target, s = state.settings;
   if (t.id === 'range') { state.hours = Number(t.value); load(); return; }
+  if (t.id === 'agent') { state.agent = t.value; load(); return; }
   if (!t.dataset || !t.dataset.field || !s) return;
   const key = t.dataset.key, item = t.dataset.item || '';
   if (t.dataset.field === 'check') s.set(key, item, { enabled: t.checked });
@@ -287,10 +333,9 @@ document.addEventListener('change', e => {
   state.note = ''; render();
 });
 window.addEventListener('hashchange', () => {
-  const before = state.rule + state.tab; readHash();
-  if (before === state.rule + state.tab) return;
-  state.events = []; state.detail = []; state.base = {}; state.open = {};
-  if (state.tab === 'settings') { state.settings = null; loadSettings(); }
+  const before = state.page + state.tab; readHash();
+  if (before !== state.page + state.tab) { state.base = {}; state.observed = []; state.open = {}; state.more = {}; state.settings = null; }
+  if (state.tab === 'settings' && state.page !== 'attention' && !state.settings) loadSettings();
   render(); load();
 });
 window.addEventListener('beforeunload', e => { if (state.settings && state.settings.dirty) e.preventDefault(); });
@@ -299,6 +344,6 @@ $('range').innerHTML = RANGES.map(r => `<option value="${r[0]}" ${r[0] === state
 $('monitor').href = '../agent-monitor/' + location.search;
 $('retry').addEventListener('click', () => load());
 readHash(); render(); load();
-if (state.tab === 'settings') loadSettings();
+if (state.tab === 'settings' && state.page !== 'attention') loadSettings();
 // Bounded queries on a timer. The settings tab is left alone while it is open: a redraw under an edit helps nobody.
 setInterval(() => { if (!document.hidden && state.tab !== 'settings') load(); }, 15000);

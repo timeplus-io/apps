@@ -21,6 +21,8 @@ import { ruleFiles, patterns } from './patterns.mjs';
 
 const { AGENTS, hookRows, client, withFakes, cleanup } = await import('../lib/agents.mjs');
 const { EVENT_ID } = await import('../../web/threat-monitor/src/queries.js');
+const { SCREENS } = await import('../../web/threat-monitor/src/rules.js');
+const { sentenceHTML } = await import('../../web/threat-monitor/src/evidence.js');
 const api = client();
 const { post, rows, insert, insertHooks, db: DB } = api;
 const TAG = 'rules-' + Date.now().toString(36);
@@ -147,6 +149,9 @@ async function evidence(rule, mark, list) {
     if ((rule === 'rp-001' || rule === 'rp-003') && asked && !roles.has('prompt')) bad.push(`${name}: the prompt is missing`);
     if (rule === 'rp-004' && d.reasons.includes('after_outside_content') !== roles.has('source')) bad.push(`${name}: source in evidence ${roles.has('source')}, reasons ${d.reasons}`);
     if (rule === 'rp-003' && d.matched_segment > 0 && d.segments[d.matched_segment - 1] !== d.matched) bad.push(`${name}: matched_segment ${d.matched_segment} is not ${d.matched}`);
+    // the page says a finding as a sentence built from its event_data (#129): never the bare message
+    const said = sentenceHTML(SCREENS[rule].sentence({ ...f, message: 'FALLBACK' }));
+    if (/FALLBACK|undefined|NaN/.test(said) || said.length < 12) bad.push(`${name}: no sentence: ${said}`);
     seen.set(name, true);
   }
   assert.deepEqual(bad.sort(), [], `${rule} evidence`);

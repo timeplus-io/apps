@@ -1,49 +1,69 @@
-// A finding's evidence, shown inline under its row (timeplus-io/apps#127). Pure: strings in,
-// strings out, so the markup can be tested without a browser. main.js loads the events and keeps
-// which findings are open.
+// The finding, as every screen shows it (timeplus-io/apps#127, #129): one row, and under it what
+// happened, why it was flagged and what can be done. Pure: strings in, strings out, so the markup
+// can be tested without a browser. main.js loads the events and keeps which findings are open.
 import { ROLES, eventText } from './rules.js';
 
 export const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-/**
- * What names a finding: its rule, session, time and tool (and the id of its event, when it has
- * one). Not its place in the list: a finding stays open when the list is read again and newer
- * findings push it down.
- */
-export const findingKey = (rule, e) => [rule, e.session_id, e.ts, e.tool_name || '', e.event_id || ''].join('|');
-
+/** A sentence built of parts: plain text, { code } in monospace, { b } in bold. */
+export const sentenceHTML = parts => parts.map(p => typeof p === 'string' ? esc(p) : p.code !== undefined ? `<code>${esc(p.code)}</code>` : `<b>${esc(p.b)}</b>`).join('');
 /** The (role, event id) pairs of a finding, however the query API hands the tuples over. */
 export const evidencePairs = e => (Array.isArray(e.evidence) ? e.evidence : [])
   .map(p => Array.isArray(p) ? { role: p[0], id: p[1] } : { role: p['1'] || p.role, id: p['2'] || p.event_id }).filter(p => p && p.id);
 
-const CARET = open => `<span class="caret" aria-hidden="true">${open ? '▾' : '▸'}</span>`;
+const SEV = { critical: 'Critical', warning: 'Warning', info: 'Info' };
+const domId = key => 'f-' + key.replace(/[^A-Za-z0-9_-]/g, '_');
 
 /**
- * The row of a finding and, when it is open, the row with its evidence right after it, so that
- * the two read in order. `cells` is the markup of the finding's own cells; `ev` is what is known
- * of its evidence (undefined when closed).
+ * The row of a finding and, when it is open, the row with its detail right after it, so that the
+ * two read in order. `v` is what the caller worked out: { key, sentence (parts), who, when, open
+ * (the loaded detail or undefined), detail (markup of the open part) }.
  */
-export function findingRows(cells, key, ev, columns, ctx) {
-  const open = !!ev, id = 'ev-' + key.replace(/[^A-Za-z0-9_-]/g, '_');
-  return `<tr class="pick${open ? ' open' : ''}" data-find="${esc(key)}" tabindex="0" role="button" aria-expanded="${open}"${open ? ` aria-controls="${id}"` : ''}><td class="caret-cell">${CARET(open)}</td>${cells}</tr>` +
-    (open ? `<tr class="evidence" id="${id}"><td></td><td colspan="${columns}">${evidenceBlock(ev, key, ctx)}</td></tr>` : '');
+export function findingRows(e, v) {
+  const open = !!v.open, id = domId(v.key);
+  return `<tr class="pick${open ? ' open' : ''}" data-find="${esc(v.key)}" tabindex="0" role="button" aria-expanded="${open}"${open ? ` aria-controls="${id}"` : ''}>` +
+    `<td class="caret-cell"><span class="caret" aria-hidden="true">${open ? '▾' : '▸'}</span></td>` +
+    `<td class="sev-cell"><span class="badge ${esc(e.severity)}">${SEV[e.severity] || esc(e.severity)}</span></td>` +
+    `<td class="say">${sentenceHTML(v.sentence)}</td><td class="who">${v.who}</td><td class="when num">${esc(v.when)}</td></tr>` +
+    (open ? `<tr class="evidence" id="${id}"><td></td><td colspan="4">${v.detail}</td></tr>` : '');
 }
 
-/** The evidence of one finding: a summary line, a note when it applies, and the timeline. */
-export function evidenceBlock(ev, key, { when, search }) {
-  const e = ev.finding;
-  if (ev.loading) return `<div class="ev-box"><p class="empty">Reading the events…</p></div>`;
-  const entries = ev.items.map(i => {
+/** What happened: the events of a finding, oldest first. */
+export function timeline(ev, key, when) {
+  if (ev.loading) return '<p class="empty">Reading the events…</p>';
+  if (!ev.items.length) return '<p class="empty">No event of this finding was found.</p>';
+  return `<ol class="timeline">${ev.items.map(i => {
     const raw = ev.raw && ev.raw[i.event_id];
-    return `<li class="ev ${esc(i.role)}">
-      <div class="ev-head"><span class="row gap"><span class="num">${esc(when(i.ts))}</span><span class="badge ${i.role === 'sink' || i.role === 'leaves' ? 'critical' : i.role === 'source' ? 'warning' : 'info'}">${esc(ROLES[i.role] || i.role)}${i.closest ? ' (closest match)' : ''}</span>
-        <span class="mut">${esc(i.event_type)}${i.tool_name ? ' · ' + esc(i.tool_name) : ''}</span></span>
-        <span class="row gap"><code class="mut" title="event id">${esc(i.event_id)}</code><button class="btn sm" type="button" data-act="raw" data-key="${esc(key)}" data-id="${esc(i.event_id)}" aria-expanded="${!!raw}">${raw ? 'Hide raw event' : 'View raw CIM event'}</button></span></div>
-      <pre>${esc(eventText(i, i.role).slice(0, 1500) || '(no text)')}</pre>
+    return `<li class="step ${esc(i.role)}"><span class="dot" aria-hidden="true"></span>
+      <div class="step-head"><span class="num">${esc(when(i.ts))}</span><b>${esc(ROLES[i.role] || i.role)}${i.closest ? ' (closest match)' : ''}</b></div>
+      <pre>${esc(eventText(i).slice(0, 1500) || '(no text)')}</pre>
+      <div class="quiet">${esc(i.event_type)}${i.tool_name ? ' · ' + esc(i.tool_name) : ''} · <code title="event id">${esc(i.event_id)}</code> ·
+        <button class="link" type="button" data-act="raw" data-key="${esc(key)}" data-id="${esc(i.event_id)}" aria-expanded="${!!raw}">${raw ? 'Hide raw event' : 'Raw event'}</button></div>
       ${raw ? `<pre class="raw">${esc(raw)}</pre>` : ''}</li>`;
-  }).join('');
-  return `<div class="ev-box"><div class="between"><p><span class="strong">${esc(e.message)}</span> <span class="mut">· ${esc(when(e.ts))} · ${ev.items.length} ${ev.items.length === 1 ? 'event' : 'events'}</span></p>
-      <a href="../agent-monitor/${esc(search)}#s=${encodeURIComponent(e.session_id)}">Open session in Agent Monitor</a></div>
-    ${ev.note ? `<p class="mut">${esc(ev.note)}</p>` : ''}
-    ${ev.items.length ? `<ol class="timeline">${entries}</ol>` : '<p class="empty">No event of this finding was found.</p>'}</div>`;
+  }).join('')}</ol>`;
+}
+
+/**
+ * The open part of a finding: what happened at the left; why it was flagged and what can be done
+ * at the right. `x` holds { why: { signals, setting }, status, exception: { label, says, n } | null,
+ * search, when }.
+ */
+export function findingDetail(e, ev, key, x) {
+  const st = x.status && x.status.status;
+  const exc = x.exception;
+  const decided = st ? `<p class="mut">${st === 'expected' ? 'Allowed as an exception' : 'Reviewed'}${x.status.updated_by ? ' by ' + esc(x.status.updated_by) : ''}${x.status.ts ? ' · ' + esc(x.when(x.status.ts)) : ''}${x.status.note ? '. ' + esc(x.status.note) : ''}</p>` : '';
+  return `<div class="exp">
+    <section class="happened"><h3>What happened</h3>${ev.note ? `<p class="mut">${esc(ev.note)}</p>` : ''}${timeline(ev, key, x.when)}</section>
+    <aside class="side">
+      <h3>Why it was flagged</h3>
+      <ul class="why">${x.why.signals.map(s => `<li>${esc(s)}</li>`).join('')}</ul>
+      ${x.why.setting ? `<p class="mut">Setting that matched: <code>${esc(x.why.setting)}</code></p>` : ''}
+      <h3>What you can do</h3>${decided}
+      <div class="actions">
+        ${st ? `<button class="btn" type="button" data-act="reopen" data-key="${esc(key)}">Reopen</button>` : `<button class="btn pri" type="button" data-act="review" data-key="${esc(key)}">Mark as reviewed</button>`}
+        <a class="btn" href="../agent-monitor/${esc(x.search)}#s=${encodeURIComponent(e.session_id)}">Open session</a>
+      </div>
+      ${exc && !st ? `<div class="exception"><b>If this was expected</b><p>${esc(exc.says)}</p>
+        <p class="mut">${exc.n === undefined ? 'Counting what else it would hide…' : exc.n > 1 ? `This would also have hidden ${exc.n - 1} other ${exc.n === 2 ? 'finding' : 'findings'} in the last 7 days.` : 'No other finding of the last 7 days would have been hidden.'}</p>
+        <button class="btn" type="button" data-act="except" data-key="${esc(key)}">${esc(exc.label)}</button></div>` : ''}
+    </aside></div>`;
 }
