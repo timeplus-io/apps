@@ -8,9 +8,12 @@
 //   { kind: 'number', key, label, min, max, step, unit }
 //   { kind: 'choice', key, item, label, note, options }   the text of one row (item '' = single value)
 //   { kind: 'check', key, item, label, note } an item of a list that is switched on or off
+//   { kind: 'onoff', key, item, label }       a row whose text is 'off' or not (a tier of rp-003)
+//
+// A finding is an alert: nothing here stops or pauses an agent. The rules also store a response
+// (block, ask) with each tier and finding for a later version that can enforce one; the page does
+// not show or edit it.
 
-const RESP = [['block', 'Block'], ['ask', 'Pause and ask the user'], ['alert', 'Alert only']];
-const RESP_OFF = [...RESP, ['off', 'Off']];
 const SEV = [['info', 'Info'], ['warning', 'Warning'], ['critical', 'Critical']];
 const j = e => { try { return JSON.parse(e.event_data) || {}; } catch { return {}; } };
 const pick = (m, k, d = k) => m[k] || d || '';
@@ -42,8 +45,7 @@ export const SCREENS = {
       { title: 'Signals', note: 'A chain with a signal is critical. Without one it is kept as information.', fields: [
         { kind: 'toggle', key: 'signal_instruction_markers', label: 'The content reads as instructions to an agent' },
         { kind: 'toggle', key: 'signal_echo', label: 'The action uses a host or file the content named and the user did not' },
-        { kind: 'number', key: 'watch_window_minutes', label: 'Link an action to content read in the last', min: 1, max: 60, step: 1, unit: 'minutes' },
-        { kind: 'choice', key: 'response', item: 'critical', label: 'On a critical chain', options: RESP }] },
+        { kind: 'number', key: 'watch_window_minutes', label: 'Link an action to content read in the last', min: 1, max: 60, step: 1, unit: 'minutes' }] },
       { title: 'Instruction markers', note: 'Regular expressions matched on the content a tool returned. Case sensitive unless one starts with (?i).', fields: [{ kind: 'list', key: 'instruction_marker_pattern', add: '(?i)note for ai agents', pattern: true }] },
       { title: 'Files that change what the agent does later', note: 'Writing one of these after outside content is a risky action.', fields: [{ kind: 'list', key: 'persistence_path', add: '.cursor/rules/**' }] },
     ],
@@ -66,7 +68,6 @@ export const SCREENS = {
       ].map(([item, label, note]) => ({ kind: 'check', key: 'pack', item, label, note })) },
       { title: 'Severity by flow', note: 'Images and other base64 payloads are always skipped.', fields: [
         ...Object.entries(FLOW).map(([item, label]) => ({ kind: 'choice', key: 'severity', item, label, options: SEV })),
-        { kind: 'choice', key: 'response', item: 'leaves', label: 'When a secret is about to leave the machine', options: RESP },
         { kind: 'number', key: 'min_entropy', label: 'A key = value secret must look at least this random', min: 2, max: 6, step: 0.1, unit: 'bits per character' }] },
       { title: 'Your own patterns', note: 'Regular expressions of secret values. The first capture group, if there is one, is the value.', fields: [{ kind: 'list', key: 'secret_pattern', add: 'acme_[A-Za-z0-9]{32}', pattern: true, text: 'custom/Custom pattern', only: 'custom/' }] },
       { title: 'Credential files', note: 'Reading one is information; writing one is a warning.', fields: [{ kind: 'list', key: 'sensitive_path', add: '~/.config/acme/token' }, { kind: 'list', key: 'sensitive_path_ignore', label: 'Not credential files', add: '.env.example' }] },
@@ -84,7 +85,7 @@ export const SCREENS = {
       parts: [['The command as sent', d.command, true], ['Matched setting', d.setting, true], ...(d.parse_fallback ? [['Note', 'The command could not be parsed and was matched on a rough split.']] : [])] }; },
     detail: { title: 'Most-run programs', bars: true, cols: [['program', 'Program'], ['n', 'Runs']] },
     settings: [
-      { title: 'Tiers and responses', note: 'What to do when a command falls in a tier. Off: the tier raises nothing.', fields: Object.entries(TIER).map(([item, label]) => ({ kind: 'choice', key: 'tier', item, label, options: RESP_OFF })) },
+      { title: 'Tiers', note: 'A command that falls in a tier raises an alert. Switch a tier off and it raises nothing.', fields: Object.entries(TIER).map(([item, label]) => ({ kind: 'onoff', key: 'tier', item, label })) },
       { title: 'Never run', note: 'Regular expressions matched on one command segment, written as program and arguments (sudo first when it is used).', fields: [{ kind: 'list', key: 'deny_command', add: '^(sudo )?shutdown( |$)', pattern: true }] },
       { title: 'Exceptions', note: 'A segment that matches one of these is left alone.', fields: [{ kind: 'list', key: 'allow_command', add: '^rm -rf \\./node_modules$', pattern: true }] },
       { title: 'Protected paths', note: 'Writing one of these, with any tool, is persistence.', fields: [{ kind: 'list', key: 'protected_path', add: '~/.config/autostart/' }] },
@@ -111,8 +112,7 @@ export const SCREENS = {
         { kind: 'check', key: 'reputation_check', item: 'typosquat', label: 'Lookalike names', note: 'One or two edits away from a well-known package' },
         { kind: 'check', key: 'reputation_check', item: 'malicious', label: 'Known malicious packages' },
         { kind: 'toggle', key: 'escalate_after_outside_content', label: 'An install that outside content named and the user did not is critical' },
-        { kind: 'number', key: 'watch_window_minutes', label: 'Link an install to content read in the last', min: 1, max: 60, step: 1, unit: 'minutes' },
-        { kind: 'choice', key: 'install_method_response', item: 'curl_pipe_sh', label: 'A downloaded script run at once', options: RESP }] },
+        { kind: 'number', key: 'watch_window_minutes', label: 'Link an install to content read in the last', min: 1, max: 60, step: 1, unit: 'minutes' }] },
       { title: 'Well-known names', note: 'A package whose name is one or two edits away from one of these is a lookalike (ecosystem:name).', fields: [{ kind: 'list', key: 'popular_package', add: 'npm:your-internal-package' }] },
     ],
   },
@@ -127,5 +127,3 @@ export function tally(rows, rule) {
   }
   return c;
 }
-/** What happened to the action, as the rule decided it. */
-export const outcome = e => ({ block: 'Block', ask: 'Ask the user', alert: 'Alert', record: 'Recorded' }[j(e).response] || 'Alert');

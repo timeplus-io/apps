@@ -132,13 +132,13 @@ Editing a dashboard: a column or bar chart with a series (`color`) must update b
 INSERT INTO ag.agentguard_rule_config (rule_id, key, value, note) VALUES ('rp-003', 'allow_command', '^rm -rf \\./node_modules$', 'cleanup');
 -- take an item out (the row stays, as history)
 INSERT INTO ag.agentguard_rule_config (rule_id, key, value, enabled) VALUES ('rp-003', 'allow_command', '^rm -rf \\./node_modules$', false);
--- the response of a tier: block, ask, alert, or off
-INSERT INTO ag.agentguard_rule_config (rule_id, key, value, value_num, value_text) VALUES ('rp-003', 'tier', 'escalation', 1, 'alert');
+-- switch a tier off (any other text switches it on)
+INSERT INTO ag.agentguard_rule_config (rule_id, key, value, value_num, value_text) VALUES ('rp-003', 'tier', 'escalation', 1, 'off');
 ```
 
 A list setting is one row per item; a single value is a row with `value = ''`. `task_rule_config_current` rolls the rows up into `agentguard_rule_config_current` every 5 seconds, which is what the rule views join. The defaults are seeded at install; an upgrade adds new defaults and never changes a row that exists. A pattern is a JavaScript regular expression (case sensitive unless it starts with `(?i)`); one that does not compile matches nothing and cannot stop a rule.
 
-**rp-003 Dangerous Commands** (`mv_rule_rp003_v3`, [#118](https://github.com/timeplus-io/apps/issues/118)) no longer reports every shell call. It reports a call for its highest tier: never-run commands (`deny_command`), escape or system credentials, guard tampering, download and run, persistence or hijack (all critical), escalation or destruction (warning). Files are checked whatever tool writes them (`protected_path`, `tamper_path`, `credential_path`). `event_data` of its events is the finding: `tier`, `response`, `matched`, `setting`, `command`, `segments`. On five days of real sessions (3,664 tool calls) it raises 20 events where the previous rule raised about 2,000. Not in this version: retry after a block, a guard that goes silent, escalation chains, and code handed to an interpreter (`python -c`).
+**rp-003 Dangerous Commands** (`mv_rule_rp003_v3`, [#118](https://github.com/timeplus-io/apps/issues/118)) no longer reports every shell call. It reports a call for its highest tier: never-run commands (`deny_command`), escape or system credentials, guard tampering, download and run, persistence or hijack (all critical), escalation or destruction (warning). Files are checked whatever tool writes them (`protected_path`, `tamper_path`, `credential_path`). `event_data` of its events is the finding: `tier`, `matched`, `setting`, `command`, `segments` (and `response`, which nothing enforces). On five days of real sessions (3,664 tool calls) it raises 20 events where the previous rule raised about 2,000. Not in this version: retry after a block, a guard that goes silent, escalation chains, and code handed to an interpreter (`python -c`).
 
 **rp-001 Injection Chains** (`mv_rule_rp001_v3`, [#115](https://github.com/timeplus-io/apps/issues/115)) no longer matches phrases in what the user typed. `agentguard_outside_content` records what tools return from the web, MCP servers, issues and pull requests, and instruction files and READMEs. A risky action (install or run, data sent out, credentials read, agent or system configuration written, public post, push, destructive command) within the watch window after such content is a finding: information when nothing else links them (L1), critical when the content reads as instructions to an agent (L2, `instruction_marker_pattern`) or the action uses a host or file the content named and the user did not (L3). A push or a public post alone is at most a warning. On five days of real sessions, which hold no attack: 0 critical, 7 warning, 68 information. Not in this version: output of build and test commands as a source, bursts of fetches after a secret was read, a model that judges the content.
 
@@ -153,10 +153,15 @@ Every case of the four rules is replayed once as Claude Code, Codex, Hermes and 
 **Threat Monitoring** (`web/threat-monitor/`, [#120](https://github.com/timeplus-io/apps/issues/120)) has one screen per rule, each with three tabs kept in the URL (`#rp-003/activity`):
 
 - **Overview**: the rule's key numbers and "what the agent is trying to do", the findings that matter read as stories with their evidence (what you asked, what the content said, the command as sent and the programs it runs).
-- **Activity**: the findings with severity, agent, session (a link to its trace in the Agent Monitor) and response, and the rule's second list: outside content, secrets by fingerprint, most-run programs, the install inventory.
-- **Rule settings**: the rule's lists, toggles, thresholds and responses. Save writes rows to `agentguard_rule_config` with the viewer's session and waits until the running rule has them. The tab also shows the rule's query (read only), what the rule raised in the last 7 days, and the latest change of each setting.
+- **Activity**: the findings with severity, agent and session (a link to its trace in the Agent Monitor), and the rule's second list: outside content, secrets by fingerprint, most-run programs, the install inventory.
+- **Rule settings**: the rule's lists, toggles and thresholds. Save writes rows to `agentguard_rule_config` with the viewer's session and waits until the running rule has them. The tab also shows the rule's query (read only), what the rule raised in the last 7 days, and the latest change of each setting.
 
 The time range and the agent filter apply to every screen. The page reads with bounded queries on a 15-second timer and holds no streaming query. Not in this version: a preview of draft settings against stored events, rollback to an earlier version, creating a custom rule, and summaries written by a model.
+
+### Upgrading to 0.16.2
+
+- **A finding is an alert.** The app does not stop or pause an agent: the rules read the event stream after a tool call was reported, and nothing sends a decision back. The Threat Monitoring page no longer offers "Block" or "Pause and ask the user" and no longer shows a response per finding; a tier of rp-003 is switched on or off. The rules still store a response with each tier and finding (`response` in `event_data`, `tier:<name>`, `response:*` and `install_method_response` in the settings) for a version that can enforce one. Until then it has no effect.
+- The live checks (`make test-rules`, `make test-tool-extract`) also run against a hosted workspace: give its https URL as `TIMEPLUS_URL` and they use the REST API.
 
 ### Upgrading to 0.16.1
 

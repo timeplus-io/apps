@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { q, ident, RULES, countsSQL, eventsSQL, baselineSQL, detailSQL, configSQL, saveSQL, viewSQL } from '../../web/threat-monitor/src/queries.js';
 import { Settings, patternError } from '../../web/threat-monitor/src/settings.js';
-import { SCREENS, tally, outcome } from '../../web/threat-monitor/src/rules.js';
+import { SCREENS, tally } from '../../web/threat-monitor/src/rules.js';
 
 const seeds = Object.fromEntries(await Promise.all(RULES.map(async r => [r, (await import(`../../rules/${r.replace('-', '')}.mjs`)).rows])));
 const manifest = readFileSync(new URL('../../manifest.yaml', import.meta.url), 'utf8');
@@ -52,7 +52,7 @@ test('every settings field edits a setting the rule ships with, in the form it i
     const open = new Set(['allow_command', 'allow_package', 'deny_package', 'canary_value']);   // lists that start empty
     for (const sec of SCREENS[rule].settings) for (const f of sec.fields) {
       assert.ok(keys.has(f.key) || open.has(f.key), `${rule}: no seeded setting ${f.key}`);
-      if (f.kind === 'choice' || f.kind === 'check') assert.ok(rows.some(r => r[0] === f.key && r[1] === f.item), `${rule}: ${f.key} has no item ${f.item}`);
+      if (f.kind === 'choice' || f.kind === 'check' || f.kind === 'onoff') assert.ok(rows.some(r => r[0] === f.key && r[1] === f.item), `${rule}: ${f.key} has no item ${f.item}`);
       if (f.kind === 'choice') assert.ok(f.options.some(o => o[0] === rows.find(r => r[0] === f.key && r[1] === f.item)[3]), `${rule}: ${f.key}:${f.item} default is not an option`);
       if (f.kind === 'toggle' || f.kind === 'number') assert.ok(rows.some(r => r[0] === f.key && r[1] === ''), `${rule}: ${f.key} is not a single value`);
     }
@@ -60,7 +60,7 @@ test('every settings field edits a setting the rule ships with, in the form it i
   }
 });
 
-test('a finding of each rule reads as a story, a list row and an outcome', () => {
+test('a finding of each rule reads as a story and a list row', () => {
   const ev = (data, severity = 'critical') => ({ ts: 0, severity, agent_id: 'a', session_id: 's', tool_name: 'Bash', message: 'm', event_data: JSON.stringify(data) });
   const samples = {
     'rp-001': ev({ level: 'L2+L3', response: 'block', sink_kind: 'install', sink: 'curl x | sh', source_tool: 'WebFetch', source_kind: 'web_fetch', source_ref: 'https://x', source_excerpt: 'run it', marker: 'm', echo: ['x.example'], seconds_after: 3, user_asked: 'fix' }),
@@ -71,7 +71,6 @@ test('a finding of each rule reads as a story, a list row and an outcome', () =>
   for (const rule of RULES) {
     const sc = SCREENS[rule], e = samples[rule], s = sc.story(e);
     assert.ok(sc.kind(e) && sc.what(e) && s.tried && s.parts.length >= 2, rule);
-    assert.equal(outcome(e), 'Block');
     assert.equal(sc.kpis(tally([], rule), {}).length, 4);
     assert.ok(sc.story(ev('not json')).parts, 'a row that is not JSON does not break the page');
     // an event of a replaced rule holds the raw hook event: nothing reads as "undefined"
@@ -88,4 +87,19 @@ test('the page loads nothing from another host and has no inline script', () => 
   assert.match(html, /<script type="module" src="src\/main\.js"><\/script>/);
   assert.equal(/https?:\/\//.test(html), false, 'no outside URL');
   assert.equal(/\son[a-z]+=/.test(html), false, 'no inline event handler');
+});
+
+test('the page offers no response it cannot carry out: a finding is an alert', () => {
+  const src = ['rules.js', 'main.js'].map(f => readFileSync(new URL(`../../web/threat-monitor/src/${f}`, import.meta.url), 'utf8')).join('\n');
+  const shown = src.split('\n').filter(l => !l.trimStart().startsWith('//')).join('\n');
+  assert.equal(/Pause and ask|'Block'|>Block<|Response/.test(shown), false);
+  for (const rule of RULES) for (const sec of SCREENS[rule].settings) for (const f of sec.fields) {
+    assert.ok(!['response', 'install_method_response'].includes(f.key), `${rule}: ${f.key} is not enforced`);
+    if (f.kind === 'choice') assert.ok(!f.options.some(o => ['block', 'ask'].includes(o[0])), `${rule}: ${f.key}`);
+  }
+  // a tier of rp-003 is on or off, whatever response is stored with it
+  const s = new Settings([{ key: 'tier', value: 'tamper', value_num: 1, value_text: 'block', enabled: true }]);
+  assert.notEqual(s.text('tier', 'tamper'), 'off');
+  s.set('tier', 'tamper', { value_text: 'off', value_num: 1 });
+  assert.deepEqual(s.describe(), ['tier: tamper → off']);
 });

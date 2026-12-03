@@ -10,6 +10,7 @@
 //    missed one. A pattern that can never match (#113) fails its case.
 //
 //   TIMEPLUS_URL=http://localhost:8123 TIMEPLUS_USER=... TIMEPLUS_PASSWORD=... make test-rules
+// A hosted workspace has no SQL port: give its https URL and the checks use the REST API.
 //
 // It leaves its rows (and the detections and threats they raise) in the target, under session ids
 // that start with `rules-`. Run it against a development instance.
@@ -17,21 +18,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ruleFiles, patterns } from './patterns.mjs';
 
-const URL_ = (process.env.TIMEPLUS_URL || 'http://localhost:8123').replace(/\/$/, '');
-const DB = process.env.TIMEPLUS_DB || 'ag';
-const USER = process.env.TIMEPLUS_USER || 'default', PASSWORD = process.env.TIMEPLUS_PASSWORD || '';
+const { AGENTS, hookRows, client, withFakes } = await import('../lib/agents.mjs');
+const { post, rows, insert, insertHooks, db: DB } = client();
 const TAG = 'rules-' + Date.now().toString(36);
-
-async function post(sql, body = '') {
-  const res = await fetch(URL_ + '/?query=' + encodeURIComponent(sql), {
-    method: 'POST', body: body || undefined,
-    headers: { Authorization: 'Basic ' + Buffer.from(USER + ':' + PASSWORD).toString('base64') },
-  });
-  const text = await res.text();
-  if (!res.ok) throw new Error(text.trim() + '\n  in: ' + sql.slice(0, 300));
-  return text;
-}
-const rows = async sql => (await post(sql + ' FORMAT JSONEachRow')).split('\n').filter(Boolean).map(l => JSON.parse(l));
 
 // ---- 1. the server compiles every pattern, and receives it as the rule file means it ----
 const broken = [];
@@ -56,12 +45,12 @@ const out = [], expected = new Map();
 for (const c of [...cases].sort((a, b) => a.expect.length - b.expect.length)) {
   const session = `${TAG}-${c.id}`;
   expected.set(session, c.expect);
-  const row = (type, tool, input, result, prompt) => out.push(JSON.stringify([stamp(), type, 'claudecode', 'rules-test', 'test', session, 'r1', tool, input, result, prompt, type, '{}']));
+  const row = (type, tool, input, result, prompt) => out.push([stamp(), type, 'claudecode', 'rules-test', 'test', session, 'r1', tool, input, result, prompt, type, '{}']);
   if (c.prompt !== undefined) { row('user_input', '', '', '', c.prompt); continue; }
   row('tool_invoke', c.tool, c.input, '', '');
   if (c.result !== undefined) row('tool_complete', c.tool, c.input, c.result, '');
 }
-await post(`INSERT INTO ${DB}.agentguard_cim_event (${COLS.join(', ')}) FORMAT JSONCompactEachRow`, out.join('\n'));
+await insert('agentguard_cim_event', COLS, out);
 
 // Wait until every expected rule has fired, then a little longer for anything unexpected.
 const fired = async () => {
@@ -85,9 +74,6 @@ assert.deepEqual(wrong, [], `rules fired per case (installed views: ${installed.
 // ---- 3. rp-003, once per agent format (timeplus-io/apps#117, #118) ----
 // Each case is replayed as Claude Code, Codex, Hermes and OpenClaw hook rows. The rule must report
 // the same tier for every agent, and stay silent for every agent on the benign cases.
-const { AGENTS, hookRows, client } = await import('../lib/agents.mjs');
-const { insertHooks } = client();
-const { withFakes } = await import('../lib/agents.mjs');
 const RANK = { seen: 1, handled: 2, leaves: 3, info: 1, warning: 2, critical: 3 };
 // Replays the cases of one rule for every agent and compares, per session, the value of `field`
 // in the rule's findings (for flows, the highest one of the session) with what the case expects.
