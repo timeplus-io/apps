@@ -196,7 +196,7 @@ To change a view (or materialized view), replace it:
 
 1. Add the new definition under a **new name** (`mv_orders_v2`), in a new file.
 2. Take the old file out of the repo and the manifest.
-3. Add a `type: system` resource that drops the old view, listed just before the new one. `IF EXISTS` makes it a no-op on a fresh install and on later upgrades:
+3. Add a `type: system` resource that drops the old view, listed just **after** the new one. `IF EXISTS` makes it a no-op on a fresh install and on later upgrades. (An upgrade that fails rolls back only what it created. A drop listed before the new view has already run by then, and the app is left with neither view. Listed after, the two views run side by side for a moment during the upgrade.)
 
 ```sql
 -- ddl/041_drop_mv_orders.sql
@@ -653,6 +653,20 @@ SELECT window_start AS time, product_id, ...
 ### Sprig template in dashboard JSON gets replaced by its rendered value after a UI edit
 **Cause:** The Timeplus dashboard UI loads dashboards in their *resolved* form (e.g. `inlineValues: "STOCK_0,STOCK_1,STOCK_2"`), and when the user saves a layout tweak the UI writes back the resolved string — overwriting the source template (e.g. `inlineValues: "[[ range $i, $_ := until (int .Config.num_stocks) ]]…[[ end ]]"`). Auto-scaling behavior tied to `.Config.*` then silently breaks on next reinstall with a different config value.
 **Fix:** After any user-side UI edit to a dashboard, diff the file against HEAD before committing. If any `[[ ]]` Sprig expressions disappeared, restore them. Other formatting changes (sorted keys, per-line objects, layout `x`/`y` tweaks) are usually fine to keep.
+
+### A column of `array(tuple(a string, b string))` stays empty
+**Cause:** An array of named tuples is stored as separate sub-columns (`col.a`, `col.b`). A materialized view that selects `… AS col` fills none of them, and `col` itself cannot be selected (`Missing columns: 'col'`). Nothing fails at install.
+**Fix:** Declare parallel arrays as plain columns (`seg_program array(string)`, `seg_args array(string)`) and read them with a multi-argument lambda: `array_exists((p, a) -> p = 'git' AND a LIKE 'push%', seg_program, seg_args)`. An array of unnamed tuples (`array(tuple(string, string))`) is stored whole and works.
+
+### JavaScript UDFs: what they can take and return
+Checked on Timeplus 3.5.1. A JavaScript UDF receives one array per argument (a batch) and returns one array. `array(string)` works as an argument and as the return type. A tuple return type does not (`the UDF does not return object with 2 property`): return `array(string)` or a JSON string and read it with `json_extract(x, 'key', 'array(string)')`. Helper functions and `var` caches at the top level of the body are fine. The body sits between `$$` quotes and the installer renders `{{ }}` in every DDL file, so the source must contain neither `$$` nor `{{`. Keep a long function in its own `.js` file with a small script that writes the DDL, and a unit test that fails when the two differ (`apps/agentguard/udf/`). **A materialized view that is running keeps the version of the function it started with**: after `CREATE OR REPLACE FUNCTION` a new query gets the new code and the running view still calls the old one, with no error. When a UDF changes, replace the views that call it too (see "Changing a view on an installed app").
+
+### Settings a user changes while the app runs
+A materialized view cannot be edited in place, and recreating it loses its state. Keep the view's query fixed and read the settings from a **mutable stream** joined in the view (`apps/agentguard`, `agentguard_rule_config`):
+- A `type: task` resource (`SCHEDULE 5s`) rolls the setting rows up into one row per consumer, with `map(string, array(string))` columns. The view joins that row (`FROM (SELECT *, 'rp-003' AS k FROM events) AS e JOIN settings AS c ON e.k = c.rule_id`), and sees a change at the next roll-up.
+- `match(text, pattern)` needs a constant pattern when the text is constant, and a pattern RE2 rejects stops the view. For patterns that are data, match in a JavaScript UDF that catches a bad pattern and returns no match.
+- A dictionary over the stream is not an option in an app: its source needs a user and a password.
+- Seed the defaults with a `type: system` insert that adds only missing rows, because an upgrade runs it again and a plain insert would overwrite what the user changed: `INSERT INTO t (…) SELECT s.1, s.2 FROM (SELECT array_join([('a', 'b'), …]) AS s) WHERE (s.1) NOT IN (SELECT key FROM table(t))`.
 
 ## Resource Type Reference
 

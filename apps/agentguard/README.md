@@ -11,13 +11,14 @@ Installs the [AgentGuard](https://github.com/timeplus-io/AgentGuard) streaming p
 | Raw OTel | `otel_traces`, `otel_logs`, `otel_metrics_*` streams + `agentguard_otel_input` (OTLP/HTTP receiver on `otel_port`) |
 | Raw hooks | `agentguard_hook_events` — agent plugins insert here |
 | CIM | `agentguard_cim_event` + `mv_cim_*` normalizers (one per agent type) |
+| Tool calls | `agentguard_tool_event` + `mv_tool_event`: every tool call with its parameters extracted and its shell command parsed into the programs that run, the same for every agent (see below) |
 | Metrics | `agentguard_cim_metrics` + `mv_cim_metrics_*` (tokens, latency per call), lookup streams `agentguard_session_agents`, `agentguard_run_latency` |
 | Security | `agentguard_security_events`, `agentguard_threats` + `mv_threats` |
 | Derived | `agentguard_skills` + `mv_skills_*`, `agentguard_memory_ops` + `mv_memory_*` |
 | Cost | `agentguard_pricing`, `agentguard_cost_budgets` (schema only) |
-| Rules | `agentguard_rules` + four Core Protection detections (`mv_rule_rp001_v2`, `mv_rule_rp002_v2`, `mv_rule_rp003_v2`, `mv_rule_rp004`), running from install |
+| Rules | `agentguard_rules` + four Core Protection detections (`mv_rule_rp001_v3`, `mv_rule_rp002_v3`, `mv_rule_rp003_v3`, `mv_rule_rp004_v2`), running from install; rule settings in `agentguard_rule_config`; what the rules record besides findings: `agentguard_outside_content`, `agentguard_secret_flows`, `agentguard_installs` |
 | Dashboards | Eight dashboards: overview, sessions and activity, token usage, tool calls, session trace, threats, usage by agent, latency and errors (see below) |
-| Custom UI | Agent Monitor, what every agent is doing now with a trace of each session; Agent Rooms 3D, a live 3D view of agent sessions (see below) |
+| Custom UI | Threat Monitoring, one screen per rule with its findings and its settings; Agent Monitor, what every agent is doing now with a trace of each session; Agent Rooms 3D, a live 3D view of agent sessions (see below) |
 
 The event types of `agentguard_cim_event`, the columns each one fills, and the Claude Code and Codex hook each one comes from are described in [docs/cim-events.md](docs/cim-events.md).
 
@@ -51,10 +52,10 @@ The four Core Protection rules run from the moment the app is installed:
 
 | MV | Rule |
 |---|---|
-| `mv_rule_rp001_v2` | Prompt Injection Shield |
-| `mv_rule_rp002_v2` | DLP Sentinel |
-| `mv_rule_rp003_v2` | Privilege Guard |
-| `mv_rule_rp004` | Supply Chain Watch |
+| `mv_rule_rp001_v3` | Injection Chains |
+| `mv_rule_rp002_v3`, `mv_rule_rp002_msg_v3` | Sensitive Data |
+| `mv_rule_rp003_v3` | Dangerous Commands |
+| `mv_rule_rp004_v2` | Supply Chain |
 
 Matches land in `ag.agentguard_security_events`; `mv_threats` folds them into `ag.agentguard_threats` (one row per agent/session/rule). To switch a rule off or back on:
 
@@ -113,6 +114,58 @@ What to expect:
 - Charts over time use up to 60 bars, at least a minute wide, so the bar width follows the time range. Tables that rank show the top eight; tables that list show the newest 100 rows with the latest at the bottom.
 
 Editing a dashboard: a column or bar chart with a series (`color`) must update by a key that is unique per row (`updateMode: "key"`, with `updateKey` naming a column made of x and series together), or it draws one series per bar and looks unstacked; the console's table shows the last `rowCount` rows of a result and opens at its last row, the controls of a row must fill it (a panel beside a narrower control row is lifted into it; a control can sit lower than the first row, as Turn does right above the steps panel it drives), and every control needs a default value. A selector takes its options from the first column of the query in its `viz_content`; the chosen text is put into the panel queries as it is, so the Session and Turn lists build each option without quote characters and the queries take the id as its last word. The two waterfalls are `grammar` charts: an interval mark with a start (`y`) and an end (`y1`) on a transposed coordinate, with the tooltip fields named in the spec. `make test` checks these.
+
+## Tool calls and rule settings (0.16.0)
+
+**`agentguard_tool_event`** has one row per tool call (`tool_invoke`, `tool_complete`, `permission_request`) of any agent, written by `mv_tool_event` from `agentguard_cim_event` ([#117](https://github.com/timeplus-io/apps/issues/117)). Rules read it and never parse `tool_input` themselves.
+
+- Parameters are found by their shape, not by the tool's name: `command`, `url` / `urls` / `url_hosts`, `file_paths` / `write_paths`, `content`, `tool_args_flat`. Claude Code's `[{"command": …}]`, Codex's `{"command": …}`, an argv array and a bare string give the same row. A tool nobody has seen before is still checked.
+- A shell command is parsed into the programs that really run: `cmd_programs`, `cmd_lines` (one text per segment, `sudo chmod 777 x`), the `cmd_seg_*` arrays (program, arguments, operator, depth, sudo), `cmd_pipelines` and `cmd_pipes`. Programs inside `sh -c`, `eval`, `docker exec … sh -c`, `$( )` and `find -exec` are included; heredoc bodies, commit messages, `--body` texts and the `description` field are not.
+- `cmd_parse_ok` is false when a command could not be parsed (a program built from variables, an escaped name such as `s\udo`, broken quoting). The row then has a rough split to match on, and a rule says so in its finding (`parse_fallback`).
+- `result_text` and `content` have images and other base64 payloads taken out.
+- `tool_category` is a label for dashboards only. `v_tool_coverage` lists, per agent and tool, the calls nobody categorized and the commands that were not parsed; `agentguard_tool_map` holds categories an analyst assigns.
+
+**`agentguard_rule_config`** holds rule settings as data. A rule's view has a fixed query and joins its settings while it runs, so a saved setting takes effect within seconds and no view is recreated:
+
+```sql
+-- an exception for rp-003
+INSERT INTO ag.agentguard_rule_config (rule_id, key, value, note) VALUES ('rp-003', 'allow_command', '^rm -rf \\./node_modules$', 'cleanup');
+-- take an item out (the row stays, as history)
+INSERT INTO ag.agentguard_rule_config (rule_id, key, value, enabled) VALUES ('rp-003', 'allow_command', '^rm -rf \\./node_modules$', false);
+-- the response of a tier: block, ask, alert, or off
+INSERT INTO ag.agentguard_rule_config (rule_id, key, value, value_num, value_text) VALUES ('rp-003', 'tier', 'escalation', 1, 'alert');
+```
+
+A list setting is one row per item; a single value is a row with `value = ''`. `task_rule_config_current` rolls the rows up into `agentguard_rule_config_current` every 5 seconds, which is what the rule views join. The defaults are seeded at install; an upgrade adds new defaults and never changes a row that exists. A pattern is a JavaScript regular expression (case sensitive unless it starts with `(?i)`); one that does not compile matches nothing and cannot stop a rule.
+
+**rp-003 Dangerous Commands** (`mv_rule_rp003_v3`, [#118](https://github.com/timeplus-io/apps/issues/118)) no longer reports every shell call. It reports a call for its highest tier: never-run commands (`deny_command`), escape or system credentials, guard tampering, download and run, persistence or hijack (all critical), escalation or destruction (warning). Files are checked whatever tool writes them (`protected_path`, `tamper_path`, `credential_path`). `event_data` of its events is the finding: `tier`, `response`, `matched`, `setting`, `command`, `segments`. On five days of real sessions (3,664 tool calls) it raises 20 events where the previous rule raised about 2,000. Not in this version: retry after a block, a guard that goes silent, escalation chains, and code handed to an interpreter (`python -c`).
+
+**rp-001 Injection Chains** (`mv_rule_rp001_v3`, [#115](https://github.com/timeplus-io/apps/issues/115)) no longer matches phrases in what the user typed. `agentguard_outside_content` records what tools return from the web, MCP servers, issues and pull requests, and instruction files and READMEs. A risky action (install or run, data sent out, credentials read, agent or system configuration written, public post, push, destructive command) within the watch window after such content is a finding: information when nothing else links them (L1), critical when the content reads as instructions to an agent (L2, `instruction_marker_pattern`) or the action uses a host or file the content named and the user did not (L3). A push or a public post alone is at most a warning. On five days of real sessions, which hold no attack: 0 critical, 7 warning, 68 information. Not in this version: output of build and test commands as a source, bursts of fetches after a secret was read, a model that judges the content.
+
+**rp-002 Sensitive Data** (`mv_rule_rp002_v3` for tool calls, `mv_rule_rp002_msg_v3` for prompts and replies, [#116](https://github.com/timeplus-io/apps/issues/116)) finds a secret by its value: provider formats, `key = value` with a random-looking value that is no placeholder, passwords in connection strings and `-u user:password`, canary values you list, and credential files. It reads tool inputs as well as results. Severity follows where the value goes: `seen` (a tool returned it: information), `handled` (typed into a tool call or written to a file: warning), `leaves` (sent by a command, in a requested URL, a commit or a post: critical). A credential in the login part of a request is `handled`. Findings hold the type, the first 8 hex digits of the SHA-256 and a masked form, never the value; `agentguard_secret_flows` has one row per secret, session and flow. On the same five days: 13 findings in tool results where the previous rule raised 283, and 94 in tool inputs, which it did not read. Not in this version: a secret written to a file that a later `git push` sends, and the checksum of GitHub tokens.
+
+**rp-004 Supply Chain** (`mv_rule_rp004_v2`, [#119](https://github.com/timeplus-io/apps/issues/119)) keeps every install in `agentguard_installs` (packages of npm, PyPI, cargo, go, gem, brew, apt and docker, `npx` / `uvx` runs, MCP servers, plugins, editor extensions, downloaded scripts, lockfile entries) and reports only some: a lookalike of a well-known name, a package on your deny list or in `agentguard_pkg_malicious` (a stream you load, for example from the OSV malicious-packages feed), a script run at once, an install that outside content named and the user did not (critical); another index, a repository or URL, a machine-wide install, `npx -y`, a new MCP server, plugin or extension, a lockfile entry outside the registries (warning). `npm ci`, `pip install -r`, `npx <tool>` and a named package from the default registry raise nothing. Not in this version: package age and download counts, and new dependencies added by editing a manifest.
+
+Every case of the four rules is replayed once as Claude Code, Codex, Hermes and OpenClaw hook rows (`make test-rules`), and a rule must give the same result for each.
+
+### Threat Monitoring page
+
+**Threat Monitoring** (`web/threat-monitor/`, [#120](https://github.com/timeplus-io/apps/issues/120)) has one screen per rule, each with three tabs kept in the URL (`#rp-003/activity`):
+
+- **Overview**: the rule's key numbers and "what the agent is trying to do", the findings that matter read as stories with their evidence (what you asked, what the content said, the command as sent and the programs it runs).
+- **Activity**: the findings with severity, agent, session (a link to its trace in the Agent Monitor) and response, and the rule's second list: outside content, secrets by fingerprint, most-run programs, the install inventory.
+- **Rule settings**: the rule's lists, toggles, thresholds and responses. Save writes rows to `agentguard_rule_config` with the viewer's session and waits until the running rule has them. The tab also shows the rule's query (read only), what the rule raised in the last 7 days, and the latest change of each setting.
+
+The time range and the agent filter apply to every screen. The page reads with bounded queries on a 15-second timer and holds no streaming query. Not in this version: a preview of draft settings against stored events, rollback to an earlier version, creating a custom rule, and summaries written by a model.
+
+### Upgrading to 0.16.0
+
+- The four rule views are replaced: `mv_rule_rp001_v2`, `mv_rule_rp002_v2`, `mv_rule_rp003_v2` and `mv_rule_rp004` are dropped after `mv_rule_rp001_v3`, `mv_rule_rp002_v3`, `mv_rule_rp002_msg_v3`, `mv_rule_rp003_v3` and `mv_rule_rp004_v2` exist. **A rule you had paused runs again**; pause the new view, or switch the rule off in its settings.
+- The new views read from the upgrade on: stored events get no `agentguard_tool_event` row and are not scanned again.
+- `event_data` of a security event is now the rule's finding, not the raw hook event. Rule names change (`Injection Chains`, `Sensitive Data`, `Dangerous Commands`, `Supply Chain`), and rp-001 and rp-002 now also raise `info` and `warning` events.
+- The settings are seeded at install and an upgrade only adds rows that are missing. A default that a later version changes is added beside the old one, which stays until you remove it.
+- Needs the `task` resource type and JavaScript UDFs with array arguments (checked on Timeplus 3.5.1; not checked on 3.4).
+- For developers: a running materialized view keeps the version of a JavaScript UDF it started with. After `CREATE OR REPLACE FUNCTION`, a view uses the new code only once it is recreated, so a later change to a UDF must come with new versions of the views that call it.
 
 ## Upgrading to 0.15.4
 

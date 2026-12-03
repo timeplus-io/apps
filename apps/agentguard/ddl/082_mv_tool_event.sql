@@ -1,0 +1,39 @@
+-- Fills agentguard_tool_event: one call of ag_tool_extract per tool row of agentguard_cim_event,
+-- for every agent type. The result of a tool is read only on its tool_complete row.
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_tool_event
+INTO {{ .DB }}.agentguard_tool_event AS
+SELECT
+  event_time, event_type, agent_type, agent_id, deployment_id, session_id, run_id, tool_name,
+  json_extract_string(x, 'mcp_server')                    AS mcp_server,
+  json_extract_string(x, 'mcp_tool')                      AS mcp_tool,
+  json_extract_string(x, 'tool_category')                 AS tool_category,
+  json_extract_string(x, 'command')                       AS command,
+  json_extract_string(x, 'command_kind')                  AS command_kind,
+  json_extract(x, 'cmd_programs', 'array(string)')        AS cmd_programs,
+  json_extract(x, 'cmd_lines', 'array(string)')           AS cmd_lines,
+  json_extract(x, 'cmd_seg_program', 'array(string)')     AS cmd_seg_program,
+  json_extract(x, 'cmd_seg_raw', 'array(string)')         AS cmd_seg_raw,
+  json_extract(x, 'cmd_seg_args', 'array(string)')        AS cmd_seg_args,
+  json_extract(x, 'cmd_seg_op', 'array(string)')          AS cmd_seg_op,
+  json_extract(x, 'cmd_seg_depth', 'array(uint8)')        AS cmd_seg_depth,
+  json_extract(x, 'cmd_seg_sudo', 'array(bool)')          AS cmd_seg_sudo,
+  json_extract(x, 'cmd_pipelines', 'array(string)')       AS cmd_pipelines,
+  json_extract(x, 'cmd_pipes', 'array(tuple(string, string))') AS cmd_pipes,
+  json_extract_string(x, 'cmd_cwd')                       AS cmd_cwd,
+  json_extract(x, 'cmd_env', 'array(string)')             AS cmd_env,
+  json_extract(x, 'cmd_code', 'array(string)')            AS cmd_code,
+  json_extract_bool(x, 'cmd_parse_ok')                    AS cmd_parse_ok,
+  json_extract_string(x, 'url')                           AS url,
+  json_extract(x, 'urls', 'array(string)')                AS urls,
+  json_extract(x, 'url_hosts', 'array(string)')           AS url_hosts,
+  json_extract(x, 'file_paths', 'array(string)')          AS file_paths,
+  json_extract(x, 'write_paths', 'array(string)')         AS write_paths,
+  json_extract_string(x, 'content')                       AS content,
+  json_extract_string(x, 'tool_args_flat')                AS tool_args_flat,
+  json_extract_string(x, 'result_text')                   AS result_text,
+  tool_success, tool_duration_ms, hook_decision, block_reason, raw_hook_name
+FROM (
+  SELECT *, ag_tool_extract(tool_name, tool_input, if(event_type = 'tool_complete', tool_result, '')) AS x
+  FROM {{ .DB }}.agentguard_cim_event
+  WHERE event_type IN ('tool_invoke', 'tool_complete', 'permission_request')
+)

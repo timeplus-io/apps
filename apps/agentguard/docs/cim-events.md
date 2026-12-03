@@ -363,9 +363,12 @@ Differences 10 and 11 come from the agents themselves. The others are choices of
 
 | Consumer | Event types |
 |---|---|
-| `mv_rule_rp001_v2` Prompt Injection Shield | `user_input`, `llm_request` |
-| `mv_rule_rp002_v2` DLP Sentinel | `tool_complete`, `llm_response` |
-| `mv_rule_rp003_v2` Privilege Guard, `mv_rule_rp004` Supply Chain Watch | `tool_invoke` |
+| `mv_tool_event` (fills `agentguard_tool_event`, which the rules read) | `tool_invoke`, `tool_complete`, `permission_request` |
+| `mv_rule_rp001_v3` Injection Chains | `tool_complete` (outside content) and `tool_invoke` (risky action) through `agentguard_tool_event`; `user_input` |
+| `mv_rule_rp002_v3` Sensitive Data | `tool_invoke`, `tool_complete` through `agentguard_tool_event` |
+| `mv_rule_rp002_msg_v3` Sensitive Data | `user_input`, `llm_response` |
+| `mv_rule_rp003_v3` Dangerous Commands | `tool_invoke` through `agentguard_tool_event` |
+| `mv_rule_rp004_v2` Supply Chain | `tool_invoke` through `agentguard_tool_event` |
 | `mv_cim_metrics_*_tools*` | `tool_complete` |
 | Dashboards | `user_input`, `llm_request`, `llm_response`, `tool_invoke`, `tool_complete`, `session_end`, `permission_request`, `permission_denied`, `notification` |
 | Agent Rooms | `session_start`, `session_end`, `user_input`, `llm_response` (not the rows of Claude Code model requests), `tool_invoke`, `tool_complete` |

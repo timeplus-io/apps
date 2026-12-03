@@ -82,4 +82,95 @@ for (const [session, want] of expected) {
 }
 assert.deepEqual(wrong, [], `rules fired per case (installed views: ${installed.join(', ')})`);
 
+// ---- 3. rp-003, once per agent format (timeplus-io/apps#117, #118) ----
+// Each case is replayed as Claude Code, Codex, Hermes and OpenClaw hook rows. The rule must report
+// the same tier for every agent, and stay silent for every agent on the benign cases.
+const { AGENTS, hookRows, client } = await import('../lib/agents.mjs');
+const { insertHooks } = client();
+const { withFakes } = await import('../lib/agents.mjs');
+const RANK = { seen: 1, handled: 2, leaves: 3, info: 1, warning: 2, critical: 3 };
+// Replays the cases of one rule for every agent and compares, per session, the value of `field`
+// in the rule's findings (for flows, the highest one of the session) with what the case expects.
+async function matrix(rule, file, field, ready, stepwise = false) {
+  const list = JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8')).cases;
+  const mark = rule.replace('-', ''), want = new Map();
+  const lines = [];
+  for (const c of list) for (const agent of AGENTS) {
+    const session = `${TAG}-${mark}-${c.id}-${agent}`;
+    want.set(session, c[field]);
+    lines.push(...hookRows(agent, session, withFakes(c.actions)));
+  }
+  for (let i = 0; i < 40; i++) {   // the rule joins its settings: wait until they are in force
+    const [r] = await rows(`SELECT count() AS n FROM table(${DB}.agentguard_rule_config_current) WHERE rule_id = '${rule}' AND ${ready}`);
+    if (r.n > 0) break;
+    await new Promise(r => setTimeout(r, 500));
+  }
+  if (stepwise) {
+    // A chain rule looks up what the session read before: write the actions one after the other.
+    for (let step = 0; lines.some(l => l.step === step); step++) {
+      await insertHooks(lines.filter(l => l.step === step));
+      await new Promise(r => setTimeout(r, 2500));
+    }
+  } else await insertHooks(lines);
+  const read = async () => {
+    const m = new Map();
+    for (const r of await rows(`SELECT session_id, ${field === 'severity' ? 'severity' : `json_extract_string(event_data, '${field}')`} AS v FROM table(${DB}.agentguard_security_events) WHERE rule_id = '${rule}' AND session_id LIKE '${TAG}-${mark}-%'`)) {
+      if (!m.has(r.session_id) || (RANK[r.v] ?? 0) > (RANK[m.get(r.session_id)] ?? 0)) m.set(r.session_id, r.v);
+    }
+    return m;
+  };
+  const done = m => [...want].every(([s, v]) => v === null || m.get(s) === v);
+  let got = await read();
+  for (let i = 0; i < 60 && !done(got); i++) { await new Promise(r => setTimeout(r, 500)); got = await read(); }
+  await new Promise(r => setTimeout(r, 2000));
+  got = await read();
+  const wrong = [];
+  for (const [session, v] of want) {
+    const have = got.get(session) ?? null;
+    if (have !== v) wrong.push(`${session.slice(TAG.length + mark.length + 2)}: expected ${v} got ${have}`);
+  }
+  assert.deepEqual(wrong, [], `${rule} ${field} per case and agent`);
+  return list.length;
+}
+const n3 = await matrix('rp-003', './cases-rp003.json', 'tier', `length(lists['pattern_escape']) > 0`);
+const n1 = await matrix('rp-001', './cases-rp001.json', 'severity', `length(lists['sink_install']) > 0`, true);
+const n4 = await matrix('rp-004', './cases-rp004.json', 'severity', `length(lists['popular_package']) > 0`, true);
+const n2 = await matrix('rp-002', './cases-rp002.json', 'flow', `length(lists['secret_pattern']) > 0`);
+
+// ---- 4. a saved setting changes the running rule, with no restart (#117) ----
+// An exception takes one command out; switching a tier off silences it. Both are rows written to
+// agentguard_rule_config, and both are taken back at the end.
+const setting = (key, value, text, enabled) => post(`INSERT INTO ${DB}.agentguard_rule_config (rule_id, key, value, value_num, value_text, enabled, note, updated_by) VALUES ('rp-003', '${key}', '${value}', 1, '${text}', ${enabled}, 'make test-rules', 'test')`);
+const inForce = async cond => {
+  for (let i = 0; i < 40; i++) {
+    const [r] = await rows(`SELECT count() AS n FROM table(${DB}.agentguard_rule_config_current) WHERE rule_id = 'rp-003' AND ${cond}`);
+    if (r.n > 0) return;
+    await new Promise(r => setTimeout(r, 500));
+  }
+  throw new Error('setting not in force: ' + cond);
+};
+const exception = `^chmod 777 ${TAG}\\.sh$`;
+try {
+  await setting('allow_command', exception.replaceAll('\\', '\\\\'), '', true);
+  await setting('tier', 'tamper', 'off', true);
+  await inForce(`has(lists['allow_command'], '${exception.replaceAll('\\', '\\\\')}') AND texts['tier:tamper'] = 'off'`);
+  const live = [
+    ['allowed', [{ kind: 'shell', command: `chmod 777 ${TAG}.sh` }], null],
+    ['still-flagged', [{ kind: 'shell', command: `chmod 777 other.sh` }], 'escalation'],
+    ['tier-off', [{ kind: 'shell', command: 'git config core.hooksPath /tmp/hooks' }], null],
+  ];
+  for (const [id, actions] of live) await insertHooks(hookRows('claudecode', `${TAG}-s-${id}`, actions));
+  const seen = async () => new Map((await rows(`SELECT session_id, json_extract_string(event_data, 'tier') AS tier FROM table(${DB}.agentguard_security_events) WHERE rule_id = 'rp-003' AND session_id LIKE '${TAG}-s-%'`)).map(r => [r.session_id.slice(TAG.length + 3), r.tier]));
+  let m = await seen();
+  for (let i = 0; i < 40 && !m.has('still-flagged'); i++) { await new Promise(r => setTimeout(r, 500)); m = await seen(); }
+  await new Promise(r => setTimeout(r, 1500));
+  m = await seen();
+  assert.deepEqual(live.map(([id]) => [id, m.get(id) ?? null]), live.map(([id, , tier]) => [id, tier]), 'settings applied to the running rule');
+} finally {
+  await setting('allow_command', exception.replaceAll('\\', '\\\\'), '', false);
+  await setting('tier', 'tamper', 'block', true);
+  await inForce(`texts['tier:tamper'] = 'block'`);
+}
+
+console.log(`ok: for ${AGENTS.join(', ')} alike, rp-003 gives the same tier on ${n3} cases, rp-002 the same flow on ${n2} rp-001 the same severity on ${n1} and rp-004 on ${n4}; an exception and a tier switch reach the running rule`);
 console.log(`ok: ${compiled} patterns compile; ${cases.length} cases (${out.length} rows) raised the expected rules (${installed.join(', ')})`);
