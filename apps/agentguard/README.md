@@ -184,6 +184,10 @@ A finding can be traced to the events it was made from ([#124](https://github.co
 
 Not in this version: the link does not scroll the Agent Monitor to the call; `first_event_id` on `agentguard_secret_flows`.
 
+### 0.18.1
+
+The install inventory has the version of a docker image: its tag (`timeplus/timeplus-enterprise` `3.5.1-rc.2`), or its digest when it has no tag. The extractor used to cut the tag off. `mv_installs_v2` is replaced by `mv_installs_v3`, because a running view keeps the function it started with; rows written before the upgrade keep an empty version.
+
 ## Threat Monitoring, redesigned around the finding (0.18.0)
 
 The page is organized by what a person comes to do, not by where data comes from ([#129](https://github.com/timeplus-io/apps/issues/129)).

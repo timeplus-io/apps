@@ -38,6 +38,12 @@ test('where it comes from and how', () => {
   assert.equal(sh('npx -y @unknown/setup')[0].yes, true);
   assert.deepEqual(brief(sh('docker run -d --name x -p 8000:8000 -v /:/host registry.example.invalid/a/b:1 sh')), ['docker registry.example.invalid/a/b install custom_index']);
   assert.deepEqual(brief(sh('docker run -i -t alpine:3 sh')), ['docker alpine install registry']);
+  // the version of a docker image is its tag, or its digest when it has none
+  const image = c => sh(c).map(i => [i.package, i.version]);
+  assert.deepEqual(image('docker run -d --name x -p 18000:8000 timeplus/timeplus-enterprise:3.5.1-rc.2'), [['timeplus/timeplus-enterprise', '3.5.1-rc.2']]);
+  assert.deepEqual(image('docker pull alpine && docker pull ghcr.io/o/app:v2 && docker pull localhost:5000/team/app'), [['alpine', ''], ['ghcr.io/o/app', 'v2'], ['localhost:5000/team/app', '']]);
+  assert.deepEqual(image('docker pull registry.example.invalid:5000/a/b:1.2'), [['registry.example.invalid:5000/a/b', '1.2']], 'a port is not a tag');
+  assert.deepEqual(image('docker pull alpine@sha256:abc123 && docker pull o/app:v1@sha256:def456'), [['alpine', 'sha256:abc123'], ['o/app', 'v1']]);
 });
 
 test('MCP servers, plugins, extensions and lockfiles', () => {
