@@ -79,12 +79,14 @@ export function hookRows(agent, session, actions, end = Date.now() - 5000) {
       continue;
     }
     const [tool, input] = call(agent, a), done = a.result !== undefined;
+    // Claude Code and Codex name a call: the same id on the row before it and the row after it.
+    const tool_use_id = `call_${step}_${session.slice(-12)}`;
     if (agent === 'claudecode') {
-      out.push(row('before_tool_call', tool, { tool_name: tool, tool_input: input }));
-      if (done) out.push(row('after_tool_call', tool, { tool_name: tool, tool_input: input, tool_response: a.result, duration_ms: 20 }));
+      out.push(row('before_tool_call', tool, { tool_name: tool, tool_input: input, tool_use_id }));
+      if (done) out.push(row('after_tool_call', tool, { tool_name: tool, tool_input: input, tool_use_id, tool_response: a.result, duration_ms: 20 }));
     } else if (agent === 'codex') {
-      out.push(row('pre_tool_use', tool, { tool_name: tool, tool_input: input }));
-      if (done) out.push(row('post_tool_use', tool, { tool_name: tool, tool_input: input, tool_response: a.result, 'agentguard.duration_ms': 20 }));
+      out.push(row('pre_tool_use', tool, { tool_name: tool, tool_input: input, tool_use_id }));
+      if (done) out.push(row('post_tool_use', tool, { tool_name: tool, tool_input: input, tool_use_id, tool_response: a.result, 'agentguard.duration_ms': 20 }));
     } else if (agent === 'hermes') {
       out.push(row('pre_tool_call', tool, { tool_name: tool, args: input }));
       if (done) out.push(row('post_tool_call', tool, { tool_name: tool, args: input, result: a.result }));

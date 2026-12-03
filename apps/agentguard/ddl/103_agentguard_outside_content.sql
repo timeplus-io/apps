@@ -15,5 +15,6 @@ CREATE STREAM IF NOT EXISTS {{ .DB }}.agentguard_outside_content
   source_ref    string,
   source_hosts  array(string),
   marker        string,
-  content       string
+  content       string,
+  event_id      string
 )

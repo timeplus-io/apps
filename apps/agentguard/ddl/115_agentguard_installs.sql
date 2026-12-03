@@ -27,5 +27,6 @@ CREATE STREAM IF NOT EXISTS {{ .DB }}.agentguard_installs
   is_sudo       bool,
   is_yes        bool,
   lookalike     string,
-  segment       string
+  segment       string,
+  event_id      string
 )

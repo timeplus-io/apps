@@ -38,7 +38,7 @@ const actions = [
 ];
 for (const agent of AGENTS) await insertHooks(hookRows(agent, `${TAG}-${agent}`, actions));
 
-const read = () => rows(`SELECT agent_type, event_type, command_kind, cmd_programs, cmd_pipes, cmd_parse_ok, url_hosts, write_paths, content, result_text,
+const read = () => rows(`SELECT event_id, tool_call_id, agent_type, event_type, command_kind, cmd_programs, cmd_pipes, cmd_parse_ok, url_hosts, write_paths, content, result_text,
     array_exists((p, s) -> p = 'make' AND s, cmd_seg_program, cmd_seg_sudo) AS sudo_make, has(cmd_lines, 'sudo make install') AS line
   FROM table(${db}.agentguard_tool_event) WHERE session_id LIKE '${TAG}-%' ORDER BY agent_type, event_time`);
 let got = [];
@@ -57,6 +57,13 @@ for (const agent of AGENTS) {
   assert.ok(write.content.includes('folderOpen'), `${agent}: written content`);
   assert.deepEqual(fetch.url_hosts, ['docs.example.invalid'], `${agent}: fetched host`);
   assert.ok(fetchDone.result_text.includes('Install with npm.'), `${agent}: result text, got ${fetchDone.result_text}`);
+  // ids (#124): every row has the id of its CIM row; a call has one id on its two rows
+  assert.equal(new Set(mine.map(r => r.event_id)).size, 5, `${agent}: one event id per row`);
+  assert.ok(mine.every(r => /^[0-9a-f]{8,16}$/.test(r.event_id)), `${agent}: event ids`);
+  if (agent === 'claudecode' || agent === 'codex') {
+    assert.ok(shell.tool_call_id !== '' && shell.tool_call_id === shellDone.tool_call_id, `${agent}: the call id links the two rows of the shell call`);
+    assert.ok(fetch.tool_call_id === fetchDone.tool_call_id && fetch.tool_call_id !== shell.tool_call_id, `${agent}: call ids differ per call`);
+  }
 }
 
 // ---- 3. a saved setting reaches the rule views' side of the join ----

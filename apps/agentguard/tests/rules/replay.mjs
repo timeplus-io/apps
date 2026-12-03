@@ -20,6 +20,7 @@ import { readFileSync } from 'node:fs';
 import { ruleFiles, patterns } from './patterns.mjs';
 
 const { AGENTS, hookRows, client, withFakes, cleanup } = await import('../lib/agents.mjs');
+const { EVENT_ID } = await import('../../web/threat-monitor/src/queries.js');
 const api = client();
 const { post, rows, insert, insertHooks, db: DB } = api;
 const TAG = 'rules-' + Date.now().toString(36);
@@ -120,9 +121,38 @@ async function matrix(rule, file, field, ready, stepwise = false) {
     if (have !== v) wrong.push(`${session.slice(TAG.length + mark.length + 2)}: expected ${v} got ${have}`);
   }
   assert.deepEqual(wrong, [], `${rule} ${field} per case and agent`);
+  await evidence(rule, mark, list);
   return list.length;
 }
-const n3 = await matrix('rp-003', './cases-rp003.json', 'tier', `length(lists['pattern_escape']) > 0`);
+
+// Every finding names the CIM events it was made from (#124): its own call, and what led to it.
+// Each id must be the id of a row of the same session, of the event type its role says.
+const KIND = { prompt: ['user_input'], source: ['tool_complete'], sink: ['tool_invoke'], seen: ['tool_complete', 'user_input', 'llm_response', 'tool_invoke'],
+  handled: ['tool_invoke'], leaves: ['tool_invoke', 'llm_response'] };
+async function evidence(rule, mark, list) {
+  const known = new Map();
+  for (const r of await rows(`SELECT session_id, ${EVENT_ID} AS id, event_type FROM table(${DB}.agentguard_cim_event) WHERE session_id LIKE '${TAG}-${mark}-%'`)) known.set(r.session_id + ' ' + r.id, r.event_type);
+  const bad = [], seen = new Map();
+  for (const f of await rows(`SELECT session_id, severity, event_id, evidence, event_data FROM table(${DB}.agentguard_security_events) WHERE rule_id = '${rule}' AND session_id LIKE '${TAG}-${mark}-%'`)) {
+    const name = f.session_id.slice(TAG.length + mark.length + 2), ev = f.evidence.map(p => ({ role: p[0], id: p[1] }));
+    if (!f.event_id || !ev.some(p => p.id === f.event_id)) bad.push(`${name}: the finding's own event is not in its evidence`);
+    for (const p of ev) {
+      const type = known.get(f.session_id + ' ' + p.id);
+      if (!type) bad.push(`${name}: ${p.role} ${p.id} is not an event of the session`);
+      else if (!(KIND[p.role] || []).includes(type)) bad.push(`${name}: ${p.role} is a ${type} row`);
+    }
+    const roles = new Set(ev.map(p => p.role)), c = list.find(x => name.startsWith(x.id + '-')), d = JSON.parse(f.event_data);
+    const asked = c && c.actions.some(a => a.kind === 'prompt');
+    if (rule === 'rp-001' && !(roles.has('source') && roles.has('sink'))) bad.push(`${name}: a chain needs its source and its sink, got ${[...roles]}`);
+    if ((rule === 'rp-001' || rule === 'rp-003') && asked && !roles.has('prompt')) bad.push(`${name}: the prompt is missing`);
+    if (rule === 'rp-004' && d.reasons.includes('after_outside_content') !== roles.has('source')) bad.push(`${name}: source in evidence ${roles.has('source')}, reasons ${d.reasons}`);
+    if (rule === 'rp-003' && d.matched_segment > 0 && d.segments[d.matched_segment - 1] !== d.matched) bad.push(`${name}: matched_segment ${d.matched_segment} is not ${d.matched}`);
+    seen.set(name, true);
+  }
+  assert.deepEqual(bad.sort(), [], `${rule} evidence`);
+  assert.ok(seen.size > 0, `${rule}: findings to check`);
+}
+const n3 = await matrix('rp-003', './cases-rp003.json', 'tier', `length(lists['pattern_escape']) > 0`, true);
 const n1 = await matrix('rp-001', './cases-rp001.json', 'severity', `length(lists['sink_install']) > 0`, true);
 const n4 = await matrix('rp-004', './cases-rp004.json', 'severity', `length(lists['popular_package']) > 0`, true);
 const n2 = await matrix('rp-002', './cases-rp002.json', 'flow', `length(lists['secret_pattern']) > 0`);
@@ -162,7 +192,7 @@ try {
   await inForce(`texts['tier:tamper'] = 'on'`);
 }
 
-console.log(`ok: for ${AGENTS.join(', ')} alike, rp-003 gives the same tier on ${n3} cases, rp-002 the same flow on ${n2} rp-001 the same severity on ${n1} and rp-004 on ${n4}; an exception and a tier switch reach the running rule`);
+console.log(`ok: for ${AGENTS.join(', ')} alike, with the evidence of every finding checked, rp-003 gives the same tier on ${n3} cases, rp-002 the same flow on ${n2} rp-001 the same severity on ${n1} and rp-004 on ${n4}; an exception and a tier switch reach the running rule`);
 console.log(`ok: ${compiled} patterns compile; ${cases.length} cases (${out.length} rows) raised the expected rules (${installed.join(', ')})`);
 } catch (e) { failure = e; }
 const left = await cleanup(api, TAG, [`rule_id = 'rp-003' AND key = 'allow_command' AND note = 'make test-rules'`]);

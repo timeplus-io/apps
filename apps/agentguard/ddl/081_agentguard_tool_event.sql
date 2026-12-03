@@ -1,9 +1,13 @@
 -- Tool calls of every agent with their parameters extracted and their shell commands parsed
 -- (timeplus-io/apps#117). One row per tool_invoke, tool_complete and permission_request row of
--- agentguard_cim_event, written by mv_tool_event. The detection rules read this stream: they
+-- agentguard_cim_event, written by mv_tool_event_v2. The detection rules read this stream: they
 -- never parse `tool_input` themselves, so a rule gives the same result whether the call came from
 -- Claude Code (`[{"command": …}]`), Codex (`{"command": …}` or an argv) or any other agent.
 --
+-- `event_id` names the row of agentguard_cim_event this row was made from (timeplus-io/apps#124):
+-- a hash of that row, so the same row always gives the same id. `tool_call_id` is the agent's own
+-- id of the call (Claude Code and Codex `tool_use_id`); it is the same on the tool_invoke and the
+-- tool_complete row of one call, and empty when the agent gives none.
 -- `tool_category` is a label for dashboards and triage only. No rule depends on it.
 -- The `cmd_seg_*` columns are parallel arrays with one entry per program that runs: its name
 -- (`curl`, also for `/usr/bin/curl`), the name as written, its arguments, the operator before it
@@ -55,5 +59,7 @@ CREATE STREAM IF NOT EXISTS {{ .DB }}.agentguard_tool_event
   tool_duration_ms int64,
   hook_decision    low_cardinality(string),
   block_reason     string,
-  raw_hook_name    low_cardinality(string)
+  raw_hook_name    low_cardinality(string),
+  event_id         string,
+  tool_call_id     string
 )

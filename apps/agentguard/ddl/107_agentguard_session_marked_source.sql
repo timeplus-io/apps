@@ -9,6 +9,7 @@ CREATE MUTABLE STREAM IF NOT EXISTS {{ .DB }}.agentguard_session_marked_source
   source_kind string,
   source_ref  string,
   marker      string,
-  content     string
+  content     string,
+  event_id      string
 )
 PRIMARY KEY (session_id)

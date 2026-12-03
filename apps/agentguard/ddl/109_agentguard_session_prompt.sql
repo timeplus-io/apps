@@ -4,6 +4,7 @@ CREATE MUTABLE STREAM IF NOT EXISTS {{ .DB }}.agentguard_session_prompt
 (
   session_id string,
   at         datetime64(3),
-  prompt     string
+  prompt     string,
+  event_id      string
 )
 PRIMARY KEY (session_id)

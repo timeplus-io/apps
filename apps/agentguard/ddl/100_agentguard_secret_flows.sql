@@ -14,6 +14,7 @@ CREATE MUTABLE STREAM IF NOT EXISTS {{ .DB }}.agentguard_secret_flows
   deployment_id string,
   agent_type    string,
   tool_name     string,
-  last_seen     datetime64(3)
+  last_seen     datetime64(3),
+  last_event_id string
 )
 PRIMARY KEY (session_id, fingerprint, flow)

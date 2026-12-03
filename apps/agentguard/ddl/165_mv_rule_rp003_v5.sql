@@ -20,9 +20,11 @@
 --   hijack_env             variables that make another program load code when set for a command
 -- What it does not inspect: the code handed to an interpreter (`python -c`, a heredoc piped into
 -- node). Such code is mostly edit scripts whose strings mention these very patterns.
+-- `matched_segment` is the place of the matched segment in `segments` (1 for the first, 0 when the
+-- match was a path or a pipeline).
 -- `event_data` is the finding: tier, what matched and by which setting. With
 -- `parse_fallback` true the command could not be parsed and was matched on a rough split.
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp003_v4
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp003_v5
 INTO {{ .DB }}.agentguard_security_events AS
 SELECT
   event_time AS detected_at,
@@ -32,12 +34,16 @@ SELECT
   agent_id, deployment_id, session_id, run_id,
   raw_hook_name AS hook_name,
   tool_name,
+  -- the events this finding was made from (timeplus-io/apps#124): its own call, and what led to it
+  event_id,
+  array_filter(x -> x.2 != '', [('prompt', p_event_id), ('sink', event_id)]) AS evidence,
   concat(multi_if(tier = 'deny', 'Never-run command', tier = 'escape', 'Escape or system credentials', tier = 'tamper', 'Guard tampering',
                   tier = 'download_run', 'Download and run', tier = 'persistence', 'Persistence or hijack', 'Escalation or destruction'),
          ': ', substring(matched, 1, 300)) AS message,
   concat('{"tier":', to_json_string(tier),
          ',"matched":', to_json_string(substring(matched, 1, 1000)),
          ',"setting":', to_json_string(setting),
+         ',"matched_segment":', to_string(index_of(cmd_lines, matched)),
          ',"agent_type":', to_json_string(agent_type),
          ',"parse_fallback":', if(cmd_parse_ok, 'false', 'true'),
          ',"command":', to_json_string(substring(command, 1, 2000)),
@@ -77,10 +83,11 @@ FROM (
       ag_glob_find(write_paths, lists['protected_path'])         AS g_persist,
       array_filter(v -> has(lists['hijack_env'], v), cmd_env)    AS envs
     FROM (
-      SELECT e.*, c.lists AS lists, c.texts AS texts,
+      SELECT e.* EXCEPT (session_id, event_id), e.session_id AS session_id, e.event_id AS event_id, c.lists AS lists, c.texts AS texts, p.event_id AS p_event_id,
         ag_without_matches(array_concat(e.cmd_lines, e.cmd_pipelines), c.lists['allow_command']) AS scan
       FROM (SELECT *, 'rp-003' AS rule_key FROM {{ .DB }}.agentguard_tool_event WHERE event_type = 'tool_invoke') AS e
       JOIN {{ .DB }}.agentguard_rule_config_current AS c ON e.rule_key = c.rule_id
+      LEFT JOIN {{ .DB }}.agentguard_session_prompt AS p ON e.session_id = p.session_id
     )
   )
 )

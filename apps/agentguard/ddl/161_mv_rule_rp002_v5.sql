@@ -20,7 +20,7 @@
 -- `event_data` is the finding and never holds a secret: each value is given by its type, the
 -- first 8 hex digits of its SHA-256 (`fp`) and a masked form.
 -- Not in this version: a secret written to a file that a later `git push` sends.
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp002_v4
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp002_v5
 INTO {{ .DB }}.agentguard_security_events AS
 SELECT
   event_time AS detected_at,
@@ -30,6 +30,9 @@ SELECT
   agent_id, deployment_id, session_id, run_id,
   raw_hook_name AS hook_name,
   tool_name,
+  -- the events this finding was made from (timeplus-io/apps#124): its own call, and what led to it
+  event_id,
+  [(flow, event_id)] AS evidence,
   concat(multi_if(flow = 'leaves', 'Secret leaves the machine', flow = 'handled', 'Secret handled by the agent', 'Secret seen by the model'), ': ',
          if(length(findings) > 0, concat(json_extract_string(findings[1], 'type'), if(length(findings) > 1, concat(' and ', to_string(length(findings) - 1), ' more'), '')),
             concat('credential file ', path[1]))) AS message,
