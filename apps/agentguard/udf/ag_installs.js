@@ -4,7 +4,8 @@
 //   ag_installs(lines, pipelines, write_paths, content, popular) -> array of JSON strings, one per
 //   installed thing:
 //     ecosystem   npm, pypi, cargo, go, gem, brew, apt, composer, docker, mcp, plugin, vscode, script
-//     package     name without its version; version when one is given
+//     package     name without its version; version when one is given (for a docker image its tag,
+//                 or its digest when it has no tag)
 //     method      install | ephemeral_exec (npx, uvx, dlx: download and run now) | mcp_add |
 //                 plugin_add | extension_add | script (curl … | sh) | lockfile_edit | manifest_install
 //     source_kind registry | custom_index | git | url | script_url | local
@@ -147,7 +148,10 @@ function agInsFromLine(line, found, popular) {
     if (!img) return;
     var host = /^([\w.-]+\.[a-z]{2,}(?::\d+)?)\//.exec(img);
     if (host && !/^(docker\.io|ghcr\.io|quay\.io|gcr\.io|registry\.k8s\.io|mcr\.microsoft\.com|public\.ecr\.aws)$/.test(host[1])) { src = host[1]; srcKind = 'custom_index'; }
-    emit('docker', 'install', img.replace(/:[^/]*$/, ''));
+    // the version of an image is its tag, or its digest: name:tag, name@sha256:…, name:tag@sha256:…
+    var at = img.indexOf('@'), digest = at > 0 ? img.slice(at + 1) : '', named = at > 0 ? img.slice(0, at) : img;
+    var tagged = /^(.*):([^/:]+)$/.exec(named);
+    emit('docker', 'install', tagged ? tagged[1] : named, { version: tagged ? tagged[2] : digest });
     return;
   }
   if (prog === 'claude' || prog === 'codex' || prog === 'gemini' || prog === 'cursor-agent') {

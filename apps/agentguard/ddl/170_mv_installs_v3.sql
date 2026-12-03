@@ -1,4 +1,6 @@
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_installs_v2
+-- Replaces mv_installs_v2, which keeps the ag_installs it started with: that version dropped the
+-- tag of a docker image, so the inventory had no version for one.
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_installs_v3
 INTO {{ .DB }}.agentguard_installs AS
 SELECT
   event_time, agent_type, agent_id, deployment_id, session_id, run_id, tool_name, raw_hook_name,
