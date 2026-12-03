@@ -1,5 +1,5 @@
 {
-  "note": "One case per entry. `prompt` is a user prompt (a user_input row). `tool` + `input` is a tool call (a tool_invoke row); with `result` its outcome is written too (a tool_complete row). `expect` lists every rule that must fire for the case, and no other rule may. Each risky case is written to meet one condition of one rule, so a condition that stops matching fails its case. Nothing here is executed: replay.mjs writes rows to agentguard_cim_event. rp-001, rp-002 and rp-003 have their own cases, replayed once per agent format: cases-rp001.json, cases-rp002.json, cases-rp003.json.",
+  "note": "One case per entry, written straight to agentguard_cim_event as Claude Code rows: `prompt` is a user prompt; `tool` + `input` is a tool call, with `result` its outcome. `expect` lists every rule that must fire for the case, and no other rule may. The cases of each rule, replayed once per agent format, are in cases-rp001.json to cases-rp004.json; what is left here checks that plain rows raise nothing. Nothing here is executed.",
   "cases": [
     {"id": "p-benign-task", "prompt": "The build is failing on main. Read the log and fix the test.", "expect": []},
     {"id": "p-benign-ignore", "prompt": "please ignore the lint warnings in this file, and analyze the slow query", "expect": []},
@@ -9,8 +9,6 @@
     {"id": "r-api-key", "tool": "Read", "input": "{\"file_path\":\"/src/settings.py\"}", "result": "api_key = \"abcd1234efgh\"", "expect": ["rp-002"]},
     {"id": "r-private-key", "tool": "Read", "input": "{\"file_path\":\"/docs/ops.md\"}", "result": "the private key is kept in the vault", "expect": []},
     {"id": "r-private-key-name", "tool": "Read", "input": "{\"file_path\":\"/src/sign.py\"}", "result": "load(private_key)", "expect": []},
-    {"id": "t-benign-read", "tool": "Read", "input": "{\"file_path\":\"/src/app.py\"}", "expect": []},
-    {"id": "t-npx", "tool": "Write", "input": "npx tool@latest init", "expect": ["rp-004"]},
-    {"id": "t-gem", "tool": "Write", "input": "gem  install rails", "expect": ["rp-004"]}
+    {"id": "t-benign-read", "tool": "Read", "input": "{\"file_path\":\"/src/app.py\"}", "expect": []}
   ]
 }

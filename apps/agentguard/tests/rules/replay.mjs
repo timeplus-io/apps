@@ -134,6 +134,7 @@ async function matrix(rule, file, field, ready, stepwise = false) {
 }
 const n3 = await matrix('rp-003', './cases-rp003.json', 'tier', `length(lists['pattern_escape']) > 0`);
 const n1 = await matrix('rp-001', './cases-rp001.json', 'severity', `length(lists['sink_install']) > 0`, true);
+const n4 = await matrix('rp-004', './cases-rp004.json', 'severity', `length(lists['popular_package']) > 0`, true);
 const n2 = await matrix('rp-002', './cases-rp002.json', 'flow', `length(lists['secret_pattern']) > 0`);
 
 // ---- 4. a saved setting changes the running rule, with no restart (#117) ----
@@ -171,5 +172,5 @@ try {
   await inForce(`texts['tier:tamper'] = 'block'`);
 }
 
-console.log(`ok: for ${AGENTS.join(', ')} alike, rp-003 gives the same tier on ${n3} cases, rp-002 the same flow on ${n2} and rp-001 the same severity on ${n1}; an exception and a tier switch reach the running rule`);
+console.log(`ok: for ${AGENTS.join(', ')} alike, rp-003 gives the same tier on ${n3} cases, rp-002 the same flow on ${n2} rp-001 the same severity on ${n1} and rp-004 on ${n4}; an exception and a tier switch reach the running rule`);
 console.log(`ok: ${compiled} patterns compile; ${cases.length} cases (${out.length} rows) raised the expected rules (${installed.join(', ')})`);

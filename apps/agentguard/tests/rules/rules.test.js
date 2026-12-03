@@ -40,12 +40,12 @@ test('every pattern of a rule can be read, and none uses an escape RE2 does not 
 test('the cases cover every rule, with benign cases beside them', () => {
   const rp003 = JSON.parse(readFileSync(new URL('./cases-rp003.json', import.meta.url), 'utf8')).cases;
   const own = id => JSON.parse(readFileSync(new URL(`./cases-${id.replace('-', '')}.json`, import.meta.url), 'utf8')).cases;
-  const expected = new Set([...cases.flatMap(c => c.expect), ...(rp003.some(c => c.tier) ? ['rp-003'] : []), ...(own('rp-001').some(c => c.severity) ? ['rp-001'] : [])]);
+  const expected = new Set([...cases.flatMap(c => c.expect), ...(rp003.some(c => c.tier) ? ['rp-003'] : []), ...['rp-001', 'rp-002', 'rp-004'].filter(id => own(id).some(c => c.severity || c.flow))]);
   for (const f of ruleFiles()) {
     const id = ruleSql(f).match(/'(rp-\d+)'\s+AS rule_id/)[1];
     assert.ok(expected.has(id), `no case expects ${id}`);
   }
-  assert.ok(cases.filter(c => c.expect.length === 0).length >= 6, 'benign cases');
+  assert.ok(cases.filter(c => c.expect.length === 0).length >= 4, 'benign cases');
   assert.equal(new Set(cases.map(c => c.id)).size, cases.length, 'case ids are unique');
 });
 

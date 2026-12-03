@@ -7,12 +7,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import * as rp001 from './rp001.mjs';
 import * as rp002 from './rp002.mjs';
 import * as rp003 from './rp003.mjs';
+import * as rp004 from './rp004.mjs';
 
 const here = new URL('.', import.meta.url);
 export const SEEDS = [
   { rule: rp003, file: '093_seed_rule_config_rp003.sql' },
   { rule: rp002, file: '097_seed_rule_config_rp002.sql' },
   { rule: rp001, file: '111_seed_rule_config_rp001.sql' },
+  { rule: rp004, file: '118_seed_rule_config_rp004.sql' },
 ];
 
 // A SQL string literal: every backslash doubled (a regex escape survives), quotes escaped.

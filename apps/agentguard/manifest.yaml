@@ -157,9 +157,6 @@ resources:
   - file: ddl/046_ag_dlp_jwt_check.sql
     type: udf
     name: ag_dlp_jwt_check
-  - file: ddl/049_mv_rule_rp004.sql
-    type: materialized_view
-    name: mv_rule_rp004
   - file: ddl/050_mv_cim_openinference_hooks.sql
     type: materialized_view
     name: mv_cim_openinference_hooks
@@ -331,6 +328,27 @@ resources:
   - file: ddl/113_drop_mv_rule_rp001_v2.sql
     type: system
     name: drop_mv_rule_rp001_v2
+  - file: ddl/114_ag_installs.sql
+    type: udf
+    name: ag_installs
+  - file: ddl/115_agentguard_installs.sql
+    type: stream
+    name: agentguard_installs
+  - file: ddl/116_agentguard_pkg_malicious.sql
+    type: mutable_stream
+    name: agentguard_pkg_malicious
+  - file: ddl/118_seed_rule_config_rp004.sql
+    type: system
+    name: seed_rule_config_rp004
+  - file: ddl/117_mv_installs.sql
+    type: materialized_view
+    name: mv_installs
+  - file: ddl/119_mv_rule_rp004_v2.sql
+    type: materialized_view
+    name: mv_rule_rp004_v2
+  - file: ddl/120_drop_mv_rule_rp004.sql
+    type: system
+    name: drop_mv_rule_rp004
 
 dashboards:
   - file: dashboards/main.json
