@@ -3,8 +3,8 @@
 // the viewer's session and loads nothing from another host.
 import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context.js';
 import { runQuery } from '../../agent-rooms/src/timeplus.js';
-import { RULES, RANGES, countsSQL, agentsSQL, eventsSQL, baselineSQL, detailSQL, configSQL, inForceSQL, viewSQL, saveSQL } from './queries.js';
-import { SCREENS, tally } from './rules.js';
+import { RULES, RANGES, countsSQL, agentsSQL, eventsSQL, baselineSQL, detailSQL, configSQL, inForceSQL, viewSQL, saveSQL, evidenceSQL, resultSQL, sinkByTimeSQL, sourceByTimeSQL, rawEventSQL } from './queries.js';
+import { SCREENS, tally, ROLES, eventText } from './rules.js';
 import { Settings, patternError } from './settings.js';
 
 const cfg = getContext({ db: 'ag', theme: 'light' });
@@ -16,7 +16,8 @@ const KINDS = { claudecode: 'Claude Code', codex: 'Codex', hermes: 'Hermes', ope
 const TABS = [['overview', 'Overview'], ['activity', 'Activity'], ['settings', 'Rule settings']];
 const SEV_RANK = { critical: 3, warning: 2, info: 1 };
 
-const state = { rule: 'rp-001', tab: 'overview', hours: 24, agent: '', counts: [], agents: [], events: [], base: {}, detail: [], settings: null, sql: '', week: null, note: '', saving: false };
+const state = { rule: 'rp-001', tab: 'overview', hours: 24, agent: '', counts: [], agents: [], events: [], base: {}, detail: [], settings: null, sql: '', week: null, note: '', saving: false,
+  sel: '', evidence: null };   // the selected finding (its key) and the events behind it
 
 async function rows(sql) { const out = []; await runQuery(cfg, sql, { onRows: r => out.push(...r) }); return out; }
 function when(ts) {
@@ -74,6 +75,67 @@ async function save() {
   } catch (e) { state.saving = false; state.note = 'Not saved: ' + (e.message || e); render(); }
 }
 
+// ---- evidence: the CIM events behind one finding (#124) ----
+const keyOf = e => `${e.ts}|${e.session_id}|${e.event_id || e.message}`;
+const pairs = e => (Array.isArray(e.evidence) ? e.evidence : []).map(p => Array.isArray(p) ? { role: p[0], id: p[1] } : { role: p['1'] || p.role, id: p['2'] || p.event_id }).filter(p => p.id);
+let evSeq = 0;
+async function loadEvidence(e) {
+  const seq = ++evSeq, key = keyOf(e);
+  state.sel = key; state.evidence = { key, loading: true, items: [], note: '' }; render();
+  try {
+    const named = pairs(e), items = [];
+    let note = '';
+    if (named.length) {
+      const found = await rows(evidenceSQL(cfg.db, e.session_id, named.map(p => p.id), Number(e.ts)));
+      for (const r of found) for (const p of named) if (p.id === r.event_id) items.push({ ...r, role: p.role });
+      if (found.length < new Set(named.map(p => p.id)).size) note = 'Some of the events are no longer stored.';
+    } else {
+      // a finding written before events had ids: its call is found by session, tool and time
+      const [sink] = await rows(sinkByTimeSQL(cfg.db, e.session_id, e.tool_name, Number(e.ts)));
+      if (sink) items.push({ ...sink, role: 'sink' });
+      let d = {}; try { d = JSON.parse(e.event_data) || {}; } catch { /* no finding */ }
+      if (state.rule === 'rp-001' && d.seconds_after !== undefined) {
+        const [src] = await rows(sourceByTimeSQL(cfg.db, e.session_id, Number(e.ts) - Number(d.seconds_after) * 1000));
+        if (src) items.unshift({ ...src, role: 'source', closest: true });
+      }
+      note = 'This finding was written before events had ids. Its events are found by session, tool and time' + (items.some(i => i.closest) ? '; the outside content is the closest match.' : '.');
+    }
+    const sink = items.find(i => i.event_id === e.event_id) || items.find(i => i.role === 'sink');
+    if (sink && sink.tool_call_id && sink.event_type === 'tool_invoke') {
+      const [done] = await rows(resultSQL(cfg.db, e.session_id, sink.tool_call_id, Number(sink.ts)));
+      if (done) items.push({ ...done, role: 'result' });
+    }
+    if (seq !== evSeq) return;
+    items.sort((a, b) => a.ts - b.ts);
+    state.evidence = { key, loading: false, items, note, finding: e, raw: {} }; render();
+  } catch (err) { if (seq === evSeq) { state.evidence = { key, loading: false, items: [], note: 'The events could not be read: ' + (err.message || err), finding: e, raw: {} }; render(); } }
+}
+async function loadRaw(id) {
+  const ev = state.evidence, item = ev && ev.items.find(i => i.event_id === id);
+  if (!item) return;
+  if (ev.raw[id]) { delete ev.raw[id]; render(); return; }
+  try { const [r] = await rows(rawEventSQL(cfg.db, ev.finding.session_id, id, Number(item.ts))); ev.raw[id] = JSON.stringify(r || { note: 'not found' }, null, 2); }
+  catch (err) { ev.raw[id] = 'Could not read the event: ' + (err.message || err); }
+  render();
+}
+function drawEvidence(sc) {
+  const ev = state.evidence;
+  if (!ev) return `<section class="card"><h2>Evidence</h2><p class="empty">Select a finding to see the events behind it.</p></section>`;
+  const e = ev.finding;
+  if (ev.loading || !e) return `<section class="card"><h2>Evidence</h2><p class="empty">Reading the events…</p></section>`;
+  const entries = ev.items.map(i => `<li class="ev ${esc(i.role)}">
+      <div class="ev-head"><span class="row gap"><span class="num">${esc(when(i.ts))}</span><span class="badge ${i.role === 'sink' || i.role === 'leaves' ? 'critical' : i.role === 'source' ? 'warning' : 'info'}">${esc(ROLES[i.role] || i.role)}${i.closest ? ' (closest match)' : ''}</span>
+        <span class="mut">${esc(i.event_type)}${i.tool_name ? ' · ' + esc(i.tool_name) : ''}</span></span>
+        <span class="row gap"><code class="mut" title="event id">${esc(i.event_id)}</code><button class="btn sm" type="button" data-act="raw" data-id="${esc(i.event_id)}">${ev.raw[i.event_id] ? 'Hide raw event' : 'View raw CIM event'}</button></span></div>
+      <pre>${esc(eventText(i, i.role).slice(0, 1500) || '(no text)')}</pre>
+      ${ev.raw[i.event_id] ? `<pre class="raw">${esc(ev.raw[i.event_id])}</pre>` : ''}</li>`).join('');
+  return `<section class="card" id="evidence"><div class="between"><h2>Evidence: the events behind the selected finding</h2>
+      <a href="../agent-monitor/${esc(location.search)}#s=${encodeURIComponent(e.session_id)}">Open session in Agent Monitor</a></div>
+    <p><span class="strong">${esc(e.message)}</span> <span class="mut">· ${esc(when(e.ts))} · ${ev.items.length} ${ev.items.length === 1 ? 'event' : 'events'}</span></p>
+    ${ev.note ? `<p class="mut">${esc(ev.note)}</p>` : ''}
+    ${ev.items.length ? `<ol class="timeline">${entries}</ol>` : '<p class="empty">No event of this finding was found.</p>'}</section>`;
+}
+
 // ---- drawing ----
 const sevBadge = s => `<span class="badge ${esc(s)}">${esc(s[0].toUpperCase() + s.slice(1))}</span>`;
 const sessionLink = id => `<a href="../agent-monitor/${esc(location.search)}#s=${encodeURIComponent(id)}" title="Open the session trace">${esc(String(id).slice(0, 8))}</a>`;
@@ -122,9 +184,9 @@ function drawOverview(sc) {
     </section></div>`;
 }
 
-function table(cols, list, empty) {
+function table(cols, list, empty, pick) {
   if (!list.length) return `<p class="empty">${esc(empty)}</p>`;
-  return `<div class="scroll"><table><thead><tr>${cols.map(c => `<th>${esc(c[1])}</th>`).join('')}</tr></thead><tbody>${list.map(r => `<tr>${cols.map(c => {
+  return `<div class="scroll"><table><thead><tr>${cols.map(c => `<th>${esc(c[1])}</th>`).join('')}</tr></thead><tbody>${list.map((r, n) => `<tr${pick ? ` data-find="${n}" tabindex="0" class="pick${keyOf(r) === state.sel ? ' sel' : ''}"` : ''}>${cols.map(c => {
     const v = r[c[0]];
     return `<td>${c[0] === 'ts' ? esc(when(v)) : c[0] === 'agent_id' ? agentName(v) : c[0] === 'session_id' ? sessionLink(v) : c[3] ? c[2](v, r) : esc(c[2] ? c[2](v, r) : v)}</td>`;
   }).join('')}</tr>`).join('')}</tbody></table></div>`;
@@ -137,7 +199,8 @@ function drawActivity(sc) {
   const second = d.bars
     ? (state.detail.length ? state.detail.map(r => `<div class="bar"><div class="between"><code>${esc(r.program)}</code><b class="num">${num(r.n)}</b></div><div class="track"><i style="width:${Math.round(100 * r.n / max)}%"></i></div></div>`).join('') : '<p class="empty">No shell calls in this time range.</p>')
     : table(d.cols, state.detail, 'Nothing in this time range.');
-  return `<section class="card"><h2>Findings</h2><p class="mut">The newest ${num(state.events.length)} findings of this rule. A finding is an alert: the agent is not stopped.</p>${table(cols, state.events, 'Nothing was found in this time range.')}</section>
+  return `<section class="card"><h2>Findings</h2><p class="mut">The newest ${num(state.events.length)} findings of this rule. A finding is an alert: the agent is not stopped. Select one to see the events behind it.</p>${table(cols, state.events, 'Nothing was found in this time range.', true)}</section>
+    ${drawEvidence(sc)}
     <section class="card"><h2>${esc(d.title)}</h2>${second}</section>`;
 }
 
@@ -198,7 +261,13 @@ function addItem(key) {
 document.addEventListener('click', e => {
   const agent = e.target.closest('[data-agent]');
   if (agent) { state.agent = agent.dataset.agent; load(); return; }
-  const b = e.target.closest('[data-act]'); if (!b) return;
+  const b = e.target.closest('[data-act]');
+  if (!b) {
+    const tr = e.target.closest('tr[data-find]');
+    if (tr && !e.target.closest('a')) { const f = state.events[Number(tr.dataset.find)]; if (f) loadEvidence(f); }
+    return;
+  }
+  if (b.dataset.act === 'raw') { loadRaw(b.dataset.id); return; }
   const s = state.settings, act = b.dataset.act;
   if (act === 'save') save();
   else if (act === 'discard') { s.draft.clear(); state.note = ''; render(); }
@@ -207,7 +276,10 @@ document.addEventListener('click', e => {
   else if (act === 'rm') { s.set(b.dataset.key, b.dataset.value, { enabled: false }); state.note = ''; render(); }
   else if (act === 'restore') { s.set(b.dataset.key, b.dataset.value, { enabled: true }); state.note = ''; render(); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.add) { e.preventDefault(); addItem(e.target.dataset.add); } });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.dataset && e.target.dataset.add) { e.preventDefault(); addItem(e.target.dataset.add); }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('tr[data-find]')) { e.preventDefault(); const f = state.events[Number(e.target.dataset.find)]; if (f) loadEvidence(f); }
+});
 document.addEventListener('change', e => {
   const t = e.target, s = state.settings;
   if (t.id === 'range') { state.hours = Number(t.value); load(); return; }
@@ -223,7 +295,7 @@ document.addEventListener('change', e => {
 window.addEventListener('hashchange', () => {
   const before = state.rule + state.tab; readHash();
   if (before === state.rule + state.tab) return;
-  state.events = []; state.detail = []; state.base = {};
+  state.events = []; state.detail = []; state.base = {}; state.sel = ''; state.evidence = null; evSeq++;
   if (state.tab === 'settings') { state.settings = null; loadSettings(); }
   render(); load();
 });

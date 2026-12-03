@@ -2,10 +2,10 @@
 // settings model, and that every screen is drawn from data the rules really write.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { q, ident, RULES, countsSQL, eventsSQL, baselineSQL, detailSQL, configSQL, saveSQL, viewSQL } from '../../web/threat-monitor/src/queries.js';
+import { readFileSync, readdirSync } from 'node:fs';
+import { q, ident, RULES, countsSQL, eventsSQL, baselineSQL, detailSQL, configSQL, saveSQL, viewSQL, EVENT_ID, evidenceSQL, resultSQL, sinkByTimeSQL, sourceByTimeSQL, rawEventSQL } from '../../web/threat-monitor/src/queries.js';
 import { Settings, patternError } from '../../web/threat-monitor/src/settings.js';
-import { SCREENS, tally } from '../../web/threat-monitor/src/rules.js';
+import { SCREENS, tally, ROLES, eventText } from '../../web/threat-monitor/src/rules.js';
 
 const seeds = Object.fromEntries(await Promise.all(RULES.map(async r => [r, (await import(`../../rules/${r.replace('-', '')}.mjs`)).rows])));
 const manifest = readFileSync(new URL('../../manifest.yaml', import.meta.url), 'utf8');
@@ -102,4 +102,38 @@ test('the page offers no response it cannot carry out: a finding is an alert', (
   assert.notEqual(s.text('tier', 'tamper'), 'off');
   s.set('tier', 'tamper', { value_text: 'off', value_num: 1 });
   assert.deepEqual(s.describe(), ['tier: tamper → off']);
+});
+
+test('an event id is one expression, the same in every view and in the page (#124)', () => {
+  const ddl = new URL('../../ddl/', import.meta.url);
+  let uses = 0;
+  for (const f of readdirSync(ddl)) {
+    const sql = readFileSync(new URL(f, ddl), 'utf8');
+    const hashes = sql.split('city_hash64(').length - 1, same = sql.split(EVENT_ID).length - 1;
+    assert.equal(hashes, same, `${f}: an id computed another way`);
+    uses += same;
+  }
+  assert.equal(uses, 3, 'mv_tool_event, mv_session_prompt and the message view of rp-002 compute it');
+  for (const f of readdirSync(ddl).filter(f => /^\d+_mv_rule_/.test(f))) {
+    const sql = readFileSync(new URL(f, ddl), 'utf8');
+    assert.match(sql, /\n  event_id,\n/, `${f} writes the id of the flagged event`);
+    assert.match(sql, /AS evidence,\n/, `${f} writes its evidence`);
+  }
+});
+
+test('evidence queries are bounded by the session and by time, and take only ids', () => {
+  const ts = 1796264671000;
+  const sql = evidenceSQL('ag', "s'1", ['abc123', 'ABC', "x'); DROP", '0f'], ts);
+  assert.match(sql, /session_id = 's\\'1' AND event_time >= to_datetime64\(1796178271, 3\) AND event_time <= to_datetime64\(1796264732, 3\)/);
+  assert.match(sql, /IN \('abc123', '0f'\) ORDER BY event_time LIMIT 20$/, 'what is not an id is left out');
+  assert.match(evidenceSQL('ag', 's', [], ts), /IN \(''\)/);
+  for (const q2 of [resultSQL('ag', 's', "c'1", ts), sinkByTimeSQL('ag', 's', "T'x", ts), sourceByTimeSQL('ag', 's', ts), rawEventSQL('ag', 's', 'abc', ts)]) {
+    assert.match(q2, /table\(ag\.agentguard_cim_event\) WHERE session_id = 's' AND event_time >= /);
+    assert.match(q2, /LIMIT 1$/);
+  }
+  assert.match(eventsSQL('ag', 'rp-001', { hours: 1 }), /event_data, event_id, evidence FROM/);
+  for (const role of ['prompt', 'source', 'sink', 'result', 'seen', 'handled', 'leaves']) assert.ok(ROLES[role], role);
+  assert.equal(eventText({ event_type: 'user_input', user_message: 'hi', tool_input: 'x' }), 'hi');
+  assert.equal(eventText({ event_type: 'tool_complete', tool_result: 'out', tool_input: 'in' }), 'out');
+  assert.equal(eventText({ event_type: 'tool_invoke', tool_input: 'in' }), 'in');
 });

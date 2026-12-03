@@ -17,12 +17,38 @@ export const RULE_NAMES = { 'rp-001': 'Injection Chains', 'rp-002': 'Sensitive D
 const current = `rule_name IN (${Object.values(RULE_NAMES).map(n => "'" + n + "'").join(', ')})`;
 const ms = col => `to_unix_timestamp64_milli(${col}) AS ts`;
 
+/**
+ * The id of a row of agentguard_cim_event (timeplus-io/apps#124): a hash of the row, so the same
+ * row gives the same id wherever it is read. The views that carry `event_id` use this very
+ * expression (a unit test compares them), and the page uses it to find a row by its id.
+ */
+export const EVENT_ID = "lower(hex(city_hash64(agent_type, session_id, event_type, to_string(event_time), raw_hook_name, tool_name, raw_event_data)))";
+const CALL_ID = "multi_if(json_value(raw_event_data, '$.tool_use_id') != '', json_value(raw_event_data, '$.tool_use_id'), json_value(raw_event_data, '$.call_id') != '', json_value(raw_event_data, '$.call_id'), json_value(raw_event_data, '$.tool_call_id') != '', json_value(raw_event_data, '$.tool_call_id'), json_value(raw_event_data, '$.toolCallId'))";
+const HOUR = 3600000;
+const BRIEF = `to_unix_timestamp64_milli(event_time) AS ts, ${EVENT_ID} AS event_id, event_type, tool_name, raw_hook_name, substring(user_message, 1, 800) AS user_message, substring(assistant_message, 1, 800) AS assistant_message, substring(tool_input, 1, 1500) AS tool_input, substring(tool_result, 1, 1500) AS tool_result, ${CALL_ID} AS tool_call_id`;
+const within = (session, a, b) => `session_id = ${q(session)} AND event_time >= to_datetime64(${Math.floor(a / 1000)}, 3) AND event_time <= to_datetime64(${Math.ceil(b / 1000) + 1}, 3)`;
+const idList = ids => ids.filter(x => /^[0-9a-f]{1,32}$/.test(x)).map(q).join(', ') || "''";
+
+/**
+ * The CIM events a finding names, oldest first. Bounded by the finding's session and by time: what
+ * led to a finding (the prompt, the outside content) is at most a day before it.
+ */
+export const evidenceSQL = (db, session, ids, ts) => `SELECT ${BRIEF} FROM table(${ident(db)}.agentguard_cim_event) WHERE ${within(session, ts - 24 * HOUR, ts + 60000)} AND ${EVENT_ID} IN (${idList(ids)}) ORDER BY event_time LIMIT 20`;
+/** How the flagged call ended: the tool_complete row with the same call id. */
+export const resultSQL = (db, session, callId, ts) => `SELECT ${BRIEF} FROM table(${ident(db)}.agentguard_cim_event) WHERE ${within(session, ts, ts + HOUR)} AND event_type = 'tool_complete' AND ${CALL_ID} = ${q(callId)} ORDER BY event_time LIMIT 1`;
+/** For a finding written before events had ids: the row of that session, tool and instant. */
+export const sinkByTimeSQL = (db, session, tool, ts) => `SELECT ${BRIEF} FROM table(${ident(db)}.agentguard_cim_event) WHERE ${within(session, ts - 1000, ts + 1000)} AND to_unix_timestamp64_milli(event_time) = ${Math.round(ts)} AND tool_name = ${q(tool)} AND event_type IN ('tool_invoke', 'user_input', 'llm_response') LIMIT 1`;
+/** For such a finding of rp-001: the tool result closest to the time its source was read. */
+export const sourceByTimeSQL = (db, session, ts) => `SELECT ${BRIEF} FROM table(${ident(db)}.agentguard_cim_event) WHERE ${within(session, ts - 3000, ts + 3000)} AND event_type = 'tool_complete' ORDER BY abs(to_unix_timestamp64_milli(event_time) - ${Math.round(ts)}) LIMIT 1`;
+/** One CIM row in full. */
+export const rawEventSQL = (db, session, id, ts) => `SELECT * EXCEPT (_tp_time, _tp_sn, tool_input, tool_result, raw_event_data), substring(tool_input, 1, 60000) AS tool_input, substring(tool_result, 1, 60000) AS tool_result, substring(raw_event_data, 1, 60000) AS raw_event_data FROM table(${ident(db)}.agentguard_cim_event) WHERE ${within(session, ts - 1000, ts + 1000)} AND ${EVENT_ID} = ${q(id)} LIMIT 1`;
+
 /** Events per rule and severity, for the left navigation. */
 export const countsSQL = (db, f) => `SELECT rule_id, severity, count() AS n, count_distinct(session_id) AS sessions FROM table(${ident(db)}.agentguard_security_events) WHERE ${current} AND ${where('detected_at', f)} GROUP BY rule_id, severity`;
 /** The agents seen in the range, with their kind. */
 export const agentsSQL = (db, f) => `SELECT agent_id, any(agent_type) AS agent_type, count() AS n FROM table(${ident(db)}.agentguard_tool_event) WHERE event_time > add_hours(now(), -${hours(f.hours)}) AND agent_id != '' GROUP BY agent_id ORDER BY n DESC LIMIT 30`;
 /** The latest events of one rule, newest first. */
-export const eventsSQL = (db, rule, f, limit = 200) => `SELECT ${ms('detected_at')}, severity, agent_id, session_id, tool_name, message, event_data FROM table(${ident(db)}.agentguard_security_events) WHERE rule_id = ${q(rule)} AND ${current} AND ${where('detected_at', f)} ORDER BY detected_at DESC LIMIT ${Math.min(500, limit | 0)}`;
+export const eventsSQL = (db, rule, f, limit = 200) => `SELECT ${ms('detected_at')}, severity, agent_id, session_id, tool_name, message, event_data, event_id, evidence FROM table(${ident(db)}.agentguard_security_events) WHERE rule_id = ${q(rule)} AND ${current} AND ${where('detected_at', f)} ORDER BY detected_at DESC LIMIT ${Math.min(500, limit | 0)}`;
 
 /** The numbers of a rule's overview that are not counts of its events. One row. */
 export function baselineSQL(db, rule, f) {

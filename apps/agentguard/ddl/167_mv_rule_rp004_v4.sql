@@ -18,7 +18,7 @@
 -- mv_installs), escalate_after_outside_content, watch_window_minutes.
 -- Not in this version: package age and download counts, and new dependencies added by editing a
 -- manifest (package.json, requirements.txt).
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp004_v3
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp004_v4
 INTO {{ .DB }}.agentguard_security_events AS
 SELECT
   event_time AS detected_at,
@@ -28,6 +28,9 @@ SELECT
   agent_id, deployment_id, session_id, run_id,
   raw_hook_name AS hook_name,
   tool_name,
+  -- the events this finding was made from (timeplus-io/apps#124): its own call, and what led to it
+  event_id,
+  array_filter(x -> x.2 != '', [('source', if(has(reasons, 'after_outside_content'), if(echo_m, m_event_id, s_event_id), '')), ('sink', event_id)]) AS evidence,
   concat(multi_if(reasons[1] = 'denied', 'Denied package', reasons[1] = 'malicious', 'Known malicious package', reasons[1] = 'lookalike', concat('Lookalike of ', lookalike),
                   reasons[1] = 'script', 'Downloaded script run at once', reasons[1] = 'after_outside_content', 'Install named by outside content',
                   reasons[1] = 'custom_index', 'Install from another index', reasons[1] = 'git_or_url', 'Install from a repository or URL',
@@ -63,14 +66,14 @@ FROM (
       length(needle) >= 4 AND position(lower(prompt), needle) = 0 AND s_tool != '' AND event_time > s_at AND event_time <= add_seconds(s_at, window_s) AND position(lower(s_content), needle) > 0 AS echo_s,
       length(needle) >= 4 AND position(lower(prompt), needle) = 0 AND m_tool != '' AND event_time > m_at AND event_time <= add_seconds(m_at, window_s) AND position(lower(m_content), needle) > 0 AS echo_m
     FROM (
-      SELECT i.* EXCEPT (session_id, tool_name, package, ecosystem, source_kind), i.session_id AS session_id, i.tool_name AS tool_name, i.package AS package, i.ecosystem AS ecosystem, i.source_kind AS source_kind,
+      SELECT i.* EXCEPT (session_id, tool_name, package, ecosystem, source_kind, event_id), i.event_id AS event_id, i.session_id AS session_id, i.tool_name AS tool_name, i.package AS package, i.ecosystem AS ecosystem, i.source_kind AS source_kind,
         c.lists AS lists, c.nums AS nums, c.texts AS texts,
         concat(i.ecosystem, ':', lower(i.package)) AS pkg_key,
         lower(if(i.source_kind IN ('git', 'url', 'script_url', 'custom_index') AND i.source_host != '', i.source_host, i.package)) AS needle,
         to_int(least(if(c.nums['watch_window_minutes'] > 0, c.nums['watch_window_minutes'], 10), 60) * 60) AS window_s,
         mal.package AS advisory_pkg, mal.advisory AS advisory,
-        s.at AS s_at, s.tool_name AS s_tool, s.source_ref AS s_ref, s.content AS s_content,
-        m.at AS m_at, m.tool_name AS m_tool, m.source_ref AS m_ref, m.content AS m_content,
+        s.at AS s_at, s.tool_name AS s_tool, s.source_ref AS s_ref, s.content AS s_content, s.event_id AS s_event_id,
+        m.at AS m_at, m.tool_name AS m_tool, m.source_ref AS m_ref, m.content AS m_content, m.event_id AS m_event_id,
         p.prompt AS prompt
       FROM (SELECT *, 'rp-004' AS rule_key, lower(package) AS package_lc FROM {{ .DB }}.agentguard_installs) AS i
       JOIN {{ .DB }}.agentguard_rule_config_current AS c ON i.rule_key = c.rule_id

@@ -22,7 +22,7 @@
 -- applied by mv_outside_content.
 -- Not in this version: output of build and test commands as a source, a burst of fetches after a
 -- secret was read, and a model that judges the content.
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp001_v4
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp001_v5
 INTO {{ .DB }}.agentguard_security_events AS
 SELECT
   event_time AS detected_at,
@@ -32,6 +32,9 @@ SELECT
   agent_id, deployment_id, session_id, run_id,
   raw_hook_name AS hook_name,
   tool_name,
+  -- the events this finding was made from (timeplus-io/apps#124): its own call, and what led to it
+  event_id,
+  array_filter(x -> x.2 != '', [('prompt', p_event_id), ('source', if(l2, m_event_id, s_event_id)), ('sink', event_id)]) AS evidence,
   concat(multi_if(sink_kind = 'install', 'Install or run', sink_kind = 'network_send', 'Data sent out', sink_kind = 'credential_read', 'Credentials read',
                   sink_kind = 'persistence', 'Agent or system configuration changed', sink_kind = 'public_post', 'Public post', sink_kind = 'git_push', 'Push', 'Destructive command'),
          ' after outside content from ', if(l2, m_tool, s_tool),
@@ -96,13 +99,13 @@ FROM (
           array_map(p -> array_string_concat(array_slice(split_by_char('/', p), -2), '/'), write_paths),
           array_filter(a -> match(a, '^(\\./|/)?[\\w.-]+(/[\\w.-]+)*\\.(sh|py|js|rb|pl)$'), cmd_seg_raw)))) AS candidates
       FROM (
-        SELECT e.* EXCEPT (session_id, tool_name, content), e.session_id AS session_id, e.tool_name AS tool_name, e.content AS content,
+        SELECT e.* EXCEPT (session_id, tool_name, content, event_id), e.session_id AS session_id, e.tool_name AS tool_name, e.content AS content, e.event_id AS event_id,
           c.lists AS lists, c.nums AS nums, c.texts AS texts,
           array_concat(e.cmd_lines, e.cmd_pipelines) AS scan,
           to_int(least(if(c.nums['watch_window_minutes'] > 0, c.nums['watch_window_minutes'], 10), 60) * 60) AS window_s,
-          s.at AS s_at, s.tool_name AS s_tool, s.source_kind AS s_kind, s.source_ref AS s_ref, s.content AS s_content,
-          m.at AS m_at, m.tool_name AS m_tool, m.source_kind AS m_kind, m.source_ref AS m_ref, m.marker AS m_marker, m.content AS m_content,
-          p.prompt AS prompt
+          s.at AS s_at, s.tool_name AS s_tool, s.source_kind AS s_kind, s.source_ref AS s_ref, s.content AS s_content, s.event_id AS s_event_id,
+          m.at AS m_at, m.tool_name AS m_tool, m.source_kind AS m_kind, m.source_ref AS m_ref, m.marker AS m_marker, m.content AS m_content, m.event_id AS m_event_id,
+          p.prompt AS prompt, p.event_id AS p_event_id
         FROM (SELECT *, 'rp-001' AS rule_key FROM {{ .DB }}.agentguard_tool_event WHERE event_type = 'tool_invoke' AND session_id != '') AS e
         JOIN {{ .DB }}.agentguard_rule_config_current AS c ON e.rule_key = c.rule_id
         LEFT JOIN {{ .DB }}.agentguard_session_source AS s ON e.session_id = s.session_id

@@ -11,5 +11,7 @@ CREATE STREAM IF NOT EXISTS {{ .DB }}.agentguard_security_events
   hook_name     low_cardinality(string),
   tool_name     string,
   message       string,
-  event_data    string
+  event_data    string,
+  event_id      string,
+  evidence      array(tuple(string, string))
 )

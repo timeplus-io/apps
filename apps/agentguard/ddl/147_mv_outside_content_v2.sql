@@ -3,13 +3,14 @@
 -- not outside content. Kinds that are switched off
 -- (`outside_source_type`) and content from a trusted source (`trusted_source`: a host with its
 -- subdomains, or a text that the reference contains, such as github.com/your-org) are left out.
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_outside_content
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_outside_content_v2
 INTO {{ .DB }}.agentguard_outside_content AS
 SELECT
   event_time, agent_type, agent_id, deployment_id, session_id, run_id, tool_name,
   source_kind, source_ref, url_hosts AS source_hosts,
   if(nums['signal_instruction_markers'] > 0, ag_match_any(returned, lists['instruction_marker_pattern']), '') AS marker,
-  returned AS content
+  returned AS content,
+  event_id
 FROM (
   SELECT e.*, c.lists AS lists, c.nums AS nums,
     substring(e.result_text, 1, 20000) AS returned,

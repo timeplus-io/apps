@@ -1,4 +1,4 @@
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_installs
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_installs_v2
 INTO {{ .DB }}.agentguard_installs AS
 SELECT
   event_time, agent_type, agent_id, deployment_id, session_id, run_id, tool_name, raw_hook_name,
@@ -13,7 +13,8 @@ SELECT
   json_extract_bool(i, 'sudo')          AS is_sudo,
   json_extract_bool(i, 'yes')           AS is_yes,
   json_extract_string(i, 'lookalike')   AS lookalike,
-  json_extract_string(i, 'segment')     AS segment
+  json_extract_string(i, 'segment')     AS segment,
+  event_id
 FROM (
   SELECT e.*, ag_installs(e.cmd_lines, e.cmd_pipelines, e.write_paths, e.content, c.lists['popular_package']) AS found
   FROM (SELECT *, 'rp-004' AS rule_key FROM {{ .DB }}.agentguard_tool_event WHERE event_type = 'tool_invoke') AS e

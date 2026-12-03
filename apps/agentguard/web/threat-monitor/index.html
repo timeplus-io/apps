@@ -74,6 +74,11 @@ main{flex:1;min-width:0;display:flex;flex-direction:column;gap:16px}
 th{text-align:left;font:600 12px/1.4 var(--ff);color:var(--fgh);padding:8px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card);white-space:nowrap}
 td{padding:8px 12px;border-bottom:1px solid var(--line2);vertical-align:top}td code{overflow-wrap:anywhere}tr:hover td{background:var(--well)}
 .empty{color:var(--dim);padding:16px 0}
+tr.pick{cursor:pointer}tr.pick.sel td{background:var(--acc-wash)}tr.pick.sel td:first-child{box-shadow:inset 2px 0 0 var(--acc)}
+.timeline{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.ev{border:1px solid var(--line);border-left:3px solid var(--line3);border-radius:4px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.ev.source{border-left-color:var(--fg2)}.ev.sink,.ev.leaves{border-left-color:var(--err)}
+.ev-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}.ev pre.raw{max-height:420px}
 .settings{columns:2 420px;column-gap:16px}.settings .card{break-inside:avoid;margin:0 0 16px}
 .check{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.check span{display:flex;flex-direction:column}.check b{font-weight:400;color:var(--fg)}.check i{font-style:normal;font-size:12px;color:var(--dim)}
 .line{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px}
