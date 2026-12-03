@@ -50,7 +50,27 @@ export const agentsSQL = (db, f) => `SELECT agent_id, any(agent_type) AS agent_t
 /** The latest events of one rule, newest first. */
 export const eventsSQL = (db, rule, f, limit = 200) => `SELECT ${ms('detected_at')}, severity, agent_id, session_id, tool_name, message, event_data, event_id, evidence FROM table(${ident(db)}.agentguard_security_events) WHERE rule_id = ${q(rule)} AND ${current} AND ${where('detected_at', f)} ORDER BY detected_at DESC LIMIT ${Math.min(500, limit | 0)}`;
 
-/** The numbers of a rule's overview that are not counts of its events. One row. */
+/**
+ * The findings of every current rule in the range, newest first: what the start page, the
+ * navigation counts and each threat's lists are made of.
+ */
+export const findingsSQL = (db, f, limit = 1000) => `SELECT rule_id, ${ms('detected_at')}, severity, agent_id, session_id, tool_name, message, event_data, event_id, evidence FROM table(${ident(db)}.agentguard_security_events) WHERE ${current} AND ${where('detected_at', f)} ORDER BY detected_at DESC LIMIT ${Math.min(2000, limit | 0)}`;
+/** What people decided about findings. */
+export const statusSQL = db => `SELECT finding_id, status, note, updated_by, ${ms('updated_at')} FROM table(${ident(db)}.agentguard_finding_status) LIMIT 5000`;
+/** Records a decision about one finding: 'reviewed', 'expected', or '' to reopen it. */
+export function setStatusSQL(db, findingId, status, note = '', user = 'console') {
+  if (!['reviewed', 'expected', ''].includes(status)) throw new Error('unknown status ' + status);
+  return `INSERT INTO ${ident(db)}.agentguard_finding_status (finding_id, status, note, updated_by) VALUES (${q(findingId)}, ${q(status)}, ${q(note)}, ${q(user)})`;
+}
+/**
+ * How many findings of the last 7 days an exception would also have hidden. `same` is a condition
+ * on a finding's `event_data` that the rule's own code built (rules.js), with its values quoted.
+ */
+export const sameCountSQL = (db, rule, same) => `SELECT count() AS n FROM table(${ident(db)}.agentguard_security_events) WHERE rule_id = ${q(rule)} AND ${current} AND detected_at > add_hours(now(), -168) AND severity != 'info' AND (${same})`;
+/** Sessions seen in the range, for the one line of context. */
+export const contextSQL = (db, f) => `SELECT count_distinct(session_id) AS sessions, count_distinct(agent_id) AS agents FROM table(${ident(db)}.agentguard_tool_event) WHERE ${where('event_time', f)}`;
+
+/** The numbers of a rule's funnel that are not counts of its findings. One row. */
 export function baselineSQL(db, rule, f) {
   const d = ident(db), t = where('event_time', f);
   if (rule === 'rp-001') return `SELECT count() AS sources, count_if(marker != '') AS marked, count_distinct(session_id) AS sessions FROM table(${d}.agentguard_outside_content) WHERE ${t}`;

@@ -94,6 +94,38 @@ tr.evidence td{background:var(--well);padding-top:0}tr.evidence:hover td{backgro
 .sql{max-height:320px}.card>.btn{align-self:flex-start}.hist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.hist li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;overflow-wrap:anywhere}
 .savebar{position:sticky;bottom:0;background:var(--card);border:1px solid var(--line);border-radius:4px;padding:12px 24px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
 @media (max-width:860px){.shell{flex-direction:column;padding:16px}.side-nav{position:static;width:100%}}
+/* #129: one finding pattern on every screen */
+#head{display:flex;flex-direction:column;gap:8px}
+.nav .count,.tab .count{color:var(--fgh);background:none}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:16px 20px;display:flex;flex-direction:column;gap:2px;color:var(--fg)}
+.tile:hover{text-decoration:none;border-color:var(--line3)}.tile.crit{border-color:var(--err)}.tile b{color:var(--fgh)}
+.funnel{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:4px}
+.fstep{display:flex;align-items:baseline;gap:8px}.fstep b{font:600 20px/1.2 var(--ff);color:var(--fgh)}.fstep span{color:var(--fg2)}.fstep.last b{color:var(--err)}.arrow{color:var(--mut)}
+table.flist{table-layout:auto}.flist td{vertical-align:top}.flist .say{width:60%;overflow-wrap:anywhere}.flist .say b{font-weight:600;color:var(--fgh)}
+.flist .say code{background:var(--well);border:1px solid var(--line2);border-radius:4px;padding:0 4px}
+.flist .who{color:var(--fg2);font-size:12px;white-space:nowrap}.flist .when{color:var(--dim);font-size:12px;white-space:nowrap;text-align:right}.sev-cell{width:84px}
+.threat{color:var(--fgh);font-weight:600}
+.badge.warning{border-color:var(--err);color:var(--err)}.badge.info{border-color:var(--line3);color:var(--dim)}
+.quietcard{border-style:dashed}.quietcard h2{color:var(--fg2)}
+.exp{display:flex;flex-wrap:wrap;gap:24px;padding:4px 0 16px}.happened{flex:3 1 420px;min-width:0;display:flex;flex-direction:column;gap:10px}.side{flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.exp h3{font:600 12px/1.4 var(--ff);color:var(--dim);letter-spacing:.04em;text-transform:uppercase;margin:0}
+.timeline{border-left:1px solid var(--line);margin-left:5px;padding-left:0;gap:16px}
+.step{position:relative;padding-left:20px;display:flex;flex-direction:column;gap:6px;list-style:none}
+.dot{position:absolute;left:-6px;top:5px;width:11px;height:11px;border-radius:9999px;background:var(--card);border:2px solid var(--line3)}
+.step.source .dot{border-color:var(--acc);background:var(--acc)}.step.sink .dot,.step.leaves .dot{border-color:var(--err);background:var(--err)}
+.step-head{display:flex;gap:10px;align-items:baseline}.step-head .num{color:var(--dim);font-size:12px}
+.quiet{color:var(--dim);font-size:12px}.quiet code{font-size:11px}
+.link{border:0;background:none;padding:0;color:var(--acc2);cursor:pointer;font:inherit}.link:hover{text-decoration:underline}
+.why{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.actions{display:flex;flex-wrap:wrap;gap:8px}a.btn:hover{text-decoration:none}
+.exception{border:1px solid var(--line);border-radius:4px;padding:12px;display:flex;flex-direction:column;gap:6px;align-items:flex-start;background:var(--card)}
+.settings{display:flex;flex-direction:column;gap:0;columns:auto}.settings .group{padding:8px 0 16px;border-bottom:1px solid var(--line2);display:flex;flex-direction:column;gap:16px}
+.settings .group>h2,.settings summary h2{font-size:14px}.settings summary{cursor:pointer}.settings summary h2{display:inline}
+.setting{display:grid;grid-template-columns:minmax(180px,260px) 1fr;gap:8px 32px}.setting .about{display:flex;flex-direction:column;gap:2px}.setting .about b{font-weight:600;color:var(--fgh)}
+.controls{display:flex;flex-direction:column;gap:10px;min-width:0}.controls.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 24px}
+.advanced{border-bottom:0!important}.advanced details{margin-top:8px}.settings .savebar{position:sticky;bottom:0;border:0;border-top:1px solid var(--line);border-radius:0;margin:0 -24px -24px;padding:12px 24px}
+@media (max-width:860px){.setting{grid-template-columns:1fr}.flist .who,.flist .when{white-space:normal}}
 </style>
 </head>
 <body>
@@ -101,19 +133,16 @@ tr.evidence td{background:var(--well);padding-top:0}tr.evidence:hover td{backgro
   <div class="crumbs"><b>AgentGuard</b><i>/</i><span>Threat monitoring</span><i>·</i><a id="monitor" href="../agent-monitor/">Agent monitor</a></div>
   <div class="tools">
     <span class="pill" id="conn" role="status"><span id="conn-t">Connecting</span></span>
+    <select id="agent" aria-label="Agent" autocomplete="off"><option value="">All agents</option></select>
     <select id="range" aria-label="Time range" autocomplete="off"></select>
   </div>
 </header>
 <div id="err" hidden><span id="errmsg"></span><button class="btn" id="retry" type="button">Try again</button></div>
 <div class="shell">
-  <nav class="side-nav" aria-label="Threats and agents">
-    <h3>THREATS</h3><div id="threats"></div>
-    <h3>AGENTS</h3><div id="agents"></div>
-  </nav>
+  <nav class="side-nav" id="nav" aria-label="Threats"></nav>
   <main>
-    <div><span class="eyebrow" id="eyebrow"></span><h1 id="title"></h1></div>
-    <p class="lead" id="lead"></p>
-    <div class="tabs" id="tabs" role="tablist"></div>
+    <div id="head"></div>
+    <div class="tabs" id="tabs" role="tablist" hidden></div>
     <div id="body"></div>
   </main>
 </div>

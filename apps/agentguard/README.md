@@ -184,6 +184,28 @@ A finding can be traced to the events it was made from ([#124](https://github.co
 
 Not in this version: the link does not scroll the Agent Monitor to the call; `first_event_id` on `agentguard_secret_flows`.
 
+## Threat Monitoring, redesigned around the finding (0.18.0)
+
+The page is organized by what a person comes to do, not by where data comes from ([#129](https://github.com/timeplus-io/apps/issues/129)).
+
+- **Needs attention** (`#attention`) is the start page: its title is the answer ("7 findings need a look", or "Nothing needs your attention"), then one tile per threat and one list of every finding to review across threats, most serious first.
+- **A finding looks the same everywhere**: a row with its severity, one sentence in plain words (the command, path or value in monospace), who and when. Opening it shows what happened (its events, oldest first), why it was flagged (the signals and the setting that matched), and what you can do.
+- **Review state**: "Mark as reviewed" takes a finding out of "Needs attention"; "Reopen" brings it back. A decision is a row of the new stream `agentguard_finding_status` (`finding_id` is the rule and the id of the flagged event). No rule reads it.
+- **An exception starts from a finding**: where a narrow one exists, the finding offers it with a sentence saying what it does and how many other findings of the last 7 days it would also have hidden. Saving writes one row to `agentguard_rule_config` and marks the finding as expected.
+
+  | Threat | Exception offered | Setting |
+  |---|---|---|
+  | Injection chains | Trust the host the content came from | `trusted_source` |
+  | Sensitive data | "Not a credential file", for a finding about a file | `sensitive_path_ignore` |
+  | Dangerous commands | Allow exactly this command | `allow_command`, an anchored, escaped pattern |
+  | Supply chain | Allow `ecosystem:package`, or trust the index it came from | `allow_package` / `trusted_registry` |
+
+- **A threat screen** has a title, a paragraph, a funnel of three numbers that read as a sentence, and three tabs: **Findings** (needs attention; then, quieter, "Recorded, nothing to do" and "Already reviewed"), **Observed** (the reference data: outside content, secrets by fingerprint, programs run, the install inventory) and **Settings**.
+- **Settings** are grouped as What to watch, What to trust, How sensitive, and Advanced (collapsed: the regex lists, the rule's query and the change history).
+- The navigation shows "Needs attention" and the four threats with their counts of findings to review. The agent filter moved to the header. URLs: `#attention`, `#rp-003/findings`, `#rp-003/observed`, `#rp-003/settings`, and `#rp-003/findings/<finding id>` to open one finding.
+
+Not in this version: an exception for a secret value (the value is never stored, so there is nothing to put on the ignore list), a preview of draft settings in the save bar, a switch to turn a whole rule off, and opening the Agent Monitor at the flagged call ([#126](https://github.com/timeplus-io/apps/issues/126)). An exception applies from the moment it is saved: findings already raised stay until they are reviewed.
+
 ### 0.17.1
 
 The evidence of a finding is shown inline, under its row in the findings list, instead of in a separate card further down ([#127](https://github.com/timeplus-io/apps/issues/127)). A row has a caret and opens and closes; several findings can be open at once, and they stay open when the page reads the list again. Only the page changes: no stream or view does.
