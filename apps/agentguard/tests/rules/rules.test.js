@@ -37,11 +37,31 @@ test('every pattern of a rule can be read, and none uses an escape RE2 does not 
 });
 
 test('the cases cover every rule, with benign cases beside them', () => {
-  const expected = new Set(cases.flatMap(c => c.expect));
+  const rp003 = JSON.parse(readFileSync(new URL('./cases-rp003.json', import.meta.url), 'utf8')).cases;
+  const expected = new Set([...cases.flatMap(c => c.expect), ...(rp003.some(c => c.tier) ? ['rp-003'] : [])]);
   for (const f of ruleFiles()) {
     const id = ruleSql(f).match(/'(rp-\d+)'\s+AS rule_id/)[1];
     assert.ok(expected.has(id), `no case expects ${id}`);
   }
   assert.ok(cases.filter(c => c.expect.length === 0).length >= 6, 'benign cases');
   assert.equal(new Set(cases.map(c => c.id)).size, cases.length, 'case ids are unique');
+});
+
+test('rp-003: every tier and every setting list has a case, benign cases beside them (#118)', async () => {
+  const { rows, TIERS } = await import('../../rules/rp003.mjs');
+  const rp003 = JSON.parse(readFileSync(new URL('./cases-rp003.json', import.meta.url), 'utf8')).cases;
+  for (const t of TIERS) assert.ok(rp003.some(c => c.tier === t), `no case for tier ${t}`);
+  assert.ok(rp003.filter(c => c.tier === null).length >= 15, 'benign cases');
+  assert.equal(new Set(rp003.map(c => c.id)).size, rp003.length, 'case ids are unique');
+  // Every seeded pattern is a regular expression JavaScript compiles: a bad one would match nothing.
+  for (const [key, value] of rows) {
+    if (!/^(pattern_|deny_command|allow_command)/.test(key)) continue;
+    assert.doesNotThrow(() => new RegExp(value.replace(/^\(\?i\)/, '')), `${key}: ${value}`);
+  }
+  assert.deepEqual(rows.filter(r => r[0] === 'tier').map(r => r[1]).sort(), [...TIERS].sort(), 'a response for every tier');
+});
+
+test('the seed of each rule is what its source gives (make seeds)', async () => {
+  const { SEEDS, render } = await import('../../rules/build.mjs');
+  for (const s of SEEDS) assert.equal(readFileSync(new URL(`../../ddl/${s.file}`, import.meta.url), 'utf8'), render(s), `ddl/${s.file}: run \`make seeds\``);
 });

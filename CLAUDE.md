@@ -127,6 +127,8 @@ An app can ship static web bundles that Timeplus serves on the console's origin 
 ```bash
 python3 -m unittest discover -s scripts -p 'test_*.py'   # tests for the package check
 make -C apps/agentguard test                             # unit tests: the two custom UI pages, dashboards, session simulator
+make -C apps/agentguard udf seeds                        # write the ddl of the JavaScript UDFs (udf/*.js) and of the rule settings (rules/*.mjs)
+make -C apps/agentguard test-tool-extract test-rules     # live: tool parameters and rp-003, replayed once per agent format
 make -C apps/agentguard simulate SIM="--preset demo"     # simulated Claude Code and Codex sessions (apps/agentguard/tests/simulator/README.md)
 ```
 

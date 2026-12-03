@@ -1,0 +1,33 @@
+// Writes the SQL of each JavaScript UDF from its source in this directory: `make udf`.
+// `--check` writes nothing and fails when a ddl file is not what the source gives (unit test).
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const here = new URL('.', import.meta.url);
+export const UDFS = [
+  { name: 'ag_tool_extract', file: '080_ag_tool_extract.sql', args: 'tool_name string, tool_input string, tool_result string', returns: 'string' },
+  { name: 'ag_match_any', source: 'ag_match', file: '086_ag_match_any.sql', args: 'text string, patterns array(string)', returns: 'string' },
+  { name: 'ag_find_in', source: 'ag_match', file: '087_ag_find_in.sql', args: 'texts array(string), patterns array(string)', returns: 'array(string)' },
+  { name: 'ag_without_matches', source: 'ag_match', file: '091_ag_without_matches.sql', args: 'texts array(string), patterns array(string)', returns: 'array(string)' },
+  { name: 'ag_glob_find', source: 'ag_match', file: '088_ag_glob_find.sql', args: 'paths array(string), globs array(string)', returns: 'array(string)' },
+];
+
+export function render(u) {
+  const js = readFileSync(new URL(`${u.source || u.name}.js`, here), 'utf8').trimEnd();
+  // The body sits between two-dollar quotes, and the installer renders `{{ }}` in every ddl file.
+  if (js.includes('$$')) throw new Error(`${u.source || u.name}.js contains $$, which ends the SQL function body`);
+  if (js.includes('{{')) throw new Error(`${u.source || u.name}.js contains {{, which the installer reads as a template`);
+  return `-- Generated from udf/${u.source || u.name}.js by \`make udf\`. Edit the source, not this file.\n` +
+    `CREATE OR REPLACE FUNCTION ${u.name}(${u.args})\nRETURNS ${u.returns}\nLANGUAGE JAVASCRIPT AS $$\n${js}\n$$\n`;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  let stale = 0;
+  for (const u of UDFS) {
+    const path = new URL(`../ddl/${u.file}`, here), sql = render(u);
+    if (process.argv.includes('--check')) {
+      let have = ''; try { have = readFileSync(path, 'utf8'); } catch {}
+      if (have !== sql) { console.error(`ddl/${u.file} is not up to date: run \`make udf\``); stale++; }
+    } else { writeFileSync(path, sql); console.log(`ddl/${u.file}`); }
+  }
+  process.exit(stale ? 1 : 0);
+}

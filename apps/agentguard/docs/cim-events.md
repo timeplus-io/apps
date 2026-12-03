@@ -365,7 +365,8 @@ Differences 10 and 11 come from the agents themselves. The others are choices of
 |---|---|
 | `mv_rule_rp001_v2` Prompt Injection Shield | `user_input`, `llm_request` |
 | `mv_rule_rp002_v2` DLP Sentinel | `tool_complete`, `llm_response` |
-| `mv_rule_rp003_v2` Privilege Guard, `mv_rule_rp004` Supply Chain Watch | `tool_invoke` |
+| `mv_rule_rp003_v3` Dangerous Commands (through `agentguard_tool_event`) | `tool_invoke` |
+| `mv_rule_rp004` Supply Chain Watch | `tool_invoke` |
 | `mv_cim_metrics_*_tools*` | `tool_complete` |
 | Dashboards | `user_input`, `llm_request`, `llm_response`, `tool_invoke`, `tool_complete`, `session_end`, `permission_request`, `permission_denied`, `notification` |
 | Agent Rooms | `session_start`, `session_end`, `user_input`, `llm_response` (not the rows of Claude Code model requests), `tool_invoke`, `tool_complete` |

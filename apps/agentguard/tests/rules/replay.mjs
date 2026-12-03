@@ -82,4 +82,77 @@ for (const [session, want] of expected) {
 }
 assert.deepEqual(wrong, [], `rules fired per case (installed views: ${installed.join(', ')})`);
 
+// ---- 3. rp-003, once per agent format (timeplus-io/apps#117, #118) ----
+// Each case is replayed as Claude Code, Codex, Hermes and OpenClaw hook rows. The rule must report
+// the same tier for every agent, and stay silent for every agent on the benign cases.
+const { AGENTS, hookRows, client } = await import('../lib/agents.mjs');
+const { insertHooks } = client();
+const rp003 = JSON.parse(readFileSync(new URL('./cases-rp003.json', import.meta.url), 'utf8')).cases;
+const want3 = new Map();
+let lines = [];
+for (const c of rp003) for (const agent of AGENTS) {
+  const session = `${TAG}-m-${c.id}-${agent}`;
+  want3.set(session, c.tier);
+  lines.push(...hookRows(agent, session, c.actions));
+}
+// The rule joins its settings: wait until they are in force.
+for (let i = 0; i < 40; i++) {
+  const [r] = await rows(`SELECT count() AS n FROM table(${DB}.agentguard_rule_config_current) WHERE rule_id = 'rp-003' AND length(lists['pattern_escape']) > 0`);
+  if (r.n > 0) break;
+  await new Promise(r => setTimeout(r, 500));
+}
+await post(`INSERT INTO ${DB}.agentguard_hook_events (hook_name, event_time, session_id, run_id, agent_id, deployment_id, tool_name, provider, model, hook_decision, event_data, agent_type) FORMAT JSONCompactEachRow`, lines.map(l => JSON.stringify(l)).join('\n'));
+const tiers = async () => {
+  const m = new Map();
+  for (const r of await rows(`SELECT session_id, json_extract_string(event_data, 'tier') AS tier FROM table(${DB}.agentguard_security_events) WHERE rule_id = 'rp-003' AND session_id LIKE '${TAG}-m-%'`)) m.set(r.session_id, r.tier);
+  return m;
+};
+const done3 = m => [...want3].every(([s, t]) => t === null || m.has(s));
+let got3 = await tiers();
+for (let i = 0; i < 60 && !done3(got3); i++) { await new Promise(r => setTimeout(r, 500)); got3 = await tiers(); }
+await new Promise(r => setTimeout(r, 1500));
+got3 = await tiers();
+const wrong3 = [];
+for (const [session, tier] of want3) {
+  const have = got3.get(session) ?? null;
+  if (have !== tier) wrong3.push(`${session.slice(TAG.length + 3)}: expected ${tier} got ${have}`);
+}
+assert.deepEqual(wrong3, [], 'rp-003 tier per case and agent');
+
+// ---- 4. a saved setting changes the running rule, with no restart (#117) ----
+// An exception takes one command out; switching a tier off silences it. Both are rows written to
+// agentguard_rule_config, and both are taken back at the end.
+const setting = (key, value, text, enabled) => post(`INSERT INTO ${DB}.agentguard_rule_config (rule_id, key, value, value_num, value_text, enabled, note, updated_by) VALUES ('rp-003', '${key}', '${value}', 1, '${text}', ${enabled}, 'make test-rules', 'test')`);
+const inForce = async cond => {
+  for (let i = 0; i < 40; i++) {
+    const [r] = await rows(`SELECT count() AS n FROM table(${DB}.agentguard_rule_config_current) WHERE rule_id = 'rp-003' AND ${cond}`);
+    if (r.n > 0) return;
+    await new Promise(r => setTimeout(r, 500));
+  }
+  throw new Error('setting not in force: ' + cond);
+};
+const exception = `^chmod 777 ${TAG}\\.sh$`;
+try {
+  await setting('allow_command', exception.replaceAll('\\', '\\\\'), '', true);
+  await setting('tier', 'tamper', 'off', true);
+  await inForce(`has(lists['allow_command'], '${exception.replaceAll('\\', '\\\\')}') AND texts['tier:tamper'] = 'off'`);
+  const live = [
+    ['allowed', [{ kind: 'shell', command: `chmod 777 ${TAG}.sh` }], null],
+    ['still-flagged', [{ kind: 'shell', command: `chmod 777 other.sh` }], 'escalation'],
+    ['tier-off', [{ kind: 'shell', command: 'git config core.hooksPath /tmp/hooks' }], null],
+  ];
+  for (const [id, actions] of live) await insertHooks(hookRows('claudecode', `${TAG}-s-${id}`, actions));
+  const seen = async () => new Map((await rows(`SELECT session_id, json_extract_string(event_data, 'tier') AS tier FROM table(${DB}.agentguard_security_events) WHERE rule_id = 'rp-003' AND session_id LIKE '${TAG}-s-%'`)).map(r => [r.session_id.slice(TAG.length + 3), r.tier]));
+  let m = await seen();
+  for (let i = 0; i < 40 && !m.has('still-flagged'); i++) { await new Promise(r => setTimeout(r, 500)); m = await seen(); }
+  await new Promise(r => setTimeout(r, 1500));
+  m = await seen();
+  assert.deepEqual(live.map(([id]) => [id, m.get(id) ?? null]), live.map(([id, , tier]) => [id, tier]), 'settings applied to the running rule');
+} finally {
+  await setting('allow_command', exception.replaceAll('\\', '\\\\'), '', false);
+  await setting('tier', 'tamper', 'block', true);
+  await inForce(`texts['tier:tamper'] = 'block'`);
+}
+
+console.log(`ok: rp-003 gives the same tier for ${AGENTS.join(', ')} on ${rp003.length} cases; an exception and a tier switch reach the running rule`);
 console.log(`ok: ${compiled} patterns compile; ${cases.length} cases (${out.length} rows) raised the expected rules (${installed.join(', ')})`);

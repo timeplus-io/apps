@@ -8,7 +8,7 @@ CHECK         := python3 ../../scripts/check_tpapp.py
 THREE_VERSION ?= 0.184.0
 THREE_DIR     := web/agent-rooms/vendor
 
-.PHONY: build install test test-codex-hooks test-hook-events test-rules vendor vendor-context simulate simulate-check record library
+.PHONY: build install udf seeds test test-codex-hooks test-hook-events test-rules test-tool-extract vendor vendor-context simulate simulate-check record library
 
 # The custom UI directories come from the manifest (`uis[].dir`). The package is built
 # under a temporary name and only becomes $(OUT) once it passes the check, so a bad
@@ -35,6 +35,11 @@ test-codex-hooks:
 test-hook-events:
 	node tests/hook-events/replay.mjs
 
+# Live check of the tool-parameter layer (same settings): the installed ag_tool_extract gives the
+# golden results, every agent format gives the same agentguard_tool_event rows, settings roll up.
+test-tool-extract:
+	node tests/tool-extract/replay.mjs
+
 # Live check of the detection rules (same settings): the server compiles every regex of every rule,
 # and the cases of tests/rules/cases.json raise the rules they should and no other.
 test-rules:
@@ -60,6 +65,14 @@ record:
 # Have Claude Code (or LIBRARY="--with codex") write more tasks for the content library.
 library:
 	node tests/simulator/build-library.mjs $(or $(LIBRARY),--count 5)
+
+# Write the ddl of the JavaScript UDFs from their sources in udf/ (a unit test fails when they drift).
+udf:
+	node udf/build.mjs
+
+# Write the ddl that seeds each rule's settings from rules/*.mjs (same test).
+seeds:
+	node rules/build.mjs
 
 # Refresh the three.js copy shipped inside the Agent Rooms bundle.
 vendor:
