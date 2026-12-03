@@ -10,14 +10,19 @@ export const RULES = ['rp-001', 'rp-002', 'rp-003', 'rp-004'];
 export const RANGES = [[1, 'Last hour'], [24, 'Last 24 hours'], [168, 'Last 7 days'], [720, 'Last 30 days']];
 const hours = h => Math.min(720, Math.max(1, Math.round(Number(h)) || 24));
 const where = (col, f) => `${col} > add_hours(now(), -${hours(f.hours)})` + (f.agent ? ` AND agent_id = ${q(f.agent)}` : '');
+// The rules of this version, by the name they write. Events of the rules they replaced are in the
+// same stream under other names (Privilege Guard, DLP Sentinel, …) and hold the raw hook event, not
+// a finding: the page leaves them out.
+export const RULE_NAMES = { 'rp-001': 'Injection Chains', 'rp-002': 'Sensitive Data', 'rp-003': 'Dangerous Commands', 'rp-004': 'Supply Chain' };
+const current = `rule_name IN (${Object.values(RULE_NAMES).map(n => "'" + n + "'").join(', ')})`;
 const ms = col => `to_unix_timestamp64_milli(${col}) AS ts`;
 
 /** Events per rule and severity, for the left navigation. */
-export const countsSQL = (db, f) => `SELECT rule_id, severity, count() AS n, count_distinct(session_id) AS sessions FROM table(${ident(db)}.agentguard_security_events) WHERE ${where('detected_at', f)} GROUP BY rule_id, severity`;
+export const countsSQL = (db, f) => `SELECT rule_id, severity, count() AS n, count_distinct(session_id) AS sessions FROM table(${ident(db)}.agentguard_security_events) WHERE ${current} AND ${where('detected_at', f)} GROUP BY rule_id, severity`;
 /** The agents seen in the range, with their kind. */
 export const agentsSQL = (db, f) => `SELECT agent_id, any(agent_type) AS agent_type, count() AS n FROM table(${ident(db)}.agentguard_tool_event) WHERE event_time > add_hours(now(), -${hours(f.hours)}) AND agent_id != '' GROUP BY agent_id ORDER BY n DESC LIMIT 30`;
 /** The latest events of one rule, newest first. */
-export const eventsSQL = (db, rule, f, limit = 200) => `SELECT ${ms('detected_at')}, severity, agent_id, session_id, tool_name, message, event_data FROM table(${ident(db)}.agentguard_security_events) WHERE rule_id = ${q(rule)} AND ${where('detected_at', f)} ORDER BY detected_at DESC LIMIT ${Math.min(500, limit | 0)}`;
+export const eventsSQL = (db, rule, f, limit = 200) => `SELECT ${ms('detected_at')}, severity, agent_id, session_id, tool_name, message, event_data FROM table(${ident(db)}.agentguard_security_events) WHERE rule_id = ${q(rule)} AND ${current} AND ${where('detected_at', f)} ORDER BY detected_at DESC LIMIT ${Math.min(500, limit | 0)}`;
 
 /** The numbers of a rule's overview that are not counts of its events. One row. */
 export function baselineSQL(db, rule, f) {
