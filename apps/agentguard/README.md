@@ -158,6 +158,11 @@ Every case of the four rules is replayed once as Claude Code, Codex, Hermes and 
 
 The time range and the agent filter apply to every screen. The page reads with bounded queries on a 15-second timer and holds no streaming query. Not in this version: a preview of draft settings against stored events, rollback to an earlier version, creating a custom rule, and summaries written by a model.
 
+### Upgrading to 0.16.1
+
+- **The findings of the replaced rules are deleted**, from `agentguard_security_events` and `agentguard_threats`: every row written as `Prompt Injection Shield`, `DLP Sentinel`, `Privilege Guard` or `Supply Chain Watch`. They were almost all false alarms and held the raw hook event instead of a finding, so the Threat Monitoring page showed them as "undefined" and the Threats dashboard kept counting them. This can not be undone: copy the rows first if you need them as a record (`SELECT * FROM table(ag.agentguard_security_events) WHERE rule_name = 'Privilege Guard'`).
+- The Threat Monitoring page reads only events written under the names of the current rules.
+
 ### Upgrading to 0.16.0
 
 - The four rule views are replaced: `mv_rule_rp001_v2`, `mv_rule_rp002_v2`, `mv_rule_rp003_v2` and `mv_rule_rp004` are dropped after `mv_rule_rp001_v3`, `mv_rule_rp002_v3`, `mv_rule_rp002_msg_v3`, `mv_rule_rp003_v3` and `mv_rule_rp004_v2` exist. **A rule you had paused runs again**; pause the new view, or switch the rule off in its settings.

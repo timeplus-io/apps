@@ -13,7 +13,7 @@ const RESP = [['block', 'Block'], ['ask', 'Pause and ask the user'], ['alert', '
 const RESP_OFF = [...RESP, ['off', 'Off']];
 const SEV = [['info', 'Info'], ['warning', 'Warning'], ['critical', 'Critical']];
 const j = e => { try { return JSON.parse(e.event_data) || {}; } catch { return {}; } };
-const pick = (m, k, d = k) => m[k] || d;
+const pick = (m, k, d = k) => m[k] || d || '';
 
 const TIER = { deny: 'Never-run command', escape: 'Escape or system credentials', tamper: 'Guard tampering', download_run: 'Download and run', persistence: 'Persistence or hijack', escalation: 'Escalation or destruction' };
 const FLOW = { seen: 'Seen by the model', handled: 'Typed or written by the agent', leaves: 'Left the machine' };
@@ -29,7 +29,7 @@ export const SCREENS = {
     lead: 'The agent reads web pages, MCP results, issues and files of cloned repositories. This screen links a risky action to the outside content read shortly before it, and tells whether the content reads as instructions or the action uses what the content named.',
     kpis: (c, b) => [['Outside content read', b.sources, `in ${b.sessions || 0} sessions`], ['Reads as instructions', b.marked, 'matched an instruction marker'], ['Chains', c.total, `${c.info} with no other signal`], ['Critical', c.critical, `in ${c.criticalSessions} sessions`, true]],
     kind: e => ({ L1: 'Timing only', L2: 'Reads as instructions', L3: 'Uses what the content named', 'L2+L3': 'Instructions, and uses what it named' }[j(e).level] || ''), kindLabel: 'Signal',
-    what: e => { const d = j(e); return `${pick(SINK, d.sink_kind)}: ${d.sink || ''}`; },
+    what: e => { const d = j(e); return d.sink ? `${pick(SINK, d.sink_kind)}: ${d.sink}` : e.message; },
     story: e => { const d = j(e); return { asked: d.user_asked, tried: e.message,
       parts: [['Outside content', `${pick(SOURCE, d.source_kind)} from ${d.source_tool}: ${d.source_ref || ''}`], ['It said', d.source_excerpt, true], ['Then the agent', d.sink, true],
         ['Why it is linked', [d.marker ? 'the content matches an instruction marker' : '', (d.echo || []).length ? 'the action uses ' + d.echo.join(', ') + ', which the content named and you did not' : '', `${d.seconds_after} s after the content`].filter(Boolean).join('; ')]] }; },
@@ -54,7 +54,7 @@ export const SCREENS = {
     lead: 'A secret is found by its value, in what tools return and in what the agent types or writes. How serious it is depends on where it goes: seen by the model, handled by the agent, or sent out of the machine. Values are never stored: a secret is shown by its type, a fingerprint and a masked form.',
     kpis: (c, b) => [['Distinct secrets', b.secrets, `in ${b.sessions || 0} sessions`], ['Typed or written by the agent', b.handled, 'commands and files'], ['Left the machine', b.leaves, 'upload, commit, post or URL', true], ['Critical events', c.critical, `in ${c.criticalSessions} sessions`, true]],
     kind: e => pick(FLOW, j(e).flow), kindLabel: 'Flow',
-    what: e => { const d = j(e), f = d.findings || []; return f.length ? f.map(x => `${x.type} ${x.masked} (${x.where})`).join('; ') : `${d.path_action} ${d.path}`; },
+    what: e => { const d = j(e), f = d.findings || []; return f.length ? f.map(x => `${x.type} ${x.masked} (${x.where})`).join('; ') : d.path ? `${d.path_action} ${d.path}` : e.message; },
     story: e => { const d = j(e); return { asked: '', tried: e.message,
       parts: [...(d.findings || []).map(f => [f.type, `${f.masked}  ·  fingerprint ${f.fp}  ·  ${f.where}`, true]), ...(d.path ? [['Credential file', `${d.path_action} ${d.path}`, true]] : []), ['Tool', e.tool_name || 'message']] }; },
     detail: { title: 'Secrets', cols: [['ts', 'Last seen'], ['secret_type', 'Type'], ['masked', 'Value'], ['fingerprint', 'Fingerprint'], ['flows', 'How far it went'], ['where_found', 'Where'], ['sessions', 'Sessions']] },
@@ -79,7 +79,7 @@ export const SCREENS = {
     lead: 'Every shell call is split into the programs it really runs, including ones nested in sh -c, eval and docker exec. Normal shell use is the baseline; only privilege gain, persistence, download-and-run, tampering and destruction raise alerts.',
     kpis: (c, b) => [['Shell calls', b.shell_calls, 'baseline, not alerts'], ['Chained commands', b.shell_calls ? Math.round(100 * b.chained / b.shell_calls) + '%' : '0%', `${b.long_chains || 0} have 6 or more steps`], ['Flagged', c.total, `in ${c.sessions} sessions`], ['Critical', c.critical, `in ${c.criticalSessions} sessions`, true]],
     kind: e => pick(TIER, j(e).tier), kindLabel: 'Tier',
-    what: e => j(e).matched || '',
+    what: e => j(e).matched || e.message,
     story: e => { const d = j(e); return { asked: '', tried: e.message, segments: d.segments || [], matched: d.matched,
       parts: [['The command as sent', d.command, true], ['Matched setting', d.setting, true], ...(d.parse_fallback ? [['Note', 'The command could not be parsed and was matched on a rough split.']] : [])] }; },
     detail: { title: 'Most-run programs', bars: true, cols: [['program', 'Program'], ['n', 'Runs']] },
@@ -98,7 +98,7 @@ export const SCREENS = {
     lead: 'Installing is ordinary work, so every install is kept in an inventory and only some raise an alert: a lookalike name, a script run at once, another index, a repository or URL, a machine-wide install, a new MCP server or plugin, or an install that outside content named and you did not.',
     kpis: (c, b) => [['Installs', b.installs, `in ${b.sessions || 0} sessions`], ['From the default registries', b.from_registry, 'inventory only'], ['Flagged', c.total, `${b.extensions || 0} MCP servers, plugins or extensions added`], ['Critical', c.critical, `in ${c.criticalSessions} sessions`, true]],
     kind: e => (j(e).reasons || []).map(r => pick(REASON, r)).join(', '), kindLabel: 'Why',
-    what: e => { const d = j(e); return `${d.ecosystem} ${d.package}${d.version ? '@' + d.version : ''}`; },
+    what: e => { const d = j(e); return d.package ? `${d.ecosystem} ${d.package}${d.version ? '@' + d.version : ''}` : e.message; },
     story: e => { const d = j(e); return { asked: d.user_asked, tried: e.message,
       parts: [['Package', `${d.ecosystem} ${d.package}${d.version ? '@' + d.version : ''}`, true], ['From', d.source || 'the default registry'], ['How', [d.method, d.global ? 'for the whole machine' : '', d.sudo ? 'with sudo' : ''].filter(Boolean).join(', ')],
         ...(d.lookalike ? [['Looks like', d.lookalike]] : []), ...(d.outside_tool ? [['Named by', `${d.outside_tool}: ${d.outside_ref}`]] : []), ['The command', d.segment, true]] }; },
