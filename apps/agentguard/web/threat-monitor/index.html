@@ -70,11 +70,15 @@ main{flex:1;min-width:0;display:flex;flex-direction:column;gap:16px}
 .badge{display:inline-block;font:600 12px/1.4 var(--ff);border-radius:4px;padding:1px 8px;border:1px solid var(--line3);color:var(--fg2);white-space:nowrap}
 .badge.critical{background:var(--err);border-color:var(--err);color:#fff}.badge.warning{border-color:var(--fg2);color:var(--fgh)}.badge.info{color:var(--dim)}
 .bar{display:flex;flex-direction:column;gap:4px}.track{height:6px;background:var(--line2);border-radius:9999px;overflow:hidden}.track i{display:block;height:100%;background:var(--dim);border-radius:9999px}.track i.crit{background:var(--err)}
-.scroll{overflow:auto;max-height:640px}table{width:100%;border-collapse:collapse}
+.scroll{overflow:auto;max-height:640px}.scroll.findings{max-height:max(640px,80vh)}table{width:100%;border-collapse:collapse}
 th{text-align:left;font:600 12px/1.4 var(--ff);color:var(--fgh);padding:8px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card);white-space:nowrap}
 td{padding:8px 12px;border-bottom:1px solid var(--line2);vertical-align:top}td code{overflow-wrap:anywhere}tr:hover td{background:var(--well)}
 .empty{color:var(--dim);padding:16px 0}
-tr.pick{cursor:pointer}tr.pick.sel td{background:var(--acc-wash)}tr.pick.sel td:first-child{box-shadow:inset 2px 0 0 var(--acc)}
+tr.pick{cursor:pointer}tr.pick.open td{background:var(--well);border-bottom-color:transparent}tr.pick.open td:first-child{box-shadow:inset 2px 0 0 var(--acc)}
+.caret-cell{width:28px;padding-right:0;color:var(--dim)}.caret{display:inline-block;width:12px;font-size:12px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+tr.evidence td{background:var(--well);padding-top:0}tr.evidence:hover td{background:var(--well)}tr.evidence td:first-child{box-shadow:inset 2px 0 0 var(--acc)}
+.ev-box{display:flex;flex-direction:column;gap:10px;padding:4px 0 12px}.ev-box .empty{padding:4px 0}.ev-box .ev{background:var(--card)}
 .timeline{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
 .ev{border:1px solid var(--line);border-left:3px solid var(--line3);border-radius:4px;padding:12px;display:flex;flex-direction:column;gap:8px}
 .ev.source{border-left-color:var(--fg2)}.ev.sink,.ev.leaves{border-left-color:var(--err)}

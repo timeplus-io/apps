@@ -180,9 +180,13 @@ A finding can be traced to the events it was made from ([#124](https://github.co
   | rp-003 | `prompt`, `sink`; `matched_segment` in `event_data` is the place of the matched segment in `segments` |
   | rp-004 | `sink` (the install), and `source` when outside content named it |
 
-- **Threat Monitoring**: select a finding in the Activity tab and the evidence card lists its events, oldest first, each with its role, event type and tool, text, id, and the full CIM row on request. The result of the flagged call is added when the agent gave the call an id. "Open session in Agent Monitor" opens the session's trace.
+- **Threat Monitoring**: open a finding in the Activity tab (click its row, or Enter or Space on it) and its events are listed in the row under it, oldest first, each with its role, event type and tool, text, id, and the full CIM row on request. The result of the flagged call is added when the agent gave the call an id. "Open session in Agent Monitor" opens the session's trace.
 
 Not in this version: the link does not scroll the Agent Monitor to the call; `first_event_id` on `agentguard_secret_flows`.
+
+### 0.17.1
+
+The evidence of a finding is shown inline, under its row in the findings list, instead of in a separate card further down ([#127](https://github.com/timeplus-io/apps/issues/127)). A row has a caret and opens and closes; several findings can be open at once, and they stay open when the page reads the list again. Only the page changes: no stream or view does.
 
 ### Upgrading to 0.17.0
 

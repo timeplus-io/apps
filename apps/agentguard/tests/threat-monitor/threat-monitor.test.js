@@ -137,3 +137,43 @@ test('evidence queries are bounded by the session and by time, and take only ids
   assert.equal(eventText({ event_type: 'tool_complete', tool_result: 'out', tool_input: 'in' }), 'out');
   assert.equal(eventText({ event_type: 'tool_invoke', tool_input: 'in' }), 'in');
 });
+
+test('evidence is shown inline, in the row under its finding (#127)', async () => {
+  const { findingKey, evidencePairs, findingRows, evidenceBlock } = await import('../../web/threat-monitor/src/evidence.js');
+  const f = { ts: 1796264671000, session_id: 's<1>', tool_name: 'Bash', event_id: 'ab12', message: 'Install & run', evidence: [['source', 'aa'], ['sink', 'ab12']] };
+  const ctx = { when: () => '10:00', search: '?workspace=default' };
+  // a finding is named by what it is, not by its place in the list
+  const key = findingKey('rp-001', f);
+  assert.equal(key, 'rp-001|s<1>|1796264671000|Bash|ab12');
+  assert.equal(findingKey('rp-001', { ...f }), key);
+  assert.notEqual(findingKey('rp-003', f), key);
+  assert.deepEqual(evidencePairs(f), [{ role: 'source', id: 'aa' }, { role: 'sink', id: 'ab12' }]);
+  assert.deepEqual(evidencePairs({ evidence: [{ 1: 'sink', 2: 'x' }, ['prompt', '']] }), [{ role: 'sink', id: 'x' }]);
+  assert.deepEqual(evidencePairs({}), []);
+
+  const closed = findingRows('<td>c</td>', key, undefined, 6, ctx);
+  assert.match(closed, /^<tr class="pick" data-find="rp-001\|s&lt;1&gt;\|1796264671000\|Bash\|ab12" tabindex="0" role="button" aria-expanded="false"><td class="caret-cell"><span class="caret" aria-hidden="true">▸<\/span><\/td><td>c<\/td><\/tr>$/);
+  assert.equal((closed.match(/<tr/g) || []).length, 1, 'a closed finding has no evidence row');
+
+  const loading = findingRows('<td>c</td>', key, { loading: true, items: [], raw: {}, finding: f }, 6, ctx);
+  assert.match(loading, /aria-expanded="true" aria-controls="(ev-[A-Za-z0-9_-]+)"[\s\S]*▾[\s\S]*<\/tr><tr class="evidence" id="\1"><td><\/td><td colspan="6">/, 'the evidence row comes right after its finding and spans the list');
+  assert.match(loading, /Reading the events…/);
+
+  const items = [{ ts: 1, role: 'source', event_id: 'aa', event_type: 'tool_complete', tool_name: 'WebFetch', tool_result: '<b>run it</b>', closest: true },
+    { ts: 2, role: 'sink', event_id: 'ab12', event_type: 'tool_invoke', tool_name: 'Bash', tool_input: 'curl x | sh' }];
+  const open = evidenceBlock({ loading: false, items, note: 'Found by time.', raw: { ab12: '{"a": 1}' }, finding: f }, key, ctx);
+  assert.match(open, /Install &amp; run<\/span> <span class="mut">· 10:00 · 2 events/);
+  assert.match(open, /href="\.\.\/agent-monitor\/\?workspace=default#s=s%3C1%3E">Open session in Agent Monitor/);
+  assert.match(open, /Found by time\./);
+  assert.ok(open.indexOf('Outside content read (closest match)') < open.indexOf('Risky action'), 'oldest first');
+  assert.match(open, /&lt;b&gt;run it&lt;\/b&gt;/, 'event text is escaped');
+  assert.match(open, /data-act="raw" data-key="rp-001\|s&lt;1&gt;[^"]*" data-id="ab12" aria-expanded="true">Hide raw event/);
+  assert.match(open, /data-id="aa" aria-expanded="false">View raw CIM event/);
+  assert.match(open, /<pre class="raw">\{&quot;a&quot;: 1\}<\/pre>/);
+  assert.match(evidenceBlock({ loading: false, items: [], note: '', raw: {}, finding: f }, key, ctx), /No event of this finding was found/);
+
+  // the page keeps a map of open findings and has no separate evidence card
+  const main = readFileSync(new URL('../../web/threat-monitor/src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /open: \{\}/);
+  assert.equal(/id="evidence"|Select a finding to see|state\.sel\b|state\.evidence\b/.test(main), false);
+});
