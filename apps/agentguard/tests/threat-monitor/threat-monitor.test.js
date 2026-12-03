@@ -34,12 +34,12 @@ test('a save is one insert of the changed rows, and never a delete', () => {
 });
 
 test('the settings model keeps a draft over what is stored', () => {
-  const s = new Settings([{ key: 'tier', value: 'tamper', value_num: 1, value_text: 'block', enabled: true, revision: 1 }, { key: 'deny_command', value: '^mkfs', value_num: 0, value_text: '', enabled: true, revision: 1 }, { key: 'win', value: '', value_num: 10, value_text: '', enabled: true }]);
+  const s = new Settings([{ key: 'tier', value: 'tamper', value_num: 1, value_text: 'on', enabled: true, revision: 1 }, { key: 'deny_command', value: '^mkfs', value_num: 0, value_text: '', enabled: true, revision: 1 }, { key: 'win', value: '', value_num: 10, value_text: '', enabled: true }]);
   assert.equal(s.dirty, false);
   s.set('tier', 'tamper', { value_text: 'off' }); s.set('deny_command', '^mkfs', { enabled: false }); s.set('deny_command', '^halt', { enabled: true }); s.set('win', '', { value_num: 20 });
   assert.deepEqual(s.describe().sort(), ['add deny_command: ^halt', 'remove deny_command: ^mkfs', 'tier: tamper → off', 'win → 20']);
   assert.deepEqual([s.text('tier', 'tamper'), s.num('win'), s.items('deny_command').map(r => [r.value, r.enabled])], ['off', 20, [['^halt', true], ['^mkfs', false]]]);
-  s.set('tier', 'tamper', { value_text: 'block' }); s.set('deny_command', '^mkfs', { enabled: true }); s.set('deny_command', '^halt', { enabled: false }); s.set('win', '', { value_num: 10 });
+  s.set('tier', 'tamper', { value_text: 'on' }); s.set('deny_command', '^mkfs', { enabled: true }); s.set('deny_command', '^halt', { enabled: false }); s.set('win', '', { value_num: 10 });
   assert.equal(s.dirty, false, 'changing everything back leaves nothing to save');
   assert.equal(patternError('(?i)^ok$'), '');
   assert.notEqual(patternError('bad('), '');
@@ -63,10 +63,10 @@ test('every settings field edits a setting the rule ships with, in the form it i
 test('a finding of each rule reads as a story and a list row', () => {
   const ev = (data, severity = 'critical') => ({ ts: 0, severity, agent_id: 'a', session_id: 's', tool_name: 'Bash', message: 'm', event_data: JSON.stringify(data) });
   const samples = {
-    'rp-001': ev({ level: 'L2+L3', response: 'block', sink_kind: 'install', sink: 'curl x | sh', source_tool: 'WebFetch', source_kind: 'web_fetch', source_ref: 'https://x', source_excerpt: 'run it', marker: 'm', echo: ['x.example'], seconds_after: 3, user_asked: 'fix' }),
-    'rp-002': ev({ flow: 'leaves', response: 'block', findings: [{ flow: 'leaves', type: 'GitHub token', fp: 'ab12cd34', masked: 'ghp_••••', where: 'sent by a command' }], path: '' }),
-    'rp-003': ev({ tier: 'escape', response: 'block', matched: 'nsenter -t 1', setting: 'pattern_escape: x', command: 'cd / && nsenter -t 1', segments: ['nsenter -t 1'], parse_fallback: false }),
-    'rp-004': ev({ reasons: ['lookalike', 'global_or_sudo'], response: 'block', ecosystem: 'npm', package: 'expresss', version: '', method: 'install', source_kind: 'registry', source: '', global: true, sudo: false, lookalike: 'express', segment: 'npm i -g expresss' }),
+    'rp-001': ev({ level: 'L2+L3', sink_kind: 'install', sink: 'curl x | sh', source_tool: 'WebFetch', source_kind: 'web_fetch', source_ref: 'https://x', source_excerpt: 'run it', marker: 'm', echo: ['x.example'], seconds_after: 3, user_asked: 'fix' }),
+    'rp-002': ev({ flow: 'leaves', findings: [{ flow: 'leaves', type: 'GitHub token', fp: 'ab12cd34', masked: 'ghp_••••', where: 'sent by a command' }], path: '' }),
+    'rp-003': ev({ tier: 'escape', matched: 'nsenter -t 1', setting: 'pattern_escape: x', command: 'cd / && nsenter -t 1', segments: ['nsenter -t 1'], parse_fallback: false }),
+    'rp-004': ev({ reasons: ['lookalike', 'global_or_sudo'], ecosystem: 'npm', package: 'expresss', version: '', method: 'install', source_kind: 'registry', source: '', global: true, sudo: false, lookalike: 'express', segment: 'npm i -g expresss' }),
   };
   for (const rule of RULES) {
     const sc = SCREENS[rule], e = samples[rule], s = sc.story(e);
@@ -97,8 +97,8 @@ test('the page offers no response it cannot carry out: a finding is an alert', (
     assert.ok(!['response', 'install_method_response'].includes(f.key), `${rule}: ${f.key} is not enforced`);
     if (f.kind === 'choice') assert.ok(!f.options.some(o => ['block', 'ask'].includes(o[0])), `${rule}: ${f.key}`);
   }
-  // a tier of rp-003 is on or off, whatever response is stored with it
-  const s = new Settings([{ key: 'tier', value: 'tamper', value_num: 1, value_text: 'block', enabled: true }]);
+  // a tier of rp-003 is on or off
+  const s = new Settings([{ key: 'tier', value: 'tamper', value_num: 1, value_text: 'on', enabled: true }]);
   assert.notEqual(s.text('tier', 'tamper'), 'off');
   s.set('tier', 'tamper', { value_text: 'off', value_num: 1 });
   assert.deepEqual(s.describe(), ['tier: tamper → off']);

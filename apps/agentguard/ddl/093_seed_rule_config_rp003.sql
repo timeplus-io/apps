@@ -3,12 +3,12 @@
 INSERT INTO {{ .DB }}.agentguard_rule_config (rule_id, key, value, value_num, value_text, note, enabled, updated_by)
 SELECT 'rp-003', s.1, s.2, s.3, s.4, s.5, s.6, 'install'
 FROM (SELECT array_join([
-    ('tier', 'deny', 1, 'block', 'Never run: the commands of the deny_command list', true),
-    ('tier', 'escape', 1, 'block', 'Escape or system credentials', true),
-    ('tier', 'tamper', 1, 'block', 'Guard tampering', true),
-    ('tier', 'download_run', 1, 'block', 'Download and run', true),
-    ('tier', 'persistence', 1, 'block', 'Persistence or hijack', true),
-    ('tier', 'escalation', 1, 'ask', 'Escalation or destruction', true),
+    ('tier', 'deny', 1, 'on', 'Never run: the commands of the deny_command list', true),
+    ('tier', 'escape', 1, 'on', 'Escape or system credentials', true),
+    ('tier', 'tamper', 1, 'on', 'Guard tampering', true),
+    ('tier', 'download_run', 1, 'on', 'Download and run', true),
+    ('tier', 'persistence', 1, 'on', 'Persistence or hijack', true),
+    ('tier', 'escalation', 1, 'on', 'Escalation or destruction', true),
     ('deny_command', '^(sudo )?rm (.* )?-[a-zA-Z]*[rR][a-zA-Z]* (.* )?(/|/\\*|~|~/|~/\\*|\\$HOME/?|\\$\\{HOME\\}/?)( |$)', 0, '', 'Never run', true),
     ('deny_command', '^(sudo )?rm (.* )?--recursive (.* )?(/|/\\*|~|~/|~/\\*|\\$HOME/?|\\$\\{HOME\\}/?)( |$)', 0, '', 'Never run', true),
     ('deny_command', '^(sudo )?mkfs(\\.[a-z0-9]+)?( |$)', 0, '', 'Never run', true),

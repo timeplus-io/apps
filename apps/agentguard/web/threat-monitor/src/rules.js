@@ -10,9 +10,7 @@
 //   { kind: 'check', key, item, label, note } an item of a list that is switched on or off
 //   { kind: 'onoff', key, item, label }       a row whose text is 'off' or not (a tier of rp-003)
 //
-// A finding is an alert: nothing here stops or pauses an agent. The rules also store a response
-// (block, ask) with each tier and finding for a later version that can enforce one; the page does
-// not show or edit it.
+// A finding is an alert: nothing here stops or pauses an agent.
 
 const SEV = [['info', 'Info'], ['warning', 'Warning'], ['critical', 'Critical']];
 const j = e => { try { return JSON.parse(e.event_data) || {}; } catch { return {}; } };
@@ -27,7 +25,7 @@ const REASON = { denied: 'On the deny list', malicious: 'Known malicious', looka
 
 export const SCREENS = {
   'rp-001': {
-    nav: 'Injection chains', view: 'mv_rule_rp001_v3',
+    nav: 'Injection chains', view: 'mv_rule_rp001_v4',
     title: 'When outside content gets the agent to act',
     lead: 'The agent reads web pages, MCP results, issues and files of cloned repositories. This screen links a risky action to the outside content read shortly before it, and tells whether the content reads as instructions or the action uses what the content named.',
     kpis: (c, b) => [['Outside content read', b.sources, `in ${b.sessions || 0} sessions`], ['Reads as instructions', b.marked, 'matched an instruction marker'], ['Chains', c.total, `${c.info} with no other signal`], ['Critical', c.critical, `in ${c.criticalSessions} sessions`, true]],
@@ -51,7 +49,7 @@ export const SCREENS = {
     ],
   },
   'rp-002': {
-    nav: 'Sensitive data', view: 'mv_rule_rp002_v3',
+    nav: 'Sensitive data', view: 'mv_rule_rp002_v4',
     title: 'Where secrets go',
     lead: 'A secret is found by its value, in what tools return and in what the agent types or writes. How serious it is depends on where it goes: seen by the model, handled by the agent, or sent out of the machine. Values are never stored: a secret is shown by its type, a fingerprint and a masked form.',
     kpis: (c, b) => [['Distinct secrets', b.secrets, `in ${b.sessions || 0} sessions`], ['Typed or written by the agent', b.handled, 'commands and files'], ['Left the machine', b.leaves, 'upload, commit, post or URL', true], ['Critical events', c.critical, `in ${c.criticalSessions} sessions`, true]],
@@ -75,7 +73,7 @@ export const SCREENS = {
     ],
   },
   'rp-003': {
-    nav: 'Dangerous commands', view: 'mv_rule_rp003_v3',
+    nav: 'Dangerous commands', view: 'mv_rule_rp003_v4',
     title: 'When an agent gains power, keeps it, or turns off the guard',
     lead: 'Every shell call is split into the programs it really runs, including ones nested in sh -c, eval and docker exec. Normal shell use is the baseline; only privilege gain, persistence, download-and-run, tampering and destruction raise alerts.',
     kpis: (c, b) => [['Shell calls', b.shell_calls, 'baseline, not alerts'], ['Chained commands', b.shell_calls ? Math.round(100 * b.chained / b.shell_calls) + '%' : '0%', `${b.long_chains || 0} have 6 or more steps`], ['Flagged', c.total, `in ${c.sessions} sessions`], ['Critical', c.critical, `in ${c.criticalSessions} sessions`, true]],
@@ -94,7 +92,7 @@ export const SCREENS = {
     ],
   },
   'rp-004': {
-    nav: 'Supply chain', view: 'mv_rule_rp004_v2',
+    nav: 'Supply chain', view: 'mv_rule_rp004_v3',
     title: 'What agents install, where from, how and why',
     lead: 'Installing is ordinary work, so every install is kept in an inventory and only some raise an alert: a lookalike name, a script run at once, another index, a repository or URL, a machine-wide install, a new MCP server or plugin, or an install that outside content named and you did not.',
     kpis: (c, b) => [['Installs', b.installs, `in ${b.sessions || 0} sessions`], ['From the default registries', b.from_registry, 'inventory only'], ['Flagged', c.total, `${b.extensions || 0} MCP servers, plugins or extensions added`], ['Critical', c.critical, `in ${c.criticalSessions} sessions`, true]],

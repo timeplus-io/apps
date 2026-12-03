@@ -1,4 +1,4 @@
--- rp-003 Dangerous commands (timeplus-io/apps#118). Replaces mv_rule_rp003_v2.
+-- rp-003 Dangerous commands (timeplus-io/apps#118). A finding is an alert: no agent is stopped.
 --
 -- A coding agent lives in the shell, so shell use is not privilege. This rule reports a tool call
 -- only when the agent gains power (escape, system credentials), keeps it (persistence), runs what
@@ -9,9 +9,9 @@
 -- `sh -c`, `eval`, `docker exec`), never text in a heredoc, a commit message or a description,
 -- and gives the same result for every agent. Files are checked whatever tool writes them.
 --
--- The query is fixed. Its lists and responses are rows of agentguard_rule_config (rule_id
+-- The query is fixed. Its lists are rows of agentguard_rule_config (rule_id
 -- 'rp-003'), joined while it runs: saving a setting takes effect in seconds, with no restart.
---   tier:<name>            response of a tier: block, ask, alert, or off
+--   tier:<name>            'off' switches a tier off; any other text leaves it on
 --   deny_command           patterns of commands that must never run (critical)
 --   allow_command          patterns of segments to leave alone (exceptions)
 --   pattern_<tier>         patterns of a tier, matched on a segment or a pipeline
@@ -20,9 +20,9 @@
 --   hijack_env             variables that make another program load code when set for a command
 -- What it does not inspect: the code handed to an interpreter (`python -c`, a heredoc piped into
 -- node). Such code is mostly edit scripts whose strings mention these very patterns.
--- `event_data` is the finding: tier, response, what matched and by which setting. With
+-- `event_data` is the finding: tier, what matched and by which setting. With
 -- `parse_fallback` true the command could not be parsed and was matched on a rough split.
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp003_v3
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp003_v4
 INTO {{ .DB }}.agentguard_security_events AS
 SELECT
   event_time AS detected_at,
@@ -36,7 +36,6 @@ SELECT
                   tier = 'download_run', 'Download and run', tier = 'persistence', 'Persistence or hijack', 'Escalation or destruction'),
          ': ', substring(matched, 1, 300)) AS message,
   concat('{"tier":', to_json_string(tier),
-         ',"response":', to_json_string(if(texts[concat('tier:', tier)] = '', if(tier = 'escalation', 'ask', 'block'), texts[concat('tier:', tier)])),
          ',"matched":', to_json_string(substring(matched, 1, 1000)),
          ',"setting":', to_json_string(setting),
          ',"agent_type":', to_json_string(agent_type),

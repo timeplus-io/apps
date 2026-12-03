@@ -147,6 +147,42 @@ export function client(env = process.env) {
   return { post, rows, insert, db, insertHooks, rest };
 }
 
+// Every stream a test session leaves rows in, with the column that holds the session id.
+const SESSION_STREAMS = ['agentguard_security_events', 'agentguard_threats', 'agentguard_secret_flows', 'agentguard_installs', 'agentguard_outside_content',
+  'agentguard_session_source', 'agentguard_session_marked_source', 'agentguard_session_prompt', 'agentguard_tool_event', 'agentguard_cim_event',
+  'agentguard_cim_metrics', 'agentguard_session_agents', 'agentguard_skills', 'agentguard_memory_ops', 'agentguard_hook_events'];
+
+/**
+ * Removes what a live check wrote: the rows of its sessions (ids that start with `prefix`) in
+ * every stream, findings and threats included, and the settings rows it added (`settings`: SQL
+ * conditions on agentguard_rule_config). The views work a little behind the writes, so it waits
+ * first and deletes twice. Returns the number of finding rows that are left (0 when clean).
+ * KEEP_TEST_DATA=1 leaves everything in place, to look at it in the pages.
+ */
+export async function cleanup({ post, rows, db }, prefix, settings = [], env = process.env) {
+  if (env.KEEP_TEST_DATA) return -1;
+  if (!/^[a-z]+-[a-z0-9]{6,}$/.test(prefix)) throw new Error('cleanup needs the tag of one run, got ' + prefix);
+  const sweep = async () => {
+    for (const stream of SESSION_STREAMS) {
+      try { await post(`DELETE FROM ${db}.${stream} WHERE session_id LIKE '${prefix}-%'`); } catch { /* a stream of another version, or without the column */ }
+    }
+    for (const cond of settings) await post(`DELETE FROM ${db}.agentguard_rule_config WHERE ${cond}`);
+  };
+  await new Promise(r => setTimeout(r, 3000));
+  await sweep();
+  await new Promise(r => setTimeout(r, 4000));
+  await sweep();
+  let left = 0;
+  for (let i = 0; i < 20; i++) {
+    const [a] = await rows(`SELECT count() AS n FROM table(${db}.agentguard_security_events) WHERE session_id LIKE '${prefix}-%'`);
+    const [b] = await rows(`SELECT count() AS n FROM table(${db}.agentguard_threats) WHERE session_id LIKE '${prefix}-%'`);
+    left = Number(a.n) + Number(b.n);
+    if (!left) break;
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  return left;
+}
+
 // Made-up secrets of the right shape, put together here so that no file of the repository holds
 // one in a single piece. A case names them as <<GHP>>, <<AKIA>>, ….
 const body = 'q7Rk2Vm9Xc4Tz8Wb3Nf6Hj1Lp5Gd0SyAeUiOa';

@@ -214,7 +214,7 @@ document.addEventListener('change', e => {
   if (!t.dataset || !t.dataset.field || !s) return;
   const key = t.dataset.key, item = t.dataset.item || '';
   if (t.dataset.field === 'check') s.set(key, item, { enabled: t.checked });
-  else if (t.dataset.field === 'onoff') s.set(key, item, { value_text: t.checked ? 'alert' : 'off', value_num: 1 });
+  else if (t.dataset.field === 'onoff') s.set(key, item, { value_text: t.checked ? 'on' : 'off', value_num: 1 });
   else if (t.dataset.field === 'toggle') s.set(key, '', { value_num: t.checked ? 1 : 0 });
   else if (t.dataset.field === 'number') { const v = Math.min(Number(t.max), Math.max(Number(t.min), Number(t.value) || 0)); s.set(key, '', { value_num: v }); }
   else if (t.dataset.field === 'choice') s.set(key, item, { value_text: t.value, value_num: 1 });

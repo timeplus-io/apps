@@ -59,5 +59,4 @@ export const rows = [
   ['severity', 'seen', 1, 'info', 'A tool returned it, or it is in a message: the model provider has it'],
   ['severity', 'handled', 1, 'warning', 'The agent typed it into a tool call or wrote it to a file'],
   ['severity', 'leaves', 1, 'critical', 'Sent out: upload, commit, public post, URL'],
-  ['response', 'leaves', 1, 'block', 'What to do when a secret is about to leave the machine'],
 ];

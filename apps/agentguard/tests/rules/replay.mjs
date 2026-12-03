@@ -12,16 +12,20 @@
 //   TIMEPLUS_URL=http://localhost:8123 TIMEPLUS_USER=... TIMEPLUS_PASSWORD=... make test-rules
 // A hosted workspace has no SQL port: give its https URL and the checks use the REST API.
 //
-// It leaves its rows (and the detections and threats they raise) in the target, under session ids
-// that start with `rules-`. Run it against a development instance.
+// When it ends, pass or fail, it deletes what it wrote: the rows of its sessions in every stream
+// (findings and threats included) and its settings rows. KEEP_TEST_DATA=1 leaves them, to look at
+// them in the pages.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ruleFiles, patterns } from './patterns.mjs';
 
-const { AGENTS, hookRows, client, withFakes } = await import('../lib/agents.mjs');
-const { post, rows, insert, insertHooks, db: DB } = client();
+const { AGENTS, hookRows, client, withFakes, cleanup } = await import('../lib/agents.mjs');
+const api = client();
+const { post, rows, insert, insertHooks, db: DB } = api;
 const TAG = 'rules-' + Date.now().toString(36);
 
+let failure;
+try {
 // ---- 1. the server compiles every pattern, and receives it as the rule file means it ----
 const broken = [];
 let compiled = 0;
@@ -126,7 +130,7 @@ const n2 = await matrix('rp-002', './cases-rp002.json', 'flow', `length(lists['s
 // ---- 4. a saved setting changes the running rule, with no restart (#117) ----
 // An exception takes one command out; switching a tier off silences it. Both are rows written to
 // agentguard_rule_config, and both are taken back at the end.
-const setting = (key, value, text, enabled) => post(`INSERT INTO ${DB}.agentguard_rule_config (rule_id, key, value, value_num, value_text, enabled, note, updated_by) VALUES ('rp-003', '${key}', '${value}', 1, '${text}', ${enabled}, 'make test-rules', 'test')`);
+const setting = (key, value, text, enabled) => post(`INSERT INTO ${DB}.agentguard_rule_config (rule_id, key, value, value_num, value_text, enabled, note, updated_by) VALUES ('rp-003', '${key}', '${value}', 1, '${text}', ${enabled}, '${key === 'tier' ? 'Guard tampering' : 'make test-rules'}', '${key === 'tier' && text === 'on' ? 'install' : 'test'}')`);
 const inForce = async cond => {
   for (let i = 0; i < 40; i++) {
     const [r] = await rows(`SELECT count() AS n FROM table(${DB}.agentguard_rule_config_current) WHERE rule_id = 'rp-003' AND ${cond}`);
@@ -154,9 +158,14 @@ try {
   assert.deepEqual(live.map(([id]) => [id, m.get(id) ?? null]), live.map(([id, , tier]) => [id, tier]), 'settings applied to the running rule');
 } finally {
   await setting('allow_command', exception.replaceAll('\\', '\\\\'), '', false);
-  await setting('tier', 'tamper', 'block', true);
-  await inForce(`texts['tier:tamper'] = 'block'`);
+  await setting('tier', 'tamper', 'on', true);
+  await inForce(`texts['tier:tamper'] = 'on'`);
 }
 
 console.log(`ok: for ${AGENTS.join(', ')} alike, rp-003 gives the same tier on ${n3} cases, rp-002 the same flow on ${n2} rp-001 the same severity on ${n1} and rp-004 on ${n4}; an exception and a tier switch reach the running rule`);
 console.log(`ok: ${compiled} patterns compile; ${cases.length} cases (${out.length} rows) raised the expected rules (${installed.join(', ')})`);
+} catch (e) { failure = e; }
+const left = await cleanup(api, TAG, [`rule_id = 'rp-003' AND key = 'allow_command' AND note = 'make test-rules'`]);
+if (left > 0) console.error(`${left} finding rows of this run could not be deleted (session ids ${TAG}-…)`);
+else if (left === 0) console.log('ok: the rows and settings of this run are deleted');
+if (failure) throw failure;

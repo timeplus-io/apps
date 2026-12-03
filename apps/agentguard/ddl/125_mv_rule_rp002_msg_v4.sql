@@ -2,7 +2,7 @@
 -- prompt or the model wrote in its reply is seen by the model provider (info). One inside a
 -- Markdown image URL leaves the machine when the reply is rendered (critical). Same settings and
 -- the same `event_data` as mv_rule_rp002_v3.
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp002_msg_v3
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp002_msg_v4
 INTO {{ .DB }}.agentguard_security_events AS
 SELECT
   event_time AS detected_at,
@@ -15,7 +15,6 @@ SELECT
   concat(if(r[1] = 'leaves', 'Secret leaves the machine', if(event_type = 'user_input', 'Secret in a prompt', 'Secret in a reply')), ': ',
          json_extract_string(r[2], 'type'), if(length(r) > 2, concat(' and ', to_string(length(r) - 2), ' more'), '')) AS message,
   concat('{"flow":', to_json_string(r[1]),
-         ',"response":', to_json_string(if(r[1] = 'leaves', if(texts['response:leaves'] != '', texts['response:leaves'], 'block'), 'alert')),
          ',"findings":[', array_string_concat(array_slice(r, 2), ','), ']',
          ',"path":"","path_setting":"","path_action":""',
          ',"agent_type":', to_json_string(agent_type), ',"event_type":', to_json_string(event_type), '}') AS event_data
