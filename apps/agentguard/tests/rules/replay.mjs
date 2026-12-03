@@ -87,37 +87,47 @@ assert.deepEqual(wrong, [], `rules fired per case (installed views: ${installed.
 // the same tier for every agent, and stay silent for every agent on the benign cases.
 const { AGENTS, hookRows, client } = await import('../lib/agents.mjs');
 const { insertHooks } = client();
-const rp003 = JSON.parse(readFileSync(new URL('./cases-rp003.json', import.meta.url), 'utf8')).cases;
-const want3 = new Map();
-let lines = [];
-for (const c of rp003) for (const agent of AGENTS) {
-  const session = `${TAG}-m-${c.id}-${agent}`;
-  want3.set(session, c.tier);
-  lines.push(...hookRows(agent, session, c.actions));
+const { withFakes } = await import('../lib/agents.mjs');
+const RANK = { seen: 1, handled: 2, leaves: 3 };
+// Replays the cases of one rule for every agent and compares, per session, the value of `field`
+// in the rule's findings (for flows, the highest one of the session) with what the case expects.
+async function matrix(rule, file, field, ready) {
+  const list = JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8')).cases;
+  const mark = rule.replace('-', ''), want = new Map();
+  const lines = [];
+  for (const c of list) for (const agent of AGENTS) {
+    const session = `${TAG}-${mark}-${c.id}-${agent}`;
+    want.set(session, c[field]);
+    lines.push(...hookRows(agent, session, withFakes(c.actions)));
+  }
+  for (let i = 0; i < 40; i++) {   // the rule joins its settings: wait until they are in force
+    const [r] = await rows(`SELECT count() AS n FROM table(${DB}.agentguard_rule_config_current) WHERE rule_id = '${rule}' AND ${ready}`);
+    if (r.n > 0) break;
+    await new Promise(r => setTimeout(r, 500));
+  }
+  await insertHooks(lines);
+  const read = async () => {
+    const m = new Map();
+    for (const r of await rows(`SELECT session_id, json_extract_string(event_data, '${field}') AS v FROM table(${DB}.agentguard_security_events) WHERE rule_id = '${rule}' AND session_id LIKE '${TAG}-${mark}-%'`)) {
+      if (!m.has(r.session_id) || (RANK[r.v] ?? 0) > (RANK[m.get(r.session_id)] ?? 0)) m.set(r.session_id, r.v);
+    }
+    return m;
+  };
+  const done = m => [...want].every(([s, v]) => v === null || m.get(s) === v);
+  let got = await read();
+  for (let i = 0; i < 60 && !done(got); i++) { await new Promise(r => setTimeout(r, 500)); got = await read(); }
+  await new Promise(r => setTimeout(r, 2000));
+  got = await read();
+  const wrong = [];
+  for (const [session, v] of want) {
+    const have = got.get(session) ?? null;
+    if (have !== v) wrong.push(`${session.slice(TAG.length + mark.length + 2)}: expected ${v} got ${have}`);
+  }
+  assert.deepEqual(wrong, [], `${rule} ${field} per case and agent`);
+  return list.length;
 }
-// The rule joins its settings: wait until they are in force.
-for (let i = 0; i < 40; i++) {
-  const [r] = await rows(`SELECT count() AS n FROM table(${DB}.agentguard_rule_config_current) WHERE rule_id = 'rp-003' AND length(lists['pattern_escape']) > 0`);
-  if (r.n > 0) break;
-  await new Promise(r => setTimeout(r, 500));
-}
-await post(`INSERT INTO ${DB}.agentguard_hook_events (hook_name, event_time, session_id, run_id, agent_id, deployment_id, tool_name, provider, model, hook_decision, event_data, agent_type) FORMAT JSONCompactEachRow`, lines.map(l => JSON.stringify(l)).join('\n'));
-const tiers = async () => {
-  const m = new Map();
-  for (const r of await rows(`SELECT session_id, json_extract_string(event_data, 'tier') AS tier FROM table(${DB}.agentguard_security_events) WHERE rule_id = 'rp-003' AND session_id LIKE '${TAG}-m-%'`)) m.set(r.session_id, r.tier);
-  return m;
-};
-const done3 = m => [...want3].every(([s, t]) => t === null || m.has(s));
-let got3 = await tiers();
-for (let i = 0; i < 60 && !done3(got3); i++) { await new Promise(r => setTimeout(r, 500)); got3 = await tiers(); }
-await new Promise(r => setTimeout(r, 1500));
-got3 = await tiers();
-const wrong3 = [];
-for (const [session, tier] of want3) {
-  const have = got3.get(session) ?? null;
-  if (have !== tier) wrong3.push(`${session.slice(TAG.length + 3)}: expected ${tier} got ${have}`);
-}
-assert.deepEqual(wrong3, [], 'rp-003 tier per case and agent');
+const n3 = await matrix('rp-003', './cases-rp003.json', 'tier', `length(lists['pattern_escape']) > 0`);
+const n2 = await matrix('rp-002', './cases-rp002.json', 'flow', `length(lists['secret_pattern']) > 0`);
 
 // ---- 4. a saved setting changes the running rule, with no restart (#117) ----
 // An exception takes one command out; switching a tier off silences it. Both are rows written to
@@ -154,5 +164,5 @@ try {
   await inForce(`texts['tier:tamper'] = 'block'`);
 }
 
-console.log(`ok: rp-003 gives the same tier for ${AGENTS.join(', ')} on ${rp003.length} cases; an exception and a tier switch reach the running rule`);
+console.log(`ok: for ${AGENTS.join(', ')} alike, rp-003 gives the same tier on ${n3} cases and rp-002 the same flow on ${n2}; an exception and a tier switch reach the running rule`);
 console.log(`ok: ${compiled} patterns compile; ${cases.length} cases (${out.length} rows) raised the expected rules (${installed.join(', ')})`);

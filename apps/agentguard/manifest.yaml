@@ -232,9 +232,6 @@ resources:
   - file: ddl/076_drop_mv_rule_rp002.sql
     type: system
     name: drop_mv_rule_rp002
-  - file: ddl/077_mv_rule_rp002_v2.sql
-    type: materialized_view
-    name: mv_rule_rp002_v2
   - file: ddl/078_drop_mv_rule_rp003.sql
     type: system
     name: drop_mv_rule_rp003
@@ -283,6 +280,27 @@ resources:
   - file: ddl/095_drop_mv_rule_rp003_v2.sql
     type: system
     name: drop_mv_rule_rp003_v2
+  - file: ddl/096_ag_dlp_scan.sql
+    type: udf
+    name: ag_dlp_scan
+  - file: ddl/097_seed_rule_config_rp002.sql
+    type: system
+    name: seed_rule_config_rp002
+  - file: ddl/098_mv_rule_rp002_v3.sql
+    type: materialized_view
+    name: mv_rule_rp002_v3
+  - file: ddl/099_mv_rule_rp002_msg_v3.sql
+    type: materialized_view
+    name: mv_rule_rp002_msg_v3
+  - file: ddl/100_agentguard_secret_flows.sql
+    type: mutable_stream
+    name: agentguard_secret_flows
+  - file: ddl/101_mv_secret_flows.sql
+    type: materialized_view
+    name: mv_secret_flows
+  - file: ddl/102_drop_mv_rule_rp002_v2.sql
+    type: system
+    name: drop_mv_rule_rp002_v2
 
 dashboards:
   - file: dashboards/main.json

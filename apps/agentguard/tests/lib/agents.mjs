@@ -4,7 +4,8 @@
 //
 // An action is { kind: 'shell', command } | { kind: 'write', path, content } | { kind: 'fetch', url }
 // | { kind: 'read', path } | { kind: 'mcp', tool, input }, with an optional `result` (the text the
-// tool returned). `kind: 'prompt'` with `text` is what the user typed.
+// tool returned). `kind: 'prompt'` with `text` is what the user typed, `kind: 'reply'` what the
+// model answered at the end of a turn.
 export const AGENTS = ['claudecode', 'codex', 'hermes', 'openclaw'];
 
 const patch = (path, content) => `*** Begin Patch\n*** Add File: ${path}\n${content.split('\n').map(l => '+' + l).join('\n')}\n*** End Patch`;
@@ -63,6 +64,15 @@ export function hookRows(agent, session, actions, end = Date.now() - 5000) {
       }[agent]());
       continue;
     }
+    if (a.kind === 'reply') {
+      out.push({
+        claudecode: () => row('llm_output', '', { last_assistant_message: a.text }),
+        codex: () => row('stop', '', { last_assistant_message: a.text }),
+        hermes: () => row('post_llm_call', '', { assistant_response: a.text }),
+        openclaw: () => row('llm_output', '', { assistantTexts: [a.text] }),
+      }[agent]());
+      continue;
+    }
     const [tool, input] = call(agent, a), done = a.result !== undefined;
     if (agent === 'claudecode') {
       out.push(row('before_tool_call', tool, { tool_name: tool, tool_input: input }));
@@ -96,3 +106,17 @@ export function client(env = process.env) {
   const insertHooks = lines => post(`INSERT INTO ${db}.agentguard_hook_events (${COLUMNS.join(', ')}) FORMAT JSONCompactEachRow`, lines.map(l => JSON.stringify(l)).join('\n'));
   return { post, rows, db, insertHooks };
 }
+
+// Made-up secrets of the right shape, put together here so that no file of the repository holds
+// one in a single piece. A case names them as <<GHP>>, <<AKIA>>, ….
+const body = 'q7Rk2Vm9Xc4Tz8Wb3Nf6Hj1Lp5Gd0SyAeUiOa';
+export const FAKE = {
+  GHP: 'gh' + 'p_' + body.slice(0, 36),
+  AKIA: 'AK' + 'IA' + 'Q7RK2VM9XC4TZ8WB',
+  SLACK: 'xo' + 'xb-' + '2048253971-' + body.slice(0, 24),
+  ANT: 'sk-' + 'ant-' + 'api03-' + body + body.slice(0, 20),
+  PW: 'hG7kq2Lm9xTz',
+  PEM: '-----BEGIN ' + 'PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7' + body + '\n-----END ' + 'PRIVATE KEY-----',
+};
+/** The actions of a case with every <<NAME>> replaced by its made-up secret. */
+export const withFakes = actions => JSON.parse(JSON.stringify(actions).replace(/<<([A-Z]+)>>/g, (all, name) => JSON.stringify(FAKE[name] ?? all).slice(1, -1)));

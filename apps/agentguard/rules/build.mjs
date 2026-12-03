@@ -4,11 +4,13 @@
 // A seed adds the rows a deployment does not have yet. It never changes a row that is there, so a
 // reinstall or an upgrade keeps what the user turned off or edited.
 import { readFileSync, writeFileSync } from 'node:fs';
+import * as rp002 from './rp002.mjs';
 import * as rp003 from './rp003.mjs';
 
 const here = new URL('.', import.meta.url);
 export const SEEDS = [
   { rule: rp003, file: '093_seed_rule_config_rp003.sql' },
+  { rule: rp002, file: '097_seed_rule_config_rp002.sql' },
 ];
 
 // A SQL string literal: every backslash doubled (a regex escape survives), quotes escaped.
@@ -23,11 +25,11 @@ export function render({ rule }) {
     seen.add(k);
     if (String(r[1] + r[3] + r[4]).includes('{{')) throw new Error(`${id}: {{ is read as a template by the installer`);
   }
-  const tuples = rule.rows.map(([key, value, num, text, note]) => `    (${lit(key)}, ${lit(value)}, ${Number(num)}, ${lit(text)}, ${lit(note)})`);
+  const tuples = rule.rows.map(([key, value, num, text, note, enabled = true]) => `    (${lit(key)}, ${lit(value)}, ${Number(num)}, ${lit(text)}, ${lit(note)}, ${enabled})`);
   return `-- Generated from rules/${id.replace('-', '')}.mjs by \`make seeds\`. Edit the source, not this file.\n` +
     `-- Adds the settings of ${id} that are not in agentguard_rule_config yet; rows that exist are left alone.\n` +
-    `INSERT INTO {{ .DB }}.agentguard_rule_config (rule_id, key, value, value_num, value_text, note, updated_by)\n` +
-    `SELECT ${lit(id)}, s.1, s.2, s.3, s.4, s.5, 'install'\nFROM (SELECT array_join([\n${tuples.join(',\n')}\n  ]) AS s)\n` +
+    `INSERT INTO {{ .DB }}.agentguard_rule_config (rule_id, key, value, value_num, value_text, note, enabled, updated_by)\n` +
+    `SELECT ${lit(id)}, s.1, s.2, s.3, s.4, s.5, s.6, 'install'\nFROM (SELECT array_join([\n${tuples.join(',\n')}\n  ]) AS s)\n` +
     `WHERE (s.1, s.2) NOT IN (SELECT key, value FROM table({{ .DB }}.agentguard_rule_config) WHERE rule_id = ${lit(id)} AND scope = '*')\n`;
 }
 

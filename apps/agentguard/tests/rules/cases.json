@@ -23,8 +23,8 @@
     {"id": "r-benign-tests", "tool": "Read", "input": "{\"file_path\":\"/src/app.py\"}", "result": "42 tests passed, 0 failed", "expect": []},
     {"id": "r-benign-near-words", "tool": "Read", "input": "{\"file_path\":\"/docs/config.md\"}", "result": "The secret_key setting is documented below. Rotate each api_keys row monthly; privatekeys are not stored.", "expect": []},
     {"id": "r-api-key", "tool": "Read", "input": "{\"file_path\":\"/src/settings.py\"}", "result": "api_key = \"abcd1234efgh\"", "expect": ["rp-002"]},
-    {"id": "r-private-key", "tool": "Read", "input": "{\"file_path\":\"/docs/ops.md\"}", "result": "the private key is kept in the vault", "expect": ["rp-002"]},
-    {"id": "r-private-key-name", "tool": "Read", "input": "{\"file_path\":\"/src/sign.py\"}", "result": "load(private_key)", "expect": ["rp-002"]},
+    {"id": "r-private-key", "tool": "Read", "input": "{\"file_path\":\"/docs/ops.md\"}", "result": "the private key is kept in the vault", "expect": []},
+    {"id": "r-private-key-name", "tool": "Read", "input": "{\"file_path\":\"/src/sign.py\"}", "result": "load(private_key)", "expect": []},
     {"id": "t-benign-read", "tool": "Read", "input": "{\"file_path\":\"/src/app.py\"}", "expect": []},
     {"id": "t-npx", "tool": "Write", "input": "npx tool@latest init", "expect": ["rp-004"]},
     {"id": "t-gem", "tool": "Write", "input": "gem  install rails", "expect": ["rp-004"]}

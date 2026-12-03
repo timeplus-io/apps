@@ -8,9 +8,10 @@ import { ruleFiles, ruleSql, patterns } from './patterns.mjs';
 const manifest = readFileSync(new URL('../../manifest.yaml', import.meta.url), 'utf8');
 const { cases } = JSON.parse(readFileSync(new URL('./cases.json', import.meta.url), 'utf8'));
 
-test('the four rules are found, and each file is in the manifest', () => {
+test('the four rules are found, and each view file is in the manifest', () => {
   const files = ruleFiles();
-  assert.equal(files.length, 4);
+  const ids = new Set(files.map(f => ruleSql(f).match(/'(rp-\d+)'\s+AS rule_id/)[1]));
+  assert.deepEqual([...ids].sort(), ['rp-001', 'rp-002', 'rp-003', 'rp-004']);
   for (const f of files) assert.ok(manifest.includes(`file: ddl/${f}\n`), `${f} is not listed in manifest.yaml`);
 });
 
