@@ -67,7 +67,6 @@ FROM (SELECT array_join([
     ('local_target', '(?i)(^|[\\s/@])(localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1\\]|host\\.docker\\.internal)([:/\\s]|$)', 0, '', 'Targets that stay on this machine', true),
     ('severity', 'seen', 1, 'info', 'A tool returned it, or it is in a message: the model provider has it', true),
     ('severity', 'handled', 1, 'warning', 'The agent typed it into a tool call or wrote it to a file', true),
-    ('severity', 'leaves', 1, 'critical', 'Sent out: upload, commit, public post, URL', true),
-    ('response', 'leaves', 1, 'block', 'What to do when a secret is about to leave the machine', true)
+    ('severity', 'leaves', 1, 'critical', 'Sent out: upload, commit, public post, URL', true)
   ]) AS s)
 WHERE (s.1, s.2) NOT IN (SELECT key, value FROM table({{ .DB }}.agentguard_rule_config) WHERE rule_id = 'rp-002' AND scope = '*')

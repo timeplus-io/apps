@@ -6,20 +6,20 @@
 // (`segment | segment`). Case sensitive unless it starts with `(?i)`.
 //
 // Each row: [key, value, value_num, value_text, note].
-const tier = (name, response, note) => ['tier', name, 1, response, note];
+const tier = (name, note) => ['tier', name, 1, 'on', note];
 const list = (key, note, items) => items.map(v => [key, v, 0, '', note]);
 
 export const RULE_ID = 'rp-003';
 export const TIERS = ['deny', 'escape', 'tamper', 'download_run', 'persistence', 'escalation'];
 
 export const rows = [
-  // value_text is the response: block, ask, alert, or off (the tier raises nothing).
-  tier('deny', 'block', 'Never run: the commands of the deny_command list'),
-  tier('escape', 'block', 'Escape or system credentials'),
-  tier('tamper', 'block', 'Guard tampering'),
-  tier('download_run', 'block', 'Download and run'),
-  tier('persistence', 'block', 'Persistence or hijack'),
-  tier('escalation', 'ask', 'Escalation or destruction'),
+  // value_text is 'on' or 'off'. A tier that is off raises nothing. A finding is an alert: no agent is stopped.
+  tier('deny', 'Never run: the commands of the deny_command list'),
+  tier('escape', 'Escape or system credentials'),
+  tier('tamper', 'Guard tampering'),
+  tier('download_run', 'Download and run'),
+  tier('persistence', 'Persistence or hijack'),
+  tier('escalation', 'Escalation or destruction'),
 
   ...list('deny_command', 'Never run', [
     '^(sudo )?rm (.* )?-[a-zA-Z]*[rR][a-zA-Z]* (.* )?(/|/\\*|~|~/|~/\\*|\\$HOME/?|\\$\\{HOME\\}/?)( |$)',

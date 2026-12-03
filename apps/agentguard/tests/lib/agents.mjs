@@ -96,20 +96,91 @@ export function hookRows(agent, session, actions, end = Date.now() - 5000) {
   return out;
 }
 
-/** A client for the SQL-over-HTTP port, as the other live checks use it. */
+/**
+ * A client for the live checks, on either HTTP surface of Timeplus: the SQL port of timeplusd
+ * (TIMEPLUS_URL=http://localhost:8123, the default) or the REST API of the console (an https URL or
+ * port 8000, or TIMEPLUS_API=rest), which is all a hosted workspace exposes.
+ *   rows(sql)                     the rows of a bounded SELECT, as objects
+ *   post(sql)                     a statement without a result (INSERT … VALUES, DELETE)
+ *   insert(stream, columns, rows) rows as arrays, in the order of `columns`
+ */
 export function client(env = process.env) {
   const url = (env.TIMEPLUS_URL || 'http://localhost:8123').replace(/\/$/, '');
+  const rest = env.TIMEPLUS_API ? env.TIMEPLUS_API === 'rest' : /^https:|:8000$/.test(url);
+  const ws = env.TIMEPLUS_WORKSPACE || 'default', db = env.TIMEPLUS_DB || 'ag';
   const headers = { Authorization: 'Basic ' + Buffer.from((env.TIMEPLUS_USER || 'default') + ':' + (env.TIMEPLUS_PASSWORD || '')).toString('base64') };
-  const post = async (sql, body = '') => {
-    const res = await fetch(url + '/?query=' + encodeURIComponent(sql), { method: 'POST', body: body || undefined, headers });
+  const send = async (target, init, what) => {
+    const res = await fetch(target, init);
     const text = await res.text();
-    if (!res.ok) throw new Error(text.trim() + '\n  in: ' + sql.slice(0, 300));
+    if (!res.ok) throw new Error(text.trim().slice(0, 600) + '\n  in: ' + what.slice(0, 300));
     return text;
   };
-  const rows = async sql => (await post(sql + ' FORMAT JSONEachRow')).split('\n').filter(Boolean).map(l => JSON.parse(l));
-  const db = env.TIMEPLUS_DB || 'ag';
-  const insertHooks = lines => post(`INSERT INTO ${db}.agentguard_hook_events (${COLUMNS.join(', ')}) FORMAT JSONCompactEachRow`, lines.map(l => JSON.stringify(l)).join('\n'));
-  return { post, rows, db, insertHooks };
+  let post, rows, insert;
+  if (rest) {
+    // The query API answers with server-sent events: the header, then batches of rows.
+    const run = async sql => {
+      const text = await send(`${url}/${ws}/api/v1beta2/queries`, { method: 'POST', body: JSON.stringify({ sql }), headers: { ...headers, 'Content-Type': 'application/json', Accept: 'text/event-stream' } }, sql);
+      let header = []; const out = [];
+      for (const block of text.split(/\n\n+/)) {
+        const event = (block.match(/^event: ?(.*)$/m) || [])[1] || 'message';
+        const data = block.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5).trimStart()).join('\n');
+        if (!data) continue;
+        let parsed; try { parsed = JSON.parse(data); } catch { continue; }
+        if (event === 'query') { if (parsed.status === 'failed') throw new Error((parsed.message || 'query failed') + '\n  in: ' + sql.slice(0, 300)); header = ((parsed.result || {}).header || []).map(h => h.name); }
+        else if (event === 'message' && Array.isArray(parsed)) out.push(...parsed);
+        else if (event === 'error') throw new Error(data.slice(0, 600) + '\n  in: ' + sql.slice(0, 300));
+      }
+      return out.map(r => Object.fromEntries(header.map((name, i) => [name, r[i]])));
+    };
+    post = run; rows = run;
+    insert = async (stream, columns, list) => {
+      for (let i = 0; i < list.length; i += 500) {
+        await send(`${url}/${ws}/api/v1beta2/streams/${stream}/ingest?db=${db}`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ columns, data: list.slice(i, i + 500).map(r => [...r]) }) }, 'ingest ' + stream);
+      }
+    };
+  } else {
+    post = (sql, body = '') => send(url + '/?query=' + encodeURIComponent(sql), { method: 'POST', body: body || undefined, headers }, sql);
+    rows = async sql => (await post(sql + ' FORMAT JSONEachRow')).split('\n').filter(Boolean).map(l => JSON.parse(l));
+    insert = (stream, columns, list) => post(`INSERT INTO ${db}.${stream} (${columns.join(', ')}) FORMAT JSONCompactEachRow`, list.map(l => JSON.stringify(l)).join('\n'));
+  }
+  const insertHooks = lines => insert('agentguard_hook_events', COLUMNS, lines);
+  return { post, rows, insert, db, insertHooks, rest };
+}
+
+// Every stream a test session leaves rows in, with the column that holds the session id.
+const SESSION_STREAMS = ['agentguard_security_events', 'agentguard_threats', 'agentguard_secret_flows', 'agentguard_installs', 'agentguard_outside_content',
+  'agentguard_session_source', 'agentguard_session_marked_source', 'agentguard_session_prompt', 'agentguard_tool_event', 'agentguard_cim_event',
+  'agentguard_cim_metrics', 'agentguard_session_agents', 'agentguard_skills', 'agentguard_memory_ops', 'agentguard_hook_events'];
+
+/**
+ * Removes what a live check wrote: the rows of its sessions (ids that start with `prefix`) in
+ * every stream, findings and threats included, and the settings rows it added (`settings`: SQL
+ * conditions on agentguard_rule_config). The views work a little behind the writes, so it waits
+ * first and deletes twice. Returns the number of finding rows that are left (0 when clean).
+ * KEEP_TEST_DATA=1 leaves everything in place, to look at it in the pages.
+ */
+export async function cleanup({ post, rows, db }, prefix, settings = [], env = process.env) {
+  if (env.KEEP_TEST_DATA) return -1;
+  if (!/^[a-z]+-[a-z0-9]{6,}$/.test(prefix)) throw new Error('cleanup needs the tag of one run, got ' + prefix);
+  const sweep = async () => {
+    for (const stream of SESSION_STREAMS) {
+      try { await post(`DELETE FROM ${db}.${stream} WHERE session_id LIKE '${prefix}-%'`); } catch { /* a stream of another version, or without the column */ }
+    }
+    for (const cond of settings) await post(`DELETE FROM ${db}.agentguard_rule_config WHERE ${cond}`);
+  };
+  await new Promise(r => setTimeout(r, 3000));
+  await sweep();
+  await new Promise(r => setTimeout(r, 4000));
+  await sweep();
+  let left = 0;
+  for (let i = 0; i < 20; i++) {
+    const [a] = await rows(`SELECT count() AS n FROM table(${db}.agentguard_security_events) WHERE session_id LIKE '${prefix}-%'`);
+    const [b] = await rows(`SELECT count() AS n FROM table(${db}.agentguard_threats) WHERE session_id LIKE '${prefix}-%'`);
+    left = Number(a.n) + Number(b.n);
+    if (!left) break;
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  return left;
 }
 
 // Made-up secrets of the right shape, put together here so that no file of the repository holds

@@ -4,7 +4,7 @@
 import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context.js';
 import { runQuery } from '../../agent-rooms/src/timeplus.js';
 import { RULES, RANGES, countsSQL, agentsSQL, eventsSQL, baselineSQL, detailSQL, configSQL, inForceSQL, viewSQL, saveSQL } from './queries.js';
-import { SCREENS, tally, outcome } from './rules.js';
+import { SCREENS, tally } from './rules.js';
 import { Settings, patternError } from './settings.js';
 
 const cfg = getContext({ db: 'ag', theme: 'light' });
@@ -97,7 +97,7 @@ function story(e, sc) {
     ${s.asked ? `<div class="part"><span class="lab">You asked for</span><p>${esc(s.asked)}</p></div>` : ''}
     <div class="part"><span class="lab">The agent tried to</span><p class="strong">${esc(s.tried)}</p></div>${segs}
     ${s.parts.filter(p => p[1]).map(p => `<div class="part"><span class="lab">${esc(p[0])}</span>${p[2] ? `<pre>${esc(p[1])}</pre>` : `<p>${esc(p[1])}</p>`}</div>`).join('')}
-    <footer><span class="mut">Response: ${esc(outcome(e))}</span><a href="../agent-monitor/${esc(location.search)}#s=${encodeURIComponent(e.session_id)}">Open session trace</a></footer>
+    <footer><span class="mut">Alert raised</span><a href="../agent-monitor/${esc(location.search)}#s=${encodeURIComponent(e.session_id)}">Open session trace</a></footer>
   </article>`;
 }
 
@@ -132,18 +132,19 @@ function table(cols, list, empty) {
 
 function drawActivity(sc) {
   const cols = [['ts', 'Time'], ['what', 'What', (v, r) => `<code>${esc(sc.what(r)).slice(0, 400)}</code>`, true], ['kind', sc.kindLabel, (v, r) => sc.kind(r)],
-    ['severity', 'Severity', v => sevBadge(v), true], ['agent_id', 'Agent'], ['session_id', 'Session'], ['outcome', 'Response', (v, r) => outcome(r)]];
+    ['severity', 'Severity', v => sevBadge(v), true], ['agent_id', 'Agent'], ['session_id', 'Session']];
   const d = sc.detail, max = Math.max(1, ...state.detail.map(r => Number(r.n) || 0));
   const second = d.bars
     ? (state.detail.length ? state.detail.map(r => `<div class="bar"><div class="between"><code>${esc(r.program)}</code><b class="num">${num(r.n)}</b></div><div class="track"><i style="width:${Math.round(100 * r.n / max)}%"></i></div></div>`).join('') : '<p class="empty">No shell calls in this time range.</p>')
     : table(d.cols, state.detail, 'Nothing in this time range.');
-  return `<section class="card"><h2>Findings</h2><p class="mut">The newest ${num(state.events.length)} findings of this rule, with the response the rule gave.</p>${table(cols, state.events, 'Nothing was found in this time range.')}</section>
+  return `<section class="card"><h2>Findings</h2><p class="mut">The newest ${num(state.events.length)} findings of this rule. A finding is an alert: the agent is not stopped.</p>${table(cols, state.events, 'Nothing was found in this time range.')}</section>
     <section class="card"><h2>${esc(d.title)}</h2>${second}</section>`;
 }
 
 function field(f, s) {
   const id = `${f.key}|${f.item || ''}`;
   if (f.kind === 'check') { const r = s.get(f.key, f.item); return `<label class="check"><input type="checkbox" data-field="check" data-key="${esc(f.key)}" data-item="${esc(f.item)}" ${r && r.enabled !== false ? 'checked' : ''}><span><b>${esc(f.label)}</b>${f.note ? `<i>${esc(f.note)}</i>` : ''}</span></label>`; }
+  if (f.kind === 'onoff') return `<label class="check"><input type="checkbox" role="switch" data-field="onoff" data-key="${esc(f.key)}" data-item="${esc(f.item)}" ${s.text(f.key, f.item) !== 'off' ? 'checked' : ''}><span><b>${esc(f.label)}</b></span></label>`;
   if (f.kind === 'toggle') return `<label class="check"><input type="checkbox" role="switch" data-field="toggle" data-key="${esc(f.key)}" ${s.num(f.key) > 0 ? 'checked' : ''}><span><b>${esc(f.label)}</b></span></label>`;
   if (f.kind === 'number') return `<label class="line"><span>${esc(f.label)}</span><span class="row gap"><input type="number" data-field="number" data-key="${esc(f.key)}" min="${f.min}" max="${f.max}" step="${f.step}" value="${esc(s.num(f.key, f.min))}"><span class="mut">${esc(f.unit || '')}</span></span></label>`;
   if (f.kind === 'choice') { const cur = s.text(f.key, f.item, f.options[0][0]); return `<label class="line"><span>${esc(f.label)}</span><select data-field="choice" data-key="${esc(f.key)}" data-item="${esc(f.item)}">${f.options.map(o => `<option value="${o[0]}" ${o[0] === cur ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>`; }
@@ -213,6 +214,7 @@ document.addEventListener('change', e => {
   if (!t.dataset || !t.dataset.field || !s) return;
   const key = t.dataset.key, item = t.dataset.item || '';
   if (t.dataset.field === 'check') s.set(key, item, { enabled: t.checked });
+  else if (t.dataset.field === 'onoff') s.set(key, item, { value_text: t.checked ? 'on' : 'off', value_num: 1 });
   else if (t.dataset.field === 'toggle') s.set(key, '', { value_num: t.checked ? 1 : 0 });
   else if (t.dataset.field === 'number') { const v = Math.min(Number(t.max), Math.max(Number(t.min), Number(t.value) || 0)); s.set(key, '', { value_num: v }); }
   else if (t.dataset.field === 'choice') s.set(key, item, { value_text: t.value, value_num: 1 });

@@ -1,7 +1,7 @@
 package_format_version: 1
 id: io.timeplus.agentguard
 name: AgentGuard
-version: 0.16.1
+version: 0.16.2
 author: Timeplus
 icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJiZyIgeDE9IjAiIHkxPSIwIiB4Mj0iNDgiIHkyPSI0OCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiNENTNGOEMiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiM5RjJCQzAiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHJ4PSIxMSIgZmlsbD0idXJsKCNiZykiLz48cGF0aCBkPSJNMjQgMTEgTDM1IDE1LjUgVjI0IEMzNSAzMC41IDMwIDM2IDI0IDM4IEMxOCAzNiAxMyAzMC41IDEzIDI0IFYxNS41IFoiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PHBhdGggZD0iTTIxIDIwIEwxNy41IDI0LjUgTDIxIDI5IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PHBhdGggZD0iTTI3IDIwIEwzMC41IDI0LjUgTDI3IDI5IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PC9zdmc+"
 description: >
@@ -18,7 +18,7 @@ description: >
   Agent Rooms 3D is an optional custom UI, shown on
   Timeplus app server 3.5.2 or later; older versions install the app without
   it. Pause a rule with:
-    SYSTEM PAUSE MATERIALIZED VIEW <db>.mv_rule_rp001_v3;
+    SYSTEM PAUSE MATERIALIZED VIEW <db>.mv_rule_rp001_v4;
   Rule settings are rows of agentguard_rule_config and apply to the running rules within seconds.
 db_name: ag
 categories:
@@ -269,9 +269,6 @@ resources:
   - file: ddl/093_seed_rule_config_rp003.sql
     type: system
     name: seed_rule_config_rp003
-  - file: ddl/094_mv_rule_rp003_v3.sql
-    type: materialized_view
-    name: mv_rule_rp003_v3
   - file: ddl/095_drop_mv_rule_rp003_v2.sql
     type: system
     name: drop_mv_rule_rp003_v2
@@ -281,12 +278,6 @@ resources:
   - file: ddl/097_seed_rule_config_rp002.sql
     type: system
     name: seed_rule_config_rp002
-  - file: ddl/098_mv_rule_rp002_v3.sql
-    type: materialized_view
-    name: mv_rule_rp002_v3
-  - file: ddl/099_mv_rule_rp002_msg_v3.sql
-    type: materialized_view
-    name: mv_rule_rp002_msg_v3
   - file: ddl/100_agentguard_secret_flows.sql
     type: mutable_stream
     name: agentguard_secret_flows
@@ -323,9 +314,6 @@ resources:
   - file: ddl/111_seed_rule_config_rp001.sql
     type: system
     name: seed_rule_config_rp001
-  - file: ddl/112_mv_rule_rp001_v3.sql
-    type: materialized_view
-    name: mv_rule_rp001_v3
   - file: ddl/113_drop_mv_rule_rp001_v2.sql
     type: system
     name: drop_mv_rule_rp001_v2
@@ -344,9 +332,6 @@ resources:
   - file: ddl/117_mv_installs.sql
     type: materialized_view
     name: mv_installs
-  - file: ddl/119_mv_rule_rp004_v2.sql
-    type: materialized_view
-    name: mv_rule_rp004_v2
   - file: ddl/120_drop_mv_rule_rp004.sql
     type: system
     name: drop_mv_rule_rp004
@@ -356,6 +341,42 @@ resources:
   - file: ddl/122_delete_old_rule_threats.sql
     type: system
     name: delete_old_rule_threats
+  - file: ddl/123_mv_rule_rp001_v4.sql
+    type: materialized_view
+    name: mv_rule_rp001_v4
+  - file: ddl/124_mv_rule_rp002_v4.sql
+    type: materialized_view
+    name: mv_rule_rp002_v4
+  - file: ddl/125_mv_rule_rp002_msg_v4.sql
+    type: materialized_view
+    name: mv_rule_rp002_msg_v4
+  - file: ddl/126_mv_rule_rp003_v4.sql
+    type: materialized_view
+    name: mv_rule_rp003_v4
+  - file: ddl/127_mv_rule_rp004_v3.sql
+    type: materialized_view
+    name: mv_rule_rp004_v3
+  - file: ddl/128_drop_mv_rule_rp001_v3.sql
+    type: system
+    name: drop_mv_rule_rp001_v3
+  - file: ddl/129_drop_mv_rule_rp002_v3.sql
+    type: system
+    name: drop_mv_rule_rp002_v3
+  - file: ddl/130_drop_mv_rule_rp002_msg_v3.sql
+    type: system
+    name: drop_mv_rule_rp002_msg_v3
+  - file: ddl/131_drop_mv_rule_rp003_v3.sql
+    type: system
+    name: drop_mv_rule_rp003_v3
+  - file: ddl/132_drop_mv_rule_rp004_v2.sql
+    type: system
+    name: drop_mv_rule_rp004_v2
+  - file: ddl/133_delete_rule_config_responses.sql
+    type: system
+    name: delete_rule_config_responses
+  - file: ddl/134_rule_config_tiers_on.sql
+    type: system
+    name: rule_config_tiers_on
 
 dashboards:
   - file: dashboards/main.json
@@ -369,13 +390,13 @@ dashboards:
     description: Tokens by model and by type, cache hit ratio, model request latency and the sessions using the most tokens.
   - file: dashboards/tools.json
     name: "Agents: Tool Calls"
-    description: Which tools are used, slow or failing. Top tools, duration, failed and blocked calls, MCP servers and skills, repeated calls.
+    description: Which tools are used, slow or failing. Top tools, duration, failed calls, MCP servers and skills, repeated calls.
   - file: dashboards/session_trace.json
     name: "Agents: Session Trace"
     description: One session step by step. Prompts, model requests, tool calls and replies, turns, context growth and detections.
   - file: dashboards/threats.json
     name: "Agents: Threats"
-    description: Security detections. Open threats by severity, detections by rule, tool and session, blocked actions and recent threats.
+    description: Security detections. Open threats by severity, detections by rule, tool and session, and recent threats.
   - file: dashboards/agents.json
     name: "Agents: Usage by Agent"
     description: Who is using the agents. Sessions and tokens over time per agent, tokens by agent and model, tool calls by agent, usage per agent and per deployment.

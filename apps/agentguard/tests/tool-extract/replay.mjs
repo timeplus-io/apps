@@ -10,13 +10,16 @@
 //   TIMEPLUS_URL=http://localhost:8123 TIMEPLUS_USER=... TIMEPLUS_PASSWORD=... make test-tool-extract
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { AGENTS, hookRows, client } from '../lib/agents.mjs';
+import { AGENTS, hookRows, client, cleanup } from '../lib/agents.mjs';
 
-const { post, rows, db, insertHooks } = client();
+const api = client();
+const { post, rows, db, insertHooks } = api;
 const TAG = 'toolx-' + Date.now().toString(36);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const lit = s => "'" + s.replaceAll('\\', '\\\\').replaceAll("'", "\\'") + "'";
 
+let failure;
+try {
 // ---- 1. golden commands through the installed function ----
 const { commands } = JSON.parse(readFileSync(new URL('./golden.json', import.meta.url), 'utf8'));
 for (const g of commands) {
@@ -69,3 +72,6 @@ for (let i = 0; i < 40; i++) {
 assert.deepEqual(cur, { list: ['one'], n: 7, t: 'ask' }, 'the settings in force');
 
 console.log(`ok: ${commands.length} golden commands on the server; ${AGENTS.join(', ')} give the same tool rows; settings roll up`);
+} catch (e) { failure = e; }
+await cleanup(api, TAG, [`rule_id = 'test' AND key LIKE 'test_${TAG.replaceAll('-', '_')}%'`]);
+if (failure) throw failure;

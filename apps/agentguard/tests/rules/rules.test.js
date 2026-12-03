@@ -60,7 +60,7 @@ test('rp-003: every tier and every setting list has a case, benign cases beside 
     if (!/^(pattern_|deny_command|allow_command)/.test(key)) continue;
     assert.doesNotThrow(() => new RegExp(value.replace(/^\(\?i\)/, '')), `${key}: ${value}`);
   }
-  assert.deepEqual(rows.filter(r => r[0] === 'tier').map(r => r[1]).sort(), [...TIERS].sort(), 'a response for every tier');
+  assert.deepEqual(rows.filter(r => r[0] === 'tier').map(r => r[1]).sort(), [...TIERS].sort(), 'a switch for every tier');
 });
 
 test('the seed of each rule is what its source gives (make seeds)', async () => {
@@ -76,5 +76,16 @@ test('the cleanup of old findings names only rules that no longer write (0.16.1)
     const names = [...sql.split('IN (')[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
     assert.equal(names.length, 4);
     for (const n of names) assert.ok(!current.has(n), `${n} is a current rule: its findings would be deleted at every upgrade`);
+  }
+});
+
+test('no rule and no setting names a response: the app raises alerts and stops no agent', async () => {
+  for (const f of ruleFiles()) assert.equal(/"response"|'block'|'ask'/.test(ruleSql(f)), false, `${f} writes a response`);
+  for (const id of ['rp001', 'rp002', 'rp003', 'rp004']) {
+    const { rows } = await import(`../../rules/${id}.mjs`);
+    for (const r of rows) {
+      assert.ok(!/response/.test(r[0]), `${id}: setting ${r[0]}`);
+      assert.ok(!['block', 'ask'].includes(r[3]), `${id}: ${r[0]} ${r[1]} is ${r[3]}`);
+    }
   }
 });

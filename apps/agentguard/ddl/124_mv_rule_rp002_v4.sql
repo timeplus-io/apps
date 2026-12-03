@@ -16,11 +16,11 @@
 --
 -- The query is fixed; its lists are rows of agentguard_rule_config (rule_id 'rp-002'): pack,
 -- secret_pattern, allow_value, canary_value, sensitive_path, sensitive_path_ignore,
--- egress_command, local_target, min_entropy, severity:<flow>, response:leaves.
+-- egress_command, local_target, min_entropy, severity:<flow>.
 -- `event_data` is the finding and never holds a secret: each value is given by its type, the
 -- first 8 hex digits of its SHA-256 (`fp`) and a masked form.
 -- Not in this version: a secret written to a file that a later `git push` sends.
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp002_v3
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp002_v4
 INTO {{ .DB }}.agentguard_security_events AS
 SELECT
   event_time AS detected_at,
@@ -34,7 +34,6 @@ SELECT
          if(length(findings) > 0, concat(json_extract_string(findings[1], 'type'), if(length(findings) > 1, concat(' and ', to_string(length(findings) - 1), ' more'), '')),
             concat('credential file ', path[1]))) AS message,
   concat('{"flow":', to_json_string(flow),
-         ',"response":', to_json_string(if(flow = 'leaves', if(texts['response:leaves'] != '', texts['response:leaves'], 'block'), 'alert')),
          ',"findings":[', array_string_concat(findings, ','), ']',
          ',"path":', to_json_string(path[1]), ',"path_setting":', to_json_string(path[2]),
          ',"path_action":', to_json_string(if(path[1] = '', '', if(has(write_paths, path[1]), 'write', 'read'))),

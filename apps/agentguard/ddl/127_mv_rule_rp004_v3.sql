@@ -15,10 +15,10 @@
 --
 -- The query is fixed; its lists are rows of agentguard_rule_config (rule_id 'rp-004'):
 -- trusted_registry, allow_package, deny_package, reputation_check, popular_package (applied by
--- mv_installs), escalate_after_outside_content, watch_window_minutes, install_method_response.
+-- mv_installs), escalate_after_outside_content, watch_window_minutes.
 -- Not in this version: package age and download counts, and new dependencies added by editing a
 -- manifest (package.json, requirements.txt).
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp004_v2
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp004_v3
 INTO {{ .DB }}.agentguard_security_events AS
 SELECT
   event_time AS detected_at,
@@ -35,9 +35,6 @@ SELECT
                   reasons[1] = 'mcp_or_plugin', 'New MCP server, plugin or extension', 'Lockfile entry outside the registries'),
          ': ', ecosystem, ' ', substring(package, 1, 200)) AS message,
   concat('{"reasons":', to_json_string(reasons),
-         ',"response":', to_json_string(multi_if(has_any(reasons, ['denied', 'malicious', 'lookalike', 'after_outside_content']), 'block',
-              has(reasons, 'script'), if(texts['install_method_response:curl_pipe_sh'] != '', texts['install_method_response:curl_pipe_sh'], 'block'),
-              'alert')),
          ',"ecosystem":', to_json_string(ecosystem), ',"package":', to_json_string(substring(package, 1, 300)), ',"version":', to_json_string(version),
          ',"method":', to_json_string(method), ',"source_kind":', to_json_string(source_kind), ',"source":', to_json_string(substring(source, 1, 300)),
          ',"global":', if(is_global, 'true', 'false'), ',"sudo":', if(is_sudo, 'true', 'false'), ',"lookalike":', to_json_string(lookalike),

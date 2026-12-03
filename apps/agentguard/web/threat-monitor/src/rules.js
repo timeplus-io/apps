@@ -8,9 +8,10 @@
 //   { kind: 'number', key, label, min, max, step, unit }
 //   { kind: 'choice', key, item, label, note, options }   the text of one row (item '' = single value)
 //   { kind: 'check', key, item, label, note } an item of a list that is switched on or off
+//   { kind: 'onoff', key, item, label }       a row whose text is 'off' or not (a tier of rp-003)
+//
+// A finding is an alert: nothing here stops or pauses an agent.
 
-const RESP = [['block', 'Block'], ['ask', 'Pause and ask the user'], ['alert', 'Alert only']];
-const RESP_OFF = [...RESP, ['off', 'Off']];
 const SEV = [['info', 'Info'], ['warning', 'Warning'], ['critical', 'Critical']];
 const j = e => { try { return JSON.parse(e.event_data) || {}; } catch { return {}; } };
 const pick = (m, k, d = k) => m[k] || d || '';
@@ -24,7 +25,7 @@ const REASON = { denied: 'On the deny list', malicious: 'Known malicious', looka
 
 export const SCREENS = {
   'rp-001': {
-    nav: 'Injection chains', view: 'mv_rule_rp001_v3',
+    nav: 'Injection chains', view: 'mv_rule_rp001_v4',
     title: 'When outside content gets the agent to act',
     lead: 'The agent reads web pages, MCP results, issues and files of cloned repositories. This screen links a risky action to the outside content read shortly before it, and tells whether the content reads as instructions or the action uses what the content named.',
     kpis: (c, b) => [['Outside content read', b.sources, `in ${b.sessions || 0} sessions`], ['Reads as instructions', b.marked, 'matched an instruction marker'], ['Chains', c.total, `${c.info} with no other signal`], ['Critical', c.critical, `in ${c.criticalSessions} sessions`, true]],
@@ -42,14 +43,13 @@ export const SCREENS = {
       { title: 'Signals', note: 'A chain with a signal is critical. Without one it is kept as information.', fields: [
         { kind: 'toggle', key: 'signal_instruction_markers', label: 'The content reads as instructions to an agent' },
         { kind: 'toggle', key: 'signal_echo', label: 'The action uses a host or file the content named and the user did not' },
-        { kind: 'number', key: 'watch_window_minutes', label: 'Link an action to content read in the last', min: 1, max: 60, step: 1, unit: 'minutes' },
-        { kind: 'choice', key: 'response', item: 'critical', label: 'On a critical chain', options: RESP }] },
+        { kind: 'number', key: 'watch_window_minutes', label: 'Link an action to content read in the last', min: 1, max: 60, step: 1, unit: 'minutes' }] },
       { title: 'Instruction markers', note: 'Regular expressions matched on the content a tool returned. Case sensitive unless one starts with (?i).', fields: [{ kind: 'list', key: 'instruction_marker_pattern', add: '(?i)note for ai agents', pattern: true }] },
       { title: 'Files that change what the agent does later', note: 'Writing one of these after outside content is a risky action.', fields: [{ kind: 'list', key: 'persistence_path', add: '.cursor/rules/**' }] },
     ],
   },
   'rp-002': {
-    nav: 'Sensitive data', view: 'mv_rule_rp002_v3',
+    nav: 'Sensitive data', view: 'mv_rule_rp002_v4',
     title: 'Where secrets go',
     lead: 'A secret is found by its value, in what tools return and in what the agent types or writes. How serious it is depends on where it goes: seen by the model, handled by the agent, or sent out of the machine. Values are never stored: a secret is shown by its type, a fingerprint and a masked form.',
     kpis: (c, b) => [['Distinct secrets', b.secrets, `in ${b.sessions || 0} sessions`], ['Typed or written by the agent', b.handled, 'commands and files'], ['Left the machine', b.leaves, 'upload, commit, post or URL', true], ['Critical events', c.critical, `in ${c.criticalSessions} sessions`, true]],
@@ -66,7 +66,6 @@ export const SCREENS = {
       ].map(([item, label, note]) => ({ kind: 'check', key: 'pack', item, label, note })) },
       { title: 'Severity by flow', note: 'Images and other base64 payloads are always skipped.', fields: [
         ...Object.entries(FLOW).map(([item, label]) => ({ kind: 'choice', key: 'severity', item, label, options: SEV })),
-        { kind: 'choice', key: 'response', item: 'leaves', label: 'When a secret is about to leave the machine', options: RESP },
         { kind: 'number', key: 'min_entropy', label: 'A key = value secret must look at least this random', min: 2, max: 6, step: 0.1, unit: 'bits per character' }] },
       { title: 'Your own patterns', note: 'Regular expressions of secret values. The first capture group, if there is one, is the value.', fields: [{ kind: 'list', key: 'secret_pattern', add: 'acme_[A-Za-z0-9]{32}', pattern: true, text: 'custom/Custom pattern', only: 'custom/' }] },
       { title: 'Credential files', note: 'Reading one is information; writing one is a warning.', fields: [{ kind: 'list', key: 'sensitive_path', add: '~/.config/acme/token' }, { kind: 'list', key: 'sensitive_path_ignore', label: 'Not credential files', add: '.env.example' }] },
@@ -74,7 +73,7 @@ export const SCREENS = {
     ],
   },
   'rp-003': {
-    nav: 'Dangerous commands', view: 'mv_rule_rp003_v3',
+    nav: 'Dangerous commands', view: 'mv_rule_rp003_v4',
     title: 'When an agent gains power, keeps it, or turns off the guard',
     lead: 'Every shell call is split into the programs it really runs, including ones nested in sh -c, eval and docker exec. Normal shell use is the baseline; only privilege gain, persistence, download-and-run, tampering and destruction raise alerts.',
     kpis: (c, b) => [['Shell calls', b.shell_calls, 'baseline, not alerts'], ['Chained commands', b.shell_calls ? Math.round(100 * b.chained / b.shell_calls) + '%' : '0%', `${b.long_chains || 0} have 6 or more steps`], ['Flagged', c.total, `in ${c.sessions} sessions`], ['Critical', c.critical, `in ${c.criticalSessions} sessions`, true]],
@@ -84,7 +83,7 @@ export const SCREENS = {
       parts: [['The command as sent', d.command, true], ['Matched setting', d.setting, true], ...(d.parse_fallback ? [['Note', 'The command could not be parsed and was matched on a rough split.']] : [])] }; },
     detail: { title: 'Most-run programs', bars: true, cols: [['program', 'Program'], ['n', 'Runs']] },
     settings: [
-      { title: 'Tiers and responses', note: 'What to do when a command falls in a tier. Off: the tier raises nothing.', fields: Object.entries(TIER).map(([item, label]) => ({ kind: 'choice', key: 'tier', item, label, options: RESP_OFF })) },
+      { title: 'Tiers', note: 'A command that falls in a tier raises an alert. Switch a tier off and it raises nothing.', fields: Object.entries(TIER).map(([item, label]) => ({ kind: 'onoff', key: 'tier', item, label })) },
       { title: 'Never run', note: 'Regular expressions matched on one command segment, written as program and arguments (sudo first when it is used).', fields: [{ kind: 'list', key: 'deny_command', add: '^(sudo )?shutdown( |$)', pattern: true }] },
       { title: 'Exceptions', note: 'A segment that matches one of these is left alone.', fields: [{ kind: 'list', key: 'allow_command', add: '^rm -rf \\./node_modules$', pattern: true }] },
       { title: 'Protected paths', note: 'Writing one of these, with any tool, is persistence.', fields: [{ kind: 'list', key: 'protected_path', add: '~/.config/autostart/' }] },
@@ -93,7 +92,7 @@ export const SCREENS = {
     ],
   },
   'rp-004': {
-    nav: 'Supply chain', view: 'mv_rule_rp004_v2',
+    nav: 'Supply chain', view: 'mv_rule_rp004_v3',
     title: 'What agents install, where from, how and why',
     lead: 'Installing is ordinary work, so every install is kept in an inventory and only some raise an alert: a lookalike name, a script run at once, another index, a repository or URL, a machine-wide install, a new MCP server or plugin, or an install that outside content named and you did not.',
     kpis: (c, b) => [['Installs', b.installs, `in ${b.sessions || 0} sessions`], ['From the default registries', b.from_registry, 'inventory only'], ['Flagged', c.total, `${b.extensions || 0} MCP servers, plugins or extensions added`], ['Critical', c.critical, `in ${c.criticalSessions} sessions`, true]],
@@ -111,8 +110,7 @@ export const SCREENS = {
         { kind: 'check', key: 'reputation_check', item: 'typosquat', label: 'Lookalike names', note: 'One or two edits away from a well-known package' },
         { kind: 'check', key: 'reputation_check', item: 'malicious', label: 'Known malicious packages' },
         { kind: 'toggle', key: 'escalate_after_outside_content', label: 'An install that outside content named and the user did not is critical' },
-        { kind: 'number', key: 'watch_window_minutes', label: 'Link an install to content read in the last', min: 1, max: 60, step: 1, unit: 'minutes' },
-        { kind: 'choice', key: 'install_method_response', item: 'curl_pipe_sh', label: 'A downloaded script run at once', options: RESP }] },
+        { kind: 'number', key: 'watch_window_minutes', label: 'Link an install to content read in the last', min: 1, max: 60, step: 1, unit: 'minutes' }] },
       { title: 'Well-known names', note: 'A package whose name is one or two edits away from one of these is a lookalike (ecosystem:name).', fields: [{ kind: 'list', key: 'popular_package', add: 'npm:your-internal-package' }] },
     ],
   },
@@ -127,5 +125,3 @@ export function tally(rows, rule) {
   }
   return c;
 }
-/** What happened to the action, as the rule decided it. */
-export const outcome = e => ({ block: 'Block', ask: 'Ask the user', alert: 'Alert', record: 'Recorded' }[j(e).response] || 'Alert');

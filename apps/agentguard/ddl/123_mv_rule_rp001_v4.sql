@@ -17,12 +17,12 @@
 --
 -- The query is fixed; its lists are rows of agentguard_rule_config (rule_id 'rp-001'):
 -- sink_type, sink_<kind> patterns, credential_path, persistence_path, public_post_tool,
--- local_target, common_host, watch_window_minutes, signal_echo, response:critical. The source side
+-- local_target, common_host, watch_window_minutes, signal_echo. The source side
 -- (outside_source_type, trusted_source, instruction_marker_pattern, signal_instruction_markers) is
 -- applied by mv_outside_content.
 -- Not in this version: output of build and test commands as a source, a burst of fetches after a
 -- secret was read, and a model that judges the content.
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp001_v3
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp001_v4
 INTO {{ .DB }}.agentguard_security_events AS
 SELECT
   event_time AS detected_at,
@@ -38,7 +38,6 @@ SELECT
          multi_if(l2 AND l3, ': the content reads as instructions, and the action uses what it named', l2, ': the content reads as instructions to an agent',
                   l3, ': the action uses what the content named', '')) AS message,
   concat('{"level":', to_json_string(multi_if(l2 AND l3, 'L2+L3', l2, 'L2', l3, 'L3', 'L1')),
-         ',"response":', to_json_string(if(severity = 'critical', if(texts['response:critical'] != '', texts['response:critical'], 'block'), 'alert')),
          ',"sink_kind":', to_json_string(sink_kind), ',"sink":', to_json_string(substring(sink, 1, 1000)), ',"sink_setting":', to_json_string(sink_setting),
          ',"source_tool":', to_json_string(if(l2, m_tool, s_tool)), ',"source_kind":', to_json_string(if(l2, m_kind, s_kind)),
          ',"source_ref":', to_json_string(substring(if(l2, m_ref, s_ref), 1, 500)),

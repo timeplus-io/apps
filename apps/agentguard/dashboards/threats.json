@@ -204,37 +204,13 @@
     }
   },
   {
-    "id": "th-blocked",
-    "title": "Blocked actions",
-    "description": "The last 100 events a rule or a hold blocked, the latest at the bottom.",
-    "position": {
-      "h": 5,
-      "w": 6,
-      "x": 0,
-      "y": 10,
-      "nextX": 6,
-      "nextY": 15
-    },
-    "viz_type": "chart",
-    "viz_content": "SELECT * FROM (SELECT event_time AS time, agent_type, session_id, event_type, tool_name, hook_decision, block_reason FROM table([[ .DB ]].agentguard_cim_event) WHERE event_time > now() - {{filter_time_range}} AND ('{{filter_deployment}}' = 'all' OR deployment_id = '{{filter_deployment}}') AND hook_decision NOT IN ('', 'observe', 'allow') ORDER BY event_time DESC LIMIT 100) ORDER BY time",
-    "viz_config": {
-      "chartType": "table",
-      "config": {
-        "rowCount": 100,
-        "updateMode": "all",
-        "updateKey": "",
-        "tableWrap": false
-      }
-    }
-  },
-  {
     "id": "th-recent",
     "title": "Recent threats",
     "description": "The 100 most recent threats (one per agent, session and rule), the latest at the bottom.",
     "position": {
       "h": 5,
-      "w": 6,
-      "x": 6,
+      "w": 12,
+      "x": 0,
       "y": 10,
       "nextX": 12,
       "nextY": 15

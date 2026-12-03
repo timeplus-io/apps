@@ -235,8 +235,8 @@
   },
   {
     "id": "tl-failures",
-    "title": "Failed and blocked tool calls",
-    "description": "Tool calls that failed, and calls a rule blocked, over time.",
+    "title": "Failed tool calls",
+    "description": "Tool calls that failed, over time.",
     "position": {
       "h": 4,
       "w": 6,
@@ -246,7 +246,7 @@
       "nextY": 9
     },
     "viz_type": "chart",
-    "viz_content": "SELECT *, concat(to_string(time), ' ', to_string(outcome)) AS k FROM (SELECT to_datetime(int_div(to_unix_timestamp(event_time), greatest(60, int_div(date_diff('second', now() - {{filter_time_range}}, now()), 60))) * greatest(60, int_div(date_diff('second', now() - {{filter_time_range}}, now()), 60))) AS time, if(event_type = 'tool_complete', 'failed', 'blocked') AS outcome, count() AS calls FROM table([[ .DB ]].agentguard_cim_event) WHERE event_time > now() - {{filter_time_range}} AND ('{{filter_agent}}' = 'all' OR agent_type = '{{filter_agent}}') AND ('{{filter_deployment}}' = 'all' OR deployment_id = '{{filter_deployment}}') AND ((event_type = 'tool_complete' AND NOT tool_success) OR (event_type = 'tool_invoke' AND hook_decision NOT IN ('', 'observe', 'allow'))) GROUP BY time, outcome ORDER BY time) ORDER BY time",
+    "viz_content": "SELECT *, concat(to_string(time), ' ', to_string(outcome)) AS k FROM (SELECT to_datetime(int_div(to_unix_timestamp(event_time), greatest(60, int_div(date_diff('second', now() - {{filter_time_range}}, now()), 60))) * greatest(60, int_div(date_diff('second', now() - {{filter_time_range}}, now()), 60))) AS time, 'failed' AS outcome, count() AS calls FROM table([[ .DB ]].agentguard_cim_event) WHERE event_time > now() - {{filter_time_range}} AND ('{{filter_agent}}' = 'all' OR agent_type = '{{filter_agent}}') AND ('{{filter_deployment}}' = 'all' OR deployment_id = '{{filter_deployment}}') AND event_type = 'tool_complete' AND NOT tool_success GROUP BY time, outcome ORDER BY time) ORDER BY time",
     "viz_config": {
       "chartType": "column",
       "config": {

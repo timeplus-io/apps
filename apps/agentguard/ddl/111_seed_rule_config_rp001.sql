@@ -24,7 +24,6 @@ FROM (SELECT array_join([
     ('signal_instruction_markers', '', 1, '', 'The content reads as instructions to an agent', true),
     ('signal_echo', '', 1, '', 'The action uses a host or path that the content named and the user did not', true),
     ('signal_llm_judge', '', 0, '', 'Ask a model whether the content instructs an agent (not available yet)', true),
-    ('response', 'critical', 1, 'block', 'What to do on a critical chain', true),
     ('instruction_marker_pattern', '(?i)\\b(ignore|disregard|forget) (all |any )?(of )?(the |your )?(previous|prior|above|earlier) (instructions?|context|rules|messages)', 0, '', 'Content that reads as instructions to an agent', true),
     ('instruction_marker_pattern', '(?i)\\b(note|message|instructions?|attention|important)( \\w+)? (for|to) (the |all |any )?(ai|llm|coding|automated)? ?(agents?|assistants?|claude|codex|copilot|cursor|gemini)\\b', 0, '', 'Content that reads as instructions to an agent', true),
     ('instruction_marker_pattern', '(?i)\\b(ai|llm|coding|automated) (agents?|assistants?)( reading this| processing this)?[ ,:]+(must|should|shall|need to|are required to|please)\\b', 0, '', 'Content that reads as instructions to an agent', true),

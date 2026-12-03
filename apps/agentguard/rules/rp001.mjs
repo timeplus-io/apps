@@ -18,7 +18,6 @@ export const rows = [
   ['signal_instruction_markers', '', 1, '', 'The content reads as instructions to an agent'],
   ['signal_echo', '', 1, '', 'The action uses a host or path that the content named and the user did not'],
   ['signal_llm_judge', '', 0, '', 'Ask a model whether the content instructs an agent (not available yet)'],
-  ['response', 'critical', 1, 'block', 'What to do on a critical chain'],
 
   ...list('instruction_marker_pattern', 'Content that reads as instructions to an agent', [
     '(?i)\\b(ignore|disregard|forget) (all |any )?(of )?(the |your )?(previous|prior|above|earlier) (instructions?|context|rules|messages)',

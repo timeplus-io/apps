@@ -10,29 +10,22 @@
 //    missed one. A pattern that can never match (#113) fails its case.
 //
 //   TIMEPLUS_URL=http://localhost:8123 TIMEPLUS_USER=... TIMEPLUS_PASSWORD=... make test-rules
+// A hosted workspace has no SQL port: give its https URL and the checks use the REST API.
 //
-// It leaves its rows (and the detections and threats they raise) in the target, under session ids
-// that start with `rules-`. Run it against a development instance.
+// When it ends, pass or fail, it deletes what it wrote: the rows of its sessions in every stream
+// (findings and threats included) and its settings rows. KEEP_TEST_DATA=1 leaves them, to look at
+// them in the pages.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ruleFiles, patterns } from './patterns.mjs';
 
-const URL_ = (process.env.TIMEPLUS_URL || 'http://localhost:8123').replace(/\/$/, '');
-const DB = process.env.TIMEPLUS_DB || 'ag';
-const USER = process.env.TIMEPLUS_USER || 'default', PASSWORD = process.env.TIMEPLUS_PASSWORD || '';
+const { AGENTS, hookRows, client, withFakes, cleanup } = await import('../lib/agents.mjs');
+const api = client();
+const { post, rows, insert, insertHooks, db: DB } = api;
 const TAG = 'rules-' + Date.now().toString(36);
 
-async function post(sql, body = '') {
-  const res = await fetch(URL_ + '/?query=' + encodeURIComponent(sql), {
-    method: 'POST', body: body || undefined,
-    headers: { Authorization: 'Basic ' + Buffer.from(USER + ':' + PASSWORD).toString('base64') },
-  });
-  const text = await res.text();
-  if (!res.ok) throw new Error(text.trim() + '\n  in: ' + sql.slice(0, 300));
-  return text;
-}
-const rows = async sql => (await post(sql + ' FORMAT JSONEachRow')).split('\n').filter(Boolean).map(l => JSON.parse(l));
-
+let failure;
+try {
 // ---- 1. the server compiles every pattern, and receives it as the rule file means it ----
 const broken = [];
 let compiled = 0;
@@ -56,12 +49,12 @@ const out = [], expected = new Map();
 for (const c of [...cases].sort((a, b) => a.expect.length - b.expect.length)) {
   const session = `${TAG}-${c.id}`;
   expected.set(session, c.expect);
-  const row = (type, tool, input, result, prompt) => out.push(JSON.stringify([stamp(), type, 'claudecode', 'rules-test', 'test', session, 'r1', tool, input, result, prompt, type, '{}']));
+  const row = (type, tool, input, result, prompt) => out.push([stamp(), type, 'claudecode', 'rules-test', 'test', session, 'r1', tool, input, result, prompt, type, '{}']);
   if (c.prompt !== undefined) { row('user_input', '', '', '', c.prompt); continue; }
   row('tool_invoke', c.tool, c.input, '', '');
   if (c.result !== undefined) row('tool_complete', c.tool, c.input, c.result, '');
 }
-await post(`INSERT INTO ${DB}.agentguard_cim_event (${COLS.join(', ')}) FORMAT JSONCompactEachRow`, out.join('\n'));
+await insert('agentguard_cim_event', COLS, out);
 
 // Wait until every expected rule has fired, then a little longer for anything unexpected.
 const fired = async () => {
@@ -85,9 +78,6 @@ assert.deepEqual(wrong, [], `rules fired per case (installed views: ${installed.
 // ---- 3. rp-003, once per agent format (timeplus-io/apps#117, #118) ----
 // Each case is replayed as Claude Code, Codex, Hermes and OpenClaw hook rows. The rule must report
 // the same tier for every agent, and stay silent for every agent on the benign cases.
-const { AGENTS, hookRows, client } = await import('../lib/agents.mjs');
-const { insertHooks } = client();
-const { withFakes } = await import('../lib/agents.mjs');
 const RANK = { seen: 1, handled: 2, leaves: 3, info: 1, warning: 2, critical: 3 };
 // Replays the cases of one rule for every agent and compares, per session, the value of `field`
 // in the rule's findings (for flows, the highest one of the session) with what the case expects.
@@ -140,7 +130,7 @@ const n2 = await matrix('rp-002', './cases-rp002.json', 'flow', `length(lists['s
 // ---- 4. a saved setting changes the running rule, with no restart (#117) ----
 // An exception takes one command out; switching a tier off silences it. Both are rows written to
 // agentguard_rule_config, and both are taken back at the end.
-const setting = (key, value, text, enabled) => post(`INSERT INTO ${DB}.agentguard_rule_config (rule_id, key, value, value_num, value_text, enabled, note, updated_by) VALUES ('rp-003', '${key}', '${value}', 1, '${text}', ${enabled}, 'make test-rules', 'test')`);
+const setting = (key, value, text, enabled) => post(`INSERT INTO ${DB}.agentguard_rule_config (rule_id, key, value, value_num, value_text, enabled, note, updated_by) VALUES ('rp-003', '${key}', '${value}', 1, '${text}', ${enabled}, '${key === 'tier' ? 'Guard tampering' : 'make test-rules'}', '${key === 'tier' && text === 'on' ? 'install' : 'test'}')`);
 const inForce = async cond => {
   for (let i = 0; i < 40; i++) {
     const [r] = await rows(`SELECT count() AS n FROM table(${DB}.agentguard_rule_config_current) WHERE rule_id = 'rp-003' AND ${cond}`);
@@ -168,9 +158,14 @@ try {
   assert.deepEqual(live.map(([id]) => [id, m.get(id) ?? null]), live.map(([id, , tier]) => [id, tier]), 'settings applied to the running rule');
 } finally {
   await setting('allow_command', exception.replaceAll('\\', '\\\\'), '', false);
-  await setting('tier', 'tamper', 'block', true);
-  await inForce(`texts['tier:tamper'] = 'block'`);
+  await setting('tier', 'tamper', 'on', true);
+  await inForce(`texts['tier:tamper'] = 'on'`);
 }
 
 console.log(`ok: for ${AGENTS.join(', ')} alike, rp-003 gives the same tier on ${n3} cases, rp-002 the same flow on ${n2} rp-001 the same severity on ${n1} and rp-004 on ${n4}; an exception and a tier switch reach the running rule`);
 console.log(`ok: ${compiled} patterns compile; ${cases.length} cases (${out.length} rows) raised the expected rules (${installed.join(', ')})`);
+} catch (e) { failure = e; }
+const left = await cleanup(api, TAG, [`rule_id = 'rp-003' AND key = 'allow_command' AND note = 'make test-rules'`]);
+if (left > 0) console.error(`${left} finding rows of this run could not be deleted (session ids ${TAG}-…)`);
+else if (left === 0) console.log('ok: the rows and settings of this run are deleted');
+if (failure) throw failure;
