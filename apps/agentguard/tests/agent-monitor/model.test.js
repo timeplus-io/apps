@@ -386,3 +386,18 @@ test('the bundle only references files that exist, in its own directory or in ag
   assert.ok(shared >= 5, 'the query client, mapping, context helper and fonts are shared');
   assert.doesNotMatch(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'), /<script(?![^>]*\bsrc=)|\son[a-z]+=/, 'no inline script or handler (blocked by the content security policy)');
 });
+
+test('a lane of the session trace is at the height of its label, also with Tool call opened', () => {
+  // The labels are a column of rows with a gap; the lanes must be spaced the same, or each lane
+  // sits a little higher against its label than the one before it.
+  const css = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '../../web/agent-monitor/index.html'), 'utf8');
+  const px = re => Number((css.match(re) || [])[1]);
+  const labelGap = px(/\.river \.names\{[^}]*gap:(\d+)px/), labelRow = px(/\.river \.names>span\{height:(\d+)px/);
+  const laneGap = px(/#r-lanes\{[^}]*gap:(\d+)px/), laneRow = px(/\.rl\{[^}]*height:(\d+)px/);
+  assert.deepEqual([laneRow, laneGap], [labelRow, labelGap], 'row height and gap of the lanes and of their labels');
+  assert.ok(labelRow > 0 && labelGap > 0);
+  // the Turns label and band, and the context label and chart, are as tall as each other too
+  assert.equal(px(/\.river \.names>\.tt\{height:(\d+)px/), px(/#turns\{[^}]*height:(\d+)px/));
+  assert.equal(px(/\.river \.names>\.cx2\{height:(\d+)px/), px(/#ctx\{[^}]*height:(\d+)px/));
+  assert.equal(px(/\.river \.body\{[^}]*gap:(\d+)px/), labelGap, 'the band, the lanes and the chart are spaced like the labels');
+});
