@@ -4,20 +4,20 @@
 import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context.js';
 import { runQuery } from '../../agent-rooms/src/timeplus.js';
 import { RULES, RANGES, countsSQL, agentsSQL, eventsSQL, baselineSQL, detailSQL, configSQL, inForceSQL, viewSQL, saveSQL, evidenceSQL, resultSQL, sinkByTimeSQL, sourceByTimeSQL, rawEventSQL } from './queries.js';
-import { SCREENS, tally, ROLES, eventText } from './rules.js';
+import { SCREENS, tally } from './rules.js';
+import { esc, findingKey, evidencePairs, findingRows } from './evidence.js';
 import { Settings, patternError } from './settings.js';
 
 const cfg = getContext({ db: 'ag', theme: 'light' });
 onContextChange(() => {});   // the helper keeps <html data-theme> current
 const $ = id => document.getElementById(id);
-const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = n => (Number(n) || 0).toLocaleString('en-US');
 const KINDS = { claudecode: 'Claude Code', codex: 'Codex', hermes: 'Hermes', openclaw: 'OpenClaw', openinference: 'OpenInference' };
 const TABS = [['overview', 'Overview'], ['activity', 'Activity'], ['settings', 'Rule settings']];
 const SEV_RANK = { critical: 3, warning: 2, info: 1 };
 
 const state = { rule: 'rp-001', tab: 'overview', hours: 24, agent: '', counts: [], agents: [], events: [], base: {}, detail: [], settings: null, sql: '', week: null, note: '', saving: false,
-  sel: '', evidence: null };   // the selected finding (its key) and the events behind it
+  open: {} };   // the findings whose evidence is shown, by finding key: { loading, items, note, raw, finding }
 
 async function rows(sql) { const out = []; await runQuery(cfg, sql, { onRows: r => out.push(...r) }); return out; }
 function when(ts) {
@@ -75,15 +75,17 @@ async function save() {
   } catch (e) { state.saving = false; state.note = 'Not saved: ' + (e.message || e); render(); }
 }
 
-// ---- evidence: the CIM events behind one finding (#124) ----
-const keyOf = e => `${e.ts}|${e.session_id}|${e.event_id || e.message}`;
-const pairs = e => (Array.isArray(e.evidence) ? e.evidence : []).map(p => Array.isArray(p) ? { role: p[0], id: p[1] } : { role: p['1'] || p.role, id: p['2'] || p.event_id }).filter(p => p.id);
-let evSeq = 0;
-async function loadEvidence(e) {
-  const seq = ++evSeq, key = keyOf(e);
-  state.sel = key; state.evidence = { key, loading: true, items: [], note: '' }; render();
+// ---- evidence: the CIM events behind a finding (#124), shown under its row (#127) ----
+const keyOf = e => findingKey(state.rule, e);
+/** Opens a finding's evidence, or closes it. Several can be open; each is read once and kept. */
+async function toggleEvidence(e) {
+  const key = keyOf(e);
+  if (state.open[key]) { delete state.open[key]; render(); return; }
+  const mine = state.open[key] = { loading: true, items: [], note: '', raw: {}, finding: e };
+  render();
+  const done = (items, note) => { if (state.open[key] !== mine) return; Object.assign(mine, { loading: false, items, note }); render(); };
   try {
-    const named = pairs(e), items = [];
+    const named = evidencePairs(e), items = [];
     let note = '';
     if (named.length) {
       const found = await rows(evidenceSQL(cfg.db, e.session_id, named.map(p => p.id), Number(e.ts)));
@@ -102,38 +104,20 @@ async function loadEvidence(e) {
     }
     const sink = items.find(i => i.event_id === e.event_id) || items.find(i => i.role === 'sink');
     if (sink && sink.tool_call_id && sink.event_type === 'tool_invoke') {
-      const [done] = await rows(resultSQL(cfg.db, e.session_id, sink.tool_call_id, Number(sink.ts)));
-      if (done) items.push({ ...done, role: 'result' });
+      const [end] = await rows(resultSQL(cfg.db, e.session_id, sink.tool_call_id, Number(sink.ts)));
+      if (end) items.push({ ...end, role: 'result' });
     }
-    if (seq !== evSeq) return;
-    items.sort((a, b) => a.ts - b.ts);
-    state.evidence = { key, loading: false, items, note, finding: e, raw: {} }; render();
-  } catch (err) { if (seq === evSeq) { state.evidence = { key, loading: false, items: [], note: 'The events could not be read: ' + (err.message || err), finding: e, raw: {} }; render(); } }
+    items.sort((x, y) => x.ts - y.ts);
+    done(items, note);
+  } catch (err) { done([], 'The events could not be read: ' + (err.message || err)); }
 }
-async function loadRaw(id) {
-  const ev = state.evidence, item = ev && ev.items.find(i => i.event_id === id);
+async function toggleRaw(key, id) {
+  const ev = state.open[key], item = ev && ev.items.find(i => i.event_id === id);
   if (!item) return;
   if (ev.raw[id]) { delete ev.raw[id]; render(); return; }
   try { const [r] = await rows(rawEventSQL(cfg.db, ev.finding.session_id, id, Number(item.ts))); ev.raw[id] = JSON.stringify(r || { note: 'not found' }, null, 2); }
   catch (err) { ev.raw[id] = 'Could not read the event: ' + (err.message || err); }
-  render();
-}
-function drawEvidence(sc) {
-  const ev = state.evidence;
-  if (!ev) return `<section class="card"><h2>Evidence</h2><p class="empty">Select a finding to see the events behind it.</p></section>`;
-  const e = ev.finding;
-  if (ev.loading || !e) return `<section class="card"><h2>Evidence</h2><p class="empty">Reading the events…</p></section>`;
-  const entries = ev.items.map(i => `<li class="ev ${esc(i.role)}">
-      <div class="ev-head"><span class="row gap"><span class="num">${esc(when(i.ts))}</span><span class="badge ${i.role === 'sink' || i.role === 'leaves' ? 'critical' : i.role === 'source' ? 'warning' : 'info'}">${esc(ROLES[i.role] || i.role)}${i.closest ? ' (closest match)' : ''}</span>
-        <span class="mut">${esc(i.event_type)}${i.tool_name ? ' · ' + esc(i.tool_name) : ''}</span></span>
-        <span class="row gap"><code class="mut" title="event id">${esc(i.event_id)}</code><button class="btn sm" type="button" data-act="raw" data-id="${esc(i.event_id)}">${ev.raw[i.event_id] ? 'Hide raw event' : 'View raw CIM event'}</button></span></div>
-      <pre>${esc(eventText(i, i.role).slice(0, 1500) || '(no text)')}</pre>
-      ${ev.raw[i.event_id] ? `<pre class="raw">${esc(ev.raw[i.event_id])}</pre>` : ''}</li>`).join('');
-  return `<section class="card" id="evidence"><div class="between"><h2>Evidence: the events behind the selected finding</h2>
-      <a href="../agent-monitor/${esc(location.search)}#s=${encodeURIComponent(e.session_id)}">Open session in Agent Monitor</a></div>
-    <p><span class="strong">${esc(e.message)}</span> <span class="mut">· ${esc(when(e.ts))} · ${ev.items.length} ${ev.items.length === 1 ? 'event' : 'events'}</span></p>
-    ${ev.note ? `<p class="mut">${esc(ev.note)}</p>` : ''}
-    ${ev.items.length ? `<ol class="timeline">${entries}</ol>` : '<p class="empty">No event of this finding was found.</p>'}</section>`;
+  if (state.open[key] === ev) render();
 }
 
 // ---- drawing ----
@@ -184,12 +168,16 @@ function drawOverview(sc) {
     </section></div>`;
 }
 
-function table(cols, list, empty, pick) {
+function table(cols, list, empty, findings) {
   if (!list.length) return `<p class="empty">${esc(empty)}</p>`;
-  return `<div class="scroll"><table><thead><tr>${cols.map(c => `<th>${esc(c[1])}</th>`).join('')}</tr></thead><tbody>${list.map((r, n) => `<tr${pick ? ` data-find="${n}" tabindex="0" class="pick${keyOf(r) === state.sel ? ' sel' : ''}"` : ''}>${cols.map(c => {
+  const cells = r => cols.map(c => {
     const v = r[c[0]];
     return `<td>${c[0] === 'ts' ? esc(when(v)) : c[0] === 'agent_id' ? agentName(v) : c[0] === 'session_id' ? sessionLink(v) : c[3] ? c[2](v, r) : esc(c[2] ? c[2](v, r) : v)}</td>`;
-  }).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }).join('');
+  const ctx = { when, search: location.search };
+  // A findings list: a caret column, and the evidence of an open finding in the row under it.
+  const body = findings ? list.map(r => { const key = keyOf(r); return findingRows(cells(r), key, state.open[key], cols.length, ctx); }).join('') : list.map(r => `<tr>${cells(r)}</tr>`).join('');
+  return `<div class="scroll${findings ? ' findings' : ''}"><table><thead><tr>${findings ? '<th class="caret-cell"><span class="sr">Evidence</span></th>' : ''}${cols.map(c => `<th>${esc(c[1])}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
 function drawActivity(sc) {
@@ -199,8 +187,7 @@ function drawActivity(sc) {
   const second = d.bars
     ? (state.detail.length ? state.detail.map(r => `<div class="bar"><div class="between"><code>${esc(r.program)}</code><b class="num">${num(r.n)}</b></div><div class="track"><i style="width:${Math.round(100 * r.n / max)}%"></i></div></div>`).join('') : '<p class="empty">No shell calls in this time range.</p>')
     : table(d.cols, state.detail, 'Nothing in this time range.');
-  return `<section class="card"><h2>Findings</h2><p class="mut">The newest ${num(state.events.length)} findings of this rule. A finding is an alert: the agent is not stopped. Select one to see the events behind it.</p>${table(cols, state.events, 'Nothing was found in this time range.', true)}</section>
-    ${drawEvidence(sc)}
+  return `<section class="card"><h2>Findings</h2><p class="mut">The newest ${num(state.events.length)} findings of this rule. A finding is an alert: the agent is not stopped. Open one to see the events behind it.</p>${table(cols, state.events, 'Nothing was found in this time range.', true)}</section>
     <section class="card"><h2>${esc(d.title)}</h2>${second}</section>`;
 }
 
@@ -244,7 +231,13 @@ function render() {
   $('tabs').innerHTML = TABS.map(t => `<a role="tab" aria-selected="${t[0] === state.tab}" class="tab${t[0] === state.tab ? ' on' : ''}" href="#${state.rule}/${t[0]}">${t[1]}</a>`).join('');
   const body = state.tab === 'overview' ? drawOverview(sc) : state.tab === 'activity' ? drawActivity(sc) : drawSettings(sc);
   const el = $('body'), a = document.activeElement, keep = a && el.contains(a) && a.dataset.add ? { key: a.dataset.add, v: a.value } : null;
-  if (el._h !== body) { el._h = body; el.innerHTML = body; }
+  if (el._h !== body) {
+    // a list keeps its place when an evidence row opens or the page reads again
+    const tops = [...el.querySelectorAll('.scroll')].map(x => x.scrollTop), focus = a && el.contains(a) && a.dataset.find;
+    el._h = body; el.innerHTML = body;
+    el.querySelectorAll('.scroll').forEach((x, i) => { if (tops[i]) x.scrollTop = tops[i]; });
+    if (focus) { const n = [...el.querySelectorAll('tr[data-find]')].find(t => t.dataset.find === focus); if (n) n.focus({ preventScroll: true }); }
+  }
   if (keep) { const n = el.querySelector(`[data-add="${CSS.escape(keep.key)}"]`); if (n) { n.value = keep.v; n.focus(); } }
 }
 
@@ -263,11 +256,12 @@ document.addEventListener('click', e => {
   if (agent) { state.agent = agent.dataset.agent; load(); return; }
   const b = e.target.closest('[data-act]');
   if (!b) {
+    // a click on a finding's row opens or closes its evidence; one inside the evidence, or on a link, does not
     const tr = e.target.closest('tr[data-find]');
-    if (tr && !e.target.closest('a')) { const f = state.events[Number(tr.dataset.find)]; if (f) loadEvidence(f); }
+    if (tr && !e.target.closest('a')) { const f = state.events.find(x => keyOf(x) === tr.dataset.find); if (f) toggleEvidence(f); }
     return;
   }
-  if (b.dataset.act === 'raw') { loadRaw(b.dataset.id); return; }
+  if (b.dataset.act === 'raw') { toggleRaw(b.dataset.key, b.dataset.id); return; }
   const s = state.settings, act = b.dataset.act;
   if (act === 'save') save();
   else if (act === 'discard') { s.draft.clear(); state.note = ''; render(); }
@@ -278,7 +272,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.dataset && e.target.dataset.add) { e.preventDefault(); addItem(e.target.dataset.add); }
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('tr[data-find]')) { e.preventDefault(); const f = state.events[Number(e.target.dataset.find)]; if (f) loadEvidence(f); }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('tr[data-find]')) { e.preventDefault(); const f = state.events.find(x => keyOf(x) === e.target.dataset.find); if (f) toggleEvidence(f); }
 });
 document.addEventListener('change', e => {
   const t = e.target, s = state.settings;
@@ -295,7 +289,7 @@ document.addEventListener('change', e => {
 window.addEventListener('hashchange', () => {
   const before = state.rule + state.tab; readHash();
   if (before === state.rule + state.tab) return;
-  state.events = []; state.detail = []; state.base = {}; state.sel = ''; state.evidence = null; evSeq++;
+  state.events = []; state.detail = []; state.base = {}; state.open = {};
   if (state.tab === 'settings') { state.settings = null; loadSettings(); }
   render(); load();
 });
