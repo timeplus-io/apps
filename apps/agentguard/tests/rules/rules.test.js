@@ -67,3 +67,14 @@ test('the seed of each rule is what its source gives (make seeds)', async () => 
   const { SEEDS, render } = await import('../../rules/build.mjs');
   for (const s of SEEDS) assert.equal(readFileSync(new URL(`../../ddl/${s.file}`, import.meta.url), 'utf8'), render(s), `ddl/${s.file}: run \`make seeds\``);
 });
+
+test('the cleanup of old findings names only rules that no longer write (0.16.1)', () => {
+  const current = new Set(ruleFiles().map(f => ruleSql(f).match(/'([^']+)' AS rule_name/)[1]));
+  for (const f of ['121_delete_old_rule_events.sql', '122_delete_old_rule_threats.sql']) {
+    const sql = readFileSync(new URL(`../../ddl/${f}`, import.meta.url), 'utf8');
+    assert.ok(manifest.includes(`file: ddl/${f}\n`), `${f} is not in the manifest`);
+    const names = [...sql.split('IN (')[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
+    assert.equal(names.length, 4);
+    for (const n of names) assert.ok(!current.has(n), `${n} is a current rule: its findings would be deleted at every upgrade`);
+  }
+});
