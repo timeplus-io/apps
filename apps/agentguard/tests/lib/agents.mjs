@@ -151,7 +151,7 @@ export function client(env = process.env) {
 
 // Every stream a test session leaves rows in, with the column that holds the session id.
 const SESSION_STREAMS = ['agentguard_security_events', 'agentguard_threats', 'agentguard_secret_flows', 'agentguard_installs', 'agentguard_outside_content',
-  'agentguard_session_source', 'agentguard_session_marked_source', 'agentguard_session_prompt', 'agentguard_tool_event', 'agentguard_cim_event',
+  'agentguard_session_source', 'agentguard_session_marked_source', 'agentguard_session_prompt', 'agentguard_session_page', 'agentguard_tool_event', 'agentguard_cim_event',
   'agentguard_cim_metrics', 'agentguard_session_agents', 'agentguard_skills', 'agentguard_memory_ops', 'agentguard_hook_events'];
 
 /**

@@ -172,7 +172,7 @@ test('the tab: two cards, a step selected in the diagram and in the query, real 
     assert.equal(/rp-00\d\b(?!\/)/.test(html.slice(0, html.indexOf('id="hw-query"')).replace(/#rp-00\d/g, '')), false, 'no rule id in the explanation');
   }
   assert.equal(count(drawHow('rp-003', H(), data('rp-003'), ctx), /data-how="view"/g), 0, 'one view: nothing to pick');
-  assert.match(drawHow('rp-001', H(), data('rp-001'), ctx), /<select data-how="view"[^>]*><option value="mv_rule_rp001_v5" selected>mv_rule_rp001_v5 · the rule<\/option><option value="mv_outside_content_v2">/);
+  assert.match(drawHow('rp-001', H(), data('rp-001'), ctx), /<select data-how="view"[^>]*><option value="mv_rule_rp001_v5" selected>mv_rule_rp001_v5 · the rule<\/option><option value="mv_outside_content_v3">/);
   const feeder = drawHow('rp-001', H({ view: 'mv_session_source_v2' }), data('rp-001'), ctx);
   assert.equal(count(feeder, /class="sqlnum"/g), 0, 'a view that feeds the rule has no step numbers');
   assert.match(feeder, /FROM ag\.agentguard_outside_content/);

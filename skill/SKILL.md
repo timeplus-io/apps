@@ -642,6 +642,16 @@ SELECT window_start AS time, product_id, ...
 
 **Fix:** Write every regex backslash twice (`'\\bword\\b'`), and a code point as `'\\x{200b}'`. Before packaging, run each pattern on the server once (`SELECT match('', '<pattern>')`) and test it with one text that must match and one that must not. `apps/agentguard/tests/rules/` does both for a set of rule views (`make test`, `make test-rules`).
 
+### `extract()` returns the rest of the text, not the rest of the line
+**Cause:** In `match`, `extract` and `extract_all`, `.` also matches a line break (`SELECT match('a\nb', '^a.b$')` is true), unlike the default of most regex engines. `extract(args, '(?m)^owner=(.+)$')` on `owner=acme\nrepo=parser` returns `acme\nrepo=parser`.
+
+**Fix:** Write the class instead of the dot: `'(?m)^owner=([^\\n]+)'`.
+
+### A join fails at install with `Missing columns: 'x' while processing query`
+**Cause:** `SELECT e.*, … FROM a AS e JOIN b AS p …` where both sides have a column `x`. The expanded column is named `e.x`, and an outer query that reads `x` does not find it.
+
+**Fix:** Name the shared columns once: `SELECT e.* EXCEPT (session_id, tool_name), e.session_id AS session_id, e.tool_name AS tool_name, …`. A side that only adds new names (`c.lists AS lists`) needs nothing. Example: `apps/agentguard/ddl/176_mv_outside_content_v3.sql`.
+
 ### An edited view does not change on upgrade
 **Cause:** The upgrade re-runs the file with `IF NOT EXISTS` and keeps the installed view. A view taken out of the manifest is not removed either.
 **Fix:** Replace it under a new name and drop the old one with a `type: system` resource. See [Changing a view on an installed app](#changing-a-view-on-an-installed-app).
