@@ -55,8 +55,8 @@ Claude Code's own telemetry (`CLAUDE_CODE_ENABLE_TELEMETRY=1`) gives token metri
 | `tool_duration_ms` | How long the call took, on `tool_complete` rows. 0 elsewhere. |
 | `user_message` | The prompt, on `user_input` rows. |
 | `assistant_message` | The agent's reply, on the `llm_response` row that ends a turn. Empty on the `llm_response` row of one model request. |
-| `hook_decision` | `observe` on rows from a plugin. The app only observes; a block decision needs the AgentGuard server. Empty on the Codex OTel path. |
-| `block_reason` | Why a call was denied, on `permission_denied` rows. |
+| `hook_decision` | `observe` on rows from a plugin, empty on the Codex OTel path. It carries no decision: AgentGuard is monitoring only and never allows, holds or blocks a tool call. The plugins still send the column. |
+| `block_reason` | Why the agent denied a call, on `permission_denied` rows. That is Claude Code's own decision, not AgentGuard's. Empty on every other row. |
 | `raw_hook_name` | The name of the source row: the `hook_name` in `agentguard_hook_events`, or the span name on the OTel path. |
 | `raw_event_data` | The source payload: the hook payload, or the span's attributes as JSON on the OTel path. |
 
@@ -258,7 +258,9 @@ The agent stopped to ask the user whether it may run a tool.
 | `tool_name`, `tool_input` | The call it asks about | The call it asks about; `tool_input.description` says why |
 | Payload | `permission_suggestions`, `permission_mode` | `tool_input` |
 
-There is no row for the user's answer. If the user allows the call, the tool rows follow. On the OTel path a Codex permission request is only in `agentguard_hook_events`.
+There is no row for the user's answer. If the user allows the call, the tool rows follow.
+
+How often this row occurs depends on the plugin version. Up to Claude Code plugin 0.10.0 the plugin answered every `PreToolUse` hook with `permissionDecision: "allow"`, which approved the call in place of Claude Code's own prompt, so the row was rare. From 0.11.0 the plugin answers nothing and Claude Code asks the user as it does without the plugin. On the OTel path a Codex permission request is only in `agentguard_hook_events`.
 
 ### `permission_denied`
 

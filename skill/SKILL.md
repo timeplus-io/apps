@@ -226,6 +226,13 @@ Working example: `apps/agentguard` (`ddl/057`–`070`, and "Upgrading to 0.6.1" 
 - `SYSTEM INSTALL PYTHON PACKAGE` — parser rejects `IF NOT EXISTS`. Don't put this in DDL; declare packages in `manifest.yaml` under `python_packages` (see [Python packages](#python-packages-not-available-at-ddl-time)).
 - `CREATE FUNCTION IF NOT EXISTS db.fn` and `CREATE FORMAT SCHEMA IF NOT EXISTS db.fs` — both reject the `db.` prefix. UDFs and format schemas live in a global namespace; never qualify them with `{{ .DB }}.`.
 
+### Changing the columns of an installed stream
+
+The same holds for a stream: the upgrade skips its `CREATE STREAM IF NOT EXISTS`, so an edit to the column list reaches fresh installs only.
+
+- **Add a column** with a `type: system` resource: `ALTER STREAM {{ .DB }}.orders ADD COLUMN IF NOT EXISTS region string`. Add it to the `CREATE STREAM` file too, so a fresh install and an upgraded one have the same columns.
+- **A column cannot be removed.** Timeplus refuses `ALTER STREAM … DROP COLUMN` (`code: 48 … 'DROP_COLUMN' is not allowed`, checked on 3.5.1), and a refused statement fails the upgrade: the app is left with status `failed` until the next upgrade succeeds. Keep the column, stop writing to it, and say in the `CREATE STREAM` file that it is unused. Do not take it out of that file only, or fresh and upgraded installs differ.
+
 ## Dashboard Template Variables
 
 Dashboard JSON is rendered with `[[ ]]` delimiters (to avoid collision with the frontend's `{{filter_*}}` runtime variables).

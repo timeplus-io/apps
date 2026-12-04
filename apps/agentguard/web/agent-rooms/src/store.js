@@ -126,7 +126,7 @@ export class Store {
           const sub = call.subId ? this.sub(s, call.subId, r.sub_name, ts) : null;
           if (s.attached) (sub ? sub.queue : s.queue).push({ t: 'call', call });
         }
-        const ok = r.tool_success !== false && r.tool_success !== 0 && r.hook_decision !== 'block';
+        const ok = r.tool_success !== false && r.tool_success !== 0;
         this.finish(s, call, ok, estTokens(r.payload_chars), ts);
         break;
       }

@@ -22,7 +22,9 @@ Installs the [AgentGuard](https://github.com/timeplus-io/AgentGuard) streaming p
 
 The event types of `agentguard_cim_event`, the columns each one fills, and the Claude Code and Codex hook each one comes from are described in [docs/cim-events.md](docs/cim-events.md).
 
-Not included (they need the AgentGuard server): user management, notifications, approval holds, Sentry, Semantic DLP, and the rest of the rule catalog.
+AgentGuard is monitoring only. The plugins record what an agent does and never allow, hold or block a tool call; a finding is a report, written after the call. The agent's own permission prompt is not changed.
+
+Not included (they need the AgentGuard server): user management, notifications, Sentry, Semantic DLP, and the rest of the rule catalog.
 
 ## Build & install
 
@@ -138,7 +140,7 @@ INSERT INTO ag.agentguard_rule_config (rule_id, key, value, value_num, value_tex
 
 A list setting is one row per item; a single value is a row with `value = ''`. `task_rule_config_current` rolls the rows up into `agentguard_rule_config_current` every 5 seconds, which is what the rule views join. The defaults are seeded at install; an upgrade adds new defaults and never changes a row that exists. A pattern is a JavaScript regular expression (case sensitive unless it starts with `(?i)`); one that does not compile matches nothing and cannot stop a rule.
 
-**rp-003 Dangerous Commands** (`mv_rule_rp003_v5`, [#118](https://github.com/timeplus-io/apps/issues/118)) no longer reports every shell call. It reports a call for its highest tier: never-run commands (`deny_command`), escape or system credentials, guard tampering, download and run, persistence or hijack (all critical), escalation or destruction (warning). Files are checked whatever tool writes them (`protected_path`, `tamper_path`, `credential_path`). `event_data` of its events is the finding: `tier`, `matched`, `setting`, `command`, `segments`. On five days of real sessions (3,664 tool calls) it raises 20 events where the previous rule raised about 2,000. Not in this version: retry after a block, a guard that goes silent, escalation chains, and code handed to an interpreter (`python -c`).
+**rp-003 Dangerous Commands** (`mv_rule_rp003_v5`, [#118](https://github.com/timeplus-io/apps/issues/118)) no longer reports every shell call. It reports a call for its highest tier: never-run commands (`deny_command`), escape or system credentials, guard tampering, download and run, persistence or hijack (all critical), escalation or destruction (warning). Files are checked whatever tool writes them (`protected_path`, `tamper_path`, `credential_path`). `event_data` of its events is the finding: `tier`, `matched`, `setting`, `command`, `segments`. On five days of real sessions (3,664 tool calls) it raises 20 events where the previous rule raised about 2,000. Not in this version: retry after a denied call, a guard that goes silent, escalation chains, and code handed to an interpreter (`python -c`).
 
 **rp-001 Injection Chains** (`mv_rule_rp001_v5`, [#115](https://github.com/timeplus-io/apps/issues/115)) no longer matches phrases in what the user typed. `agentguard_outside_content` records what tools return from the web, MCP servers, issues and pull requests, and instruction files and READMEs. A risky action (install or run, data sent out, credentials read, agent or system configuration written, public post, push, destructive command) within the watch window after such content is a finding: information when nothing else links them (L1), critical when the content reads as instructions to an agent (L2, `instruction_marker_pattern`) or the action uses a host or file the content named and the user did not (L3). A push or a public post alone is at most a warning. On five days of real sessions, which hold no attack: 0 critical, 7 warning, 68 information. Not in this version: output of build and test commands as a source, bursts of fetches after a secret was read, a model that judges the content.
 
@@ -215,6 +217,23 @@ Files: `web/threat-monitor/src/how.js` (content and markup), `sqlsteps.js` (cut,
 ### 0.20.1
 
 The How it works tab said the same thing twice: a list of the steps as text, and the same steps as a diagram ([#138](https://github.com/timeplus-io/apps/issues/138)). The list and its paragraphs are removed and each diagram node carries one sentence. The query box is capped and follows the selected step. The tab is about 1,250 to 1,300px tall instead of about 2,300px; at 1440 × 900 the whole explanation and the header of the query are on screen. A view that was changed by hand still shows its marked query whole. Only the page changes: no stream or view changes.
+
+## Monitoring only (0.20.2)
+
+The AgentGuard plugins no longer hold or block tool calls ([#140](https://github.com/timeplus-io/apps/issues/140)): the hold path is removed from the Claude Code plugin (0.11.0), the Hermes plugin (0.5.0) and the OpenClaw plugin (0.5.0, not published yet); the Codex plugin never had one. 0.20.2 aligns the app with that. No stream or view changes.
+
+- **`agentguard_rules.block_policy` is not used.** The column named the response of a rule (`log_only`, `auto_block`, `hold`), and nothing can act on it. It stays in the stream, empty: Timeplus refuses `ALTER STREAM … DROP COLUMN`, so it cannot be removed from an installed stream. No view, dashboard or page of the app reads it, and the app writes no row to this stream.
+- **`hook_decision` and `block_reason` stay** in `agentguard_hook_events` and `agentguard_cim_event`. The plugins send `observe` and an empty reason on every row. `block_reason` is filled on `permission_denied` rows only, with the reason Claude Code gave for its own decision ([docs/cim-events.md](docs/cim-events.md)).
+- **Agent Rooms** no longer reads `hook_decision` to tell a failed call from a successful one. A call fails when its `tool_complete` row says so, or on a `tool_call_failure` or `permission_denied` hook row.
+
+### Upgrading the Claude Code plugin to 0.11.0: more permission requests
+
+Up to 0.10.0 the plugin answered every `PreToolUse` hook with `permissionDecision: "allow"`. That approved the tool call in place of Claude Code's permission prompt, so a session with the plugin almost never asked. From 0.11.0 the plugin answers nothing and Claude Code asks again, as it does without the plugin. Expect more `permission_request` rows, and `permission_denied` rows in auto mode, from sessions of upgraded agents. The number of tool calls does not change.
+
+What this changes in the app:
+
+- **Sessions and Activity → Waiting on a person**, the state **Waiting on user** in Agent Monitor and Agent Rooms, and the steps of a turn in Session Trace show these waits. Higher numbers after the plugin upgrade are the agents asking again, not a change in what they do.
+- **The four detections and their counts are not affected.** Each view names the event types it reads (`tool_invoke`, `tool_complete`); a `permission_request` row of `agentguard_tool_event` is read by none of them.
 
 ## Hand a session or a turn to Tabby (0.19.0)
 
@@ -596,7 +615,7 @@ The same session gives the same rows on either path: the same events in `agentgu
 - `run_id` is the Codex turn id on every row; on the OTel path it is empty on model request, tool and session rows.
 - `tool_invoke` comes from `pre_tool_use`, when the call starts, and has no result yet. On the OTel path both tool rows come from one span sent when the call has finished.
 - `tool_input` and `tool_result` are the JSON of the hook payload without spaces after `:` and `,`.
-- `tool_duration_ms` is set on `tool_complete` only; `hook_decision` is `observe`.
+- `tool_duration_ms` is set on `tool_complete` only; `hook_decision` is `observe`, which is a constant and not a decision.
 - There is one `session_start` row per session. On the OTel path the `session` span sent at the end repeats the session's start, so a finished session has two.
 - `llm.cache_write_tokens` is written when Codex reports `cache_write_input_tokens`. Metric tags carry `run_id` where the OTel path has `trace_id`.
 - `llm.latency_ms`, `tool_duration_ms` and the time of the `llm_request` row need the plugin to have seen the start of the request or call. Without it there is no `llm.latency_ms` row, the duration is 0 and `llm_request` has the time of its `llm_response`.
