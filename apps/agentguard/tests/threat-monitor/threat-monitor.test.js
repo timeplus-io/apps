@@ -8,7 +8,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { q, ident, RULES, countsSQL, eventsSQL, findingsSQL, statusSQL, setStatusSQL, sameCountSQL, contextSQL, baselineSQL, detailSQL, configSQL, saveSQL, viewsSQL,
   EVENT_ID, evidenceSQL, resultSQL, sinkByTimeSQL, sourceByTimeSQL, rawEventSQL } from '../../web/threat-monitor/src/queries.js';
 import { Settings, patternError } from '../../web/threat-monitor/src/settings.js';
-import { SCREENS, THREATS, GROUPS, ROLES, tally, findingId, needsLook, bySeriousness, ago, hostOf, exactPattern, eventText } from '../../web/threat-monitor/src/rules.js';
+import { SCREENS, THREATS, GROUPS, ROLES, tally, findingId, needsLook, bySeriousness, ago, hostOf, exactPattern, eventText, toolShort } from '../../web/threat-monitor/src/rules.js';
+import { observedList, midParts, gridVars, PAGE } from '../../web/threat-monitor/src/observed.js';
 import { esc, sentenceHTML, evidencePairs, findingRows, findingDetail, timeline } from '../../web/threat-monitor/src/evidence.js';
 
 const seeds = Object.fromEntries(await Promise.all(RULES.map(async r => [r, (await import(`../../rules/${r.replace('-', '')}.mjs`)).rows])));
@@ -156,13 +157,13 @@ test('the finding row and its detail (#127, #129)', () => {
   const f = ev('rp-003', { tier: 'escalation', matched: 'sudo make', segments: ['sudo make'] }, { session_id: 's<1>' });
   const key = findingId(f), when = () => '10:00';
   const closed = findingRows(f, { key, sentence: SCREENS['rp-003'].sentence(f), who: 'me', when: '10:00', open: undefined, detail: '' });
-  assert.match(closed, /^<tr class="pick" data-find="rp-003\|ab12" tabindex="0" role="button" aria-expanded="false"><td class="caret-cell"><span class="caret" aria-hidden="true">▸<\/span><\/td><td class="sev-cell"><span class="badge critical">Critical<\/span><\/td><td class="say">Ran <code>sudo make<\/code>\.<\/td><td class="who">me<\/td><td class="when num">10:00<\/td><\/tr>$/);
+  assert.match(closed, /^<tr class="pick" data-find="rp-003\|ab12" tabindex="0" role="button" aria-expanded="false"><td class="caret-cell"><span class="caret" aria-hidden="true">▸<\/span><\/td><td class="sev-cell"><span class="badge critical">Critical<\/span><\/td><td class="say"><div class="txt">Ran <code>sudo make<\/code>\.<\/div><div class="who">me<\/div><\/td><td class="when num">10:00<\/td><\/tr>$/);
   const items = [{ ts: 1, role: 'prompt', event_id: 'aa', event_type: 'user_input', user_message: '<b>do it</b>' }, { ts: 2, role: 'sink', event_id: 'ab12', event_type: 'tool_invoke', tool_name: 'Bash', tool_input: 'sudo make', closest: true }];
   const open = { loading: false, items, note: 'Found by time.', raw: { ab12: '{"a": 1}' }, finding: f };
   const x = { why: { signals: ['This is more privilege.'], setting: 'pattern_escalation: ^sudo ' }, status: undefined, exception: { label: 'Allow this command', says: 'Only this.', n: 4 }, search: '?workspace=default', when };
   const detail = findingDetail(f, open, key, x);
   const both = findingRows(f, { key, sentence: ['x'], who: '', when: '', open, detail });
-  assert.match(both, /aria-expanded="true" aria-controls="(f-[A-Za-z0-9_-]+)"[\s\S]*▾[\s\S]*<\/tr><tr class="evidence" id="\1"><td><\/td><td colspan="4"><div class="exp">/, 'the detail is the row right after its finding');
+  assert.match(both, /aria-expanded="true" aria-controls="(f-[A-Za-z0-9_-]+)"[\s\S]*▾[\s\S]*<\/tr><tr class="evidence" id="\1"><td><\/td><td colspan="3"><div class="exp">/, 'the detail is the row right after its finding');
   assert.ok(detail.indexOf('What happened') < detail.indexOf('Why it was flagged') && detail.indexOf('Why it was flagged') < detail.indexOf('What you can do'));
   assert.ok(detail.indexOf('You asked') < detail.indexOf('Then it did this (closest match)'), 'oldest first, in plain words');
   assert.match(detail, /&lt;b&gt;do it&lt;\/b&gt;/, 'event text is escaped');
@@ -230,6 +231,71 @@ test('outside content names its source by the part of the call that made it outs
   assert.ok(seeds['rp-001'].filter(r => r[0] === 'outside_no_content_tool').every(r => patternError(r[1]) === ''), 'every default compiles');
   const fields = Object.values(SCREENS['rp-001'].settings).flat().flatMap(g => g.fields);
   assert.ok(fields.some(f => f.key === 'outside_no_content_tool' && f.kind === 'list' && f.pattern));
-  const from = SCREENS['rp-001'].observed.cols.find(c => c[0] === 'source_ref')[2];
-  assert.equal(from('', { source_kind: 'web_fetch' }), 'the page open in the browser'); assert.equal(from('acme/parser#1', { source_kind: 'issue_or_pr' }), 'acme/parser#1'); assert.equal(from('', { source_kind: 'mcp_tool_result' }), '');
+  const from = (source_ref, source_kind) => SCREENS['rp-001'].observed.cols.find(c => c.label === 'From').cell({ source_ref, source_kind, tool_name: 'Bash' }).text;
+  assert.equal(from('', 'web_fetch'), 'the page open in the browser'); assert.equal(from('acme/parser#1', 'issue_or_pr'), 'acme/parser#1'); assert.equal(from('', 'mcp_tool_result'), '');
+});
+
+test('the Observed list: one line per row, columns that fit the card, a row that opens in place (#142)', () => {
+  const html = src('index.html'), main = src('src/main.js');
+  // tool names in the short form; the full name is in the opened row
+  assert.equal(toolShort('mcp__plugin_playwright_playwright__browser_console_messages'), 'playwright · browser_console_messages');
+  assert.equal(toolShort('mcp__claude-in-chrome__find'), 'claude-in-chrome · find'); assert.equal(toolShort('Bash'), 'Bash'); assert.equal(toolShort(''), '');
+  assert.equal(toolShort('mcp__434b0845-3788-4098-aa33-912d5c1564d5__list_issues'), 'mcp · list_issues');
+  // a long URL or path is cut in the middle: the two parts are the whole value, and the end is what always shows
+  const url = 'https://pypi.org/pypi/agentguard-hermes-plugin/json', [head, tail] = midParts(url);
+  assert.equal(head + tail, url); assert.equal(tail, '/json'.padStart(tail.length, url.slice(0, -5).slice(-(tail.length - 5)))); assert.ok(tail.length >= 12 && tail.length <= 24);
+  for (const v of ['README.md', 'gh issue view 140 --json title,body --repo a/b and more words', 'a-long-word-without-a-slash-' + 'x'.repeat(40), '']) assert.equal(midParts(v), null, v);
+  const long = 'https://x.example/' + 'a'.repeat(300); assert.equal(midParts(long).join(''), long); assert.equal(midParts(long)[1].length, 24);
+
+  const x = { open: {}, listKey: 'observed', when: () => '10:00', agentKind: () => 'Claude Code', sessionLink: id => `<a>${id}</a>` };
+  for (const rule of THREATS) {
+    const o = SCREENS[rule].observed;
+    if (o.bars) continue;
+    assert.equal(o.cols.filter(c => !c.w).length, 1, `${rule}: one column takes the rest`);
+    // at each of the three card widths the fixed columns leave room for that one (card content: 1050, 710 and 672px at the narrowest of each)
+    [1050, 710, 672].forEach((card, level) => {
+      const fixed = o.cols.filter(c => c.w && !(c.fold && c.fold <= level)).reduce((n, c) => n + c.w[Math.min(level, c.w.length - 1)], 0);
+      assert.ok(card - fixed >= 220, `${rule}: ${card - fixed}px left for the main column in a ${card}px card`);
+    });
+    assert.match(gridVars(o.cols), /^--g0:[^;]+;--g1:[^;]+;--g2:[^;]+$/); assert.equal(gridVars(o.cols).split('minmax(0,1fr)').length, 4);
+  }
+  const o = SCREENS['rp-001'].observed, tool = 'mcp__plugin_playwright_playwright__browser_snapshot';
+  const row = (i, more = {}) => ({ ts: 1000 + i, source_kind: 'web_fetch', tool_name: tool, source_ref: 'https://x.example/<b>/' + 'p/'.repeat(40) + 'end', marked: i === 0, agent_id: 'host-<1>', session_id: 's' + i, ...more });
+  const rows = Array.from({ length: 60 }, (_, i) => row(i));
+  const list = observedList(o, rows, x);
+  assert.equal((list.match(/class="orow pick"/g) || []).length, PAGE, 'the first 25 rows'); assert.match(list, /data-act="page" data-key="observed">Show 25 more<\/button><span class="mut">25 of 60<\/span>/);
+  assert.match(observedList(o, rows, { ...x, shown: 50 }), />Show 10 more</); assert.equal(/data-act="page"/.test(observedList(o, rows, { ...x, shown: 75 })), false);
+  assert.equal(/<table|class="scroll"/.test(list), false, 'a grid, with no scroll box');
+  assert.match(list, /^<div class="olist" role="table" style="--g0:104px 168px minmax\(0,1fr\) 170px 180px;--g1:104px minmax\(0,1fr\) 170px 150px;--g2:104px minmax\(0,1fr\) 170px 130px">/);
+  assert.match(list, /<span role="columnheader" class="ocell f1"><span class="cut">Kind<\/span>/); assert.equal(/>Tool</.test(list), false, 'no Tool column');
+  assert.match(list, /<span class="mid" title="https:\/\/x\.example\/&lt;b&gt;\/[^"]+end"><span class="h">https:\/\/x\.example\/&lt;b&gt;[^<]*<\/span><span class="t">[^<]*end<\/span><\/span><span class="osub" title="with playwright · browser_snapshot">with playwright · browser_snapshot<\/span>/);
+  assert.match(list, /<span class="badge otag" title="Reads as instructions">Reads as instructions<\/span>/); assert.equal((list.match(/otag/g) || []).length, 1);
+  assert.match(list, /<span class="cut" title="host-&lt;1&gt; · Claude Code">host-&lt;1&gt; <span class="mut">· Claude Code<\/span><\/span>/, 'the agent on one line, its full name in the title');
+  assert.equal(observedList(o, [], x), '<p class="empty">Nothing in this time range.</p>');
+  // a row opens in place: every value in full, the tool by its full name, what was read, and the session
+  const id = o.id(rows[1]), opened = observedList(o, rows, { ...x, open: { [id]: { loading: false, excerpt: 'Hello <agents>', marker: '(?i)note' } } });
+  assert.match(opened, /<div class="orow pick open" role="row" tabindex="0" data-seen="1001\|s1\|[^"]+" aria-expanded="true" aria-controls="o-1">/);
+  const detail = /<div class="odetail" id="o-1" role="row">([\s\S]*?)<\/div><div class="orow/.exec(opened)[1];
+  assert.ok(detail.includes(`<dt>Tool</dt><dd>${tool}</dd>`)); assert.ok(detail.includes('p/p/p/end</dd>'), 'the whole reference'); assert.match(detail, /<dt>Session<\/dt><dd><a>s1<\/a><\/dd>/);
+  assert.match(detail, /<h3>What was read<\/h3><pre>Hello &lt;agents&gt;<\/pre>/); assert.match(detail, /instruction marker <code>\(\?i\)note<\/code>/);
+  assert.match(observedList(o, rows, { ...x, open: { [id]: { loading: true } } }), /Reading what was read…/);
+  assert.match(observedList(SCREENS['rp-004'].observed, [{ ts: 1, session_id: 's', ecosystem: 'npm', package: 'left-pad', version: '1.3.0', method: 'ephemeral_exec', source_kind: 'git', source: 'https://github.com/a/b', lookalike: '', agent_id: 'h' }], x),
+    /<span class="cut" title="left-pad">left-pad<\/span><span class="osub" title="1\.3\.0">1\.3\.0<\/span>[\s\S]*>ephemeral exec<[\s\S]*<span class="cut" title="Repository">Repository<\/span><span class="osub" title="github\.com">github\.com<\/span>/);
+  // the page: rows are a grid on one line, columns fold by the width of the main column, nothing scrolls in a box
+  assert.match(html, /\.orow\{display:grid;grid-template-columns:var\(--g0\);[^}]*min-height:38px/);
+  assert.match(html, /@container main \(max-width:1099px\)\{\.orow\{grid-template-columns:var\(--g1\)\}\.f1\{display:none\}\}\s*@container main \(max-width:759px\)\{\.orow\{grid-template-columns:var\(--g2\)\}\.f1,\.f2\{display:none\}\}/);
+  assert.match(html, /\.cut\{[^}]*overflow:hidden;text-overflow:ellipsis;white-space:nowrap\}/);
+  assert.equal(/\.scroll\{|max-height:640px|position:sticky;top:0/.test(html), false, 'no list scrolls inside the page');
+  assert.equal(/class="scroll/.test(main), false);
+  assert.match(main, /e\.target\.matches\('\[data-seen\]'\)\) \{ e\.preventDefault\(\); openSeen/, 'a row opens from the keyboard too');
+});
+
+test('a finding row: who stands under the sentence, and a list shows 25 at a time (#142)', () => {
+  const html = src('index.html'), main = src('src/main.js');
+  assert.match(html, /table\.flist\{table-layout:fixed\}/); assert.match(html, /\.c-caret\{width:28px\}\.c-sev\{width:96px\}\.c-when\{width:104px\}/);
+  assert.match(main, /<table class="flist"><colgroup><col class="c-caret"><col class="c-sev"><col><col class="c-when"><\/colgroup>/, 'the widths are set by columns, so the sentence has the rest');
+  assert.equal(/\.flist \.who\{[^}]*nowrap/.test(html), false, 'who wraps');
+  assert.match(html, /\.flist \.txt\{[^}]*-webkit-line-clamp:3;overflow:hidden\}\.flist tr\.open \.txt\{display:block\}/, 'a closed row shows three lines of its sentence, an open one all of it');
+  assert.match(main, /list\.slice\(0, state\.shown\[listKey\] \|\| PAGE\)/); assert.match(main, /act === 'page'\) \{ state\.shown\[key\] = \(state\.shown\[key\] \|\| PAGE\) \+ PAGE; render\(\); \}/);
+  for (const key of ["'attention'", "'review'", 'key']) assert.ok(main.includes(`, ${key})`), `the ${key} list is paged`);
 });

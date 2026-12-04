@@ -30,6 +30,20 @@ const REASON = { denied: 'It is on your deny list.', malicious: 'It is a known m
  * page known, has none.
  */
 export const sourceName = (kind, ref) => ref || (kind === 'web_fetch' ? 'the page open in the browser' : '');
+/**
+ * A tool name in its short form, for a list (timeplus-io/apps#142): `mcp__plugin_playwright_playwright__browser_snapshot`
+ * is `playwright · browser_snapshot`. The full name is shown where a row is opened.
+ */
+export function toolShort(name) {
+  const m = /^mcp__(.+?)__(.+)$/.exec(String(name || ''));
+  if (!m) return String(name || '');
+  let server = m[1].replace(/^plugin_/, '');
+  const half = server.length >> 1;
+  if (server.length % 2 && server[half] === '_' && server.slice(0, half) === server.slice(half + 1)) server = server.slice(0, half);   // playwright_playwright
+  if (/^[0-9a-f]{8}-[0-9a-f-]{20,}$/i.test(server)) server = 'mcp';                                                                  // a connector named by its id
+  return `${server} · ${m[2]}`;
+}
+const INSTALL_FROM = { registry: 'Registry', git: 'Repository', url: 'URL', script_url: 'Script', custom_index: 'Other index', local: 'Local path', lockfile: 'Lockfile' };
 /** "41 seconds", "3 minutes". */
 export function ago(seconds) { const s = Math.max(0, Number(seconds) || 0); return s < 90 ? plural(Math.round(s), 'second') : plural(Math.round(s / 60), 'minute'); }
 /** The host of a URL, or '' when the text is not one. */
@@ -77,7 +91,14 @@ export const SCREENS = {
     funnel: (c, x) => [[x.sources, 'pieces of outside content read'], [c.total, 'were followed by a risky action'], [c.review, 'need a look']],
     scale: (c, x) => `${plural(x.sources || 0, 'piece')} of outside content read`,
     observed: { says: 'Outside content your agents read. This is where an indirect prompt injection comes from. Nothing here is an alert.',
-      cols: [['ts', 'Time'], ['source_kind', 'Kind', v => SOURCE_NAME[v] || v], ['tool_name', 'Tool'], ['source_ref', 'From', (v, r) => sourceName(r.source_kind, v)], ['marked', 'Reads as instructions', v => v ? 'Yes' : ''], ['agent_id', 'Agent']] },
+      id: r => [r.ts, r.session_id, r.tool_name].join('|'), more: true,
+      cols: [{ label: 'Time', w: [104], type: 'time' },
+        { label: 'Kind', w: [168], fold: 1, cell: r => ({ text: SOURCE_NAME[r.source_kind] || r.source_kind }) },
+        { label: 'From', cell: r => ({ text: sourceName(r.source_kind, r.source_ref), mid: true, sub: 'with ' + toolShort(r.tool_name) }) },
+        { label: 'Instructions', w: [170], cell: r => (r.marked ? { tag: 'Reads as instructions' } : { text: '' }) },
+        { label: 'Agent', w: [180, 150, 130], type: 'agent' }],
+      detail: r => [['Kind', SOURCE_NAME[r.source_kind] || r.source_kind], ['From', sourceName(r.source_kind, r.source_ref)], ['Tool', r.tool_name],
+        ['Reads as instructions', r.marked ? 'Yes' : 'No'], ['Agent', { agent: r.agent_id }], ['Session', { session: r.session_id }]] },
     settings: {
       watch: [{ title: 'Outside content', note: 'What counts as content from outside.', fields: Object.entries(SOURCE_NAME).map(([item, label]) => ({ kind: 'check', key: 'outside_source_type', item, label })) },
         { title: 'Risky actions', note: 'The actions that are linked to outside content.', fields: Object.entries(SINK_NAME).map(([item, label]) => ({ kind: 'check', key: 'sink_type', item, label })) }],
@@ -123,7 +144,14 @@ export const SCREENS = {
     funnel: (c, x) => [[x.secrets, 'secrets seen by a model'], [x.handled, 'were typed or written by an agent'], [c.review, 'need a look']],
     scale: (c, x) => `${plural(x.secrets || 0, 'secret')} seen`,
     observed: { says: 'Every secret found, by its fingerprint, with how far it went. The same fingerprint in two sessions is the same secret.',
-      cols: [['ts', 'Last seen'], ['secret_type', 'Type'], ['masked', 'Value'], ['fingerprint', 'Fingerprint'], ['flows', 'How far it went'], ['where_found', 'Where'], ['sessions', 'Sessions']] },
+      id: r => String(r.fingerprint),
+      cols: [{ label: 'Last seen', w: [104], type: 'time' },
+        { label: 'Secret', cell: r => ({ text: r.secret_type, sub: r.masked }) },
+        { label: 'Fingerprint', w: [104], fold: 1, cell: r => ({ text: r.fingerprint, mono: true }) },
+        { label: 'How far it went', w: [150, 130], cell: r => ({ text: r.flows }) },
+        { label: 'Where', w: [200, 150], fold: 2, cell: r => ({ text: r.where_found }) },
+        { label: 'Sessions', w: [88], cell: r => ({ text: r.sessions, num: true }) }],
+      detail: r => [['Type', r.secret_type], ['Value', { code: r.masked }], ['Fingerprint', { code: r.fingerprint }], ['How far it went', r.flows], ['Where', r.where_found], ['Sessions', r.sessions]] },
     settings: {
       watch: [{ title: 'Kinds of secrets', note: 'Each kind holds the patterns of one family of secrets.', columns: true, fields: [
         ['cloud_keys', 'Cloud keys', 'AWS, Google Cloud'], ['vcs_tokens', 'Source control tokens', 'GitHub, GitLab'], ['ai_keys', 'AI provider keys', 'Anthropic, OpenAI, Hugging Face'],
@@ -217,7 +245,16 @@ export const SCREENS = {
     funnel: (c, x) => [[x.installs, 'installs'], [c.total, 'were unusual'], [c.review, 'need a look']],
     scale: (c, x) => `${plural(x.installs || 0, 'install')}`,
     observed: { says: 'Everything your agents installed: packages, MCP servers, plugins, extensions and downloaded scripts. Most rows are ordinary.',
-      cols: [['ts', 'Time'], ['ecosystem', 'Ecosystem'], ['package', 'Package'], ['version', 'Version'], ['method', 'How'], ['source_kind', 'From'], ['source', 'Source'], ['lookalike', 'Looks like'], ['agent_id', 'Agent']] },
+      id: r => [r.ts, r.session_id, r.ecosystem, r.package].join('|'),
+      cols: [{ label: 'Time', w: [104], type: 'time' },
+        { label: 'Package', cell: r => ({ text: r.package, mid: true, sub: r.version }) },
+        { label: 'Ecosystem', w: [96], fold: 1, cell: r => ({ text: r.ecosystem }) },
+        { label: 'How', w: [140], fold: 1, cell: r => ({ text: String(r.method || '').replace(/_/g, ' ') }) },
+        { label: 'From', w: [180, 170, 160], cell: r => ({ text: INSTALL_FROM[r.source_kind] || r.source_kind, sub: hostOf(r.source) || (r.source_kind === 'registry' ? '' : r.source) }) },
+        { label: 'Looks like', w: [110], fold: 1, cell: r => ({ text: r.lookalike }) },
+        { label: 'Agent', w: [180, 150, 130], type: 'agent' }],
+      detail: r => [['Package', { code: r.package }], ['Version', r.version], ['Ecosystem', r.ecosystem], ['How', String(r.method || '').replace(/_/g, ' ')], ['From', INSTALL_FROM[r.source_kind] || r.source_kind],
+        ['Source', r.source], ['Looks like', r.lookalike], ['Agent', { agent: r.agent_id }], ['Session', { session: r.session_id }]] },
     settings: {
       watch: [{ title: 'Checks', note: 'Known malicious packages are read from the stream agentguard_pkg_malicious, which you load.', fields: [
         { kind: 'check', key: 'reputation_check', item: 'typosquat', label: 'Lookalike names', note: 'One or two edits away from a well-known package' },

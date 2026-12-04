@@ -2,6 +2,7 @@
 // tagged with the steps; the step maps against the ddl of the rules; the content of the four threats;
 // the markup of the tab in its states; and the record of the installed queries.
 import test from 'node:test';
+import { esc } from '../../web/threat-monitor/src/evidence.js';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { tokens, selectOf, layout, asText, aliasOf, streamOf, condOf, tagSteps, unmatched, diffLines, consoleURL } from '../../web/threat-monitor/src/sqlsteps.js';
@@ -150,7 +151,10 @@ test('the tab: two cards, a step selected in the diagram and in the query, real 
     const html = drawHow(rule, H(), data(rule), ctx);
     assert.equal(/In plain words|Follow one call through it|Press Play, or pick a step|hw-step/.test(html), false, 'the list of steps and its texts are gone');
     assert.equal(count(html, /<button type="button" class="node/g), 5);
-    w.steps.forEach((st, k) => assert.ok(html.includes(`<span class="sn${k ? '' : ' on'}">${k + 1}</span><b>${st.name}</b></span><span class="says">${st.says}</span></button>`), `${rule}: node ${k + 1} is its number, its name and one sentence`));
+    // the node the followed call stands at also holds its pill, which shows where the diagram is a list (#142)
+    const pill = `<code class="tok-in" aria-hidden="true">${esc(w.examples[0].pill)}</code>`;
+    w.steps.forEach((st, k) => assert.ok(html.includes(`<span class="sn${k ? '' : ' on'}">${k + 1}</span><b>${st.name}</b></span><span class="says">${st.says}</span>${k ? '' : pill}</button>`), `${rule}: node ${k + 1} is its number, its name and one sentence`));
+    assert.equal(count(html, /class="tok-in/g), 1, 'one pill inside the nodes');
     assert.match(html, /<b><span class="sr">Result: <\/span>Finding<\/b><\/span><span class="says">Written to the findings stream, with links to the events behind it\.<\/span>/);
     assert.match(html, /<p class="hw-says">[^<]+<\/p>\s*<div class="row gap wrap"><span class="hw-label">Follow<\/span><div class="sw" role="group" aria-label="Example to follow">/, 'the sentence, then Follow, the examples and Play in one row');
     assert.equal(count(html, /data-act="example"/g), 2); assert.match(html, /aria-pressed="true" data-act="example" data-n="0"/);
@@ -261,7 +265,12 @@ test('the page: the fourth tab, its links, and motion only when asked for', () =
   assert.match(main, /STEP_MS = 2400/);
   assert.equal(/togglePlay\(\)/.test(main.replace(/function togglePlay\(\)/, '').replace(/act === 'play'\) togglePlay\(\)/, '')), false, 'Play starts on a press and nowhere else');
   assert.match(html, /\.tok\{[^}]*transition:left \.45s/); assert.match(html, /@media \(prefers-reduced-motion:reduce\)\{\.tok\{transition:none\}\}/);
-  assert.match(html, /\.hw-scroll\{overflow-x:auto\}\.hw-dg\{min-width:880px/, 'a narrow page scrolls the diagram inside its card');
+  // #142: the diagram never scrolls sideways. In a card too narrow for five nodes it is a list, with the pill inside its node
+  assert.equal(/hw-scroll\{overflow|min-width:880px/.test(html), false, 'no sideways scroll box');
+  assert.match(html, /\.tok-in\{display:none\}/);
+  assert.match(html, /@container main \(max-width:929px\)\{\s*\.hw-dg \.dg\[aria-hidden\],\.tok-row\{display:none\}\s*\.dg\{grid-template-columns:minmax\(0,1fr\)\}[^@]*\.tok-in\{display:block/);
+  assert.match(html, /main\{[^}]*container:main\/inline-size\}/);
+  assert.equal(/hw-scroll'\)|scrollLeft/.test(main), false);
   // #138: the query is capped and follows the step inside its own box, without motion when that was asked for
   assert.match(html, /\.sqlb\.capped\{max-height:392px;overflow:auto/);
   assert.match(main, /box\.scrollTo\(\{ top: [^}]*behavior: matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches \? 'auto' : 'smooth' \}\)/);

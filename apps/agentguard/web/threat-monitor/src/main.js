@@ -5,9 +5,10 @@
 import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context.js';
 import { runQuery } from '../../agent-rooms/src/timeplus.js';
 import { RANGES, findingsSQL, statusSQL, setStatusSQL, sameCountSQL, contextSQL, agentsSQL, baselineSQL, detailSQL, configSQL, inForceSQL, viewsSQL, installedSQL, stoppedSQL, stoppedLocalSQL, saveSQL,
-  evidenceSQL, resultSQL, sinkByTimeSQL, sourceByTimeSQL, rawEventSQL } from './queries.js';
+  evidenceSQL, resultSQL, sinkByTimeSQL, sourceByTimeSQL, rawEventSQL, outsideMoreSQL } from './queries.js';
 import { SCREENS, THREATS, GROUPS, tally, findingId, needsLook, bySeriousness } from './rules.js';
 import { esc, evidencePairs, findingRows, findingDetail } from './evidence.js';
+import { observedList, PAGE } from './observed.js';
 import { Settings, patternError } from './settings.js';
 import { HOW, viewsOf, howState, drawHow, changedTag, shownQuery } from './how.js';
 
@@ -27,6 +28,8 @@ const state = {
   views: {},   // what is known about each threat's views, by rule: { loaded, running, installed, stopped }
   open: {},   // the findings that are open, by finding id: { loading, items, note, raw, finding, same }
   more: {},   // the quiet lists shown in full: { recorded, reviewed }
+  seen: {},   // the rows of the Observed list that are open, by row id: { loading, excerpt, marker, note }
+  shown: {},  // how many rows of a list are shown, by list: 25, and 25 more with each "Show more"
   loaded: false,
 };
 
@@ -201,21 +204,38 @@ async function addException(key) {
   } catch (err) { fail(err); }
 }
 
+// A row of the Observed list opens in place with its full values (#142). For outside content it also reads
+// the first lines of what was read.
+async function openSeen(id) {
+  if (state.seen[id]) { delete state.seen[id]; render(); return; }
+  const spec = SCREENS[state.page].observed, r = state.observed.find(x => spec.id(x) === id);
+  if (!r) return;
+  const mine = state.seen[id] = { loading: !!spec.more };
+  render();
+  if (!spec.more) return;
+  try { const [m] = await rows(outsideMoreSQL(cfg.db, r)); Object.assign(mine, { loading: false }, m || { note: 'The content is no longer stored.' }); }
+  catch (e) { Object.assign(mine, { loading: false, note: 'The content could not be read: ' + (e.message || e) }); }
+  if (state.seen[id] === mine) render();
+}
+
 // ---- drawing ----
 const sessionLink = id => `<a href="../agent-monitor/${esc(location.search)}#s=${encodeURIComponent(id)}" title="Open the session trace">${esc(String(id).slice(0, 8))}</a>`;
 const agentKind = id => { const a = state.agents.find(x => x.agent_id === id); return a ? KINDS[a.agent_type] || a.agent_type : ''; };
 const agentName = id => esc(id) + (agentKind(id) ? ` <span class="mut">· ${esc(agentKind(id))}</span>` : '');
 
-function findingList(list, withThreat) {
+// A list of findings. It shows 25 and adds 25 with each "Show more": the page scrolls, never a box in it (#142).
+function findingList(list, withThreat, listKey) {
   if (!list.length) return '';
-  const body = list.map(e => {
+  const shown = list.slice(0, state.shown[listKey] || PAGE), left = list.length - shown.length;
+  const body = shown.map(e => {
     const key = findingId(e), sc = SCREENS[e.rule_id], ev = state.open[key], status = state.statuses.get(key);
     const who = `${withThreat ? `<span class="threat">${esc(sc.nav)}</span> · ` : ''}${agentName(e.agent_id)} · ${sessionLink(e.session_id)}`;
     const exc = ev ? sc.exception(e) : null;
     const detail = ev ? findingDetail(e, ev, key, { why: sc.why(e), status, exception: exc ? { ...exc, n: ev.same } : null, search: location.search, when }) : '';
     return findingRows(e, { key, sentence: sc.sentence(e), who, when: when(e.ts), open: ev, detail });
   }).join('');
-  return `<div class="scroll findings"><table class="flist"><thead class="sr"><tr><th>Open</th><th>Severity</th><th>What happened</th><th>Who</th><th>When</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  return `<table class="flist"><colgroup><col class="c-caret"><col class="c-sev"><col><col class="c-when"></colgroup><thead class="sr"><tr><th>Open</th><th>Severity</th><th>What happened, and who</th><th>When</th></tr></thead><tbody>${body}</tbody></table>` +
+    (left > 0 ? `<div class="row gap pager"><button class="btn sm" type="button" data-act="page" data-key="${esc(listKey)}">Show ${Math.min(PAGE, left)} more</button><span class="mut">${shown.length} of ${list.length}</span></div>` : '');
 }
 const split = list => ({
   review: list.filter(e => needsLook(e, state.statuses.get(findingId(e)))).sort(bySeriousness),
@@ -246,34 +266,27 @@ function drawAttention() {
   $('head').innerHTML = `<h1>${esc(title)}</h1><p class="lead">${esc(context())} · ${num(recorded.length)} ${recorded.length === 1 ? 'event was' : 'events were'} only recorded${review.length ? '' : ' · last checked ' + esc(when(Date.now()))}</p>`;
   $('tabs').hidden = true;
   return `<div class="tiles">${tiles}</div>
-    <section class="card"><h2>To review</h2>${review.length ? findingList(review, true) : `<p class="empty">${state.loaded ? 'No critical or warning finding is waiting in this time range.' : 'Reading…'}</p>`}</section>`;
+    <section class="card"><h2>To review</h2>${review.length ? findingList(review, true, 'attention') : `<p class="empty">${state.loaded ? 'No critical or warning finding is waiting in this time range.' : 'Reading…'}</p>`}</section>`;
 }
 
 function quiet(title, key, list, says) {
   if (!list.length) return '';
   const all = state.more[key], shown = all ? list : list.slice(0, 3);
   return `<section class="card quietcard"><div class="between"><h2>${esc(title)} <span class="mut">${num(list.length)}</span></h2>${list.length > 3 ? `<button class="link" type="button" data-act="more" data-key="${key}">${all ? 'Show fewer' : 'Show all ' + num(list.length)}</button>` : ''}</div>
-    <p class="mut">${esc(says)}</p>${findingList(shown, false)}</section>`;
+    <p class="mut">${esc(says)}</p>${findingList(shown, false, key)}</section>`;
 }
 function drawFindings(sc, mine) {
   const { review, recorded, reviewed } = split(mine);
-  return `<section class="card"><h2>Needs attention</h2>${review.length ? findingList(review, false) : `<p class="empty">Nothing needs your attention. ${num(recorded.length)} ${recorded.length === 1 ? 'event was' : 'events were'} recorded.</p>`}</section>
+  return `<section class="card"><h2>Needs attention</h2>${review.length ? findingList(review, false, 'review') : `<p class="empty">Nothing needs your attention. ${num(recorded.length)} ${recorded.length === 1 ? 'event was' : 'events were'} recorded.</p>`}</section>
     ${quiet('Recorded, nothing to do', 'recorded', recorded, 'Kept for the record. None of these needs a decision.')}
     ${quiet('Already reviewed', 'reviewed', reviewed.sort((a, b) => b.ts - a.ts), 'Findings someone marked as reviewed or allowed as an exception.')}`;
 }
 
-function table(cols, list, empty) {
-  if (!list.length) return `<p class="empty">${esc(empty)}</p>`;
-  return `<div class="scroll"><table><thead><tr>${cols.map(c => `<th>${esc(c[1])}</th>`).join('')}</tr></thead><tbody>${list.map(r => `<tr>${cols.map(c => {
-    const v = r[c[0]];
-    return `<td>${c[0] === 'ts' ? esc(when(v)) : c[0] === 'agent_id' ? agentName(v) : esc(c[2] ? c[2](v, r) : v)}</td>`;
-  }).join('')}</tr>`).join('')}</tbody></table></div>`;
-}
 function drawObserved(sc) {
   const o = sc.observed, max = Math.max(1, ...state.observed.map(r => Number(r.n) || 0));
   const body = o.bars
     ? (state.observed.length ? state.observed.map(r => `<div class="bar"><div class="between"><code>${esc(r.program)}</code><b class="num">${num(r.n)}</b></div><div class="track"><i style="width:${Math.round(100 * r.n / max)}%"></i></div></div>`).join('') : '<p class="empty">Nothing in this time range.</p>')
-    : table(o.cols, state.observed, 'Nothing in this time range.');
+    : observedList(o, state.observed, { open: state.seen, shown: state.shown.observed, listKey: 'observed', when, agentKind, sessionLink });
   return `<section class="card"><p class="lead">${esc(o.says)}</p>${body}</section>`;
 }
 
@@ -321,17 +334,16 @@ function render() {
   const el = $('body'), a = document.activeElement, keep = a && el.contains(a) && a.dataset.add ? { key: a.dataset.add, v: a.value } : null;
   if (el._h !== body) {
     // a list keeps its place when a finding opens or the page reads again
-    const tops = [...el.querySelectorAll('.scroll')].map(x => x.scrollTop), focus = a && el.contains(a) && a.dataset.find, y = window.scrollY;
-    const kept = a && el.contains(a) && a.dataset.keep, pill = el.querySelector('.tok'), from = pill && pill.dataset.left, side = (el.querySelector('.hw-scroll') || {}).scrollLeft, sqlTop = (el.querySelector('.sqlb') || {}).scrollTop;
+    const focus = a && el.contains(a) && a.dataset.find, seen = a && el.contains(a) && a.dataset.seen, y = window.scrollY;
+    const kept = a && el.contains(a) && a.dataset.keep, pill = el.querySelector('.tok'), from = pill && pill.dataset.left, sqlTop = (el.querySelector('.sqlb') || {}).scrollTop;
     el._h = body; el.innerHTML = body;
     if (kept) { const n = el.querySelector(`[data-keep="${CSS.escape(kept)}"]`); if (n) n.focus({ preventScroll: true }); }
     // the page is drawn again as a whole, so the pill of the followed call starts where it stood and slides to its step
-    const now = el.querySelector('.tok'), box = el.querySelector('.hw-scroll');
-    if (box && side) box.scrollLeft = side;
+    const now = el.querySelector('.tok');
     if (now && from && from !== now.dataset.left) { now.style.left = from; now.getBoundingClientRect(); now.style.left = now.dataset.left; }
     followStep(el.querySelector('.sqlb'), sqlTop);
-    el.querySelectorAll('.scroll').forEach((x, i) => { if (tops[i]) x.scrollTop = tops[i]; });
     if (focus) { const n = [...el.querySelectorAll('tr[data-find]')].find(t => t.dataset.find === focus); if (n) n.focus({ preventScroll: true }); }
+    if (seen) { const n = [...el.querySelectorAll('[data-seen]')].find(t => t.dataset.seen === seen); if (n) n.focus({ preventScroll: true }); }
     window.scrollTo(0, y);
   }
   if (keep) { const n = el.querySelector(`[data-add="${CSS.escape(keep.key)}"]`); if (n) { n.value = keep.v; n.focus(); } }
@@ -353,7 +365,9 @@ document.addEventListener('click', e => {
   if (!b) {
     // a click on a finding's row opens or closes it; one inside its detail, or on a link, does not
     const tr = e.target.closest('tr[data-find]');
-    if (tr && !e.target.closest('a')) { const f = findingOf(tr.dataset.find); if (f) openFinding(f); }
+    if (tr && !e.target.closest('a')) { const f = findingOf(tr.dataset.find); if (f) openFinding(f); return; }
+    const row = e.target.closest('[data-seen]');
+    if (row) openSeen(row.dataset.seen);
     return;
   }
   const s = state.settings, act = b.dataset.act, key = b.dataset.key;
@@ -361,7 +375,8 @@ document.addEventListener('click', e => {
   else if (act === 'review') setStatus(key, 'reviewed');
   else if (act === 'reopen') setStatus(key, '');
   else if (act === 'except') { b.disabled = true; addException(key); }
-  else if (act === 'more') { state.more[key] = !state.more[key]; render(); }
+  else if (act === 'more') { state.more[key] = !state.more[key]; delete state.shown[key]; render(); }
+  else if (act === 'page') { state.shown[key] = (state.shown[key] || PAGE) + PAGE; render(); }
   else if (act === 'save') save();
   else if (act === 'discard') { s.draft.clear(); state.note = ''; render(); }
   else if (act === 'copy') navigator.clipboard.writeText(shownQuery(state.page, state.how, state.views[state.page])).then(() => { b.textContent = 'Copied'; });
@@ -378,6 +393,7 @@ document.addEventListener('toggle', e => { if (e.target.dataset && e.target.data
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.dataset && e.target.dataset.add) { e.preventDefault(); addItem(e.target.dataset.add); }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('tr[data-find]')) { e.preventDefault(); const f = findingOf(e.target.dataset.find); if (f) openFinding(f); }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-seen]')) { e.preventDefault(); openSeen(e.target.dataset.seen); }
 });
 document.addEventListener('change', e => {
   const t = e.target, s = state.settings;
@@ -395,7 +411,7 @@ document.addEventListener('change', e => {
 });
 window.addEventListener('hashchange', () => {
   const before = state.page + state.tab; readHash();
-  if (before !== state.page + state.tab) { state.base = {}; state.observed = []; state.open = {}; state.more = {}; state.settings = null; stopPlay(); state.how = { step: 0, ex: 0, playing: false, view: '', show: 'running', all: false }; followed = ''; }
+  if (before !== state.page + state.tab) { state.base = {}; state.observed = []; state.open = {}; state.more = {}; state.seen = {}; state.shown = {}; state.settings = null; stopPlay(); state.how = { step: 0, ex: 0, playing: false, view: '', show: 'running', all: false }; followed = ''; }
   enter();
   render(); load();
 });
