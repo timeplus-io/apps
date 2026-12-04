@@ -20,7 +20,7 @@ export function eventsSQL(db, minutes, sinceMs) {
   return `SELECT to_unix_timestamp64_milli(event_time) AS ts, event_type, agent_type, agent_id, session_id, model, tool_name, ` +
     `substring(${firstArg('tool_input')}, 1, 240) AS tool_arg, ` +
     `${jv('tool_input', 'subagent_type')} AS sub_type, ` +
-    `length(tool_input) + length(tool_result) AS payload_chars, tool_success, tool_duration_ms, hook_decision, ` +
+    `length(tool_input) + length(tool_result) AS payload_chars, tool_success, tool_duration_ms, ` +
     `substring(user_message, 1, 2000) AS user_message, length(user_message) AS user_chars, ` +
     `substring(assistant_message, 1, 600) AS assistant_message, length(assistant_message) AS assistant_chars, raw_hook_name, ` +
     // what an ask-the-user tool asks: {questions: [{question}]} (Claude Code) or {question}

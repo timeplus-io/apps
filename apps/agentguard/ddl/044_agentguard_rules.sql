@@ -1,3 +1,7 @@
+-- `block_policy` is not used (timeplus-io/apps#140). It named the response of a rule (log_only,
+-- auto_block, hold); AgentGuard is monitoring only and nothing acts on it. The column stays because
+-- Timeplus refuses ALTER STREAM … DROP COLUMN, so it cannot be removed from an installed stream, and
+-- a fresh install has to have the same columns as an upgraded one. Leave it empty.
 CREATE STREAM IF NOT EXISTS {{ .DB }}.agentguard_rules
 (
   rule_id                  low_cardinality(string),
