@@ -84,6 +84,11 @@ export const rows = [
   ...list('local_target', 'Targets that stay on this machine', [
     '(?i)(^|[\\s/@])(localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1\\]|host\\.docker\\.internal)([:/\\s]|$)',
   ]),
+  // Browser actions that return no page content (#141). Matched on the tool's name, for a browser or
+  // fetch tool that was given no URL of its own.
+  ...list('outside_no_content_tool', 'Browser actions that return no page content: not outside content', [
+    '(?i)upload', '(?i)resize', '(?i)(^|_)close$', '(?i)take_screenshot', '(?i)tabs_context', '(?i)wait_for', '(?i)(^|_)computer$',
+  ]),
   ...list('common_host', 'Hosts so common that using one says nothing about where the idea came from', [
     'github.com', 'api.github.com', 'raw.githubusercontent.com', 'registry.npmjs.org', 'pypi.org', 'files.pythonhosted.org', 'localhost', '127.0.0.1',
   ]),

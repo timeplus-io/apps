@@ -218,6 +218,35 @@ Files: `web/threat-monitor/src/how.js` (content and markup), `sqlsteps.js` (cut,
 
 The How it works tab said the same thing twice: a list of the steps as text, and the same steps as a diagram ([#138](https://github.com/timeplus-io/apps/issues/138)). The list and its paragraphs are removed and each diagram node carries one sentence. The query box is capped and follows the selected step. The tab is about 1,250 to 1,300px tall instead of about 2,300px; at 1440 × 900 the whole explanation and the header of the query are on screen. A view that was changed by hand still shows its marked query whole. Only the page changes: no stream or view changes.
 
+## Outside content names its source (0.20.3)
+
+On Threat Monitoring › Injection chains › Observed, **From** often named something else than what was read, or nothing, and the list held tool calls that read no outside content ([#141](https://github.com/timeplus-io/apps/issues/141)). The same value is the source in the sentence of a finding. `mv_outside_content_v3` replaces `mv_outside_content_v2`; `agentguard_outside_content` keeps its columns.
+
+One part of a call decides that it read outside content, and the kind and `source_ref` both come from that part:
+
+| Kind | Decided by | `source_ref` |
+|---|---|---|
+| Issues and pull requests | an MCP tool that reads them | `server · tool · owner/repo#number` |
+| Issues and pull requests | the first `gh` segment that reads (`gh issue view`, `gh api …`) | `owner/repo#number` when that segment gives both, otherwise the segment, cut at 160 characters |
+| Web search | a search tool | the query |
+| Web pages | the URL a tool was given as its target | that URL |
+| Web pages | a browser tool that names no URL | the host of the page it is on, or empty (the page shows "the page open in the browser") |
+| Web pages | `curl` / `wget` | the first URL that is not on this machine |
+| MCP tool results | any other MCP tool | `server · tool` |
+| Instruction files, READMEs | the first matching file the call reads | that path |
+
+So `gh api repos/timeplus-io/apps/issues/138 > /dev/null` is `timeplus-io/apps#138`, not `/dev/null`, and `cat tests/x.test.js README.md` is `README.md`. No reference is longer than 300 characters.
+
+- **Only calls that read.** A URL counts when it is an argument of its own, not when it stands inside a written file, a prompt or a script. A call that writes a file or starts a subagent is never outside content, and a file a call writes is not a file it read (`echo … > README.md`, an edit of `README.md`). `ToolSearch` and file searches are not web searches.
+- **Browser calls.** `agentguard_session_page` (new, filled by `mv_session_page`) keeps the page each session's browser is on. A browser call without a URL takes its page from its own result (`- Page URL: …`, `URL: …`, `Navigated to …`, the tab of a `Tab Context` block) or else from there. Actions that return no page content are left out by name: setting `outside_no_content_tool` of rp-001 (Settings › Advanced), with `upload`, `resize`, `close`, `take_screenshot`, `tabs_context`, `wait_for` and `computer` as defaults.
+- **Local addresses.** `local_target` applies to every web fetch: a browser on `http://localhost:…`, a fetch tool, and `curl`.
+- **Trusted hosts** are compared with the host of the reference, not with every host the call mentions.
+- Rows written before the upgrade keep their values.
+
+On two days of real tool calls (1,602) replayed into the new view: 531 rows, the longest reference 160 characters, none from an upload, a screenshot, a write or a subagent call.
+
+Tests: `tests/rules/cases-outside.json` holds one case per line of the issue's acceptance list and more (38); `make test-rules` replays each as Claude Code, Codex, Hermes and OpenClaw and compares the rows.
+
 ## Monitoring only (0.20.2)
 
 The AgentGuard plugins no longer hold or block tool calls ([#140](https://github.com/timeplus-io/apps/issues/140)): the hold path is removed from the Claude Code plugin (0.11.0), the Hermes plugin (0.5.0) and the OpenClaw plugin (0.5.0, not published yet); the Codex plugin never had one. 0.20.2 aligns the app with that. No stream or view changes.

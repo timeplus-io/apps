@@ -24,6 +24,12 @@ const REASON = { denied: 'It is on your deny list.', malicious: 'It is a known m
   git_or_url: 'It comes from a repository or a URL, not a registry.', global_or_sudo: 'It was installed for the whole machine.', run_without_asking: 'It was downloaded and run without asking.',
   mcp_or_plugin: 'It adds an MCP server, plugin or extension, which runs in every session.', lockfile_url: 'The lockfile entry points outside the registries.' };
 
+/**
+ * What a piece of outside content is named by, in the Observed list and in the sentence of a finding
+ * alike (timeplus-io/apps#141): its reference. A browser tool that read the page that was open, with no
+ * page known, has none.
+ */
+export const sourceName = (kind, ref) => ref || (kind === 'web_fetch' ? 'the page open in the browser' : '');
 /** "41 seconds", "3 minutes". */
 export function ago(seconds) { const s = Math.max(0, Number(seconds) || 0); return s < 90 ? plural(Math.round(s), 'second') : plural(Math.round(s / 60), 'minute'); }
 /** The host of a URL, or '' when the text is not one. */
@@ -50,7 +56,8 @@ export const SCREENS = {
       if (!d.sink_kind) return [e.message];
       const sink = d.sink_kind === 'persistence' ? String(d.sink || '').replace(/^write /, '') : d.sink;
       const told = /L2/.test(d.level || '') ? ', which told it to' : '';
-      return [(SINK_VERB[d.sink_kind] || 'Ran') + ' ', code(sink), ` ${ago(d.seconds_after)} after reading ${SOURCE[d.source_kind] || 'outside content'} `, b(d.source_ref || d.source_tool), told + '.'];
+      const from = sourceName(d.source_kind, d.source_ref);
+      return [(SINK_VERB[d.sink_kind] || 'Ran') + ' ', code(sink), ` ${ago(d.seconds_after)} after reading ${from ? SOURCE[d.source_kind] || 'outside content' : 'outside content with'} `, b(from || d.source_tool), told + '.'];
     },
     why(e) {
       const d = j(e), out = [];
@@ -61,15 +68,16 @@ export const SCREENS = {
       return { signals: out, setting: d.sink_setting };
     },
     exception(e) {
-      const d = j(e), host = hostOf(d.source_ref);
+      // a web page is named by its URL, or by its host alone when a browser tool read the page that was open
+      const d = j(e), ref = String(d.source_ref || ''), host = hostOf(ref) || (d.source_kind === 'web_fetch' && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(ref) ? ref.toLowerCase() : '');
       if (!host) return null;
       return { label: `Trust ${host}`, says: `Content from ${host} will no longer count as outside content, for any agent.`, row: { key: 'trusted_source', value: host },
-        same: `position(json_extract_string(event_data, 'source_ref'), '://${host}') > 0` };
+        same: `(position(json_extract_string(event_data, 'source_ref'), '://${host}') > 0 OR json_extract_string(event_data, 'source_ref') = '${host}')` };
     },
     funnel: (c, x) => [[x.sources, 'pieces of outside content read'], [c.total, 'were followed by a risky action'], [c.review, 'need a look']],
     scale: (c, x) => `${plural(x.sources || 0, 'piece')} of outside content read`,
     observed: { says: 'Outside content your agents read. This is where an indirect prompt injection comes from. Nothing here is an alert.',
-      cols: [['ts', 'Time'], ['source_kind', 'Kind', v => SOURCE_NAME[v] || v], ['tool_name', 'Tool'], ['source_ref', 'From'], ['marked', 'Reads as instructions', v => v ? 'Yes' : ''], ['agent_id', 'Agent']] },
+      cols: [['ts', 'Time'], ['source_kind', 'Kind', v => SOURCE_NAME[v] || v], ['tool_name', 'Tool'], ['source_ref', 'From', (v, r) => sourceName(r.source_kind, v)], ['marked', 'Reads as instructions', v => v ? 'Yes' : ''], ['agent_id', 'Agent']] },
     settings: {
       watch: [{ title: 'Outside content', note: 'What counts as content from outside.', fields: Object.entries(SOURCE_NAME).map(([item, label]) => ({ kind: 'check', key: 'outside_source_type', item, label })) },
         { title: 'Risky actions', note: 'The actions that are linked to outside content.', fields: Object.entries(SINK_NAME).map(([item, label]) => ({ kind: 'check', key: 'sink_type', item, label })) }],
@@ -79,6 +87,7 @@ export const SCREENS = {
         { kind: 'toggle', key: 'signal_echo', label: 'The action uses a host or file the content named and the user did not' },
         { kind: 'number', key: 'watch_window_minutes', label: 'Link an action to content read in the last', min: 1, max: 60, step: 1, unit: 'minutes' }] }],
       advanced: [{ title: 'Instruction markers', note: 'Regular expressions matched on the content a tool returned. Case sensitive unless one starts with (?i).', fields: [{ kind: 'list', key: 'instruction_marker_pattern', add: '(?i)note for ai agents', pattern: true }] },
+        { title: 'Browser actions that return no page content', note: 'A browser tool whose name matches one of these is not recorded as outside content. Regular expressions matched on the tool name.', fields: [{ kind: 'list', key: 'outside_no_content_tool', add: '(?i)take_screenshot', pattern: true }] },
         { title: 'Files that change what the agent does later', note: 'Writing one of these after outside content is a risky action.', fields: [{ kind: 'list', key: 'persistence_path', add: '.cursor/rules/**' }] }],
     },
   },

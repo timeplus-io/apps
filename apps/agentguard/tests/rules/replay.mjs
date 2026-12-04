@@ -157,6 +157,44 @@ async function evidence(rule, mark, list) {
   assert.deepEqual(bad.sort(), [], `${rule} evidence`);
   assert.ok(seen.size > 0, `${rule}: findings to check`);
 }
+// ---- outside content: what is recorded, of what kind, and what it names as its source (#141) ----
+// Each case is replayed for every agent, action by action (a browser call reads the page of the
+// navigation before it). The rows of a session must be the expected ones and nothing else; every
+// reference is at most 300 characters.
+async function outside() {
+  const long = 'a'.repeat(400);
+  const list = JSON.parse(readFileSync(new URL('./cases-outside.json', import.meta.url), 'utf8').replaceAll('LONG', long)).cases;
+  const want = new Map(), lines = [];
+  for (const c of list) for (const agent of AGENTS) {
+    const session = `${TAG}-out-${c.id}-${agent}`;
+    want.set(session, c.rows.map(([kind, ref]) => `${kind} | ${ref === 'CUT' ? c.actions[0].url.slice(0, 300) : ref}`));
+    lines.push(...hookRows(agent, session, c.actions));
+  }
+  for (let step = 0; lines.some(l => l.step === step); step++) {
+    await insertHooks(lines.filter(l => l.step === step));
+    await new Promise(r => setTimeout(r, 2500));
+  }
+  const read = async () => {
+    const m = new Map([...want.keys()].map(s => [s, []]));
+    for (const r of await rows(`SELECT session_id, source_kind, source_ref FROM table(${DB}.agentguard_outside_content) WHERE session_id LIKE '${TAG}-out-%' ORDER BY event_time`)) m.get(r.session_id)?.push(`${r.source_kind} | ${r.source_ref}`);
+    return m;
+  };
+  const done = m => [...want].every(([s, v]) => m.get(s).length >= v.length);
+  let got = await read();
+  for (let i = 0; i < 60 && !done(got); i++) { await new Promise(r => setTimeout(r, 500)); got = await read(); }
+  await new Promise(r => setTimeout(r, 2000));
+  got = await read();
+  const wrong = [];
+  for (const [session, v] of want) {
+    const have = got.get(session);
+    if (have.join('\n') !== v.join('\n')) wrong.push(`${session.slice(TAG.length + 5)}: expected ${JSON.stringify(v)} got ${JSON.stringify(have)}`);
+  }
+  assert.deepEqual(wrong, [], 'outside content per case and agent');
+  return list.length;
+}
+const nOut = await outside();
+console.log(`ok: outside content has the expected kind and source on ${nOut} cases, for ${AGENTS.join(', ')} alike`);
+
 const n3 = await matrix('rp-003', './cases-rp003.json', 'tier', `length(lists['pattern_escape']) > 0`, true);
 const n1 = await matrix('rp-001', './cases-rp001.json', 'severity', `length(lists['sink_install']) > 0`, true);
 const n4 = await matrix('rp-004', './cases-rp004.json', 'severity', `length(lists['popular_package']) > 0`, true);
