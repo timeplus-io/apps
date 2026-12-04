@@ -667,7 +667,7 @@ A materialized view cannot be edited in place, and recreating it loses its state
 - A `type: task` resource (`SCHEDULE 5s`) rolls the setting rows up into one row per consumer, with `map(string, array(string))` columns. The view joins that row (`FROM (SELECT *, 'rp-003' AS k FROM events) AS e JOIN settings AS c ON e.k = c.rule_id`), and sees a change at the next roll-up.
 - `match(text, pattern)` needs a constant pattern when the text is constant, and a pattern RE2 rejects stops the view. For patterns that are data, match in a JavaScript UDF that catches a bad pattern and returns no match.
 - A dictionary over the stream is not an option in an app: its source needs a user and a password.
-- Seed the defaults with a `type: system` insert that adds only missing rows, because an upgrade runs it again and a plain insert would overwrite what the user changed: `INSERT INTO t (…) SELECT s.1, s.2 FROM (SELECT array_join([('a', 'b'), …]) AS s) WHERE (s.1) NOT IN (SELECT key FROM table(t))`.
+- Seed the defaults with a `type: system` insert that adds only missing rows, because an upgrade runs it again and a plain insert would overwrite what the user changed: `INSERT INTO t (…) SELECT s.1, s.2 FROM (SELECT array_join([('a', 'b'), …]) AS s) WHERE (s.1) NOT IN (SELECT key FROM table(t))`. `NOT IN (SELECT …)` works there because the outer rows come from an array. With `system.tables` as the outer source the install fails with `Not-ready Set is passed as the second argument for function 'not_in'` (Timeplus 3.5.1); read the existing keys as one array instead: `WHERE NOT has((SELECT group_array(key) FROM table(t)), name)`.
 
 ## Resource Type Reference
 

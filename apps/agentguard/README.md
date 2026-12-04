@@ -154,7 +154,7 @@ Every case of the four rules is replayed once as Claude Code, Codex, Hermes and 
 
 - **Overview**: the rule's key numbers and "what the agent is trying to do", the findings that matter read as stories with their evidence (what you asked, what the content said, the command as sent and the programs it runs).
 - **Activity**: the findings with severity, agent and session (a link to its trace in the Agent Monitor), and the rule's second list: outside content, secrets by fingerprint, most-run programs, the install inventory.
-- **Rule settings**: the rule's lists, toggles and thresholds. Save writes rows to `agentguard_rule_config` with the viewer's session and waits until the running rule has them. The tab also shows the rule's query (read only), what the rule raised in the last 7 days, and the latest change of each setting.
+- **Rule settings**: the rule's lists, toggles and thresholds. Save writes rows to `agentguard_rule_config` with the viewer's session and waits until the running rule has them. The tab also shows the rule's query (read only; on the How it works tab from 0.20.0), what the rule raised in the last 7 days, and the latest change of each setting.
 
 The time range and the agent filter apply to every screen. The page reads with bounded queries on a 15-second timer and holds no streaming query. Not in this version: a preview of draft settings against stored events, rollback to an earlier version, creating a custom rule, and summaries written by a model.
 
@@ -183,6 +183,35 @@ A finding can be traced to the events it was made from ([#124](https://github.co
 - **Threat Monitoring**: open a finding in the Activity tab (click its row, or Enter or Space on it) and its events are listed in the row under it, oldest first, each with its role, event type and tool, text, id, and the full CIM row on request. The result of the flagged call is added when the agent gave the call an id. "Open session in Agent Monitor" opens the session's trace.
 
 Not in this version: the link does not scroll the Agent Monitor to the call; `first_event_id` on `agentguard_secret_flows`.
+
+## How it works: each detection explained on its own tab (0.20.0)
+
+0.20.0 adds a fourth tab, **How it works**, to every threat of the Threat Monitoring page ([#136](https://github.com/timeplus-io/apps/issues/136)), at `#<rule>/how`. It answers three readers with one explanation at three depths: what the detection catches and misses, at which point a call is kept or dropped and which setting controls that point, and the query itself.
+
+- **In plain words**: one sentence, the four steps of the detection as a list, and "What it does not catch".
+- **Follow one call through it**: the four steps and the result as a diagram, with a sample call that moves through them. Two samples per threat: one that ends as a finding, and one that stops early or is only recorded. **Play** walks the sample step by step (2.4 seconds a step; it never starts by itself). Under the diagram: what the step sees for that call, how it ends, the streams it reads, and the Settings sections that control it. The samples are fixed and ship with the page. They are not rows of your workspace.
+- **The query**: the SELECT the view runs, read from `system.tables`, laid out one clause and one SELECT item per line. The first line of each run of lines that belongs to a step has the step's number. **Run in SQL console** opens that SELECT as a live query in a new console tab (it writes nothing); **Query the findings it has written** opens a bounded query on `agentguard_security_events`. For a threat with several views, **View** switches to the views that feed the rule.
+
+One step is selected at a time. Picking it in the text, in the diagram or in the query's gutter selects it in all three.
+
+Elsewhere on the page: the raw "Rule query (read only)" left Settings › Advanced, where a line now links to the new tab, and an open finding has the link "See how it was detected, step by step".
+
+**When a view was changed by hand.** The words and the diagram describe the query AgentGuard installed. From 0.20.0 the install records the query of every materialized view in the new stream `agentguard_view_installed` (`view`, `app_version`, `query`, `installed_at`), once per view. The page compares that text with what the view runs now:
+
+- changed: a "Query changed" tag next to the threat's name on every tab, the words and the diagram are hidden behind a notice (view, the version that recorded it, how many lines differ), and the query shows removed lines struck through and added lines bright, with a switch between "Running now" and "Installed";
+- missing: the tab says the detection is not running and shows the installed query when it is known;
+- stopped (paused or failed): the tab says so and keeps the explanation.
+
+Limits to know:
+
+- An app upgraded from a version before 0.20.0 records its views as they are at that upgrade. A view that was already changed by hand then is taken as installed.
+- The comparison is of exact text as the server stores it. A view recreated with the same SQL compares equal.
+- Whether a view is stopped is read from `system.v_failed_mat_views` (a cluster) or `system.local_system_states` (a single node). On a server with neither, a stopped view shows as running.
+- The step numbers come from a small step map per rule (`steps` in `web/threat-monitor/src/rules.js`): the column aliases, streams and WHERE conditions of each step. A unit test fails when a name in a map is not in the rule's ddl.
+
+Checked on Timeplus 3.5.1-rc.2 (single node): upgrade from 0.19.0 recorded all 44 views once and a second upgrade added no row; the tab was opened for all four threats; a rule view recreated with one more WHERE condition gave the tag, the notice and one added line; a paused view gave "Not running (Paused)"; both console links opened the SQL editor with the statement. The step maps were also compared with the stored queries of a 3.4.1 cluster. Not checked: a failed (not paused) view, and the Run link's live query returning rows.
+
+Files: `web/threat-monitor/src/how.js` (content and markup), `sqlsteps.js` (cut, layout, step tags, line difference), `ddl/172_agentguard_view_installed.sql`, `ddl/173_record_view_installed.sql` (has to stay the last resource), `tests/threat-monitor/how.test.js`.
 
 ## Hand a session or a turn to Tabby (0.19.0)
 
@@ -218,7 +247,7 @@ The page is organized by what a person comes to do, not by where data comes from
   | Supply chain | Allow `ecosystem:package`, or trust the index it came from | `allow_package` / `trusted_registry` |
 
 - **A threat screen** has a title, a paragraph, a funnel of three numbers that read as a sentence, and three tabs: **Findings** (needs attention; then, quieter, "Recorded, nothing to do" and "Already reviewed"), **Observed** (the reference data: outside content, secrets by fingerprint, programs run, the install inventory) and **Settings**.
-- **Settings** are grouped as What to watch, What to trust, How sensitive, and Advanced (collapsed: the regex lists, the rule's query and the change history).
+- **Settings** are grouped as What to watch, What to trust, How sensitive, and Advanced (collapsed: the regex lists and the change history; the rule's query is on the How it works tab from 0.20.0).
 - The navigation shows "Needs attention" and the four threats with their counts of findings to review. The agent filter moved to the header. URLs: `#attention`, `#rp-003/findings`, `#rp-003/observed`, `#rp-003/settings`, and `#rp-003/findings/<finding id>` to open one finding.
 
 Not in this version: an exception for a secret value (the value is never stored, so there is nothing to put on the ignore list), a preview of draft settings in the save bar, a switch to turn a whole rule off, and opening the Agent Monitor at the flagged call ([#126](https://github.com/timeplus-io/apps/issues/126)). An exception applies from the moment it is saved: findings already raised stay until they are reviewed.

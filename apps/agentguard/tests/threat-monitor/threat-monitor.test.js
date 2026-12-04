@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { q, ident, RULES, countsSQL, eventsSQL, findingsSQL, statusSQL, setStatusSQL, sameCountSQL, contextSQL, baselineSQL, detailSQL, configSQL, saveSQL, viewSQL,
+import { q, ident, RULES, countsSQL, eventsSQL, findingsSQL, statusSQL, setStatusSQL, sameCountSQL, contextSQL, baselineSQL, detailSQL, configSQL, saveSQL, viewsSQL,
   EVENT_ID, evidenceSQL, resultSQL, sinkByTimeSQL, sourceByTimeSQL, rawEventSQL } from '../../web/threat-monitor/src/queries.js';
 import { Settings, patternError } from '../../web/threat-monitor/src/settings.js';
 import { SCREENS, THREATS, GROUPS, ROLES, tally, findingId, needsLook, bySeriousness, ago, hostOf, exactPattern, eventText } from '../../web/threat-monitor/src/rules.js';
@@ -28,7 +28,7 @@ test('values are quoted, names are checked, reads are bounded', () => {
   assert.match(findingsSQL('ag', f), /rule_name IN \('Injection Chains', 'Sensitive Data', 'Dangerous Commands', 'Supply Chain'\)/, 'events of replaced rules are left out');
   assert.match(findingsSQL('ag', f), /event_data, event_id, evidence FROM/);
   assert.match(configSQL('ag', "rp-003'"), /rule_id = 'rp-003\\''/);
-  assert.throws(() => viewSQL('ag', 'x y'), /bad name/);
+  assert.throws(() => viewsSQL('ag', ['x y']), /bad name/);
 });
 
 test('a decision about a finding is one row, and only a known status', () => {
