@@ -23,7 +23,7 @@ const state = {
   page: 'attention', tab: 'findings', want: '',          // the start page or a rule id; its tab; a finding to open (deep link)
   hours: 24, agent: '', findings: [], statuses: new Map(), agents: [], context: {}, base: {}, observed: [],
   settings: null, note: '', saving: false,
-  how: { step: 0, ex: 0, playing: false, view: '', show: 'running' },   // the How it works tab: the selected step (4 is the result), the example, the query shown
+  how: { step: 0, ex: 0, playing: false, view: '', show: 'running', all: false },   // the How it works tab: the selected step (4 is the result), the example, the query shown, and whether it is shown whole
   views: {},   // what is known about each threat's views, by rule: { loaded, running, installed, stopped }
   open: {},   // the findings that are open, by finding id: { loading, items, note, raw, finding, same }
   more: {},   // the quiet lists shown in full: { recorded, reviewed }
@@ -81,6 +81,21 @@ async function loadViews(rule) {
   } catch (e) { fail(e); }
 }
 // ---- How it works: the selected step, the example, Play ----
+// The query box follows the step: when the step or the example changes, it scrolls inside itself so that
+// the first line of that step is near its top. Only the box scrolls, never the page, and it jumps
+// instead of gliding when the viewer asked for less motion.
+let followed = '';
+function followStep(box, top) {
+  if (!box) { followed = ''; return; }
+  if (top) box.scrollTop = top;            // drawn again: it starts where it stood
+  const h = state.how, key = [state.page, h.ex, h.step, h.view].join('|');
+  if (key === followed) return;
+  const first = !followed; followed = key;
+  if (first) return;                       // nothing was picked yet: the query opens at its top
+  const row = box.querySelector(`[data-first="${h.step}"]`);   // the box is the row's offset parent
+  if (!row || box.scrollHeight <= box.clientHeight) return;
+  box.scrollTo({ top: Math.max(0, row.offsetTop - 48), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
 let playTimer = 0;
 function stopPlay() { clearInterval(playTimer); playTimer = 0; state.how.playing = false; }
 function pickStep(n) { stopPlay(); state.how.step = Math.max(0, Math.min(4, n)); render(); }
@@ -296,7 +311,7 @@ function drawThreat() {
   $('head').innerHTML = `<h1>${esc(sc.nav)}${changedTag(state.views[state.page] && howState(state.page, state.views[state.page]))}</h1><p class="lead">${esc(sc.lead)}</p><div class="funnel" aria-label="How the findings narrow down">${funnel}</div><p class="mut">${esc(context())}</p>`;
   $('tabs').hidden = false;
   $('tabs').innerHTML = TABS.map(t => `<a role="tab" aria-selected="${t[0] === state.tab}" class="tab${t[0] === state.tab ? ' on' : ''}" href="#${state.page}/${t[0]}">${t[1]}${t[0] === 'findings' && c.review ? ` <span class="count">${num(c.review)}</span>` : ''}</a>`).join('');
-  if (state.tab === 'how') return drawHow(state.page, state.how, state.views[state.page], { db: cfg.db, workspace: cfg.workspace });
+  if (state.tab === 'how') return drawHow(state.page, { ...state.how, limits: state.more.limits }, state.views[state.page], { db: cfg.db, workspace: cfg.workspace });
   return state.tab === 'observed' ? drawObserved(sc) : state.tab === 'settings' ? drawSettings(sc) : drawFindings(sc, mine);
 }
 
@@ -307,13 +322,14 @@ function render() {
   if (el._h !== body) {
     // a list keeps its place when a finding opens or the page reads again
     const tops = [...el.querySelectorAll('.scroll')].map(x => x.scrollTop), focus = a && el.contains(a) && a.dataset.find, y = window.scrollY;
-    const kept = a && el.contains(a) && a.dataset.keep, pill = el.querySelector('.tok'), from = pill && pill.dataset.left, side = (el.querySelector('.hw-scroll') || {}).scrollLeft;
+    const kept = a && el.contains(a) && a.dataset.keep, pill = el.querySelector('.tok'), from = pill && pill.dataset.left, side = (el.querySelector('.hw-scroll') || {}).scrollLeft, sqlTop = (el.querySelector('.sqlb') || {}).scrollTop;
     el._h = body; el.innerHTML = body;
     if (kept) { const n = el.querySelector(`[data-keep="${CSS.escape(kept)}"]`); if (n) n.focus({ preventScroll: true }); }
     // the page is drawn again as a whole, so the pill of the followed call starts where it stood and slides to its step
     const now = el.querySelector('.tok'), box = el.querySelector('.hw-scroll');
     if (box && side) box.scrollLeft = side;
     if (now && from && from !== now.dataset.left) { now.style.left = from; now.getBoundingClientRect(); now.style.left = now.dataset.left; }
+    followStep(el.querySelector('.sqlb'), sqlTop);
     el.querySelectorAll('.scroll').forEach((x, i) => { if (tops[i]) x.scrollTop = tops[i]; });
     if (focus) { const n = [...el.querySelectorAll('tr[data-find]')].find(t => t.dataset.find === focus); if (n) n.focus({ preventScroll: true }); }
     window.scrollTo(0, y);
@@ -353,6 +369,7 @@ document.addEventListener('click', e => {
   else if (act === 'example') pickExample(Number(b.dataset.n), Number(b.dataset.step) || 0);
   else if (act === 'play') togglePlay();
   else if (act === 'show') { state.how.show = b.dataset.v; render(); }
+  else if (act === 'all') { state.how.all = !state.how.all; render(); }
   else if (act === 'add') addItem(key);
   else if (act === 'rm') { s.set(key, b.dataset.value, { enabled: false }); state.note = ''; render(); }
   else if (act === 'restore') { s.set(key, b.dataset.value, { enabled: true }); state.note = ''; render(); }
@@ -378,7 +395,7 @@ document.addEventListener('change', e => {
 });
 window.addEventListener('hashchange', () => {
   const before = state.page + state.tab; readHash();
-  if (before !== state.page + state.tab) { state.base = {}; state.observed = []; state.open = {}; state.more = {}; state.settings = null; stopPlay(); state.how = { step: 0, ex: 0, playing: false, view: '', show: 'running' }; }
+  if (before !== state.page + state.tab) { state.base = {}; state.observed = []; state.open = {}; state.more = {}; state.settings = null; stopPlay(); state.how = { step: 0, ex: 0, playing: false, view: '', show: 'running', all: false }; followed = ''; }
   enter();
   render(); load();
 });

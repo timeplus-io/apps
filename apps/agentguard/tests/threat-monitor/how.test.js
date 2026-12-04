@@ -1,4 +1,4 @@
-// Unit tests of the "How it works" tab (timeplus-io/apps#136): the query of a view cut, laid out and
+// Unit tests of the "How it works" tab (timeplus-io/apps#136, two cards from #138): the query of a view cut, laid out and
 // tagged with the steps; the step maps against the ddl of the rules; the content of the four threats;
 // the markup of the tab in its states; and the record of the installed queries.
 import test from 'node:test';
@@ -16,7 +16,7 @@ const ddlFiles = readdirSync(new URL('../../ddl/', import.meta.url));
 /** The ddl of a view as the server gets it, with the database filled in. */
 const ddl = view => read('ddl/' + ddlFiles.find(f => f.replace(/^\d+_/, '') === view + '.sql')).replace(/\{\{ \.DB \}\}/g, 'ag');
 const stored = read('tests/threat-monitor/fixtures/mv_rule_rp001_v5.stored.sql');   // create_table_query of a running view, as a 3.4 server returned it
-const H = (o = {}) => ({ step: 0, ex: 0, playing: false, view: '', show: 'running', ...o });
+const H = (o = {}) => ({ step: 0, ex: 0, playing: false, view: '', show: 'running', all: false, ...o });
 const ctx = { db: 'ag', workspace: 'default' };
 /** What main.js loads about the views of a rule, with every view running its installed query. */
 const data = (rule, o = {}) => { const running = Object.fromEntries(viewsOf(rule).map(v => [v, ddl(v)])); return { loaded: true, running, installed: Object.fromEntries(Object.entries(running).map(([v, sql]) => [v, { sql, app_version: version }])), stopped: {}, ...o }; };
@@ -123,32 +123,53 @@ test('the content: four steps, honest limits, two examples, and settings that ex
       });
     }
     // plain words: no rule id, no level or tier code
-    assert.equal(/rp-?00\d|\bL[123]\b|\btier\b|mv_|agentguard_/i.test([w.says, ...w.limits, ...w.steps.flatMap(s => [s.name, s.miss, s.chip, s.question, s.text])].join(' ')), false, rule);
+    assert.equal(/rp-?00\d|\bL[123]\b|\btier\b|mv_|agentguard_/i.test([w.says, ...w.limits, ...w.steps.flatMap(s => [s.name, s.says, s.chip, s.question])].join(' ')), false, rule);
+    // #138: a thing is said once. A step is its name and one short sentence on the node; the long paragraphs are gone.
+    for (const st of w.steps) { assert.deepEqual(Object.keys(st).sort(), ['chip', 'name', 'question', 'says']); assert.ok(st.says.length <= 110 && /[.]$/.test(st.says), `${rule} ${st.name}: one short sentence`); }
+    assert.equal('reads' in w, false);
   }
   assert.equal(pillLeft(0), 'calc(10% + -8px)'); assert.equal(pillLeft(4), 'calc(90% + 8px)');
   assert.equal(rich(['<a>', { code: '<b>' }, { b: '&' }, { chips: [['x', 'hot'], ['y', 'cut'], ['<z>', '']] }]).includes('<a>'), false, 'content is escaped');
 });
 
-test('the tab: three parts in order, one step selected in all three, real buttons', () => {
+test('the tab: two cards, a step selected in the diagram and in the query, real buttons', () => {
   for (const rule of THREATS) {
+    const w = HOW[rule];
     for (const step of [0, 1, 2, 3, 4]) {
       const html = drawHow(rule, H({ step }), data(rule), ctx);
-      const order = ['id="hw-words"', 'id="hw-follow"', 'id="hw-query"'].map(x => html.indexOf(x));
-      assert.ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2], 'plain words, then the diagram, then the query');
+      assert.equal(count(html, /<section class="card/g), 2, 'the explanation and the query');
+      assert.ok(html.indexOf('aria-label="How this detection works"') < html.indexOf('id="hw-query"'), 'the explanation first');
       const current = [...html.matchAll(/<button type="button" class="([a-z-]+)[^"]*"[^>]*data-act="step" data-n="(\d)"[^>]*aria-current="step"/g)];
       assert.ok(current.every(m => Number(m[2]) === step), 'only the selected step is current');
-      assert.deepEqual([...new Set(current.map(m => m[1]))].sort(), step === 4 ? ['node', 'sqlnum'] : ['hw-step', 'node', 'sqlnum'], `${rule} step ${step}: current in the text, the diagram and the query`);
+      assert.deepEqual([...new Set(current.map(m => m[1]))].sort(), ['node', 'sqlnum'], `${rule} step ${step}: current in the diagram and in the query`);
+      assert.equal(count(html, /class="node[^"]*"[^>]*aria-current="step"/g), 1);
       assert.ok(count(html, /class="sqlrow st on"/g) > 0, 'its lines of the query are highlighted');
+      assert.match(html, new RegExp(`class="sqlrow st on" data-first="${step}"`), 'the first line of the step is where the query scrolls to');
+      assert.match(html, step === 4 ? /<h3>Result · What is written<\/h3>/ : new RegExp(`<h3>Step ${step + 1} of 4 · `), 'the panel keeps the step\'s question');
     }
     const html = drawHow(rule, H(), data(rule), ctx);
-    assert.equal(count(html, /<button type="button" class="hw-step/g), 4); assert.equal(count(html, /<button type="button" class="node/g), 5);
+    assert.equal(/In plain words|Follow one call through it|Press Play, or pick a step|hw-step/.test(html), false, 'the list of steps and its texts are gone');
+    assert.equal(count(html, /<button type="button" class="node/g), 5);
+    w.steps.forEach((st, k) => assert.ok(html.includes(`<span class="sn${k ? '' : ' on'}">${k + 1}</span><b>${st.name}</b></span><span class="says">${st.says}</span></button>`), `${rule}: node ${k + 1} is its number, its name and one sentence`));
+    assert.match(html, /<b><span class="sr">Result: <\/span>Finding<\/b><\/span><span class="says">Written to the findings stream, with links to the events behind it\.<\/span>/);
+    assert.match(html, /<p class="hw-says">[^<]+<\/p>\s*<div class="row gap wrap"><span class="hw-label">Follow<\/span><div class="sw" role="group" aria-label="Example to follow">/, 'the sentence, then Follow, the examples and Play in one row');
     assert.equal(count(html, /data-act="example"/g), 2); assert.match(html, /aria-pressed="true" data-act="example" data-n="0"/);
-    assert.equal(/<(div|span|li|a)[^>]*data-act="(step|example|play|show)"/.test(html), false, 'what can be pressed is a button');
+    assert.equal(/<(div|span|li|a)[^>]*data-act="(step|example|play|show|all)"/.test(html), false, 'what can be pressed is a button');
     assert.match(html, /data-act="play"[^>]*>.*?<span>Play<\/span>/s);
+    // what it does not catch: one collapsed row with the number of limits, the same list inside
+    assert.match(html, new RegExp(`<details class="hw-limits" data-more="limits"><summary><span>What it does not catch</span><span class="mut">${w.limits.length} limits</span></summary><ul>(<li>[^<]+</li>){${w.limits.length}}</ul></details></section>`));
+    assert.match(drawHow(rule, H({ limits: true }), data(rule), ctx), /<details class="hw-limits" data-more="limits" open>/);
+    // the query card: one header row, a capped box, one line under it
+    assert.match(html, /<h2 id="hw-query">The query<\/h2>(<select data-how="view"|<code>mv_rule_)/);
+    assert.match(html, /<span class="hw-status">Running<\/span><\/div><div class="row gap wrap"><button class="btn" type="button" data-act="all" data-keep="all" aria-pressed="false">Show all<\/button><button class="btn" type="button" data-act="copy"/);
+    assert.equal(/The query never changes: your settings are rows|Writes findings\./.test(html), false, 'the paragraph and the Reads line are gone');
+    assert.match(html, /<div class="sqlb capped" role="group" aria-label="Query" tabindex="0">/);
+    const whole = drawHow(rule, H({ all: true }), data(rule), ctx);
+    assert.match(whole, /<div class="sqlb" role="group"/); assert.match(whole, /aria-pressed="true">Show less<\/button>/);
+    assert.match(html, /<div class="hw-foot"><span>Read only, and it follows the step you pick\. Read it from the bottom up: the innermost SELECT runs first\. Run opens it as a live query that writes nothing\.<\/span><a target="_blank"/);
     assert.match(html, new RegExp(`href="/default/console/query\\?sql=SELECT%0A`), 'Run in SQL console sends the SELECT');
     assert.match(html, /target="_blank" rel="noopener" href="\/default\/console\/query\?sql=SELECT%20detected_at[^"]*rule_id%20%3D%20&#39;rp-00\d&#39;/);
-    assert.match(html, /<span class="hw-status">Running<\/span>/);
-    assert.equal(/rp-00\d\b(?!\/)/.test(html.slice(0, html.indexOf('id="hw-query"')).replace(/#rp-00\d/g, '')), false, 'no rule id in the words or the diagram');
+    assert.equal(/rp-00\d\b(?!\/)/.test(html.slice(0, html.indexOf('id="hw-query"')).replace(/#rp-00\d/g, '')), false, 'no rule id in the explanation');
   }
   assert.equal(count(drawHow('rp-003', H(), data('rp-003'), ctx), /data-how="view"/g), 0, 'one view: nothing to pick');
   assert.match(drawHow('rp-001', H(), data('rp-001'), ctx), /<select data-how="view"[^>]*><option value="mv_rule_rp001_v5" selected>mv_rule_rp001_v5 · the rule<\/option><option value="mv_outside_content_v2">/);
@@ -173,7 +194,7 @@ test('following an example: the pill, Play, and where an example stops', () => {
   assert.match(beyond, /class="tok halted" data-left="calc\(30% \+ -4px\)"/, 'the pill does not pass the step the example stops at');
   assert.match(beyond, /This example stops at step 2, so it never reaches this step\./);
   assert.match(beyond, /data-act="example" data-n="0" data-step="3"/, 'and offers the example that does');
-  assert.match(beyond, /class="hw-step on"[^>]*data-n="3"/, 'the step picked in the text stays selected');
+  assert.match(beyond, /class="node on dim"[^>]*data-n="3"/, 'the step that was picked stays selected');
   assert.match(at('rp-001', { playing: true, step: 1 }), /<span>Pause<\/span>/);
   assert.match(at('rp-001', { step: 4 }), /<span>Play again<\/span>/);
 });
@@ -186,7 +207,8 @@ test('a view that was changed by hand hides the explanation and shows what diffe
   assert.equal(st.changed.name, view); assert.equal(st.missing, null);
   assert.match(changedTag(st), /Query changed/); assert.equal(changedTag(howState('rp-001', data('rp-001'))), '');
   const html = drawHow('rp-001', H({ step: 2 }), d, ctx);
-  assert.equal(/id="hw-words"|id="hw-follow"/.test(html), false, 'the words and the diagram are hidden');
+  assert.equal(/How this detection works|class="node/.test(html), false, 'the explanation is hidden');
+  assert.match(html, /<div class="sqlb" role="group"/, 'the marked query is not capped'); assert.equal(/data-act="all"/.test(html), false);
   assert.match(html, /The explanation is hidden because this query was changed/);
   assert.match(html, new RegExp(`<dt>View</dt><dd><code>${view}</code></dd></div><div><dt>Recorded by</dt><dd>AgentGuard ${version.replace(/\./g, '\\.')}</dd></div><div><dt>Differs in</dt><dd>2 lines</dd>`));
   assert.equal(count(html, /class="sqlrow del"/g), 1, "the severity line as installed"); assert.equal(count(html, /class="sqlrow add"/g), 2, "the severity line as it runs, and the added condition");
@@ -200,7 +222,7 @@ test('a view that was changed by hand hides the explanation and shows what diffe
   // a changed view that feeds the rule hides the explanation too, and is the one shown
   const f = data('rp-001'); f.running.mv_session_source_v2 += ' WHERE 1';
   const fed = drawHow('rp-001', H(), f, ctx);
-  assert.match(fed, /<option value="mv_session_source_v2" selected>[^<]* · changed<\/option>/); assert.equal(/id="hw-words"/.test(fed), false);
+  assert.match(fed, /<option value="mv_session_source_v2" selected>[^<]* · changed<\/option>/); assert.equal(/class="node/.test(fed), false);
   // no record of the installed query: nothing to compare, so nothing is called changed
   assert.equal(howState('rp-001', { ...d, installed: {} }).changed, null);
   assert.equal(queryRows('rp-001', howState('rp-001', data('rp-001')).views[0], 'running', true).differ, 0);
@@ -210,12 +232,12 @@ test('a view that is missing or stopped is said plainly', () => {
   const gone = data('rp-003'); delete gone.running.mv_rule_rp003_v5;
   const html = drawHow('rp-003', H(), gone, ctx);
   assert.match(html, /This detection is not running/); assert.match(html, /The view <code>mv_rule_rp003_v5<\/code> does not exist/);
-  assert.equal(/id="hw-words"|Run in SQL console<\/span>/.test(html), false);
+  assert.equal(/class="node|Run in SQL console<\/span>/.test(html), false);
   assert.match(html, /<span class="hw-status off">Not found<\/span>/); assert.match(html, /FROM ag\.agentguard_tool_event/, 'the installed query is shown when it is known');
   assert.match(drawHow('rp-003', H(), { loaded: true, running: {}, installed: {}, stopped: {} }, ctx), /The query of this view is not known/);
   const halted = data('rp-003', { stopped: { mv_rule_rp003_v5: 'Paused' } });
   const h2 = drawHow('rp-003', H(), halted, ctx);
-  assert.match(h2, /reports the state “Paused”/); assert.match(h2, /<span class="hw-status off">Not running \(Paused\)<\/span>/); assert.match(h2, /id="hw-words"/, 'its explanation still holds');
+  assert.match(h2, /reports the state “Paused”/); assert.match(h2, /<span class="hw-status off">Not running \(Paused\)<\/span>/); assert.match(h2, /class="node on"/, 'its explanation still holds');
 });
 
 test('the installed queries are recorded last, once per view, by this version', () => {
@@ -240,6 +262,11 @@ test('the page: the fourth tab, its links, and motion only when asked for', () =
   assert.equal(/togglePlay\(\)/.test(main.replace(/function togglePlay\(\)/, '').replace(/act === 'play'\) togglePlay\(\)/, '')), false, 'Play starts on a press and nowhere else');
   assert.match(html, /\.tok\{[^}]*transition:left \.45s/); assert.match(html, /@media \(prefers-reduced-motion:reduce\)\{\.tok\{transition:none\}\}/);
   assert.match(html, /\.hw-scroll\{overflow-x:auto\}\.hw-dg\{min-width:880px/, 'a narrow page scrolls the diagram inside its card');
+  // #138: the query is capped and follows the step inside its own box, without motion when that was asked for
+  assert.match(html, /\.sqlb\.capped\{max-height:392px;overflow:auto/);
+  assert.match(main, /box\.scrollTo\(\{ top: [^}]*behavior: matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches \? 'auto' : 'smooth' \}\)/);
+  assert.equal(/scrollIntoView/.test(main), false, 'the page itself is never scrolled to a line');
+  assert.match(main, /limits: state\.more\.limits/, 'the list of limits stays open across a redraw');
   const e = { rule_id: 'rp-004', session_id: 's', event_id: 'ab', ts: 1, severity: 'warning' };
   assert.match(findingDetail(e, { loading: false, items: [], note: '', raw: {} }, 'k', { why: { signals: ['x'], setting: '' }, status: null, exception: null, search: '', when: () => '' }), /<a href="#rp-004\/how">See how it was detected, step by step<\/a>/);
 });

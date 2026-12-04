@@ -186,13 +186,12 @@ Not in this version: the link does not scroll the Agent Monitor to the call; `fi
 
 ## How it works: each detection explained on its own tab (0.20.0)
 
-0.20.0 adds a fourth tab, **How it works**, to every threat of the Threat Monitoring page ([#136](https://github.com/timeplus-io/apps/issues/136)), at `#<rule>/how`. It answers three readers with one explanation at three depths: what the detection catches and misses, at which point a call is kept or dropped and which setting controls that point, and the query itself.
+0.20.0 adds a fourth tab, **How it works**, to every threat of the Threat Monitoring page ([#136](https://github.com/timeplus-io/apps/issues/136)), at `#<rule>/how`. It answers three readers: what the detection catches and misses, at which point a call is kept or dropped and which setting controls that point, and the query itself. From 0.20.1 the tab is two cards ([#138](https://github.com/timeplus-io/apps/issues/138)):
 
-- **In plain words**: one sentence, the four steps of the detection as a list, and "What it does not catch".
-- **Follow one call through it**: the four steps and the result as a diagram, with a sample call that moves through them. Two samples per threat: one that ends as a finding, and one that stops early or is only recorded. **Play** walks the sample step by step (2.4 seconds a step; it never starts by itself). Under the diagram: what the step sees for that call, how it ends, the streams it reads, and the Settings sections that control it. The samples are fixed and ship with the page. They are not rows of your workspace.
-- **The query**: the SELECT the view runs, read from `system.tables`, laid out one clause and one SELECT item per line. The first line of each run of lines that belongs to a step has the step's number. **Run in SQL console** opens that SELECT as a live query in a new console tab (it writes nothing); **Query the findings it has written** opens a bounded query on `agentguard_security_events`. For a threat with several views, **View** switches to the views that feed the rule.
+- **The explanation**: one sentence about the detection, then the four steps and the result as a diagram. Each node has its number, its name and one sentence. A sample call moves through the diagram. There are two samples per threat: one that ends as a finding, and one that stops early or is only recorded. **Play** walks the sample step by step (2.4 seconds a step; it never starts by itself). Under the diagram: what the selected step sees for that call, how it ends, the streams it reads, and the Settings sections that control it. "What it does not catch" is a collapsed row at the bottom. The samples are fixed and ship with the page. They are not rows of your workspace.
+- **The query**: the SELECT the view runs, read from `system.tables`, laid out one clause and one SELECT item per line. The first line of each run of lines that belongs to a step has the step's number. The box shows about 18 lines and scrolls inside; **Show all** removes the cap. **Run in SQL console** opens the SELECT as a live query in a new console tab (it writes nothing); **Query the findings it has written** opens a bounded query on `agentguard_security_events`. For a threat with several views, the select next to the title switches to the views that feed the rule.
 
-One step is selected at a time. Picking it in the text, in the diagram or in the query's gutter selects it in all three.
+One step is selected at a time. Picking it on the diagram or in the query's gutter selects it in both, and the query box scrolls to the first line of that step.
 
 Elsewhere on the page: the raw "Rule query (read only)" left Settings › Advanced, where a line now links to the new tab, and an open finding has the link "See how it was detected, step by step".
 
@@ -212,6 +211,10 @@ Limits to know:
 Checked on Timeplus 3.5.1-rc.2 (single node): upgrade from 0.19.0 recorded all 44 views once and a second upgrade added no row; the tab was opened for all four threats; a rule view recreated with one more WHERE condition gave the tag, the notice and one added line; a paused view gave "Not running (Paused)"; both console links opened the SQL editor with the statement. The step maps were also compared with the stored queries of a 3.4.1 cluster. Not checked: a failed (not paused) view, and the Run link's live query returning rows.
 
 Files: `web/threat-monitor/src/how.js` (content and markup), `sqlsteps.js` (cut, layout, step tags, line difference), `ddl/172_agentguard_view_installed.sql`, `ddl/173_record_view_installed.sql` (has to stay the last resource), `tests/threat-monitor/how.test.js`.
+
+### 0.20.1
+
+The How it works tab said the same thing twice: a list of the steps as text, and the same steps as a diagram ([#138](https://github.com/timeplus-io/apps/issues/138)). The list and its paragraphs are removed and each diagram node carries one sentence. The query box is capped and follows the selected step. The tab is about 1,250 to 1,300px tall instead of about 2,300px; at 1440 × 900 the whole explanation and the header of the query are on screen. A view that was changed by hand still shows its marked query whole. Only the page changes: no stream or view changes.
 
 ## Hand a session or a turn to Tabby (0.19.0)
 
