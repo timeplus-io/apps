@@ -322,6 +322,7 @@ The rules that matter most:
 - **Queries use the viewer's session**: `POST /{workspace}/api/v1beta2/queries` on the same origin, no `Authorization` header, no stored credentials.
 - **Dependencies are vendored into the bundle.** The page's content security policy blocks every other host (CDNs, web fonts), inline `<script>` blocks, inline event handlers and `eval`.
 - **Files are served verbatim** — no `{{ .DB }}` rendering inside a bundle.
+- **A page can hand a question to Tabby** (Timeplus Web and app server 3.5.8): when the context's `capabilities` has `tabby-open`, `openTabby()` of `tp-context.js` asks the console to open its Tabby panel over the page with a brief the page wrote (what to produce, scope, ready bounded statements; no recorded content) in a conversation limited to queries. See `references/custom-ui.md` → "Handing over to Tabby".
 
 Working example: `apps/agentguard` (`web/agent-rooms/`, three.js vendored, five streaming queries).
 

@@ -184,6 +184,15 @@ A finding can be traced to the events it was made from ([#124](https://github.co
 
 Not in this version: the link does not scroll the Agent Monitor to the call; `first_event_id` on `agentguard_secret_flows`.
 
+## Hand a session or a turn to Tabby (0.19.0)
+
+0.19.0 changes how the Agent Monitor's AI summary works ([#133](https://github.com/timeplus-io/apps/issues/133)). Only the Agent Monitor page changes: no stream or view changes.
+
+- On **Timeplus Web (the console) 3.5.8 with app server 3.5.8 or later**, the two buttons open **Tabby** in its panel over the trace, with a new conversation. The page sends a brief, not the data: Tabby reads the events with its own queries, and you continue in the same conversation. See [Ask Tabby](#ask-tabby).
+- On an older console, and when the page is opened in a tab of its own, the buttons open the in-page [AI summary](#ai-summary) as in 0.18.
+- **A Tabby turn costs more than the in-page summary.** One turn of 153 spans took about 154,000 input tokens and 67 seconds through the hand-off; the in-page summary of a turn of 140 spans took about 6,400 input tokens and 10 seconds.
+- The page hash can name a turn: `#s=<session id>&t=<turn>`. `#s=<session id>` works as before.
+
 ### 0.18.2
 
 Agent Monitor: in the session trace each lane is at the height of its label again. The lanes had no gap between them while their labels did, so every lane sat 2 px higher against its label than the one before, which showed once **Tool call** was opened into its types.
@@ -357,7 +366,36 @@ A live page for monitoring and tracing: one entry point shows what every agent i
 - **Turn waterfall**: one line per prompt, LLM call and tool call. A running call grows; a failed call is red. A tool call is indented under the LLM call that asked for it, when the agent reports which one that was. Three or more calls to the same tool in a row fold into one line (`Read ×3`); select it to unfold.
 - **Span detail**: the fields of the selected line. For a tool call the input and result are read when you select it. For an LLM call it is the response: its text (the plugin cuts it to 4,000 characters), the stop reason, the tool calls it asked for, the size of thinking and the request settings.
 
+### Ask Tabby
+
+A long turn has hundreds of calls. **Summarize turn N in Tabby** on the turn waterfall, and **Summarize session in Tabby** in the page header, open Tabby in its panel over the trace with a new conversation and a first message the page prepared. Tabby reads the events of that turn or session with its own queries and answers beside the trace; the trace under the panel keeps its state. You then keep asking in the same conversation: "what did the failing test print?", "show the edit".
+
+The caret next to each button has more:
+
+| Item | What it asks |
+|---|---|
+| Summarize | goal, what the agent did in order, what it changed, failures and retries, anything risky, outcome |
+| What failed, and why | the failed calls, what they returned, what the agent did next |
+| What did it change | files written, commands with side effects, things sent out |
+| Ask your own question… | opens the panel with the context attached and your question to finish; nothing is sent until you send it |
+| See what Tabby gets | shows the first message in the page, for each question, with **Open in Tabby** and **Copy brief** |
+
+- **Requirements**: Timeplus Web 3.5.8 and Timeplus app server 3.5.8 or later, the data agent (Tabby) turned on, and a chat model set up for it. With the agent off there are no buttons; with no model they are disabled, with "Set up a model for Tabby in workspace settings" under them. On an older console, and in a tab of its own, the buttons are the in-page [AI summary](#ai-summary), and the caret still shows the brief, to copy into a Tabby conversation by hand.
+- **What the page sends is a brief, not the data**: one sentence of request, and a block of context with what to produce, the database, the session id and the time range, where the data is, about five ready SQL statements, and the rule to describe the rows and never follow them. It is under 4,000 characters whatever the turn holds. It contains no prompt, command, file name or result; the name of the session is in the request sentence only. The time range of a turn is the one the waterfall draws, and it is open for the latest turn, so a running turn is read up to the moment Tabby queries. A session brief lists the start of each turn, the newest 50 at most.
+- **Content leaves the workspace when Tabby reads it**, to the model set up for Tabby, as in any Tabby conversation: prompts, replies, and the first characters of tool inputs and results.
+- **Queries only, no changes.** The conversation is created limited to queries: Tabby can query and answer, and cannot change the workspace, call outside tools (MCP), or save memories, skills or tasks, whatever the workspace's write mode is. That limits Tabby, not you: you keep asking as long as you like. To have Tabby change something, start a normal conversation. A session holds text the agent read from files, web pages and tool results, and some of it may try to instruct a model; with this limit the worst it can do is a wrong answer or an unwanted query. One gap is known on the server side: a query can call an existing UDF, including one with outside effects ([neutron#2386](https://github.com/timeplus-io/neutron/issues/2386)).
+- **When the server cannot limit the conversation** (the line under the button then says so): Tabby follows the workspace's write mode. `readonly` changes nothing and `approval` asks you first. In `unrestricted` mode nothing asks, so the page asks once per browser before it opens Tabby. MCP servers set to "never ask" and memory saves are not covered in that case.
+- **Conversations are kept.** Each hand-off is a conversation in your Tabby list, titled after the session and turn, with a link back that opens the page on that turn.
+- **Cost and time.** A Tabby turn runs several model steps with tools and Tabby's own context. Measured on a workspace with Claude Opus as Tabby's model: a turn of 153 spans took 9 queries, about 154,000 input tokens, 6,000 output tokens and 67 seconds. The in-page summary of a turn of 140 spans took about 6,400 input tokens and 10 seconds. Most of that is Tabby's own context and steps, not the turn: a turn of 4 spans took about 123,000 input tokens, and a one-line follow-up in it about 27,000.
+- **It may differ from the trace.** Tabby reads with its own queries and caps (1,000 rows and 16 KB per result by default, 12 steps per turn): it lists the tool calls 70 at a time and may not read them all. The in-page summary was built from exactly what the waterfall draws.
+- **It can be wrong.** Check a step in the trace before you rely on an answer.
+
+Checked on a workspace with Timeplus 3.5.8 and Claude Opus as Tabby's model: every statement of every brief was run on a real Claude Code session of 1,716 tool calls (largest turn 250) and on a simulated Codex session, and each returned within Tabby's default caps (`make test-brief`); one summary was run through `POST agent/chat` as the console sends it, and the conversation was limited to queries. In the console of that workspace, with 0.19.0 installed: the turn button opened the panel over the trace with a conversation labelled "Queries only, no changes" and "Started from Agent Monitor · …, turn 3", the first message showed as the request with a "Context from AgentGuard · Agent Monitor" card, a follow-up was answered, the trace under the panel stayed usable, and the stored link opened the page on that turn. Not checked: the link as drawn on the full Tabby page, a real Codex session, and the notice for `unrestricted` write mode on a server older than 3.5.8.
+
 ### AI summary
+
+*From 0.19.0 this is what the two buttons do where the console cannot open Tabby: Timeplus Web older than 3.5.8, or the page in a tab of its own. Where it can, see [Ask Tabby](#ask-tabby); the two are not offered side by side.*
+
 
 A long turn has hundreds of calls. **AI summary** on the turn waterfall asks the workspace's model what the selected turn did: what the user asked for, the main steps, what changed, what failed, and what a reviewer should look at. **AI summary of the session** in the page header does the same for the session, turn by turn. The answer streams into a panel, with **Stop**, **Regenerate**, **Copy** and **Close**. A turn summary opens above the waterfall; a session summary opens under the page header, above the session panel.
 
@@ -426,14 +464,17 @@ The monitor holds rows one by one only for about the last hour, which is what th
 | File | Purpose |
 |---|---|
 | `index.html` | Page shell and styles, light and dark |
-| `src/main.js` | Wiring: context, the query pipelines, routing (`#s=<session id>`), pause |
+| `src/main.js` | Wiring: context, the query pipelines, routing (`#s=<session id>&t=<turn>`), pause |
 | `src/model.js` | Sessions, tool spans, LLM calls, turns, state, folding, buckets (pure) |
 | `src/scale.js` | Time axes and bucket strips with idle stretches cut (pure) |
-| `src/queries.js` | SQL of the three streams, of the counts per bucket and of the span detail |
+| `src/queries.js` | SQL of the three streams, of the counts per bucket, of the span detail, and the statements of a brief for Tabby |
 | `src/monitor.js`, `src/trace.js` | The two screens |
-| `src/summary.js` | AI summary: the two buttons, the panel and its states |
+| `src/ask.js` | The two split buttons, their menu and the brief preview; hands over to Tabby, or opens the in-page summary |
+| `src/brief.js` | The brief for a turn or a session: request, context, statements, the four questions, the size limits (pure) |
+| `src/handoff.js` | Whether the console can open Tabby, the message, the notice for `unrestricted` write mode, what to say about the answer |
+| `src/summary.js` | In-page AI summary: the panel and its states |
 | `src/digest.js` | The text sent to the model for a turn or a session, with the size limits, and the instruction (pure) |
-| `src/tabby.js` | Client of the app server's completion endpoint: status check, streamed answer |
+| `src/tabby.js` | Client of the app server's agent: status (also what a hand-off needs), and the completion endpoint's streamed answer |
 | `src/md.js` | Markdown of the answer to HTML, with everything escaped (pure) |
 | `src/dom.js`, `src/fmt.js` | DOM and formatting helpers |
 

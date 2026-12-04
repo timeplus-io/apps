@@ -117,9 +117,9 @@ function stream(chunks) {
 test('the status says whether the workspace can answer, without a model call', async () => {
   const calls = [], server = (status, probe) => async (url, init) => { calls.push([url, init.method || 'GET', init.body]); return url.endsWith('/status') ? status : probe; };
   const st = { enabled: true, configured: true, model: 'gpt-x' };
-  assert.deepEqual(await getStatus(cfg, { fetch: server(json(200, st), json(400, { message: 'messages is required' })) }), { available: true, configured: true, model: 'gpt-x' });
+  assert.deepEqual(await getStatus(cfg, { fetch: server(json(200, st), json(400, { message: 'messages is required' })) }), { available: true, configured: true, model: 'gpt-x', enabled: true, writeMode: '', queryOnly: false, origin: false });
   assert.deepEqual(calls, [['/acme%20co/api/v1beta2/agent/status', 'GET', undefined], ['/acme%20co/api/v1beta2/agent/complete', 'POST', '{}']]);
-  assert.deepEqual(await getStatus(cfg, { fetch: server(json(200, { ...st, configured: false }), json(400, {})) }), { available: true, configured: false, model: 'gpt-x' });
+  assert.deepEqual(await getStatus(cfg, { fetch: server(json(200, { ...st, configured: false }), json(400, {})) }), { available: true, configured: false, model: 'gpt-x', enabled: true, writeMode: '', queryOnly: false, origin: false });
   assert.equal((await getStatus(cfg, { fetch: server(json(404, {}), json(400, {})) })).available, false, 'the data agent is turned off');
   assert.equal((await getStatus(cfg, { fetch: server(json(200, st), json(404, {})) })).available, false, 'a server older than the endpoint');
   assert.equal((await getStatus(cfg, { fetch: server(json(401, {}), json(400, {})) })).available, false);

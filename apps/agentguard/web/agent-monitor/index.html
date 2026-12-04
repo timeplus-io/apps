@@ -188,7 +188,21 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 /* AI summary (#108) */
 .btn.ai svg{color:var(--acc2);flex:none}.btn.sm.ai{padding:0 10px}.btn.sm.p{padding:0 10px}
 .btn:disabled{opacity:.5;cursor:default}.btn:disabled:hover{border-color:var(--line3)}
-#summary{gap:14px}#summary .acts{display:flex;flex-wrap:wrap;gap:8px}
+#summary,#brief{gap:14px}#summary .acts,#brief .acts{display:flex;flex-wrap:wrap;gap:8px}
+/* hand-off to Tabby (#133): a split button, the line under it, its menu, and the brief */
+.ask{position:relative;display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.ask .split{display:inline-flex}.ask .main{border-radius:4px 0 0 4px}.ask .caret{border-radius:0 4px 4px 0;margin-left:-1px;padding:0 8px}.ask .caret.sm{padding:0 6px}
+.ask .main:hover,.ask .caret:hover,.ask .main:focus-visible,.ask .caret:focus-visible{position:relative;z-index:1}
+.ask .note{max-width:280px;text-align:right}.ask .note.bad{color:var(--err-fg);font-weight:600}
+.ask .menu{position:absolute;top:36px;right:0;z-index:30;min-width:264px;display:flex;flex-direction:column;padding:6px;background:var(--card);border:1px solid var(--line3);border-radius:4px}
+.ask.sm .menu{top:32px}
+.ask .mh{padding:6px 10px 4px;font-size:12px;font-weight:600;color:var(--dim)}.ask .menu hr{border:none;border-top:1px solid var(--line2);margin:4px 0;width:100%}
+.ask .menu button{border:0;background:none;text-align:left;padding:8px 10px;border-radius:4px;font:400 14px/1.2 var(--ff);color:var(--fgh);cursor:pointer;white-space:nowrap}
+.ask .menu button:hover,.ask .menu button:focus-visible{background:var(--well)}.ask .menu button:disabled{opacity:.5;cursor:default;background:none}
+.seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{height:28px;padding:0 10px;border:1px solid var(--line3);border-radius:4px;background:var(--card);color:var(--fgh);font:600 12px/1 var(--ff);cursor:pointer}
+.seg button[aria-pressed=true]{border-color:var(--acc);background:var(--acc-wash)}
+#bf-ask{display:flex;flex-direction:column;gap:12px;max-width:760px}#bf-ask p{margin:0;font-size:14px;line-height:1.5;color:var(--fg2)}
+#bf-text{margin:0;background:var(--well);border:1px solid var(--line);border-radius:4px;padding:12px;font:400 12px/1.5 var(--mono);color:var(--fgh);white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto}
 #sm-ask{display:flex;flex-direction:column;gap:12px;max-width:760px}#sm-ask p{margin:0;font-size:14px;line-height:1.5;color:var(--fg2)}
 .md{max-width:820px;font-size:14px;line-height:1.55;color:var(--fgh);overflow-wrap:anywhere}.md.wait{color:var(--dim)}
 .md>*{margin:0 0 10px}.md>*:last-child{margin-bottom:0}.md h3{font-size:14px;font-weight:600;margin-top:14px}
@@ -277,7 +291,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px"><h1 id="t-name"></h1><span class="nowline" id="t-now"></span></div>
       <div class="meta" id="t-meta"></div>
     </div>
-    <div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn ai" id="sum-session" type="button" hidden></button><a class="btn" id="rooms">Open in Agent Rooms 3D</a></div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start"><div class="ask" id="ask-session" hidden></div><a class="btn" id="rooms">Open in Agent Rooms 3D</a></div>
   </div>
   <section class="card" id="river" aria-labelledby="river-h">
     <div class="between">
@@ -298,9 +312,10 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
     </div></div>
   </section>
   <section class="card hot" id="summary" aria-labelledby="sm-h" hidden></section>
+  <section class="card hot" id="brief" aria-labelledby="bf-h" hidden></section>
   <div class="row" style="align-items:flex-start">
     <section class="card" id="wf" aria-labelledby="wf-h">
-      <div class="between" style="align-items:flex-start;flex-wrap:nowrap"><div class="col" style="flex:1"><h2 id="wf-h" class="num"></h2><span class="sub" id="wf-sub"></span></div><button class="btn sm ai" id="sum-turn" type="button" hidden></button></div>
+      <div class="between" style="align-items:flex-start;flex-wrap:nowrap"><div class="col" style="flex:1"><h2 id="wf-h" class="num"></h2><span class="sub" id="wf-sub"></span></div><div class="ask" id="ask-turn" hidden></div></div>
       <div class="scroll"><div style="min-width:640px"><div class="wfh"><span>Span</span><div class="axis" id="wf-axis"></div></div><div class="rows"><div id="spans"></div><div id="wf-breaks" class="brks" aria-hidden="true"></div></div></div></div>
     </section>
     <section class="card hot" id="detail" aria-labelledby="sp-h"></section>

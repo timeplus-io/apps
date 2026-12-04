@@ -14,20 +14,25 @@ const post = (cfg, body, signal, doFetch) => doFetch(agentURL(cfg, 'complete'), 
 const signedOut = res => res.status === 401 || res.type === 'opaqueredirect' || res.redirected;
 
 /**
- * Whether this workspace can answer a completion: { available, configured, model }.
- * `available` is false when the data agent is turned off (its routes answer 404) or the server
- * is older than the completion endpoint. An empty request tells the two servers apart without
- * a model call: the endpoint refuses it with 400, an older server has no such route.
+ * What the workspace's agent can do:
+ * { available, configured, model, enabled, writeMode, queryOnly, origin }.
+ * `available` is about the completion endpoint: false when the data agent is turned off (its routes
+ * answer 404) or the server is older than the endpoint. An empty request tells the two servers
+ * apart without a model call: the endpoint refuses it with 400, an older server has no such route.
+ * The rest is for a hand-off to Tabby (#133): `enabled` is true when the agent is on, `writeMode`
+ * is the workspace's ('readonly', 'approval' or 'unrestricted'), and `queryOnly` and `origin` say
+ * whether the server can limit a conversation to queries and record where it was started from
+ * (app server 3.5.8).
  */
 export async function getStatus(cfg, { fetch: doFetch = fetch, signal } = {}) {
-  const off = { available: false, configured: false, model: '' };
+  const off = { available: false, configured: false, model: '', enabled: false, writeMode: '', queryOnly: false, origin: false };
   const res = await doFetch(agentURL(cfg, 'status'), { signal, credentials: 'same-origin', redirect: 'manual', headers: { Accept: 'application/json' } });
   if (signedOut(res) || !res.ok) return off;
   let st; try { st = await res.json(); } catch { return off; }
   if (!st || st.enabled === false) return off;
   const probe = await post(cfg, {}, signal, doFetch);
-  if (probe.status !== 400) return off;
-  return { available: true, configured: !!st.configured, model: st.model || '' };
+  return { available: probe.status === 400, configured: !!st.configured, model: st.model || '', enabled: true, writeMode: st.write_mode || '',
+    queryOnly: Array.isArray(st.conversation_tools) && st.conversation_tools.includes('query_only'), origin: !!st.conversation_origin };
 }
 
 /** What to tell the viewer for a refused request, by status. */
