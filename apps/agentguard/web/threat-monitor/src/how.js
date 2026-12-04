@@ -193,7 +193,11 @@ const cur = on => on ? ' aria-current="step"' : '';
 const numCls = (k, step) => 'sn' + (k === step ? ' on' : k < step ? ' done' : '');
 const settingsLink = (rule, names) => `<a href="#${rule}/settings">Settings: ${esc(names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0])}</a>`;
 
-/** Where the pill of the followed call stands: under node `pos` of five nodes joined by four 20px arrows. */
+/**
+ * Where the pill of the followed call stands: under node `pos` of five nodes joined by four 20px arrows.
+ * In a narrow card the nodes are a vertical list (timeplus-io/apps#142): the row of sources and this pill
+ * are hidden there, and the copy of the pill inside the node it stands at shows at the node's right end.
+ */
 export const pillLeft = pos => `calc(${(2 * pos + 1) * 10}% + ${4 * pos - 8}px)`;
 
 function detail(rule, h, ex) {
@@ -224,7 +228,7 @@ function follow(rule, h) {
     <div class="hw-scroll"><div class="hw-dg">
       <div class="dg" aria-hidden="true">${w.steps.map((s, k) => `<div class="src-cell${k > ex.stop ? ' dim' : ''}">${s.chip ? `<span class="src">${ICON.stream}<span>${esc(s.chip)}</span></span>${ICON.down}` : ''}</div><span></span>`).join('')}<span></span></div>
       <div class="dg">${nodes.map(n => `${n.k ? `<span class="arrow">${ICON.right}</span>` : ''}<button type="button" class="node${n.k === h.step ? ' on' : ''}${n.k > ex.stop ? ' dim' : ''}${n.k === 4 ? ' result' : ''}" data-act="step" data-n="${n.k}" data-keep="n${n.k}"${cur(n.k === h.step)}>
-        <span class="row gap"><span class="${numCls(n.k, h.step)}">${n.n}</span><b>${n.k === 4 ? '<span class="sr">Result: </span>' : ''}${esc(n.name)}</b></span><span class="says">${esc(n.says)}</span></button>`).join('')}</div>
+        <span class="row gap"><span class="${numCls(n.k, h.step)}">${n.n}</span><b>${n.k === 4 ? '<span class="sr">Result: </span>' : ''}${esc(n.name)}</b></span><span class="says">${esc(n.says)}</span>${n.k === at ? `<code class="tok-in${halted ? ' halted' : ''}" aria-hidden="true">${esc(ex.pill)}</code>` : ''}</button>`).join('')}</div>
       <div class="tok-row"><div class="tok${halted ? ' halted' : ''}" data-left="${esc(pillLeft(at))}" style="left:${pillLeft(at)}"><i></i><code>${esc(ex.pill)}</code></div></div>
     </div></div>
     ${detail(rule, h, ex)}

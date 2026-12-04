@@ -15,7 +15,8 @@ const domId = key => 'f-' + key.replace(/[^A-Za-z0-9_-]/g, '_');
 
 /**
  * The row of a finding and, when it is open, the row with its detail right after it, so that the
- * two read in order. `v` is what the caller worked out: { key, sentence (parts), who, when, open
+ * two read in order. The row has four parts: caret, severity, the sentence with who under it, and
+ * the time (timeplus-io/apps#142): who is not a column, so it can never squeeze the sentence. `v` is what the caller worked out: { key, sentence (parts), who, when, open
  * (the loaded detail or undefined), detail (markup of the open part) }.
  */
 export function findingRows(e, v) {
@@ -23,8 +24,8 @@ export function findingRows(e, v) {
   return `<tr class="pick${open ? ' open' : ''}" data-find="${esc(v.key)}" tabindex="0" role="button" aria-expanded="${open}"${open ? ` aria-controls="${id}"` : ''}>` +
     `<td class="caret-cell"><span class="caret" aria-hidden="true">${open ? '▾' : '▸'}</span></td>` +
     `<td class="sev-cell"><span class="badge ${esc(e.severity)}">${SEV[e.severity] || esc(e.severity)}</span></td>` +
-    `<td class="say">${sentenceHTML(v.sentence)}</td><td class="who">${v.who}</td><td class="when num">${esc(v.when)}</td></tr>` +
-    (open ? `<tr class="evidence" id="${id}"><td></td><td colspan="4">${v.detail}</td></tr>` : '');
+    `<td class="say"><div class="txt">${sentenceHTML(v.sentence)}</div><div class="who">${v.who}</div></td><td class="when num">${esc(v.when)}</td></tr>` +
+    (open ? `<tr class="evidence" id="${id}"><td></td><td colspan="3">${v.detail}</td></tr>` : '');
 }
 
 /** What happened: the events of a finding, oldest first. */

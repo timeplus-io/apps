@@ -8,7 +8,7 @@ CHECK         := python3 ../../scripts/check_tpapp.py
 THREE_VERSION ?= 0.184.0
 THREE_DIR     := web/agent-rooms/vendor
 
-.PHONY: build install udf seeds test test-brief test-codex-hooks test-hook-events test-rules test-tool-extract vendor vendor-context simulate simulate-check record library
+.PHONY: build install udf seeds test test-layout test-brief test-codex-hooks test-hook-events test-rules test-tool-extract vendor vendor-context simulate simulate-check record library
 
 # The custom UI directories come from the manifest (`uis[].dir`). The package is built
 # under a temporary name and only becomes $(OUT) once it passes the check, so a bad
@@ -25,6 +25,12 @@ install: build
 # Unit tests for the custom UI's logic (Node 20+). They live outside web/, so they are not packaged.
 test:
 	node --test
+
+# Layout check of the Threat Monitoring page in a browser, at 1,024, 1,280 and 1,440px (#142): nothing in the main
+# column scrolls sideways, and only the page scrolls up and down. It serves the page itself with long sample values;
+# no Timeplus is needed. Once: `npm install` here, then `npx playwright install chromium`.
+test-layout:
+	node tests/threat-monitor/layout/check.mjs
 
 # Live check of the Codex hook-event path: replays a recorded session into a Timeplus that has this
 # app installed (TIMEPLUS_URL, default http://localhost:8123; TIMEPLUS_USER; TIMEPLUS_PASSWORD).
