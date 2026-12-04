@@ -4,23 +4,27 @@
 // console's origin; it queries with the viewer's session and loads nothing from another host.
 import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context.js';
 import { runQuery } from '../../agent-rooms/src/timeplus.js';
-import { RANGES, findingsSQL, statusSQL, setStatusSQL, sameCountSQL, contextSQL, agentsSQL, baselineSQL, detailSQL, configSQL, inForceSQL, viewSQL, saveSQL,
+import { RANGES, findingsSQL, statusSQL, setStatusSQL, sameCountSQL, contextSQL, agentsSQL, baselineSQL, detailSQL, configSQL, inForceSQL, viewsSQL, installedSQL, stoppedSQL, stoppedLocalSQL, saveSQL,
   evidenceSQL, resultSQL, sinkByTimeSQL, sourceByTimeSQL, rawEventSQL } from './queries.js';
 import { SCREENS, THREATS, GROUPS, tally, findingId, needsLook, bySeriousness } from './rules.js';
 import { esc, evidencePairs, findingRows, findingDetail } from './evidence.js';
 import { Settings, patternError } from './settings.js';
+import { HOW, viewsOf, howState, drawHow, changedTag, shownQuery } from './how.js';
 
 const cfg = getContext({ db: 'ag', theme: 'light' });
 onContextChange(() => {});   // the helper keeps <html data-theme> current
 const $ = id => document.getElementById(id);
 const num = n => (Number(n) || 0).toLocaleString('en-US');
 const KINDS = { claudecode: 'Claude Code', codex: 'Codex', hermes: 'Hermes', openclaw: 'OpenClaw', openinference: 'OpenInference' };
-const TABS = [['findings', 'Findings'], ['observed', 'Observed'], ['settings', 'Settings']];
+const TABS = [['findings', 'Findings'], ['observed', 'Observed'], ['settings', 'Settings'], ['how', 'How it works']];
+const STEP_MS = 2400;   // how long Play stays on a step
 
 const state = {
   page: 'attention', tab: 'findings', want: '',          // the start page or a rule id; its tab; a finding to open (deep link)
   hours: 24, agent: '', findings: [], statuses: new Map(), agents: [], context: {}, base: {}, observed: [],
-  settings: null, sql: '', note: '', saving: false,
+  settings: null, note: '', saving: false,
+  how: { step: 0, ex: 0, playing: false, view: '', show: 'running' },   // the How it works tab: the selected step (4 is the result), the example, the query shown
+  views: {},   // what is known about each threat's views, by rule: { loaded, running, installed, stopped }
   open: {},   // the findings that are open, by finding id: { loading, items, note, raw, finding, same }
   more: {},   // the quiet lists shown in full: { recorded, reviewed }
   loaded: false,
@@ -35,9 +39,9 @@ function fail(e) { $('err').hidden = false; $('errmsg').textContent = e.message 
 
 // ---- routing: #attention, #rp-003/findings, #rp-003/findings/<finding id> ----
 function readHash() {
-  const m = /^#(rp-00[1-4])(?:\/(findings|observed|settings|overview|activity))?(?:\/(.+))?$/.exec(location.hash);
+  const m = /^#(rp-00[1-4])(?:\/(findings|observed|settings|how|overview|activity))?(?:\/(.+))?$/.exec(location.hash);
   if (!m) { state.page = 'attention'; state.tab = 'findings'; state.want = ''; return; }
-  state.page = m[1]; state.tab = ['observed', 'settings'].includes(m[2]) ? m[2] : 'findings';   // the tabs of the first version lead to the findings
+  state.page = m[1]; state.tab = ['observed', 'settings', 'how'].includes(m[2]) ? m[2] : 'findings';   // the tabs of the first version lead to the findings
   state.want = m[3] ? decodeURIComponent(m[3]) : '';
 }
 
@@ -59,12 +63,40 @@ async function load() {
 async function loadSettings() {
   const rule = state.page;
   try {
-    const [conf, view] = await Promise.all([rows(configSQL(cfg.db, rule)), rows(viewSQL(cfg.db, SCREENS[rule].view))]);
+    const conf = await rows(configSQL(cfg.db, rule));
     if (rule !== state.page) return;
-    state.settings = new Settings(conf); state.sql = view[0] ? view[0].sql : ''; state.note = '';
+    state.settings = new Settings(conf); state.note = '';
     render();
   } catch (e) { fail(e); }
 }
+// The views of a threat (#136): the query each one runs, the query AgentGuard recorded when it installed
+// it, and whether it is stopped. The last two are optional: an app upgraded from before 0.20 has no
+// record until its first upgrade, and a server may have neither of the two places a stopped view shows in.
+async function loadViews(rule) {
+  const names = viewsOf(rule), soft = sql => rows(sql).catch(() => []);
+  try {
+    const [running, installed, stopped] = await Promise.all([rows(viewsSQL(cfg.db, names)), soft(installedSQL(cfg.db, names)), rows(stoppedSQL(cfg.db, names)).catch(() => soft(stoppedLocalSQL(cfg.db, names)))]);
+    state.views[rule] = { loaded: true, running: Object.fromEntries(running.map(r => [r.name, r.sql])), installed: Object.fromEntries(installed.map(r => [r.view, r])), stopped: Object.fromEntries(stopped.map(r => [r.name, r.state])) };
+    if (rule === state.page) render();
+  } catch (e) { fail(e); }
+}
+// ---- How it works: the selected step, the example, Play ----
+let playTimer = 0;
+function stopPlay() { clearInterval(playTimer); playTimer = 0; state.how.playing = false; }
+function pickStep(n) { stopPlay(); state.how.step = Math.max(0, Math.min(4, n)); render(); }
+function pickExample(i, step = 0) { stopPlay(); state.how.ex = i; state.how.step = step; render(); }
+// Play walks the example from where it stands (from the start when it is at its end) to its end. It never starts by itself.
+function togglePlay() {
+  const h = state.how, end = (HOW[state.page].examples[h.ex] || {}).stop || 0;
+  if (h.playing) { stopPlay(); render(); return; }
+  if (h.step >= end) h.step = 0;
+  h.playing = true; render();
+  playTimer = setInterval(() => {
+    if (state.tab !== 'how' || h.step + 1 >= end) { h.step = Math.min(h.step + 1, end); stopPlay(); } else h.step++;
+    render();
+  }, STEP_MS);
+}
+
 // The running rule reads a roll-up of the settings: wait until it is newer than the save.
 async function inForce(rule, since) {
   for (let i = 0; i < 30; i++) {
@@ -251,7 +283,7 @@ function drawSettings(sc) {
   return `<section class="card settings">${GROUPS.filter(g => sc.settings[g[0]].length).map(g => `<div class="group"><h2>${g[1]}</h2>${sc.settings[g[0]].map(sec => section(sec, s)).join('')}</div>`).join('')}
     <details class="group advanced" data-more="advanced"${open}><summary><h2>Advanced</h2></summary>
       ${sc.settings.advanced.map(sec => section(sec, s)).join('')}
-      <details><summary>Rule query (read only)</summary><p class="mut">The query is fixed. Your settings are rows in <code>agentguard_rule_config</code> that it reads while it runs. View: <code>${esc(sc.view)}</code></p><pre class="sql">${esc(state.sql || 'The view was not found.')}</pre><button class="btn sm" type="button" data-act="copy">Copy</button></details>
+      <p class="mut">These settings are rows the rule's query reads while it runs. The query itself never changes. <a href="#${state.page}/how">See the query in How it works</a></p>
       <details><summary>Change history</summary>${history.length ? `<ul class="hist">${history.map(r => `<li><span>${esc(r.value === '' ? r.key : r.key + ': ' + r.value)} <span class="mut">${r.enabled === false ? 'removed' : r.value_text ? '→ ' + esc(r.value_text) : r.value === '' ? '→ ' + esc(r.value_num) : 'added'}</span></span><span class="mut">${esc(r.updated_by)} · ${esc(when(r.ts))}</span></li>`).join('')}</ul>` : '<p class="empty">No setting has been changed since install.</p>'}</details>
     </details>
     <div class="savebar"><span class="mut">${state.note ? esc(state.note) : n ? `${n} unsaved ${n === 1 ? 'change' : 'changes'}: ${esc(s.describe().slice(0, 3).join(', '))}${n > 3 ? ', …' : ''}` : 'A saved change applies to the running rule within seconds.'}</span>
@@ -261,9 +293,10 @@ function drawSettings(sc) {
 function drawThreat() {
   const sc = SCREENS[state.page], mine = state.findings.filter(e => e.rule_id === state.page), c = tally(state.findings, state.statuses, state.page);
   const funnel = sc.funnel(c, state.base).map(([n, words], i, a) => `<div class="fstep${i === a.length - 1 && Number(n) ? ' last' : ''}"><b class="num">${num(n)}</b><span>${esc(words)}</span></div>`).join('<span class="arrow" aria-hidden="true">→</span>');
-  $('head').innerHTML = `<h1>${esc(sc.nav)}</h1><p class="lead">${esc(sc.lead)}</p><div class="funnel" aria-label="How the findings narrow down">${funnel}</div><p class="mut">${esc(context())}</p>`;
+  $('head').innerHTML = `<h1>${esc(sc.nav)}${changedTag(state.views[state.page] && howState(state.page, state.views[state.page]))}</h1><p class="lead">${esc(sc.lead)}</p><div class="funnel" aria-label="How the findings narrow down">${funnel}</div><p class="mut">${esc(context())}</p>`;
   $('tabs').hidden = false;
   $('tabs').innerHTML = TABS.map(t => `<a role="tab" aria-selected="${t[0] === state.tab}" class="tab${t[0] === state.tab ? ' on' : ''}" href="#${state.page}/${t[0]}">${t[1]}${t[0] === 'findings' && c.review ? ` <span class="count">${num(c.review)}</span>` : ''}</a>`).join('');
+  if (state.tab === 'how') return drawHow(state.page, state.how, state.views[state.page], { db: cfg.db, workspace: cfg.workspace });
   return state.tab === 'observed' ? drawObserved(sc) : state.tab === 'settings' ? drawSettings(sc) : drawFindings(sc, mine);
 }
 
@@ -274,7 +307,13 @@ function render() {
   if (el._h !== body) {
     // a list keeps its place when a finding opens or the page reads again
     const tops = [...el.querySelectorAll('.scroll')].map(x => x.scrollTop), focus = a && el.contains(a) && a.dataset.find, y = window.scrollY;
+    const kept = a && el.contains(a) && a.dataset.keep, pill = el.querySelector('.tok'), from = pill && pill.dataset.left, side = (el.querySelector('.hw-scroll') || {}).scrollLeft;
     el._h = body; el.innerHTML = body;
+    if (kept) { const n = el.querySelector(`[data-keep="${CSS.escape(kept)}"]`); if (n) n.focus({ preventScroll: true }); }
+    // the page is drawn again as a whole, so the pill of the followed call starts where it stood and slides to its step
+    const now = el.querySelector('.tok'), box = el.querySelector('.hw-scroll');
+    if (box && side) box.scrollLeft = side;
+    if (now && from && from !== now.dataset.left) { now.style.left = from; now.getBoundingClientRect(); now.style.left = now.dataset.left; }
     el.querySelectorAll('.scroll').forEach((x, i) => { if (tops[i]) x.scrollTop = tops[i]; });
     if (focus) { const n = [...el.querySelectorAll('tr[data-find]')].find(t => t.dataset.find === focus); if (n) n.focus({ preventScroll: true }); }
     window.scrollTo(0, y);
@@ -309,7 +348,11 @@ document.addEventListener('click', e => {
   else if (act === 'more') { state.more[key] = !state.more[key]; render(); }
   else if (act === 'save') save();
   else if (act === 'discard') { s.draft.clear(); state.note = ''; render(); }
-  else if (act === 'copy') navigator.clipboard.writeText(state.sql).then(() => { b.textContent = 'Copied'; });
+  else if (act === 'copy') navigator.clipboard.writeText(shownQuery(state.page, state.how, state.views[state.page])).then(() => { b.textContent = 'Copied'; });
+  else if (act === 'step') pickStep(Number(b.dataset.n));
+  else if (act === 'example') pickExample(Number(b.dataset.n), Number(b.dataset.step) || 0);
+  else if (act === 'play') togglePlay();
+  else if (act === 'show') { state.how.show = b.dataset.v; render(); }
   else if (act === 'add') addItem(key);
   else if (act === 'rm') { s.set(key, b.dataset.value, { enabled: false }); state.note = ''; render(); }
   else if (act === 'restore') { s.set(key, b.dataset.value, { enabled: true }); state.note = ''; render(); }
@@ -323,6 +366,7 @@ document.addEventListener('change', e => {
   const t = e.target, s = state.settings;
   if (t.id === 'range') { state.hours = Number(t.value); load(); return; }
   if (t.id === 'agent') { state.agent = t.value; load(); return; }
+  if (t.dataset && t.dataset.how === 'view') { state.how.view = t.value; state.how.show = 'running'; render(); return; }
   if (!t.dataset || !t.dataset.field || !s) return;
   const key = t.dataset.key, item = t.dataset.item || '';
   if (t.dataset.field === 'check') s.set(key, item, { enabled: t.checked });
@@ -334,8 +378,8 @@ document.addEventListener('change', e => {
 });
 window.addEventListener('hashchange', () => {
   const before = state.page + state.tab; readHash();
-  if (before !== state.page + state.tab) { state.base = {}; state.observed = []; state.open = {}; state.more = {}; state.settings = null; }
-  if (state.tab === 'settings' && state.page !== 'attention' && !state.settings) loadSettings();
+  if (before !== state.page + state.tab) { state.base = {}; state.observed = []; state.open = {}; state.more = {}; state.settings = null; stopPlay(); state.how = { step: 0, ex: 0, playing: false, view: '', show: 'running' }; }
+  enter();
   render(); load();
 });
 window.addEventListener('beforeunload', e => { if (state.settings && state.settings.dirty) e.preventDefault(); });
@@ -343,7 +387,13 @@ window.addEventListener('beforeunload', e => { if (state.settings && state.setti
 $('range').innerHTML = RANGES.map(r => `<option value="${r[0]}" ${r[0] === state.hours ? 'selected' : ''}>${r[1]}</option>`).join('');
 $('monitor').href = '../agent-monitor/' + location.search;
 $('retry').addEventListener('click', () => load());
-readHash(); render(); load();
-if (state.tab === 'settings' && state.page !== 'attention') loadSettings();
+// What a threat's screen reads once when it is opened: its settings on that tab, and its views (for the
+// "Query changed" tag on every tab, and again whenever How it works is opened).
+function enter() {
+  if (state.page === 'attention') return;
+  if (state.tab === 'settings' && !state.settings) loadSettings();
+  if (state.tab === 'how' || !state.views[state.page]) loadViews(state.page);
+}
+readHash(); render(); load(); enter();
 // Bounded queries on a timer. The settings tab is left alone while it is open: a redraw under an edit helps nobody.
 setInterval(() => { if (!document.hidden && state.tab !== 'settings') load(); }, 15000);

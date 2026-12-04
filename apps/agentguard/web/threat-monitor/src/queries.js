@@ -92,8 +92,24 @@ export function detailSQL(db, rule, f) {
 export const configSQL = (db, rule) => `SELECT key, value, value_num, value_text, enabled, note, revision, updated_by, ${ms('updated_at')} FROM table(${ident(db)}.agentguard_rule_config) WHERE rule_id = ${q(rule)} AND scope = '*' ORDER BY key, value`;
 /** Whether the saved settings have reached the running rule. One row with the roll-up time. */
 export const inForceSQL = (db, rule) => `SELECT ${ms('updated_at')} FROM table(${ident(db)}.agentguard_rule_config_current) WHERE rule_id = ${q(rule)}`;
-/** The query of a running view, as the server holds it. */
-export const viewSQL = (db, view) => `SELECT create_table_query AS sql FROM system.tables WHERE database = ${q(ident(db))} AND name = ${q(ident(view))}`;
+const names = list => list.map(n => q(ident(n))).join(', ');
+/** The queries of running views, as the server holds them: one row per view that exists. */
+export const viewsSQL = (db, views) => `SELECT name, create_table_query AS sql FROM system.tables WHERE database = ${q(ident(db))} AND name IN (${names(views)})`;
+/**
+ * The query each view had when AgentGuard recorded it, with the app version that did (timeplus-io/apps#136).
+ * The earliest row of a view counts: a later row cannot replace what was installed.
+ */
+export const installedSQL = (db, views) => `SELECT view, arg_min(query, installed_at) AS sql, arg_min(app_version, installed_at) AS app_version FROM table(${ident(db)}.agentguard_view_installed) WHERE view IN (${names(views)}) GROUP BY view`;
+/**
+ * The views that are not running, with the state they report. No row for a view that runs. A cluster
+ * has `system.v_failed_mat_views` (no node reported Executing in the last five minutes). A single
+ * node has no such view; there `stoppedLocalSQL` reads the node's own states. Suspended is left out
+ * of that one: it is what a node of a cluster reports for a view that another node runs.
+ */
+export const stoppedSQL = (db, views) => `SELECT name, any(state) AS state FROM system.v_failed_mat_views WHERE database = ${q(ident(db))} AND name IN (${names(views)}) GROUP BY name`;
+export const stoppedLocalSQL = (db, views) => `SELECT name, any(state_string_value) AS state FROM system.local_system_states WHERE database = ${q(ident(db))} AND dimension = 'materialized_view' AND state_name = 'status' AND state_string_value NOT IN ('Executing', 'Suspended') AND name IN (${names(views)}) GROUP BY name`;
+/** The findings a rule has written, as a statement to open in the console's SQL editor. */
+export const writtenSQL = (db, rule) => `SELECT detected_at, severity, message, session_id FROM table(${ident(db)}.agentguard_security_events) WHERE rule_id = ${q(rule)} ORDER BY detected_at DESC LIMIT 100`;
 
 /**
  * The insert that saves changed settings. A row is { key, value, value_num, value_text, enabled,

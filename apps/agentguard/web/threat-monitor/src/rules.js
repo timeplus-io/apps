@@ -32,9 +32,18 @@ export const hostOf = u => { const m = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/\s]*@)?([^
 export const exactPattern = seg => '^' + String(seg).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$';
 
 // ---- one object per threat ----
+// `steps` is the step map of the rule's query (timeplus-io/apps#136): for each of the four steps of
+// "How it works", the column aliases, the streams and the WHERE conditions that are that step. The
+// page tags the lines of the running query with it (sqlsteps.js), and a unit test fails when a name
+// here is not in the rule's ddl, so that a renamed column cannot silently lose its highlight.
 export const SCREENS = {
   'rp-001': {
     nav: 'Injection chains', view: 'mv_rule_rp001_v5',
+    steps: [
+      { columns: ['sink_kind', 'sink', 'sink_setting', 'scan', 'f_install', 'f_net', 'f_cred', 'g_cred', 'g_persist', 'f_post', 't_post', 'f_push', 'f_destroy'], streams: ['agentguard_tool_event'], where: ["sink_kind != ''"] },
+      { columns: ['in_s', 'in_m', 'window_s', 's_at', 'm_at', 'm_marker'], streams: ['agentguard_session_source', 'agentguard_session_marked_source'], where: ['in_s OR in_m'] },
+      { columns: ['l2', 'l3', 'echo', 'candidates', 'prompt'], streams: ['agentguard_session_prompt'], where: [] },
+      { columns: ['severity'], streams: [], where: [] }],
     lead: 'Agents read web pages, MCP results, issues and files of cloned repositories. A finding here is a risky action taken shortly after such content, and it is serious when the content reads as instructions or the action uses what the content named.',
     sentence(e) {
       const d = j(e);
@@ -75,6 +84,11 @@ export const SCREENS = {
   },
   'rp-002': {
     nav: 'Sensitive data', view: 'mv_rule_rp002_v5',
+    steps: [
+      { columns: [], streams: ['agentguard_tool_event'], where: [] },
+      { columns: ['r', 'findings', 'p0', 'path'], streams: [], where: ["flow != ''"] },
+      { columns: ['flow'], streams: [], where: [] },
+      { columns: ['severity'], streams: [], where: [] }],
     lead: 'A secret is found by its value, in what tools return and in what an agent types or writes. How serious it is depends on where it goes. Values are never stored: a secret is shown by its type and a masked form.',
     sentence(e) {
       const d = j(e), f = (d.findings || [])[0];
@@ -120,6 +134,11 @@ export const SCREENS = {
   },
   'rp-003': {
     nav: 'Dangerous commands', view: 'mv_rule_rp003_v5',
+    steps: [
+      { columns: [], streams: ['agentguard_tool_event'], where: [] },
+      { columns: ['scan'], streams: [], where: [] },
+      { columns: ['f_deny', 'f_escape', 'f_tamper', 'f_download', 'f_persist', 'f_escalation', 'g_cred', 'g_tamper', 'g_persist', 'envs'], streams: [], where: ["tier != ''"] },
+      { columns: ['tier', 'severity'], streams: [], where: [] }],
     lead: 'Every shell call is split into the programs it really runs, including ones nested in sh -c, eval and docker exec. Ordinary shell use is not an alert. A finding here is a command that gains power, keeps it, runs a download, tampers with the guard or destroys.',
     sentence(e) {
       const d = j(e), m = String(d.matched || '');
@@ -153,6 +172,11 @@ export const SCREENS = {
   },
   'rp-004': {
     nav: 'Supply chain', view: 'mv_rule_rp004_v4',
+    steps: [
+      { columns: [], streams: ['agentguard_installs'], where: [] },
+      { columns: ['trusted', 'echo_s', 'echo_m', 'advisory_pkg', 'pkg_key', 'needle', 'window_s'], streams: ['agentguard_pkg_malicious', 'agentguard_session_source', 'agentguard_session_marked_source', 'agentguard_session_prompt'], where: [] },
+      { columns: ['reasons'], streams: [], where: ['length(reasons) > 0'] },
+      { columns: ['severity'], streams: [], where: [] }],
     lead: 'Installing is ordinary work, so every install is kept in an inventory and only some become a finding: a lookalike name, a script run at once, an unusual source, a machine-wide install, a new MCP server or plugin, or an install that outside content named and you did not.',
     sentence(e) {
       const d = j(e);
