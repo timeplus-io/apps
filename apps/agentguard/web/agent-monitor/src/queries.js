@@ -160,3 +160,43 @@ function codexLlmDetailSQL(db, session, c) {
     // the row is written as the request ends; a minute allows for a clock that differs from the server's
     `WHERE event_type = 'llm_response' AND raw_hook_name = 'post_model_request'${one(session)} AND _tp_time >= ${at(c.ts - 60000)} AND to_unix_timestamp64_milli(event_time) = ${Math.round(c.ts)} LIMIT 1`;
 }
+
+// ---- the statements of a brief for Tabby (#133) ----
+// The page hands a turn or a session to Tabby as a brief (brief.js): what to do, the scope, and these
+// statements with the database, the session and the time range filled in. Tabby runs them with its
+// run_sql tool, so each one is a single bounded SELECT that stays under Tabby's defaults: 1,000 rows
+// and 16,384 bytes per result, the echoed statement included. They hold no word run_sql refuses
+// outside a string (INSERT, OUTFILE, SETTINGS). Every one was run against real sessions; run a
+// changed one again before it ships (tests/agent-monitor/brief-live.mjs).
+const when = ms => `to_datetime64('${new Date(Math.round(Number(ms))).toISOString().slice(0, 23).replace('T', ' ')}', 3, 'UTC')`;
+/**
+ * The WHERE condition of a brief: one session, from `r.from` on when given, and before `r.to` when
+ * the range is closed (epoch ms). A whole session has neither.
+ */
+export function briefScope(r) {
+  if (!validSession(r.session)) throw new Error('Invalid session id');
+  return `session_id = '${r.session}'` + (r.from ? ` AND event_time >= ${when(r.from)}` : '') + (r.to ? ` AND event_time < ${when(r.to)}` : '');
+}
+// every agent's mapping view gives a failed call `tool_success = false`, also the Claude Code tool_call_failure row
+const FAILED = `event_type = 'tool_complete' AND tool_success = false`;
+/** Statements by name, for the range `r = { session, from, to }`. brief.js picks the ones a question needs. */
+export function briefSQL(db, r) {
+  const d = ident(db, 'database'), W = briefScope(r), ev = `table(${d}.agentguard_cim_event)`;
+  return {
+    // one row: what the range holds, the prompt it starts with and the last reply in it
+    overview: `SELECT max(event_time) AS last_event, count_if(event_type = 'user_input') AS prompts, count_if(event_type = 'tool_invoke') AS tool_calls, count_if(${FAILED}) AS failed, ` +
+      `substring(arg_min_if(user_message, event_time, event_type = 'user_input'), 1, 1500) AS prompt, substring(arg_max_if(assistant_message, event_time, assistant_message != ''), 1, 2500) AS last_reply FROM ${ev} WHERE ${W}`,
+    tools: `SELECT tool_name, count_if(event_type = 'tool_invoke') AS calls, count_if(${FAILED}) AS failed, sum_if(tool_duration_ms, event_type = 'tool_complete') AS ms FROM ${ev} WHERE ${W} AND event_type IN ('tool_invoke', 'tool_complete') GROUP BY tool_name ORDER BY calls DESC LIMIT 40`,
+    // 70 rows of 80 characters stay under the result size also when every character is escaped
+    steps: `SELECT event_time, tool_name, substring(tool_input, 1, 80) AS input FROM ${ev} WHERE ${W} AND event_type = 'tool_invoke' ORDER BY event_time LIMIT 70`,
+    failed: `SELECT event_time, tool_name, substring(tool_input, 1, 300) AS input, substring(tool_result, 1, 600) AS result FROM ${ev} WHERE ${W} AND ${FAILED} ORDER BY event_time DESC LIMIT 12`,
+    // one row per model and metric: `n` rows, `total` is tokens, or milliseconds for llm.latency_ms
+    llm: `SELECT tags['model'] AS model, metric_name, count() AS n, sum(metric_value) AS total FROM table(${d}.agentguard_cim_metrics) WHERE ${W} AND metric_name LIKE 'llm.%' GROUP BY model, metric_name`,
+    // agentguard_tool_event has the parameters of each call extracted, the same for every agent
+    changes: `SELECT event_time, tool_name, tool_category, substring(command, 1, 110) AS command, write_paths, url FROM table(${d}.agentguard_tool_event) WHERE ${W} AND event_type = 'tool_invoke' ` +
+      `AND (length(write_paths) > 0 OR command != '' OR url != '') ORDER BY event_time LIMIT 80`,
+    // prompts and replies of a session in one list: the time of a prompt is the start of its turn
+    dialogue: `SELECT event_time, event_type, substring(if(event_type = 'user_input', user_message, assistant_message), 1, 180) AS text FROM ${ev} WHERE ${W} ` +
+      `AND (event_type = 'user_input' OR (event_type = 'llm_response' AND assistant_message != '')) ORDER BY event_time DESC LIMIT 60`
+  };
+}

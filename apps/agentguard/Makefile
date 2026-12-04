@@ -8,7 +8,7 @@ CHECK         := python3 ../../scripts/check_tpapp.py
 THREE_VERSION ?= 0.184.0
 THREE_DIR     := web/agent-rooms/vendor
 
-.PHONY: build install udf seeds test test-codex-hooks test-hook-events test-rules test-tool-extract vendor vendor-context simulate simulate-check record library
+.PHONY: build install udf seeds test test-brief test-codex-hooks test-hook-events test-rules test-tool-extract vendor vendor-context simulate simulate-check record library
 
 # The custom UI directories come from the manifest (`uis[].dir`). The package is built
 # under a temporary name and only becomes $(OUT) once it passes the check, so a bad
@@ -44,6 +44,12 @@ test-tool-extract:
 # and the cases of tests/rules/cases.json raise the rules they should and no other.
 test-rules:
 	node tests/rules/replay.mjs
+
+# Live check of the brief the Agent Monitor hands to Tabby (#133): every statement of every brief of a stored
+# session runs and returns within Tabby's default caps. Reads only. It asks the app server, not the engine:
+# TIMEPLUS_APP_URL (default http://localhost:8000), TIMEPLUS_WORKSPACE, TIMEPLUS_USER, TIMEPLUS_PASSWORD; SESSION=<id>.
+test-brief:
+	node tests/agent-monitor/brief-live.mjs
 
 # Simulated Claude Code and Codex sessions for testing and demos (tests/simulator/README.md).
 # Writes to the Timeplus named by SIM_TIMEPLUS_URL / _USER / _PASSWORD (or the TIMEPLUS_* variables
