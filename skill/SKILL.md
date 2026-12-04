@@ -1,6 +1,6 @@
 ---
 name: creating-timeplus-apps
-description: Use when creating, packaging, or installing a Timeplus app (.tpapp) — converting existing SQL resources and dashboards into an installable app package, writing manifests, applying template variables, shipping a custom web UI with an app, or debugging install failures
+description: Use when creating, packaging, or installing a Timeplus app (.tpapp) — converting existing SQL resources and dashboards into an installable app package, writing manifests, applying template variables, shipping a custom web UI with an app, adding an AI feature to an app page (summarize, explain, investigate) by handing the task to Tabby, or debugging install failures
 ---
 
 # Creating Timeplus Apps
@@ -322,9 +322,26 @@ The rules that matter most:
 - **Queries use the viewer's session**: `POST /{workspace}/api/v1beta2/queries` on the same origin, no `Authorization` header, no stored credentials.
 - **Dependencies are vendored into the bundle.** The page's content security policy blocks every other host (CDNs, web fonts), inline `<script>` blocks, inline event handlers and `eval`.
 - **Files are served verbatim** — no `{{ .DB }}` rendering inside a bundle.
-- **A page can hand a question to Tabby** (Timeplus Web and app server 3.5.8): when the context's `capabilities` has `tabby-open`, `openTabby()` of `tp-context.js` asks the console to open its Tabby panel over the page with a brief the page wrote (what to produce, scope, ready bounded statements; no recorded content) in a conversation limited to queries. See `references/custom-ui.md` → "Handing over to Tabby".
+- **AI features go to Tabby**, not into the page: see [Handing AI tasks to Tabby](#handing-ai-tasks-to-tabby).
 
 Working example: `apps/agentguard` (`web/agent-rooms/`, three.js vendored, five streaming queries).
+
+## Handing AI tasks to Tabby
+
+When an app page needs an AI feature — summarize this, explain this alert, why did this fail — do not build a chat or send data to a model from the page. The page **prepares the context and hands the task to Tabby**, the workspace's data agent: the console opens the Tabby panel over the page with a new conversation that starts from a brief the page wrote, Tabby reads the data itself with its query tool, and the viewer keeps asking there. Timeplus Web and app server 3.5.8.
+
+**`skill/references/tabby-handoff.md`** is the full guide: the brief's shape, the statement limits, the control, safety, the fallback, a checklist. **`skill/assets/tp-brief.js`** is the helper to vendor next to `tp-context.js`.
+
+The rules that matter most:
+
+- **Send a brief, not data**: one request sentence, and a context with what to produce, the scope (database from the page context, ids, time range), where the data is, three to six ready statements, and the rules. No recorded content in it. Under about 4,000 characters.
+- **Each statement is one bounded `SELECT` on `table(…)`** that fits Tabby's defaults: 1,000 rows, and 16,384 bytes per result as JSON with the statement echoed. Size lists for the byte cap. `checkStatement()` checks the form; only running it on a real workspace checks the rest.
+- **Ask for a conversation limited to queries** (`mode: 'readonly'`) and tell the viewer whether it was applied. Tabby can read and answer, and cannot change the workspace, call outside tools or save memories; the viewer is not limited.
+- **Offer it only where it works**: `handOffMode()` is `tabby` when the console announces `tabby-open`, `fallback` on an older console or in a tab of its own (keep an in-page answer or "Copy brief"), `none` with the agent off.
+- **The control names Tabby and the target** ("Summarize turn 14 in Tabby"), sends nothing before the click, lets the viewer see the brief, and reports the console's answer. The page builds no chat UI.
+- **Say what it costs** in the README: a Tabby turn is many times one model call.
+
+Working example: `apps/agentguard/web/agent-monitor/` (`src/brief.js`, `src/handoff.js`, `src/ask.js`).
 
 ## Timeplus SQL Reference
 
