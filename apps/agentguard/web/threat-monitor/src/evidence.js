@@ -37,34 +37,37 @@ export function timeline(ev, key, when) {
     return `<li class="step ${esc(i.role)}"><span class="dot" aria-hidden="true"></span>
       <div class="step-head"><span class="num">${esc(when(i.ts))}</span><b>${esc(ROLES[i.role] || i.role)}${i.closest ? ' (closest match)' : ''}</b></div>
       <pre>${esc(eventText(i).slice(0, 1500) || '(no text)')}</pre>
-      <div class="quiet">${esc(i.event_type)}${i.tool_name ? ' · ' + esc(i.tool_name) : ''} · <code title="event id">${esc(i.event_id)}</code> ·
-        <button class="link" type="button" data-act="raw" data-key="${esc(key)}" data-id="${esc(i.event_id)}" aria-expanded="${!!raw}">${raw ? 'Hide raw event' : 'Raw event'}</button></div>
+      <div class="quiet">${i.tool_name ? esc(i.tool_name) + ' · ' : ''}<button class="link" type="button" data-act="raw" data-key="${esc(key)}" data-id="${esc(i.event_id)}" aria-expanded="${!!raw}">${raw ? 'Hide raw event' : 'Raw event'}</button></div>
       ${raw ? `<pre class="raw">${esc(raw)}</pre>` : ''}</li>`;
   }).join('')}</ol>`;
 }
 
 /**
  * The open part of a finding: what happened at the left; why it was flagged and what can be done
- * at the right. `x` holds { why: { signals, setting }, status, exception: { label, says, n } | null,
- * search, when }.
+ * at the right. `x` holds { why: { signals, setting }, place (where Settings shows that setting: { name,
+ * section } or null), advanced (the stored form of the setting is open), status, exception: { label, says,
+ * n } | null, decidedBy (where Settings shows the exception that decided it, or null), search, when }.
+ * A setting is named as Settings names it (timeplus-io/apps#150); its key and pattern are under Advanced.
  */
 export function findingDetail(e, ev, key, x) {
   const st = x.status && x.status.status;
   const exc = x.exception;
-  const decided = st ? `<p class="mut">${st === 'expected' ? 'Allowed as an exception' : 'Reviewed'}${x.status.updated_by ? ' by ' + esc(x.status.updated_by) : ''}${x.status.ts ? ' · ' + esc(x.when(x.status.ts)) : ''}${x.status.note ? '. ' + esc(x.status.note) : ''}</p>` : '';
+  const place = p => `<a href="#${esc(e.rule_id)}/settings/${esc(p.section)}">${esc(p.name)}</a>`;
+  const decided = st ? `<p class="mut">${st === 'expected' ? 'Allowed as an exception' : 'Reviewed'}${x.status.updated_by ? ' by ' + esc(x.status.updated_by) : ''}${x.status.ts ? ' · ' + esc(x.when(x.status.ts)) : ''}${x.decidedBy ? ' · ' + place(x.decidedBy) : x.status.note ? '. ' + esc(x.status.note) : ''}</p>` : '';
   return `<div class="exp">
     <section class="happened"><h3>What happened</h3>${ev.note ? `<p class="mut">${esc(ev.note)}</p>` : ''}${timeline(ev, key, x.when)}</section>
     <aside class="side">
       <h3>Why it was flagged</h3>
       <ul class="why">${x.why.signals.map(s => `<li>${esc(s)}</li>`).join('')}</ul>
-      ${x.why.setting ? `<p class="mut">Setting that matched: <code>${esc(x.why.setting)}</code></p>` : ''}
+      ${x.why.setting && x.place ? `<p class="mut">Setting that matched: ${place(x.place)}</p>` : ''}
+      ${x.why.setting ? `<details class="adv" data-more="adv|${esc(key)}"${x.advanced ? ' open' : ''}><summary>Advanced</summary><code>${esc(x.why.setting)}</code></details>` : ''}
       <p><a href="#${esc(e.rule_id)}/how">See how it was detected, step by step</a></p>
       <h3>What you can do</h3>${decided}
       <div class="actions">
         ${st ? `<button class="btn" type="button" data-act="reopen" data-key="${esc(key)}">Reopen</button>` : `<button class="btn pri" type="button" data-act="review" data-key="${esc(key)}">Mark as reviewed</button>`}
         <a class="btn" href="../agent-monitor/${esc(x.search)}#s=${encodeURIComponent(e.session_id)}">Open session</a>
       </div>
-      ${exc && !st ? `<div class="exception"><b>If this was expected</b><p>${esc(exc.says)}</p>
+      ${exc && !st ? `<div class="exception"><h3>If this was expected</h3><p>${esc(exc.says)}</p>
         <p class="mut">${exc.n === undefined ? 'Counting what else it would hide…' : exc.n > 1 ? `This would also have hidden ${exc.n - 1} other ${exc.n === 2 ? 'finding' : 'findings'} in the last 7 days.` : 'No other finding of the last 7 days would have been hidden.'}</p>
         <button class="btn" type="button" data-act="except" data-key="${esc(key)}">${esc(exc.label)}</button></div>` : ''}
     </aside></div>`;

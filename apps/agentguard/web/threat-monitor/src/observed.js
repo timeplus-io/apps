@@ -58,7 +58,7 @@ function detailHTML(spec, r, open, x) {
   const facts = spec.detail(r).filter(([, v]) => v !== '' && v != null);
   const more = !spec.more ? '' : open.loading ? '<p class="empty">Reading what was read…</p>'
     : open.note ? `<p class="mut">${esc(open.note)}</p>`
-    : `${open.marker ? `<p class="mut">It matched the instruction marker <code>${esc(open.marker)}</code></p>` : ''}<h3>What was read</h3><pre>${esc(open.excerpt || '(nothing stored)')}</pre>`;
+    : `${open.marker ? `<h3>Reads as instructions</h3><p class="mut">It matched one of the <a href="#rp-001/settings/instruction-markers">instruction markers</a>:</p><pre>${esc(open.marker)}</pre>` : ''}<h3>What was read</h3><pre>${esc(open.excerpt || '(nothing stored)')}</pre>`;
   return `<dl class="facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${valueHTML(v, x)}</dd>`).join('')}</dl>${more}`;
 }
 

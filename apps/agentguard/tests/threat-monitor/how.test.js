@@ -124,10 +124,10 @@ test('the content: four steps, honest limits, two examples, and settings that ex
       });
     }
     // plain words: no rule id, no level or tier code
-    assert.equal(/rp-?00\d|\bL[123]\b|\btier\b|mv_|agentguard_/i.test([w.says, ...w.limits, ...w.steps.flatMap(s => [s.name, s.says, s.chip, s.question])].join(' ')), false, rule);
+    assert.equal(/rp-?00\d|\bL[123]\b|\btier\b|mv_|agentguard_/i.test([SCREENS[rule].lead, ...w.limits, ...w.steps.flatMap(s => [s.name, s.says, s.chip, s.question])].join(' ')), false, rule);
     // #138: a thing is said once. A step is its name and one short sentence on the node; the long paragraphs are gone.
     for (const st of w.steps) { assert.deepEqual(Object.keys(st).sort(), ['chip', 'name', 'question', 'says']); assert.ok(st.says.length <= 110 && /[.]$/.test(st.says), `${rule} ${st.name}: one short sentence`); }
-    assert.equal('reads' in w, false);
+    assert.equal('reads' in w, false); assert.equal('says' in w, false, 'the sentence about the detection is the line under the title (#150)');
   }
   assert.equal(pillLeft(0), 'calc(10% + -8px)'); assert.equal(pillLeft(4), 'calc(90% + 8px)');
   assert.equal(rich(['<a>', { code: '<b>' }, { b: '&' }, { chips: [['x', 'hot'], ['y', 'cut'], ['<z>', '']] }]).includes('<a>'), false, 'content is escaped');
@@ -155,8 +155,9 @@ test('the tab: two cards, a step selected in the diagram and in the query, real 
     const pill = `<code class="tok-in" aria-hidden="true">${esc(w.examples[0].pill)}</code>`;
     w.steps.forEach((st, k) => assert.ok(html.includes(`<span class="sn${k ? '' : ' on'}">${k + 1}</span><b>${st.name}</b></span><span class="says">${st.says}</span>${k ? '' : pill}</button>`), `${rule}: node ${k + 1} is its number, its name and one sentence`));
     assert.equal(count(html, /class="tok-in/g), 1, 'one pill inside the nodes');
-    assert.match(html, /<b><span class="sr">Result: <\/span>Finding<\/b><\/span><span class="says">Written to the findings stream, with links to the events behind it\.<\/span>/);
-    assert.match(html, /<p class="hw-says">[^<]+<\/p>\s*<div class="row gap wrap"><span class="hw-label">Follow<\/span><div class="sw" role="group" aria-label="Example to follow">/, 'the sentence, then Follow, the examples and Play in one row');
+    assert.match(html, /<b><span class="sr">Result: <\/span>Finding<\/b><\/span><span class="says">Shown under Findings, with the events behind it\.<\/span>/);
+    assert.equal(/findings stream/.test(html), false);
+    assert.match(html, /<div class="hw-bar">\s*<div class="row gap wrap"><span class="hw-label">Follow<\/span><div class="sw" role="group" aria-label="Example to follow">/, 'Follow, the examples and Play in one row');
     assert.equal(count(html, /data-act="example"/g), 2); assert.match(html, /aria-pressed="true" data-act="example" data-n="0"/);
     assert.equal(/<(div|span|li|a)[^>]*data-act="(step|example|play|show|all)"/.test(html), false, 'what can be pressed is a button');
     assert.match(html, /data-act="play"[^>]*>.*?<span>Play<\/span>/s);
@@ -165,8 +166,10 @@ test('the tab: two cards, a step selected in the diagram and in the query, real 
     assert.match(drawHow(rule, H({ limits: true }), data(rule), ctx), /<details class="hw-limits" data-more="limits" open>/);
     // the query card: one header row, a capped box, one line under it
     assert.match(html, /<h2 id="hw-query">The query<\/h2>(<select data-how="view"|<code>mv_rule_)/);
-    assert.match(html, /<span class="hw-status">Running<\/span><\/div><div class="row gap wrap"><button class="btn" type="button" data-act="all" data-keep="all" aria-pressed="false">Show all<\/button><button class="btn" type="button" data-act="copy"/);
+    assert.equal(/hw-status/.test(html), false, 'a running view has no status: that is the normal state (#150)');
+    assert.match(html, /<\/div><div class="row gap wrap"><button class="btn" type="button" data-act="all" data-keep="all" aria-pressed="false">Show all<\/button><button class="btn" type="button" data-act="copy"/);
     assert.equal(/The query never changes: your settings are rows|Writes findings\./.test(html), false, 'the paragraph and the Reads line are gone');
+    for (let step = 0; step <= 4; step++) assert.equal(/agentguard_|<span>(Reads|Writes)<\/span>/.test(drawHow(rule, H({ step }), data(rule), ctx).split('aria-labelledby="hw-query"')[0]), false, `${rule} step ${step}: a stream is named only in the query (#150)`);
     assert.match(html, /<div class="sqlb capped" role="group" aria-label="Query" tabindex="0">/);
     const whole = drawHow(rule, H({ all: true }), data(rule), ctx);
     assert.match(whole, /<div class="sqlb" role="group"/); assert.match(whole, /aria-pressed="true">Show less<\/button>/);
@@ -187,7 +190,9 @@ test('following an example: the pill, Play, and where an example stops', () => {
   const at = (rule, o) => drawHow(rule, H(o), data(rule), ctx);
   assert.match(at('rp-001', { step: 2 }), /class="tok" data-left="calc\(50% \+ 0px\)" style="left:calc\(50% \+ 0px\)"><i><\/i><code>curl … \| sh<\/code>/);
   assert.match(at('rp-001', { step: 1 }), /Step 2 of 4 · Did the session read outside content shortly before\?/);
-  assert.match(at('rp-001', { step: 1 }), /<code>agentguard_session_source<\/code><code>agentguard_session_marked_source<\/code>/, 'a step reads the streams of its step map');
+  // #150: the streams of a step are named in the query, on the lines marked with that step, and nowhere above it
+  assert.equal(/agentguard_session_source/.test(at('rp-001', { step: 1 }).split('aria-labelledby="hw-query"')[0]), false);
+  assert.match(at('rp-001', { step: 1 }).split('aria-labelledby="hw-query"')[1], /class="sqlrow st on"[^>]*>(?:(?!<\/div>).)*agentguard_session_source/s, 'a step reads the streams of its step map');
   assert.match(at('rp-001', { step: 1 }), /<a href="#rp-001\/settings">Settings: Outside content, Trusted sources and Signals<\/a>/);
   assert.match(at('rp-001', { step: 4 }), /Result · What is written.*<a href="#rp-001\/findings">Open it in Findings<\/a>/s);
   // rp-002's second example stops at step 2: later nodes are dimmed, the pill is gray and stays there

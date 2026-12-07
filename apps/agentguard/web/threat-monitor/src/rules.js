@@ -64,7 +64,7 @@ export const SCREENS = {
       { columns: ['in_s', 'in_m', 'window_s', 's_at', 'm_at', 'm_marker'], streams: ['agentguard_session_source', 'agentguard_session_marked_source'], where: ['in_s OR in_m'] },
       { columns: ['l2', 'l3', 'echo', 'candidates', 'prompt'], streams: ['agentguard_session_prompt'], where: [] },
       { columns: ['severity'], streams: [], where: [] }],
-    lead: 'Agents read web pages, MCP results, issues and files of cloned repositories. A finding here is a risky action taken shortly after such content, and it is serious when the content reads as instructions or the action uses what the content named.',
+    lead: 'It looks for a risky action that comes shortly after the agent read something from outside, and asks whether that content, and not you, caused it.',
     sentence(e) {
       const d = j(e);
       if (!d.sink_kind) return [e.message];
@@ -119,7 +119,7 @@ export const SCREENS = {
       { columns: ['r', 'findings', 'p0', 'path'], streams: [], where: ["flow != ''"] },
       { columns: ['flow'], streams: [], where: [] },
       { columns: ['severity'], streams: [], where: [] }],
-    lead: 'A secret is found by its value, in what tools return and in what an agent types or writes. How serious it is depends on where it goes. Values are never stored: a secret is shown by its type and a masked form.',
+    lead: 'It finds secrets by their value in everything a tool returns and everything the agent types, then grades each one by how far it travelled.',
     sentence(e) {
       const d = j(e), f = (d.findings || [])[0];
       if (!f) return d.path ? [(d.path_action === 'write' ? 'Wrote' : 'Read') + ' the credential file ', code(d.path), '.'] : [e.message];
@@ -176,7 +176,7 @@ export const SCREENS = {
       { columns: ['scan'], streams: [], where: [] },
       { columns: ['f_deny', 'f_escape', 'f_tamper', 'f_download', 'f_persist', 'f_escalation', 'g_cred', 'g_tamper', 'g_persist', 'envs'], streams: [], where: ["tier != ''"] },
       { columns: ['tier', 'severity'], streams: [], where: [] }],
-    lead: 'Every shell call is split into the programs it really runs, including ones nested in sh -c, eval and docker exec. Ordinary shell use is not an alert. A finding here is a command that gains power, keeps it, runs a download, tampers with the guard or destroys.',
+    lead: 'It looks at the programs a command really runs and the files it writes, and reports the call only when the agent gains power, keeps it, runs what it just downloaded, weakens the guard, or destroys.',
     sentence(e) {
       const d = j(e), m = String(d.matched || '');
       if (!m) return [e.message];
@@ -214,7 +214,7 @@ export const SCREENS = {
       { columns: ['trusted', 'echo_s', 'echo_m', 'advisory_pkg', 'pkg_key', 'needle', 'window_s'], streams: ['agentguard_pkg_malicious', 'agentguard_session_source', 'agentguard_session_marked_source', 'agentguard_session_prompt'], where: [] },
       { columns: ['reasons'], streams: [], where: ['length(reasons) > 0'] },
       { columns: ['severity'], streams: [], where: [] }],
-    lead: 'Installing is ordinary work, so every install is kept in an inventory and only some become a finding: a lookalike name, a script run at once, an unusual source, a machine-wide install, a new MCP server or plugin, or an install that outside content named and you did not.',
+    lead: 'Every install goes into an inventory, and a finding is raised only for what the package is, where it comes from, how it is installed, or who asked for it.',
     sentence(e) {
       const d = j(e);
       if (!d.package) return [e.message];
@@ -239,8 +239,8 @@ export const SCREENS = {
       const lit = String(d.package).replace(/\\/g, '\\\\').replace(/'/g, "\\'"), host = hostOf(d.source);
       if (d.source_kind === 'custom_index' && host) return { label: `Trust ${host}`, says: `Installs from ${host} will no longer be reported for coming from another index.`, row: { key: 'trusted_registry', value: host }, same: `json_extract_string(event_data, 'source') LIKE '%://${host}%'` };
       if (!['install', 'ephemeral_exec'].includes(d.method) || d.source_kind !== 'registry') return null;
-      const id = `${d.ecosystem}:${String(d.package).toLowerCase()}`;
-      return { label: `Allow ${id}`, says: `${id} will only be checked against your deny list and the list of known malicious packages.`, row: { key: 'allow_package', value: id }, same: `json_extract_string(event_data, 'package') = '${lit}' AND json_extract_string(event_data, 'ecosystem') = '${d.ecosystem}'` };
+      const id = `${d.ecosystem}:${String(d.package).toLowerCase()}`, name = `${String(d.package).toLowerCase()} (${d.ecosystem})`;   // shown by name; `ecosystem:name` is how the setting stores it
+      return { label: `Allow ${name}`, says: `${name} will only be checked against your deny list and the list of known malicious packages.`, row: { key: 'allow_package', value: id }, same: `json_extract_string(event_data, 'package') = '${lit}' AND json_extract_string(event_data, 'ecosystem') = '${d.ecosystem}'` };
     },
     funnel: (c, x) => [[x.installs, 'installs'], [c.total, 'were unusual'], [c.review, 'need a look']],
     scale: (c, x) => `${plural(x.installs || 0, 'install')}`,
@@ -256,7 +256,7 @@ export const SCREENS = {
       detail: r => [['Package', { code: r.package }], ['Version', r.version], ['Ecosystem', r.ecosystem], ['How', String(r.method || '').replace(/_/g, ' ')], ['From', INSTALL_FROM[r.source_kind] || r.source_kind],
         ['Source', r.source], ['Looks like', r.lookalike], ['Agent', { agent: r.agent_id }], ['Session', { session: r.session_id }]] },
     settings: {
-      watch: [{ title: 'Checks', note: 'Known malicious packages are read from the stream agentguard_pkg_malicious, which you load.', fields: [
+      watch: [{ title: 'Checks', note: 'Known malicious packages come from a list you load.', fields: [
         { kind: 'check', key: 'reputation_check', item: 'typosquat', label: 'Lookalike names', note: 'One or two edits away from a well-known package' },
         { kind: 'check', key: 'reputation_check', item: 'malicious', label: 'Known malicious packages' },
         { kind: 'toggle', key: 'escalate_after_outside_content', label: 'An install that outside content named and the user did not is critical' }] },
@@ -264,11 +264,37 @@ export const SCREENS = {
       trust: [{ title: 'Trusted registries and scopes', note: 'Installs from these need no warning.', fields: [{ kind: 'list', key: 'trusted_registry', add: 'npm.your-company.com or @your-org/*' }] },
         { title: 'Allowed packages', note: 'Written as ecosystem:name.', fields: [{ kind: 'list', key: 'allow_package', add: 'npm:left-pad' }] }],
       sensitive: [{ title: 'Outside content', note: 'How long after outside content an install is linked to it.', fields: [{ kind: 'number', key: 'watch_window_minutes', label: 'Link an install to content read in the last', min: 1, max: 60, step: 1, unit: 'minutes' }] }],
-      advanced: [{ title: 'Well-known names', note: 'A package whose name is one or two edits away from one of these is a lookalike (ecosystem:name).', fields: [{ kind: 'list', key: 'popular_package', add: 'npm:your-internal-package' }] }],
+      advanced: [{ title: 'Known malicious packages', note: 'The list is the stream agentguard_pkg_malicious: one row per package, with its ecosystem and an advisory.', fields: [] },
+        { title: 'Well-known names', note: 'A package whose name is one or two edits away from one of these is a lookalike (ecosystem:name).', fields: [{ kind: 'list', key: 'popular_package', add: 'npm:your-internal-package' }] }],
     },
   },
 };
 export const GROUPS = [['watch', 'What to watch'], ['trust', 'What to trust'], ['sensitive', 'How sensitive']];
+
+/** The name of a section of the settings in a link: "Risky actions" is `risky-actions`. */
+export const sectionSlug = title => String(title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+/**
+ * Where Settings shows a stored row (timeplus-io/apps#150): { name, section, advanced }, or null for a
+ * row the page has no control for. The name is what the viewer reads there: the title of a list, or
+ * the title and the label of one control ("Risky actions › Send data out").
+ */
+export function settingPlace(rule, key, item = '') {
+  for (const g of ['watch', 'trust', 'sensitive', 'advanced']) for (const sec of SCREENS[rule].settings[g]) for (const f of sec.fields) {
+    if (f.key !== key || (f.item !== undefined && f.item !== item)) continue;
+    return { name: f.kind === 'list' ? sec.title : `${sec.title} › ${f.label}`, section: sectionSlug(sec.title), advanced: g === 'advanced' };
+  }
+  return null;
+}
+// A finding names what matched as `key: value`, with the key of the pattern list the rule read. The
+// lists that have no control of their own belong to the control that switches them on or off.
+const MATCHED = { 'rp-001': { credential_path: ['sink_type', 'credential_read'], public_post_tool: ['sink_type', 'public_post'] }, 'rp-003': { hijack_env: ['tier', 'persistence'] } };
+/** Where Settings shows the setting a finding matched (`sink_network_send: ^curl …`), or null. */
+export function matchedPlace(rule, text) {
+  const key = String(text || '').split(':')[0].trim();
+  if (!key) return null;
+  const [k, item] = (MATCHED[rule] || {})[key] || (key.startsWith('sink_') ? ['sink_type', key.slice(5)] : key.startsWith('pattern_') ? ['tier', key.slice(8)] : [key, '']);
+  return settingPlace(rule, k, item);
+}
 
 /** What names a finding for its review state: its rule and the id of the flagged event. */
 export const findingId = e => `${e.rule_id}|${e.event_id || [e.session_id, e.ts, e.tool_name || ''].join('~')}`;

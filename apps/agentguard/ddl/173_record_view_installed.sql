@@ -8,7 +8,7 @@
 -- refused at install ("Not-ready Set", Timeplus 3.5.1).
 -- The version below is this release's: a unit test compares it with manifest.yaml.
 INSERT INTO {{ .DB }}.agentguard_view_installed (view, app_version, query)
-SELECT name, '0.20.4', create_table_query
+SELECT name, '0.20.5', create_table_query
 FROM system.tables
 WHERE database = '{{ .DB }}' AND engine = 'MaterializedView'
   AND NOT has((SELECT group_array(view) FROM table({{ .DB }}.agentguard_view_installed)), name)
