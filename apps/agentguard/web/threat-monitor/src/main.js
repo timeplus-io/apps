@@ -11,13 +11,18 @@ import { esc, evidencePairs, findingRows, findingDetail } from './evidence.js';
 import { observedList, PAGE } from './observed.js';
 import { Settings, patternError } from './settings.js';
 import { HOW, viewsOf, howState, drawHow, changedTag, shownQuery } from './how.js';
+import { ruleLineage, lineageMode, drawLineage } from './lineage.js';
 
 const cfg = getContext({ db: 'ag', theme: 'light' });
-onContextChange(() => {});   // the helper keeps <html data-theme> current
+// The helper keeps <html data-theme> current. The Lineage tab also depends on what the console can do
+// (`capabilities`, known from its first message) and on the theme, which is part of the frame's address.
+let heard = false, waited = false;
+onContextChange(() => { heard = true; if (state.tab === 'lineage') render(); });
+setTimeout(() => { waited = true; if (state.tab === 'lineage') render(); }, 1500);   // an older console never answers
 const $ = id => document.getElementById(id);
 const num = n => (Number(n) || 0).toLocaleString('en-US');
 const KINDS = { claudecode: 'Claude Code', codex: 'Codex', hermes: 'Hermes', openclaw: 'OpenClaw', openinference: 'OpenInference' };
-const TABS = [['findings', 'Findings'], ['observed', 'Observed'], ['settings', 'Settings'], ['how', 'How it works']];
+const TABS = [['findings', 'Findings'], ['observed', 'Observed'], ['settings', 'Settings'], ['how', 'How it works'], ['lineage', 'Lineage']];
 const STEP_MS = 2400;   // how long Play stays on a step
 
 const state = {
@@ -26,6 +31,7 @@ const state = {
   hours: 24, agent: '', findings: [], statuses: new Map(), agents: [], context: {}, base: {}, observed: [],
   settings: null, note: '', saving: false,
   how: { step: 0, ex: 0, playing: false, view: '', show: 'running', all: false },   // the How it works tab: the selected step (4 is the result), the example, the query shown, and whether it is shown whole
+  lineage: null,   // the Lineage tab: { loading, error, topology } of the database, read when the tab opens
   views: {},   // what is known about each threat's views, by rule: { loaded, running, installed, stopped }
   open: {},   // the findings that are open, by finding id: { loading, items, note, raw, finding, same }
   more: {},   // the quiet lists shown in full: { recorded, reviewed }
@@ -49,9 +55,9 @@ function failRead(e) { fail(e); stale(); }
 
 // ---- routing: #attention, #rp-003/findings, #rp-003/findings/<finding id> ----
 function readHash() {
-  const m = /^#(rp-00[1-4])(?:\/(findings|observed|settings|how|overview|activity))?(?:\/(.+))?$/.exec(location.hash);
+  const m = /^#(rp-00[1-4])(?:\/(findings|observed|settings|how|lineage|overview|activity))?(?:\/(.+))?$/.exec(location.hash);
   if (!m) { state.page = 'attention'; state.tab = 'findings'; state.want = ''; return; }
-  state.page = m[1]; state.tab = ['observed', 'settings', 'how'].includes(m[2]) ? m[2] : 'findings';   // the tabs of the first version lead to the findings
+  state.page = m[1]; state.tab = ['observed', 'settings', 'how', 'lineage'].includes(m[2]) ? m[2] : 'findings';   // the tabs of the first version lead to the findings
   const rest = m[3] ? decodeURIComponent(m[3]) : '', focus = state.tab === 'settings' ? rest : '';
   if (focus !== state.focus) { state.focus = focus; state.focused = false; }
   state.want = state.tab === 'findings' ? rest : '';
@@ -332,6 +338,9 @@ function drawThreat() {
   $('tabs').hidden = false;
   $('tabs').innerHTML = TABS.map(t => `<a role="tab" aria-selected="${t[0] === state.tab}" class="tab${t[0] === state.tab ? ' on' : ''}" href="#${state.page}/${t[0]}">${t[1]}${t[0] === 'findings' && c.review ? ` <span class="count">${num(c.review)}</span>` : ''}</a>`).join('');
   if (state.tab === 'how') return drawHow(state.page, { ...state.how, limits: state.more.limits }, state.views[state.page], { db: cfg.db, workspace: cfg.workspace });
+  if (state.tab === 'lineage') { const c = getContext(), l = state.lineage;
+    return drawLineage(l && { loading: l.loading, error: l.error, graph: l.topology && ruleLineage(l.topology, cfg.db, state.page) },
+      { rule: state.page, title: sc.nav, workspace: cfg.workspace, db: cfg.db, theme: c.theme, mode: lineageMode({ framed: window.parent !== window, capabilities: c.capabilities, heard, waited }) }); }
   return state.tab === 'observed' ? drawObserved(sc) : state.tab === 'settings' ? drawSettings(sc) : drawFindings(sc, mine);
 }
 
@@ -392,6 +401,7 @@ document.addEventListener('click', e => {
   else if (act === 'step') pickStep(Number(b.dataset.n));
   else if (act === 'example') pickExample(Number(b.dataset.n), Number(b.dataset.step) || 0);
   else if (act === 'play') togglePlay();
+  else if (act === 'lineage') loadLineage();
   else if (act === 'show') { state.how.show = b.dataset.v; render(); }
   else if (act === 'all') { state.how.all = !state.how.all; render(); }
   else if (act === 'add') addItem(key);
@@ -431,11 +441,23 @@ $('monitor').href = '../agent-monitor/' + location.search;
 $('retry').addEventListener('click', () => load());
 // What a threat's screen reads once when it is opened: its settings on that tab, and its views (for the
 // "Query changed" tag on every tab, and again whenever How it works is opened).
+// The topology of the app's database, for the Lineage tab: one read when the tab opens and on "Try again".
+async function loadLineage() {
+  state.lineage = { loading: true }; render();
+  try {
+    const res = await fetch(`/${encodeURIComponent(cfg.workspace || 'default')}/api/v1beta2/topology?db=${encodeURIComponent(cfg.db)}`, { credentials: 'same-origin', redirect: 'manual', headers: { Accept: 'application/json' } });
+    if (res.status === 401 || res.type === 'opaqueredirect') throw new Error('Your Timeplus session has ended. Sign in again in the console, then reload this page.');
+    if (!res.ok) throw new Error(res.status + ' ' + res.statusText);
+    state.lineage = { topology: await res.json() };
+  } catch (e) { state.lineage = { error: e.message || String(e) }; }
+  render();
+}
 function enter() {
   if (state.page === 'attention') return;
   if (state.tab === 'settings' && !state.settings) loadSettings();
   if (state.tab === 'settings' && state.focus && SCREENS[state.page].settings.advanced.some(sec => sectionSlug(sec.title) === state.focus)) state.more.advanced = true;
   if (state.tab === 'how' || !state.views[state.page]) loadViews(state.page);
+  if (state.tab === 'lineage' && !(state.lineage && (state.lineage.topology || state.lineage.loading))) loadLineage();
 }
 readHash(); render(); load(); enter();
 // Bounded queries on a timer. The settings tab is left alone while it is open: a redraw under an edit helps nobody.

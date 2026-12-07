@@ -7,9 +7,13 @@
 // box, and only the page scrolls up and down. Then the measures of the issue: one line per Observed
 // row, a finding's sentence that keeps most of its row, and a diagram that shows all its nodes.
 //
+// The Lineage tab (timeplus-io/apps#153) is looked at in its three forms: as a list in a tab of its own and
+// in a console that has no lineage route, and as the console's lineage in a frame, which is the one
+// thing in the main column that may scroll sideways (the console's page is never narrower than 1,000px).
+//
 // Needs Playwright with Chromium (`npm install` here, then `npx playwright install chromium`).
 import assert from 'node:assert/strict';
-import { start, PAGE } from './stub.mjs';
+import { start, PAGE, FRAME } from './stub.mjs';
 
 let chromium;
 try { ({ chromium } = await import('playwright')); }
@@ -72,6 +76,33 @@ try {
     }
     await page.close();
   }
+  // #153: the Lineage tab of every threat
+  const COUNT = { 'rp-001': 15, 'rp-002': 6, 'rp-003': 7, 'rp-004': 17 };
+  for (const width of WIDTHS) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    for (const [rule, n] of Object.entries(COUNT)) {
+      for (const [form, url] of [['in a tab of its own', PAGE], ['in a console without the lineage route', FRAME + '?x=' + rule], ['in a console with the lineage route', FRAME + '?caps=lineage-embed&x=' + rule]]) {
+        await page.goto('about:blank'); await page.goto(server.url + url + `#${rule}/lineage`);
+        const ui = url === PAGE ? page.mainFrame() : await (await page.waitForSelector('#ui')).contentFrame(), graph = form.includes('with the');
+        await ui.waitForSelector(graph ? '.lin-frame' : '.lin-list');
+        const m = await ui.evaluate(measure), where = `${width}px ${rule}/lineage ${form}`, fail = msg => bad.push(`${where}: ${msg}`);
+        screens++;
+        if (m.page[0] !== m.page[1]) fail(`the page is ${m.page[0]}px wide in a ${m.page[1]}px window`);
+        if (m.tall.length) fail('scrolls up and down inside the page: ' + m.tall.join('; '));
+        const wide = m.wide.filter(w => !(graph && /^(div\.lin-wrap|iframe\.lin-frame) /.test(w)));
+        if (wide.length) fail('wider than its box: ' + wide.join('; '));
+        const seen = await ui.evaluate(() => ({ rows: document.querySelectorAll('.lin-list li').length, frames: document.querySelectorAll('iframe').length, foot: document.querySelector('.lin-foot').textContent, link: !!document.querySelector('.lin a[href*="/console/datalineage"]'), h: (document.querySelector('.lin-frame') || {}).clientHeight }));
+        if (!seen.foot.startsWith(n + ' resources')) fail(`the path has "${seen.foot.slice(0, 20)}", not ${n} resources`);
+        if (graph) {
+          const inner = await (await ui.waitForSelector('.lin-frame')).contentFrame(); await inner.waitForSelector('#n');
+          const asked = await inner.evaluate(() => document.querySelector('#n').textContent);
+          if (asked !== n + ' resources') fail(`the frame was asked for ${asked}`);
+          if (seen.rows || seen.frames !== 1 || seen.h < 440) fail('the frame is not the only form shown, or is too low: ' + JSON.stringify(seen));
+        } else if (seen.rows !== n || seen.frames || seen.link !== (url === PAGE)) fail('the list: ' + JSON.stringify(seen));
+      }
+    }
+    await page.close();
+  }
   // #150: on the start page the first finding shows without scrolling in the frame the console gives the page on a laptop,
   // and the header has a pill only when the page is not updating
   const page = await browser.newPage({ viewport: { width: 968, height: 600 } });
@@ -84,4 +115,4 @@ try {
   await page.close();
 } finally { await browser.close(); await server.close(); }
 assert.deepEqual(bad, [], 'layout');
-console.log(`ok: ${screens} screens at ${WIDTHS.join(', ')}px: nothing in the main column scrolls sideways or inside the page, Observed rows are one line, a finding's sentence keeps its row, the diagram shows its five nodes, the first finding of the start page shows at 968 × 600`);
+console.log(`ok: ${screens} screens at ${WIDTHS.join(', ')}px: nothing in the main column scrolls sideways or inside the page, Observed rows are one line, a finding's sentence keeps its row, the diagram shows its five nodes, the first finding of the start page shows at 968 × 600, the Lineage tab shows the path of each threat as a frame or as a list`);

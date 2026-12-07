@@ -7,7 +7,12 @@
 //
 // To look at the page with the rows of a real workspace instead, name its console: STUB_PROXY=https://host
 // (and STUB_PROXY_USER, STUB_PROXY_PASSWORD, STUB_PROXY_DB when its database is not `ag`). The page's SELECT
-// statements are then sent there; anything else is refused, so nothing can be written through it.
+// statements are then sent there; anything else is refused, so nothing can be written through it. Every GET
+// the stand-in does not serve itself (the topology, the console's lineage route and what that loads) is read
+// from there too.
+//
+// The Lineage tab (timeplus-io/apps#153) needs a console around the page: FRAME is a host page that puts the
+// page in the frame the console gives it and answers its context request, with `?caps=lineage-embed` or none.
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync } from 'node:fs';
 import { extname, normalize } from 'node:path';
@@ -17,6 +22,17 @@ const ROOT = new URL('../../../', import.meta.url);
 const WEB = fileURLToPath(new URL('web/', ROOT));
 const APP = '/default/apps/io.timeplus.agentguard/ui/';
 export const PAGE = APP + 'threat-monitor/index.html?workspace=default&app_id=io.timeplus.agentguard&db=ag';
+export const FRAME = '/default/console/host';
+const TOPOLOGY = readFileSync(new URL('tests/threat-monitor/fixtures/topology.json', ROOT));
+// What the console does for a custom UI page: a sandboxed frame, and an answer to its context request.
+const hostPage = caps => `<!doctype html><meta charset="utf-8"><title>Console stand-in</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%;display:block}</style>
+<iframe id="ui" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock" src="${PAGE}&theme=light"></iframe>
+<script>addEventListener('message', e => { if (e.data && e.data.type === 'timeplus:context-request') e.source.postMessage({ type: 'timeplus:context', version: 1, workspace: 'default', app_id: 'io.timeplus.agentguard', db: 'ag', theme: 'light', locale: 'en-US', capabilities: ${JSON.stringify(caps)} }, location.origin); });
+addEventListener('hashchange', () => { document.getElementById('ui').contentWindow.location.hash = location.hash; });
+document.getElementById('ui').addEventListener('load', e => { if (location.hash) e.target.contentWindow.location.hash = location.hash; });</script>`;
+// The console's lineage route, as far as the layout check needs it: it says which resources it was asked for.
+const embedPage = url => { const raw = /[?&]nodes=([^&]*)/.exec(url), ids = raw ? raw[1].split(',').filter(Boolean).map(decodeURIComponent) : [];
+  return `<!doctype html><meta charset="utf-8"><title>Lineage stand-in</title><body style="font:14px sans-serif;margin:16px"><p id="n">${ids.length} resources</p><ol>${ids.map(i => `<li>${i.replace(/[&<>]/g, '')}</li>`).join('')}</ol>`; };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.woff2': 'font/woff2', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
 
 // ---- sample rows ----
@@ -96,6 +112,17 @@ async function forward(sql, res) {
   res.writeHead(r.status, { 'Content-Type': r.headers.get('content-type') || 'text/event-stream' }); res.end(await r.text());
 }
 
+// A page of the console needs a session, which the API's Basic authentication does not give: sign in once and keep the cookie.
+let session;
+const signIn = () => session || (session = fetch(PROXY + '/login', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ username: process.env.STUB_PROXY_USER || '', password: process.env.STUB_PROXY_PASSWORD || '' }) }).then(r => (r.headers.getSetCookie() || []).map(c => c.split(';')[0]).join('; ')));
+async function read(url, res) {
+  const r = await fetch(PROXY + url, { headers: { Cookie: await signIn() }, redirect: 'manual' });
+  const head = { 'Content-Type': r.headers.get('content-type') || 'application/octet-stream' };
+  if (r.headers.get('location')) head.Location = r.headers.get('location');
+  res.writeHead(r.status, head); res.end(Buffer.from(await r.arrayBuffer()));
+}
+
 /** Starts the stand-in on `port` (0: any free port). Resolves to { url, close }. */
 export function start(port = 0) {
   const server = createServer((req, res) => {
@@ -113,6 +140,10 @@ export function start(port = 0) {
       const file = normalize(WEB + path.slice(APP.length));
       if (file.startsWith(WEB)) try { const data = readFileSync(file); res.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream' }); res.end(data); return; } catch { /* not found */ }
     }
+    if (req.method === 'GET' && path === FRAME) { res.writeHead(200, { 'Content-Type': TYPES['.html'] }); res.end(hostPage((new URL(req.url, 'http://x').searchParams.get('caps') || '').split(',').filter(Boolean))); return; }
+    if (req.method === 'GET' && PROXY) { read(req.url, res).catch(e => { res.writeHead(502); res.end(String(e)); }); return; }
+    if (req.method === 'GET' && path.endsWith('/api/v1beta2/topology')) { res.writeHead(200, { 'Content-Type': TYPES['.json'] }); res.end(TOPOLOGY); return; }
+    if (req.method === 'GET' && path === '/default/console/embed/datalineage') { res.writeHead(200, { 'Content-Type': TYPES['.html'] }); res.end(embedPage(req.url)); return; }
     res.writeHead(404); res.end('not found');
   });
   return new Promise(done => server.listen(port, '127.0.0.1', () => done({ url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise(r => server.close(r)) })));

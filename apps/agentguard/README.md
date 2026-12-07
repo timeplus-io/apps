@@ -218,6 +218,33 @@ Files: `web/threat-monitor/src/how.js` (content and markup), `sqlsteps.js` (cut,
 
 The How it works tab said the same thing twice: a list of the steps as text, and the same steps as a diagram ([#138](https://github.com/timeplus-io/apps/issues/138)). The list and its paragraphs are removed and each diagram node carries one sentence. The query box is capped and follows the selected step. The tab is about 1,250 to 1,300px tall instead of about 2,300px; at 1440 × 900 the whole explanation and the header of the query are on screen. A view that was changed by hand still shows its marked query whole. Only the page changes: no stream or view changes.
 
+## Threat Monitoring: the data lineage of a threat (0.20.7)
+
+Each threat has a fifth tab, **Lineage** (`#rp-001/lineage`): the streams and views a call passes through before it becomes a finding of that threat, from `agentguard_cim_event` to `agentguard_security_events` ([#153](https://github.com/timeplus-io/apps/issues/153)). How it works shows the rule as steps and a query; Lineage shows it as the pipeline that runs.
+
+The graph is the console's own Data Lineage, limited to the resources of the threat and shown in a frame, with the console's node cards, status and throughput. The page draws no graph. It needs **Timeplus Web 3.5.9**, which has the route `/{workspace}/console/embed/datalineage` and announces it as the capability `lineage-embed` ([axion#4509](https://github.com/timeplus-io/axion/issues/4509)).
+
+| Where the page is | What the tab shows |
+|---|---|
+| In a console that announces `lineage-embed` | The console's lineage of the threat's resources, in a frame |
+| In an older console | The same resources as a numbered list in the order of the path: each one with its type, what it reads and what it writes to. A line says that this console is too old for the graph |
+| In a tab of its own | The list, and a link to the console's lineage page with the threat's rule view selected |
+
+**Which resources belong to a threat** is worked out from `GET /{workspace}/api/v1beta2/topology?db=`, read once when the tab opens: everything downstream of `agentguard_cim_event` and upstream of one of the threat's rule views, and `agentguard_security_events`. The rule views are found as well: the views named `mv_rule_rp00N…` that write to the findings. No list of streams is kept in the page, so a new version of a view or a new helper view shows up without a change. With 0.20.7 that is 15 resources for Injection chains, 6 for Sensitive data, 7 for Dangerous commands and 17 for Supply chain.
+
+Left out on purpose, and said in a line under the graph: the settings every rule reads (`agentguard_rule_config_current`, and `agentguard_pkg_malicious` for Supply chain), which are not on the path, and what each agent sends before `agentguard_cim_event`, which is the same for every threat.
+
+Known limits:
+
+- The console's page is never narrower than 1,000px. In a narrower frame the lineage scrolls sideways inside its box.
+- The console fits the whole path into the frame, so the 15 and 17 resources of Injection chains and Supply chain open small. Zoom in to read a card.
+- Functions (`ag_tool_extract`, `ag_installs`, `ag_dlp_scan`) are not in the graph: the console's lineage has no card for a function yet.
+- A change of the console's theme loads the frame again.
+
+Files: `web/threat-monitor/src/lineage.js` (the resources of a threat, the frame's address, the markup), `tests/threat-monitor/lineage.test.js`, `tests/threat-monitor/fixtures/topology.json` (a topology response of a workspace; read it again after a change of the rule views, the test says when), `tests/threat-monitor/layout/stub.mjs` (a stand-in console with a host frame for the tab). `make test-lineage` reads the topology of an installed app and checks that every threat has a path.
+
+No change to streams, views or functions. Upgrade the app as usual.
+
 ## Supply chain: npx runs, wheel files and version ranges in the inventory (0.20.6)
 
 On Supply chain › Observed most rows showed no version, one had the package ".", and running a tool the project already has was listed as a download from the registry ([#147](https://github.com/timeplus-io/apps/issues/147)). The fixes are in `ag_installs` (`udf/ag_installs.js`). `mv_installs_v4` replaces `mv_installs_v3`, because a running view keeps the function it started with; its query is the same. `agentguard_installs` keeps its columns, and `mv_rule_rp004_v4` is unchanged.

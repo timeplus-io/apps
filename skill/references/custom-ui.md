@@ -11,6 +11,7 @@ Use one when a dashboard cannot show what the app needs: a 3D scene, a custom la
 | Custom UIs; `workspace`, `app_id`, `db`, `theme` in the entry URL | 3.5.2 | 3.5.3 |
 | `locale` in the entry URL; the `timeplus:context` message | 3.5.3 ([release notes](https://github.com/timeplus-io/neutron/releases/tag/v3.5.3)) | 3.5.4 |
 | `capabilities` in the `timeplus:context` message; the `timeplus:tabby-open` message (hand-off to Tabby); a conversation limited to queries, with an origin | 3.5.8 ([release notes](https://github.com/timeplus-io/neutron/releases/tag/v3.5.8)) | 3.5.8 |
+| The capability `lineage-embed`: the data lineage of a set of resources, in a frame of the page | any that serves custom UIs | 3.5.9 |
 
 ## Declaring a UI
 
@@ -112,7 +113,7 @@ Rules for the page:
 - **Accept a message only when `event.origin === location.origin` and `event.source === window.parent`.** The page is same-origin with the console, so this admits the console and nothing else.
 - **Apply it without reloading.** A reload restarts the page's streaming queries.
 - Treat every field as optional and ignore fields you do not know. `version` rises only for a change an existing page could not ignore.
-- `capabilities` (Timeplus Web 3.5.8) lists what the console can do for the page: `'tabby-open'` when it answers the hand-off message below. It is in the message only, never in the URL: empty until the first message, absent on an older console, and nothing arrives in a tab of its own.
+- `capabilities` (Timeplus Web 3.5.8) lists what the console can do for the page: `'tabby-open'` when it answers the hand-off message below, `'lineage-embed'` (3.5.9) when it has the lineage route of "Showing a data lineage". It is in the message only, never in the URL: empty until the first message, absent on an older console, and nothing arrives in a tab of its own.
 - Register the listener first, then send the request: the console may have posted its first message before the listener existed.
 - Send the request without testing `window.parent` against `window` first. Opened directly in a tab the request goes to the page itself and is ignored, and some test tools (the Cypress proxy) rewrite that comparison as frame-busting code, so a guarded request is never sent under them.
 
@@ -230,6 +231,25 @@ window.parent.postMessage({
 - **`origin`** titles the conversation after `label` and gives it a "Started from …" link: the page's console URL plus `hash`. The console passes its own URL hash to the page when it opens, so read the place to show from `location.hash`. `ref` is a key of the app's choosing; `GET …/agent/conversations?app_id=…&ref=…` lists the viewer's conversations started with it.
 - **One request at a time.** The answers carry no id. `busy` means a turn is streaming in the panel; `failed` that the first turn ended before the conversation existed. The answer to `send: true` can take a few seconds.
 This section is the message contract. **How to use it well — what goes in a brief, statements Tabby can run, the control, safety, the fallback — is in `tabby-handoff.md`**, with `skill/assets/tp-brief.js` as the helper. `openTabby(window, message)` in `skill/assets/tp-context.js` posts the message and resolves with the answer. Example: `apps/agentguard/web/agent-monitor/src/brief.js`, `handoff.js` and `ask.js`.
+
+## Showing a data lineage
+
+A page can show how a part of its app works as the console's own Data Lineage, limited to the resources the page names (Timeplus Web 3.5.9). The page puts a console route in a frame of its own and draws no graph:
+
+```
+/{workspace}/console/embed/datalineage?db={db}&nodes={id},{id},…&theme={dark|light}
+```
+
+- **`nodes`**: each id is `` `db`.`name` `` with the backticks, passed through `encodeURIComponent`, joined with `,`. Only these resources and the edges between them are drawn; an edge through a resource that was left out is not drawn. Without `nodes` the whole database is drawn.
+- **`theme`**: pass the page's current theme; without it the frame uses the theme the viewer chose in the console. There is no `locale` parameter.
+- **Show the frame only where it works**: `capabilities.includes('lineage-embed')` and `window.parent !== window`. `capabilities` is empty until the console's first message, so wait for it (or about a second) before choosing the fallback. In an older console a frame of this address would load the whole console inside the page.
+- **Keep a fallback**: the same resources as a list. In a tab of its own a page can link to `/{workspace}/console/datalineage?db={db}&id={id}`; from inside the console's frame it cannot (no pop-up, no top navigation).
+- **Which resources**: read `GET /{workspace}/api/v1beta2/topology?db={db}` with the viewer's session, same origin as the query endpoint. It answers `{ nodes: [{ id, db, name, type, properties }], edges: [{ source, target }] }` for the whole database. A node's `id` is the bare name, an edge names its ends as `db.name`; a mutable stream has the type `Stream` and `properties.engine` `MutableStream`. Work the set out from the graph (what is downstream of one resource and upstream of another) instead of keeping a list of names, so that a view added under a new name (`_v2`) is picked up.
+- **Keep the frame's markup the same between redraws.** A page that redraws by `innerHTML` on a timer loads the frame again each time unless it skips a redraw that changes nothing. To move the frame to another set without a reload, call `history.pushState` on the frame's window and dispatch `popstate` there.
+- **Give it room**: the console's page is never narrower than 1,000px, so let a narrower box scroll sideways (`overflow-x: auto` around a frame with `min-width: 1000px`), and make the frame at least 440px high.
+- The frame inherits the page's sandbox and needs nothing more. In it the links that leave the lineage ("See Details", "Open in SQL Console") are hidden.
+
+Example: `apps/agentguard/web/threat-monitor/src/lineage.js` (the resources of one detection rule, the frame's address, the three forms of the tab) and `tests/threat-monitor/lineage.test.js`; `tests/threat-monitor/layout/stub.mjs` is a stand-in console with a host frame for checking it in a browser.
 
 ## Several pages in one app
 
