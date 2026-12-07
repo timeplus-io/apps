@@ -18,7 +18,7 @@ apps/
 │       ├── manifest.yaml
 │       ├── ddl/
 │       └── dashboards/
-├── skill/                 # Claude Code skill for creating Timeplus apps (assets/tp-context.js: custom UI helper)
+├── skill/                 # Claude Code skill for creating Timeplus apps (assets/tp-context.js: custom UI helper; assets/tp-brief.js: hand-off to Tabby)
 ├── scripts/               # check_tpapp.py — package check for custom UIs
 ├── Makefile               # root delegate — use APP=<name> to target an app
 └── CLAUDE.md
@@ -127,7 +127,7 @@ An app can ship static web bundles that Timeplus serves on the console's origin 
 - **Vendor every dependency.** The served content security policy blocks other hosts, inline scripts, inline event handlers and `eval`.
 - Bundle files are served verbatim; there is no template rendering in them.
 - **One answer from the workspace's model**: `POST /{workspace}/api/v1beta2/agent/complete` (app server 3.5.5), a stateless model call with no tools, streamed as `token` / `done` / `error` events. Hide the feature when `GET …/agent/status` or an empty POST to the endpoint answers 404. Send nothing before the viewer asks; treat what is sent and what comes back as untrusted. See `skill/references/custom-ui.md` → "Asking the workspace's model"; example: `apps/agentguard/web/agent-monitor/src/tabby.js`.
-- **Handing over to Tabby** (Timeplus Web and app server 3.5.8): when the context's `capabilities` has `tabby-open`, the page posts `timeplus:tabby-open` with a request, a context text and `mode: 'readonly'`, and the console opens its Tabby panel over the page with a new conversation limited to queries. The page sends a brief (scope, where the data is, ready bounded statements), not the data; keep a fallback for an older console and a tab of its own. See `skill/references/custom-ui.md` → "Handing over to Tabby"; example: `apps/agentguard/web/agent-monitor/src/brief.js`, `handoff.js`, `ask.js`; `make -C apps/agentguard test-brief` runs the brief's statements against a workspace.
+- **AI features of a page go to Tabby** (Timeplus Web and app server 3.5.8): the page writes a brief (request, scope, where the data is, ready bounded statements; no recorded content) and the console opens its Tabby panel over the page with a new conversation limited to queries. Guide: `skill/references/tabby-handoff.md`; helper to vendor: `skill/assets/tp-brief.js` (tests: `apps/agentguard/tests/skill/`); message contract: `skill/references/custom-ui.md` → "Handing over to Tabby". Example: `apps/agentguard/web/agent-monitor/src/brief.js`, `handoff.js`, `ask.js`; `make -C apps/agentguard test-brief` runs the brief's statements against a workspace.
 - **At most three or four streaming queries open per page.** Each holds one of the browser's six connections to the host; with all six taken, the next request hangs without an error. Read history with a bounded `table()` query, then stream from the last timestamp.
 
 ```bash
