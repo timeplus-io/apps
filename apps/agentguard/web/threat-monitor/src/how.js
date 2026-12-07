@@ -4,8 +4,9 @@
 // whose lines carry the step numbers. Selecting a step selects it in the diagram, in the panel and
 // in the query.
 //
-// HOW is the content: one sentence per detection and per step, its limits, and two fixed sample
-// calls per threat. The examples are samples shipped with the page, not rows of this workspace.
+// HOW is the content: one sentence per step, its limits, and two fixed sample calls per threat.
+// The one sentence about the detection as a whole is the line under the threat's title (rules.js,
+// `lead`), which this tab shows like every other tab. The examples are samples shipped with the page, not rows of this workspace.
 // The functions are pure (state in, markup out); main.js keeps the state, loads the queries, runs
 // the Play timer and scrolls the query to the selected step.
 import { SCREENS } from './rules.js';
@@ -18,11 +19,10 @@ const c = code => ({ code }), b = s => ({ b: s });
 const chips = (...list) => ({ chips: list.map(x => Array.isArray(x) ? x : [x, '']) });
 const sev = s => ({ sev: s });
 const NEXT = n => `Goes on to step ${n}.`;
-const WRITTEN = ['critical', 'Shown under Needs attention', 'The finding is a row in the findings stream.'];
+const WRITTEN = ['critical', 'Shown under Needs attention', 'It stays there until someone reviews it.'];
 
 export const HOW = {
   'rp-001': {
-    says: 'It looks for a risky action that comes shortly after the agent read something from outside, and asks whether that content, and not you, caused it.',
     steps: [
       { name: 'Risky action?', says: 'An install, data sent out, credentials read, a config change, a post, a push or a destructive command.', chip: 'Tool calls', question: 'Is it a risky action?' },
       { name: 'After outside content?', says: 'Within 10 minutes after the session read a web page, an MCP result, an issue or a repository file.', chip: 'Outside content, latest per session', question: 'Did the session read outside content shortly before?' },
@@ -55,7 +55,6 @@ export const HOW = {
           out: ['info', 'Shown under Recorded, nothing to do', 'Kept so you can look back at it.'] }] }],
   },
   'rp-002': {
-    says: 'It finds secrets by their value in everything a tool returns and everything the agent types, then grades each one by how far it travelled.',
     steps: [
       { name: 'Collect the text', says: 'What a tool returned and what the agent typed. Images and base64 payloads are skipped.', chip: 'Tool calls and results', question: 'What text is there to check?' },
       { name: 'Is there a secret?', says: 'Found by value: key formats, private keys, passwords, random-looking values. Your ignore list is skipped.', chip: '', question: 'Is there a secret in it?' },
@@ -81,7 +80,6 @@ export const HOW = {
           out: ['stop', 'No secret', 'The check stops here. Nothing is written.'], control: ['Kinds of secrets', 'Credential files', 'Values to ignore'] }] }],
   },
   'rp-003': {
-    says: 'It looks at the programs a command really runs and the files it writes, and reports the call only when the agent gains power, keeps it, runs what it just downloaded, weakens the guard, or destroys.',
     steps: [
       { name: 'Split the command', says: 'Into the programs it really runs, also inside sh -c, eval and docker exec.', chip: 'Tool calls, split into programs', question: 'What does the command really run?' },
       { name: 'Skip your exceptions', says: 'A program that matches an exception is left out. The rest is still checked.', chip: '', question: 'Is it one of your exceptions?' },
@@ -105,7 +103,6 @@ export const HOW = {
         { facts: [['Programs', [chips('npm ci')]], ['Kinds matched', ['None of the six kinds']]], out: ['stop', 'No match', 'The check stops here. The call is only counted on the Observed tab.'], control: ['Kinds of commands', 'Never run', 'Protected paths'] }] }],
   },
   'rp-004': {
-    says: 'Every install goes into an inventory. A finding is raised only for what the package is, where it comes from, how it is installed, or who asked for it.',
     steps: [
       { name: 'Is it an install?', says: 'Packages, npx tools, MCP servers, plugins, extensions and downloaded scripts go to the inventory.', chip: 'Tool calls', question: 'Is this an install?' },
       { name: 'What is known about it?', says: 'Your lists, known malicious packages, and outside content the session read just before.', chip: 'Malicious list, outside content, your request', question: 'What is known about it?' },
@@ -207,22 +204,21 @@ function detail(rule, h, ex) {
     return `<div class="hw-detail" aria-live="polite"><div class="l"><h3>${esc(title)}</h3><p>This example stops at step ${ex.stop + 1}, so it never reaches ${result ? 'the result' : 'this step'}.</p>
       <p><button type="button" class="link" data-act="example" data-n="0" data-step="${k}" data-keep="follow">Follow “${esc(w.examples[0].label)}” here</button></p></div></div>`;
   }
-  const p = ex.panels[k], streams = result ? ['agentguard_security_events'] : SCREENS[rule].steps[k].streams;
+  const p = ex.panels[k];   // the streams a step reads are in the query below, on the lines of that step
   const [kind, head, says] = p.out;
   const out = `<div class="hw-out">${kind === 'go' ? ICON.go : kind === 'stop' ? ICON.stop : badge(kind)}<span><b>${esc(head)}</b><span>${esc(says)}</span></span></div>`;
   return `<div class="hw-detail" aria-live="polite"><div class="l"><h3>${esc(title)}</h3>
       ${p.facts ? `<dl class="facts">${p.facts.map(([dt, dd]) => `<dt>${esc(dt)}</dt><dd>${rich(dd)}</dd>`).join('')}</dl>` : ''}${p.checks ? checklist(p.checks) : ''}</div>
     <div class="r">${out}
-      ${streams.length ? `<div class="kv"><span>${result ? 'Writes' : 'Reads'}</span>${streams.map(s => `<code>${esc(s)}</code>`).join('')}</div>` : ''}
       ${p.control ? `<div class="kv"><span>You control it with</span>${settingsLink(rule, p.control)}</div>` : ''}
       ${result ? `<div class="kv"><a href="#${rule}/findings">Open it in Findings</a></div>` : ''}</div></div>`;
 }
 
 function follow(rule, h) {
   const w = HOW[rule], ex = w.examples[h.ex] || w.examples[0], at = Math.min(h.step, ex.stop), halted = ex.stop < 4 && at === ex.stop;
-  const nodes = [...w.steps.map((s, k) => ({ k, n: String(k + 1), name: s.name, says: s.says })), { k: 4, n: ICON.check, name: 'Finding', says: 'Written to the findings stream, with links to the events behind it.' }];
+  const nodes = [...w.steps.map((s, k) => ({ k, n: String(k + 1), name: s.name, says: s.says })), { k: 4, n: ICON.check, name: 'Finding', says: 'Shown under Findings, with the events behind it.' }];
   const label = h.playing ? 'Pause' : h.step >= ex.stop ? 'Play again' : 'Play';
-  return `<section class="card hw hw-main" aria-label="How this detection works"><div class="hw-bar start"><p class="hw-says">${esc(w.says)}</p>
+  return `<section class="card hw hw-main" aria-label="How this detection works"><div class="hw-bar">
       <div class="row gap wrap"><span class="hw-label">Follow</span><div class="sw" role="group" aria-label="Example to follow">${w.examples.map((e, i) => `<button type="button" aria-pressed="${i === h.ex}" data-act="example" data-n="${i}" data-keep="e${i}">${esc(e.label)}</button>`).join('')}</div>
         <button type="button" class="btn sm hw-play" data-act="play" data-keep="play">${h.playing ? ICON.pause : ICON.play}<span>${label}</span></button></div></div>
     <div class="hw-scroll"><div class="hw-dg">
@@ -271,7 +267,7 @@ function query(rule, h, st, ctx) {
   const capped = !off && !h.all;   // the marked query of a changed view is shown whole
   const run = view.running ? `<a class="btn pri" target="_blank" rel="noopener" href="${esc(consoleURL(ctx.workspace, selectOf(view.running)))}">${ICON.open}<span>Run in SQL console</span></a>` : '';
   const tools = known ? `${off ? '' : `<button class="btn" type="button" data-act="all" data-keep="all" aria-pressed="${!!h.all}">${h.all ? 'Show less' : 'Show all'}</button>`}<button class="btn" type="button" data-act="copy" data-keep="copy">Copy</button>${run}` : '';
-  const status = view.missing ? '<span class="hw-status off">Not found</span>' : view.stopped ? `<span class="hw-status off">Not running${view.state ? ' (' + esc(view.state) + ')' : ''}</span>` : '<span class="hw-status">Running</span>';
+  const status = view.missing ? '<span class="hw-status off">Not found</span>' : view.stopped ? `<span class="hw-status off">Not running${view.state ? ' (' + esc(view.state) + ')' : ''}</span>` : view.changed ? '<span class="hw-status off">Query changed</span>' : '';   // a status only when it is not the normal one (timeplus-io/apps#150)
   const pick = st.views.length > 1 ? `<select data-how="view" aria-label="View">${st.views.map(v => `<option value="${esc(v.name)}"${v === view ? ' selected' : ''}>${esc(v.name)} · ${esc(v.says)}${v.changed ? ' · changed' : v.missing ? ' · not found' : ''}</option>`).join('')}</select>` : `<code>${esc(view.name)}</code>`;
   const which = view.changed ? `<div class="sw" role="group" aria-label="Which query to show">${[['running', 'Running now'], ['installed', 'Installed']].map(([v, t]) => `<button type="button" aria-pressed="${(h.show === 'installed' ? 'installed' : 'running') === v}" data-act="show" data-v="${v}" data-keep="s${v}">${t}</button>`).join('')}</div>` : '';
   const foot = view.changed ? 'Read only. Lines that differ from the installed query are marked: removed lines are struck through, added lines are bright. Run opens the running query as a live query that writes nothing.'

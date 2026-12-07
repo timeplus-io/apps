@@ -182,7 +182,7 @@ A finding can be traced to the events it was made from ([#124](https://github.co
   | rp-003 | `prompt`, `sink`; `matched_segment` in `event_data` is the place of the matched segment in `segments` |
   | rp-004 | `sink` (the install), and `source` when outside content named it |
 
-- **Threat Monitoring**: open a finding in the Activity tab (click its row, or Enter or Space on it) and its events are listed in the row under it, oldest first, each with its role, event type and tool, text, id, and the full CIM row on request. The result of the flagged call is added when the agent gave the call an id. "Open session in Agent Monitor" opens the session's trace.
+- **Threat Monitoring**: open a finding in the Activity tab (click its row, or Enter or Space on it) and its events are listed in the row under it, oldest first, each with its role, its text, its tool, and the full CIM row on request (the event type and the event id are in that row). The result of the flagged call is added when the agent gave the call an id. "Open session in Agent Monitor" opens the session's trace.
 
 Not in this version: the link does not scroll the Agent Monitor to the call; `first_event_id` on `agentguard_secret_flows`.
 
@@ -217,6 +217,22 @@ Files: `web/threat-monitor/src/how.js` (content and markup), `sqlsteps.js` (cut,
 ### 0.20.1
 
 The How it works tab said the same thing twice: a list of the steps as text, and the same steps as a diagram ([#138](https://github.com/timeplus-io/apps/issues/138)). The list and its paragraphs are removed and each diagram node carries one sentence. The query box is capped and follows the selected step. The tab is about 1,250 to 1,300px tall instead of about 2,300px; at 1440 × 900 the whole explanation and the header of the query are on screen. A view that was changed by hand still shows its marked query whole. Only the page changes: no stream or view changes.
+
+## Threat Monitoring: text about the task, not about how it is built (0.20.5)
+
+A review of the page against a checklist of interface habits that add noise ([#150](https://github.com/timeplus-io/apps/issues/150)) found four kinds: text that names how the app is built, a badge for the normal state, cards that structure nothing, and hints that repeat their heading. No stream or view changes.
+
+One rule for the text of this page: **a stream or view name, a setting key, an event type code, an event id or a pattern is shown only in a code box, in Raw event, under Advanced, or in the query of How it works.**
+
+- **An opened finding.** "Setting that matched" names the setting as the Settings tab names it ("Risky actions › Send data out") and links to it: the link opens Settings with that section in view and marked (`#rp-001/settings/risky-actions`), and opens Advanced when the section is there. The stored form (`sink_network_send: ^(sudo )?(curl|…`) is under **Advanced** in the finding. Under an event are its tool and **Raw event**. The note about findings written before events had ids is gone; the step still says "(closest match)". A finding allowed as an exception links to the list the exception is in, where it showed `allow_command: ^…$`.
+- **Names.** A package is "eslint (npm)", not `npm:eslint`. Known malicious packages "come from a list you load"; the stream is named under Advanced. A finding is "shown under Findings", not "written to the findings stream". The unsaved changes next to Save are named by their control. On How it works, a step no longer lists the streams it reads: they are in the query, on the lines marked with that step. In an opened row of Observed, the instruction marker that matched is in a code box, with a link to the list of markers.
+- **Status.** The header shows "Updated 18:08" as plain text. It is a pill only when a read failed: "Not updating since 18:02". The query on How it works has a status only when the view is not found, not running or changed.
+- **Start page.** The four tiles are gone: the list at the left has the same names and counts. With nothing to review the page is its title and one line. The first finding shows without scrolling at 968 × 600.
+- **Said once.** One sentence under a threat's title, the one How it works opened with, which that tab no longer repeats. The funnel ends with the number of sessions; the time range and the agent are in the selectors above it. "Recorded, nothing to do" and "Already reviewed" have no line under them. "If this was expected" is a heading over a divider, not a box inside the opened finding.
+
+Not in this change: the stored codes in the Observed tables ("ephemeral exec", "handled, seen"), which are #146 and #147, and "the user" for "you", which is #148. The notice of a view that is missing or stopped still names the view, because that is what has to be looked for.
+
+`make test` holds the rule for the texts of the four threats, and that every key a rule can name in a finding has a place in Settings; `make test-layout` checks the start page at 968 × 600.
 
 ## Threat Monitoring: nothing scrolls sideways (0.20.4)
 

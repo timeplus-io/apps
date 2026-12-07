@@ -8,7 +8,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { q, ident, RULES, countsSQL, eventsSQL, findingsSQL, statusSQL, setStatusSQL, sameCountSQL, contextSQL, baselineSQL, detailSQL, configSQL, saveSQL, viewsSQL,
   EVENT_ID, evidenceSQL, resultSQL, sinkByTimeSQL, sourceByTimeSQL, rawEventSQL } from '../../web/threat-monitor/src/queries.js';
 import { Settings, patternError } from '../../web/threat-monitor/src/settings.js';
-import { SCREENS, THREATS, GROUPS, ROLES, tally, findingId, needsLook, bySeriousness, ago, hostOf, exactPattern, eventText, toolShort } from '../../web/threat-monitor/src/rules.js';
+import { SCREENS, THREATS, GROUPS, ROLES, tally, findingId, needsLook, bySeriousness, ago, hostOf, exactPattern, eventText, toolShort, settingPlace, matchedPlace, sectionSlug } from '../../web/threat-monitor/src/rules.js';
 import { observedList, midParts, gridVars, PAGE } from '../../web/threat-monitor/src/observed.js';
 import { esc, sentenceHTML, evidencePairs, findingRows, findingDetail, timeline } from '../../web/threat-monitor/src/evidence.js';
 
@@ -53,7 +53,7 @@ test('a save is one insert of the changed rows, and never a delete', () => {
 test('the settings model keeps a draft over what is stored', () => {
   const s = new Settings([{ key: 'tier', value: 'tamper', value_num: 1, value_text: 'on', enabled: true, revision: 1 }, { key: 'deny_command', value: '^mkfs', value_num: 0, value_text: '', enabled: true, revision: 1 }, { key: 'win', value: '', value_num: 10, value_text: '', enabled: true }]);
   s.set('tier', 'tamper', { value_text: 'off' }); s.set('deny_command', '^mkfs', { enabled: false }); s.set('deny_command', '^halt', { enabled: true }); s.set('win', '', { value_num: 20 });
-  assert.deepEqual(s.describe().sort(), ['add deny_command: ^halt', 'remove deny_command: ^mkfs', 'tier: tamper → off', 'win → 20']);
+  assert.deepEqual(s.changes().map(r => r.key + ':' + r.value).sort(), ['deny_command:^halt', 'deny_command:^mkfs', 'tier:tamper', 'win:']);
   s.set('tier', 'tamper', { value_text: 'on' }); s.set('deny_command', '^mkfs', { enabled: true }); s.set('deny_command', '^halt', { enabled: false }); s.set('win', '', { value_num: 10 });
   assert.equal(s.dirty, false, 'changing everything back leaves nothing to save');
   assert.equal(patternError('(?i)^ok$'), '');
@@ -160,7 +160,7 @@ test('the finding row and its detail (#127, #129)', () => {
   assert.match(closed, /^<tr class="pick" data-find="rp-003\|ab12" tabindex="0" role="button" aria-expanded="false"><td class="caret-cell"><span class="caret" aria-hidden="true">▸<\/span><\/td><td class="sev-cell"><span class="badge critical">Critical<\/span><\/td><td class="say"><div class="txt">Ran <code>sudo make<\/code>\.<\/div><div class="who">me<\/div><\/td><td class="when num">10:00<\/td><\/tr>$/);
   const items = [{ ts: 1, role: 'prompt', event_id: 'aa', event_type: 'user_input', user_message: '<b>do it</b>' }, { ts: 2, role: 'sink', event_id: 'ab12', event_type: 'tool_invoke', tool_name: 'Bash', tool_input: 'sudo make', closest: true }];
   const open = { loading: false, items, note: 'Found by time.', raw: { ab12: '{"a": 1}' }, finding: f };
-  const x = { why: { signals: ['This is more privilege.'], setting: 'pattern_escalation: ^sudo ' }, status: undefined, exception: { label: 'Allow this command', says: 'Only this.', n: 4 }, search: '?workspace=default', when };
+  const x = { why: { signals: ['This is more privilege.'], setting: 'pattern_escalation: ^sudo ' }, place: matchedPlace('rp-003', 'pattern_escalation: ^sudo '), status: undefined, exception: { label: 'Allow this command', says: 'Only this.', n: 4 }, search: '?workspace=default', when };
   const detail = findingDetail(f, open, key, x);
   const both = findingRows(f, { key, sentence: ['x'], who: '', when: '', open, detail });
   assert.match(both, /aria-expanded="true" aria-controls="(f-[A-Za-z0-9_-]+)"[\s\S]*▾[\s\S]*<\/tr><tr class="evidence" id="\1"><td><\/td><td colspan="3"><div class="exp">/, 'the detail is the row right after its finding');
@@ -169,14 +169,22 @@ test('the finding row and its detail (#127, #129)', () => {
   assert.match(detail, /&lt;b&gt;do it&lt;\/b&gt;/, 'event text is escaped');
   assert.match(detail, /class="step sink"/); assert.match(detail, /Found by time\./);
   assert.match(detail, /data-act="raw" data-key="rp-003\|ab12" data-id="ab12" aria-expanded="true">Hide raw event/);
-  assert.match(detail, /Setting that matched: <code>pattern_escalation: \^sudo <\/code>/);
+  // #150: the setting is named as Settings names it and links there; its key and pattern are under Advanced
+  assert.match(detail, /Setting that matched: <a href="#rp-003\/settings\/kinds-of-commands">Kinds of commands › Escalation or destruction<\/a><\/p>\s*<details class="adv" data-more="adv\|rp-003\|ab12"><summary>Advanced<\/summary><code>pattern_escalation: \^sudo <\/code><\/details>/);
+  assert.match(findingDetail(f, open, key, { ...x, advanced: true }), /<details class="adv" data-more="adv\|rp-003\|ab12" open>/);
+  assert.equal(/Setting that matched/.test(findingDetail(f, open, key, { ...x, place: null })), false, 'a setting the page has no name for is only under Advanced');
+  // under an event: its tool and the raw event. The event type code and the event id are inside the raw event
+  assert.match(detail, /<div class="quiet">Bash · <button class="link" type="button" data-act="raw"/); assert.match(detail, /<div class="quiet"><button class="link" type="button" data-act="raw"/);
+  assert.equal(/tool_invoke|user_input|title="event id"/.test(detail), false);
   assert.match(detail, /data-act="review" data-key="rp-003\|ab12">Mark as reviewed/);
   assert.match(detail, /href="\.\.\/agent-monitor\/\?workspace=default#s=s%3C1%3E">Open session/);
-  assert.match(detail, /If this was expected<\/b><p>Only this\.<\/p>\s*<p class="mut">This would also have hidden 3 other findings in the last 7 days\.<\/p>\s*<button class="btn" type="button" data-act="except"/);
+  assert.match(detail, /<div class="exception"><h3>If this was expected<\/h3><p>Only this\.<\/p>\s*<p class="mut">This would also have hidden 3 other findings in the last 7 days\.<\/p>\s*<button class="btn" type="button" data-act="except"/);
   assert.match(findingDetail(f, open, key, { ...x, exception: { label: 'l', says: 's', n: 1 } }), /No other finding of the last 7 days would have been hidden/);
   assert.match(findingDetail(f, open, key, { ...x, exception: { label: 'l', says: 's', n: undefined } }), /Counting what else it would hide/);
   const decided = findingDetail(f, open, key, { ...x, status: { status: 'expected', note: 'allow_command: ^sudo make$', updated_by: 'me', ts: 5 } });
-  assert.match(decided, /Allowed as an exception by me · 10:00\. allow_command: \^sudo make\$/);
+  assert.match(decided, /Allowed as an exception by me · 10:00\. allow_command: \^sudo make\$/, 'a note with no place is shown as written');
+  assert.match(findingDetail(f, open, key, { ...x, status: { status: 'expected', note: 'allow_command: ^sudo make$', updated_by: 'me', ts: 5 }, decidedBy: matchedPlace('rp-003', 'allow_command: ^sudo make$') }),
+    /Allowed as an exception by me · 10:00 · <a href="#rp-003\/settings\/allowed-commands">Allowed commands<\/a><\/p>/);
   assert.match(decided, /data-act="reopen"/); assert.equal(/data-act="(review|except)"/.test(decided), false, 'a decided finding offers only to reopen');
   assert.match(timeline({ loading: true, items: [] }, key, when), /Reading the events…/);
   assert.match(timeline({ loading: false, items: [] }, key, when), /No event of this finding was found/);
@@ -277,7 +285,7 @@ test('the Observed list: one line per row, columns that fit the card, a row that
   assert.match(opened, /<div class="orow pick open" role="row" tabindex="0" data-seen="1001\|s1\|[^"]+" aria-expanded="true" aria-controls="o-1">/);
   const detail = /<div class="odetail" id="o-1" role="row">([\s\S]*?)<\/div><div class="orow/.exec(opened)[1];
   assert.ok(detail.includes(`<dt>Tool</dt><dd>${tool}</dd>`)); assert.ok(detail.includes('p/p/p/end</dd>'), 'the whole reference'); assert.match(detail, /<dt>Session<\/dt><dd><a>s1<\/a><\/dd>/);
-  assert.match(detail, /<h3>What was read<\/h3><pre>Hello &lt;agents&gt;<\/pre>/); assert.match(detail, /instruction marker <code>\(\?i\)note<\/code>/);
+  assert.match(detail, /<h3>What was read<\/h3><pre>Hello &lt;agents&gt;<\/pre>/); assert.match(detail, /one of the <a href="#rp-001\/settings\/instruction-markers">instruction markers<\/a>:<\/p><pre>\(\?i\)note<\/pre>/); assert.ok(settingPlace('rp-001', 'instruction_marker_pattern').section === 'instruction-markers');
   assert.match(observedList(o, rows, { ...x, open: { [id]: { loading: true } } }), /Reading what was read…/);
   assert.match(observedList(SCREENS['rp-004'].observed, [{ ts: 1, session_id: 's', ecosystem: 'npm', package: 'left-pad', version: '1.3.0', method: 'ephemeral_exec', source_kind: 'git', source: 'https://github.com/a/b', lookalike: '', agent_id: 'h' }], x),
     /<span class="cut" title="left-pad">left-pad<\/span><span class="osub" title="1\.3\.0">1\.3\.0<\/span>[\s\S]*>ephemeral exec<[\s\S]*<span class="cut" title="Repository">Repository<\/span><span class="osub" title="github\.com">github\.com<\/span>/);
@@ -298,4 +306,49 @@ test('a finding row: who stands under the sentence, and a list shows 25 at a tim
   assert.match(html, /\.flist \.txt\{[^}]*-webkit-line-clamp:3;overflow:hidden\}\.flist tr\.open \.txt\{display:block\}/, 'a closed row shows three lines of its sentence, an open one all of it');
   assert.match(main, /list\.slice\(0, state\.shown\[listKey\] \|\| PAGE\)/); assert.match(main, /act === 'page'\) \{ state\.shown\[key\] = \(state\.shown\[key\] \|\| PAGE\) \+ PAGE; render\(\); \}/);
   for (const key of ["'attention'", "'review'", 'key']) assert.ok(main.includes(`, ${key})`), `the ${key} list is paged`);
+});
+
+// timeplus-io/apps#150: text is about the viewer's task, not about how the app is built.
+test('a setting is named as Settings names it, wherever it is mentioned', () => {
+  assert.deepEqual(settingPlace('rp-001', 'sink_type', 'network_send'), { name: 'Risky actions › Send data out', section: 'risky-actions', advanced: false });
+  assert.deepEqual(settingPlace('rp-003', 'allow_command', '^x$'), { name: 'Allowed commands', section: 'allowed-commands', advanced: false });
+  assert.deepEqual(settingPlace('rp-001', 'watch_window_minutes'), { name: 'Signals › Link an action to content read in the last', section: 'signals', advanced: false });
+  assert.equal(settingPlace('rp-003', 'tamper_path', 'x').advanced, true);
+  assert.equal(settingPlace('rp-003', 'no_such_key'), null); assert.equal(matchedPlace('rp-004', ''), null);
+  assert.equal(matchedPlace('rp-001', 'sink_network_send: ^(sudo )?(curl|wget) ').name, 'Risky actions › Send data out');
+  assert.equal(matchedPlace('rp-001', 'credential_path: ~/.aws/**').name, 'Risky actions › Read credentials');
+  assert.equal(matchedPlace('rp-001', 'persistence_path: .cursor/rules/**').name, 'Files that change what the agent does later');
+  assert.equal(matchedPlace('rp-002', 'sensitive_path: ~/.netrc').name, 'Credential files');
+  assert.equal(matchedPlace('rp-003', 'hijack_env: LD_PRELOAD').name, 'Kinds of commands › Persistence or hijack');
+  // every key a rule can name in a finding has a place in Settings
+  const ddl = f => readFileSync(new URL(`../../ddl/${f}`, import.meta.url), 'utf8');
+  for (const [rule, file] of [['rp-001', '159_mv_rule_rp001_v5.sql'], ['rp-003', '165_mv_rule_rp003_v5.sql']]) {
+    const keys = [...ddl(file).matchAll(/concat\('([a-z_]+): '/g)].map(m => m[1]);
+    assert.ok(keys.length >= 8, rule);
+    for (const k of keys) assert.ok(matchedPlace(rule, k + ': x'), `${rule}: ${k}`);
+  }
+  // and so has every exception a finding offers, and every section a link can name
+  for (const [rule, d] of [['rp-001', { source_ref: 'https://a.b/c' }], ['rp-002', { findings: [], path: 'p' }], ['rp-003', { matched: 'm', segments: ['m'] }], ['rp-004', { package: 'p', ecosystem: 'npm', method: 'install', source_kind: 'registry' }],
+    ['rp-004', { package: 'x', ecosystem: 'pypi', method: 'install', source_kind: 'custom_index', source: 'https://pypi.acme.dev/simple' }]]) {
+    const e = SCREENS[rule].exception(ev(rule, d)); assert.ok(matchedPlace(rule, `${e.row.key}: ${e.row.value}`), `${rule}: ${e.row.key}`);
+  }
+  for (const rule of THREATS) { const slugs = ['watch', 'trust', 'sensitive', 'advanced'].flatMap(g => SCREENS[rule].settings[g].map(sec => sectionSlug(sec.title))); assert.equal(new Set(slugs).size, slugs.length, `${rule}: a section has its own link`); }
+});
+
+test('no stream, view or setting key is in the text outside Advanced, Raw event and the query', () => {
+  for (const rule of THREATS) {
+    const sc = SCREENS[rule], keys = [...new Set(seeds[rule].map(r => r[0]))].filter(k => k.includes('_'));
+    const text = [sc.nav, sc.lead, sc.observed.says, ...(sc.observed.cols || []).map(c => c.label || c[1]), ...['watch', 'trust', 'sensitive'].flatMap(g => sc.settings[g].flatMap(sec => [sec.title, sec.note, ...sec.fields.flatMap(f => [f.label, f.note])]))].filter(Boolean).join(' | ');
+    assert.equal(/agentguard_|\bmv_|\brp-?00\d/.test(text), false, rule);
+    for (const k of keys) assert.equal(text.includes(k), false, `${rule}: ${k}`);
+    assert.equal((sc.lead.match(/[.!?](\s|$)/g) || []).length, 1, `${rule}: one sentence under the title`);
+  }
+  // the package of an exception is shown by its name; `ecosystem:name` is how it is stored
+  const e = SCREENS['rp-004'].exception(ev('rp-004', { package: 'ESLint', ecosystem: 'npm', method: 'install', source_kind: 'registry' }));
+  assert.equal(e.label, 'Allow eslint (npm)'); assert.match(e.says, /^eslint \(npm\) will only be checked/); assert.equal(e.row.value, 'npm:eslint');
+  const main = src('src/main.js'), html = src('index.html');
+  assert.equal(/This finding was written|last checked|Kept for the record|No critical or warning finding|class="tile/.test(main), false);
+  assert.equal(/\.tiles?\{|pill live/.test(html + main), false, 'no tiles, and no pill for the normal state');
+  assert.match(main, /className = 'mut'; \$\('conn-t'\)\.textContent = 'Updated '/); assert.match(main, /'Not updating since ' \+ when\(readAt\)/);
+  assert.match(html, /\.exception\{border-top:1px solid var\(--line\);[^}]*\}/); assert.equal(/\.exception\{[^}]*(border-radius|background)/.test(html), false, 'a divider, not a box in a box');
 });

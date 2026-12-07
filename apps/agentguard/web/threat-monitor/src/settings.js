@@ -26,16 +26,6 @@ export class Settings {
   }
   get dirty() { return this.draft.size > 0; }
   changes() { return [...this.draft.values()]; }
-  /** A line per change, for the confirmation next to Save. */
-  describe() {
-    return this.changes().map(r => {
-      const was = this.stored.get(id(r.key, r.value)), what = r.value === '' ? r.key : `${r.key}: ${r.value}`;
-      if (!was) return `add ${what}`;
-      if (was.enabled !== false && r.enabled === false) return `remove ${what}`;
-      if (was.enabled === false && r.enabled !== false) return `restore ${what}`;
-      return `${what} → ${r.value_text !== was.value_text ? r.value_text : r.value_num}`;
-    });
-  }
 }
 
 /** A pattern the rule will be able to use: it compiles, as the server-side matcher compiles it. */

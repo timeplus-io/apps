@@ -38,7 +38,7 @@ p{margin:0}code,pre{font-family:var(--mono);font-size:12px}pre{margin:0;white-sp
 .crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.crumbs b{font-weight:600;color:var(--fgh)}.crumbs i{font-style:normal;color:var(--mut)}
 .tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .pill{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--fg2);border:1px solid var(--line);border-radius:4px;padding:4px 10px}
-.pill::before{content:"";width:8px;height:8px;border-radius:9999px;background:var(--line3)}.pill.live::before{background:var(--acc)}.pill.bad::before{background:var(--err)}
+.pill::before{content:"";width:8px;height:8px;border-radius:9999px;background:var(--line3)}.pill.bad::before{background:var(--err)}
 select,input[type=text],input[type=number]{height:32px;padding:0 10px;border:1px solid var(--line3);border-radius:4px;background:var(--card);color:var(--fg);font-size:14px}
 input[type=number]{width:88px}input[type=checkbox]{accent-color:var(--acc);width:16px;height:16px;margin:2px 0 0;flex:none}
 .btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 16px;border-radius:4px;border:1px solid var(--line3);background:var(--card);color:var(--fgh);font:600 14px/1 var(--ff);cursor:pointer;white-space:nowrap}
@@ -97,9 +97,6 @@ tr.evidence td{background:var(--well);padding-top:0}tr.evidence:hover td{backgro
 /* #129: one finding pattern on every screen */
 #head{display:flex;flex-direction:column;gap:8px}
 .nav .count,.tab .count{color:var(--fgh);background:none}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
-.tile{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:16px 20px;display:flex;flex-direction:column;gap:2px;color:var(--fg)}
-.tile:hover{text-decoration:none;border-color:var(--line3)}.tile.crit{border-color:var(--err)}.tile b{color:var(--fgh)}
 .funnel{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:4px}
 .fstep{display:flex;align-items:baseline;gap:8px}.fstep b{font:600 20px/1.2 var(--ff);color:var(--fgh)}.fstep span{color:var(--fg2)}.fstep.last b{color:var(--err)}.arrow{color:var(--mut)}
 /* #142: a finding row is caret, severity, the sentence with who under it, and the time. The widths are fixed, so the sentence has what is left at any page width. */
@@ -122,7 +119,10 @@ table.flist{table-layout:fixed}.flist td{vertical-align:top}.flist .say{overflow
 .link{border:0;background:none;padding:0;color:var(--acc2);cursor:pointer;font:inherit}.link:hover{text-decoration:underline}
 .why{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
 .actions{display:flex;flex-wrap:wrap;gap:8px}a.btn:hover{text-decoration:none}
-.exception{border:1px solid var(--line);border-radius:4px;padding:12px;display:flex;flex-direction:column;gap:6px;align-items:flex-start;background:var(--card)}
+/* #150: a heading over a divider line, not a box inside the opened finding */
+.exception{border-top:1px solid var(--line);margin-top:6px;padding-top:14px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.adv summary{margin:0}.adv code{display:block;margin-top:6px;padding:6px 10px;background:var(--card);border:1px solid var(--line2);border-radius:4px;overflow-wrap:anywhere}
+.setting.hit{margin-left:-16px;padding-left:14px;border-left:2px solid var(--acc)}
 .exp{overflow-wrap:anywhere}.exception .btn{height:auto;min-height:32px;max-width:100%;padding:6px 16px;line-height:1.3;white-space:normal;text-align:left}
 .settings{display:flex;flex-direction:column;gap:0;columns:auto}.settings .group{padding:8px 0 16px;border-bottom:1px solid var(--line2);display:flex;flex-direction:column;gap:16px}
 .settings .group>h2,.settings summary h2{font-size:14px}.settings summary{cursor:pointer}.settings summary h2{display:inline}
@@ -134,8 +134,8 @@ table.flist{table-layout:fixed}.flist td{vertical-align:top}.flist .say{overflow
 :root{--step:#B83280;--halt:#514E58;--err-wash:rgba(209,45,80,.07)}:root[data-theme=dark]{--err-wash:rgba(229,72,106,.18)}
 .wrap{flex-wrap:wrap}.badge.changed{border-color:var(--err);color:var(--err-fg);vertical-align:middle;margin-left:8px}
 .hw{gap:16px}.hw h2{font-size:16px}.hw h3{font:600 14px/1.4 var(--ff);color:var(--fgh);margin:0}
-.hw-main{padding-bottom:0}.hw-says{flex:1 1 420px;max-width:620px;font-size:16px;color:var(--fg)}.hw-label{font:600 12px/1.5 var(--ff);color:var(--dim)}
-.hw-bar{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:flex-end;justify-content:space-between}.hw-bar.start{align-items:flex-start}.hw-bar.mid{align-items:center;gap:12px 24px}.hw-bar .row{gap:8px 12px}
+.hw-main{padding-bottom:0}.hw-label{font:600 12px/1.5 var(--ff);color:var(--dim)}
+.hw-bar{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:flex-end;justify-content:space-between}.hw-bar.mid{align-items:center;gap:12px 24px}.hw-bar .row{gap:8px 12px}
 .sn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:9999px;font:600 12px/1 var(--ff);background:var(--line2);color:var(--fg2)}
 .sn.done{background:var(--fgh);color:var(--card)}.sn.on{background:var(--step);color:#fff}
 .ic{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -176,7 +176,7 @@ table.flist{table-layout:fixed}.flist td{vertical-align:top}.flist .say{overflow
 .hw-out{display:flex;gap:10px;align-items:flex-start}.hw-out>span{display:flex;flex-direction:column;gap:2px;min-width:0}.hw-out b{font:600 15px/1.4 var(--ff);color:var(--fg)}.hw-out span span{font-size:13px;color:var(--fg2)}
 .kv{display:flex;flex-direction:column;gap:2px;align-items:flex-start;font-size:13px}.kv>span{font:600 12px/1.5 var(--ff);color:var(--dim)}.kv code{overflow-wrap:anywhere;color:var(--fgh)}
 .hw-bar select{font:13px var(--mono);max-width:100%}
-.hw-status{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dim)}.hw-status::before{content:"";width:8px;height:8px;border-radius:9999px;background:var(--acc)}.hw-status.off{color:var(--err-fg)}.hw-status.off::before{background:var(--err)}
+.hw-status{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--err-fg)}.hw-status::before{content:"";width:8px;height:8px;border-radius:9999px;background:var(--err)}
 .sqlb{position:relative;padding:12px 0;background:#120F1A;border:1px solid var(--line);border-radius:4px;font:12px/1.7 var(--mono);color:#B5B4B8}.sqlb.capped{max-height:392px;overflow:auto;overscroll-behavior:contain}
 .sqlrow{display:grid;grid-template-columns:36px minmax(0,1fr);align-items:start;padding-right:14px}.sqlrow .g{display:flex;justify-content:center;padding-top:1px}.sqlrow .c{white-space:pre-wrap;overflow-wrap:anywhere}
 .sqlrow.st{color:#ECECED}.sqlrow.on{background:rgba(213,63,140,.26);box-shadow:inset 3px 0 0 #D53F8C;color:#fff}
@@ -218,7 +218,7 @@ table.flist{table-layout:fixed}.flist td{vertical-align:top}.flist .say{overflow
 <header class="top">
   <div class="crumbs"><b>AgentGuard</b><i>/</i><span>Threat monitoring</span><i>·</i><a id="monitor" href="../agent-monitor/">Agent monitor</a></div>
   <div class="tools">
-    <span class="pill" id="conn" role="status"><span id="conn-t">Connecting</span></span>
+    <span class="mut" id="conn" role="status"><span id="conn-t">Loading…</span></span>
     <select id="agent" aria-label="Agent" autocomplete="off"><option value="">All agents</option></select>
     <select id="range" aria-label="Time range" autocomplete="off"></select>
   </div>

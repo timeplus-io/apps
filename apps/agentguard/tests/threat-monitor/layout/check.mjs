@@ -47,7 +47,7 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     for (const screen of SCREENS) {
       await page.goto(server.url + PAGE + '#' + screen); await page.reload();
-      await page.waitForFunction(() => document.querySelector('#conn-t').textContent.startsWith('Live'));
+      await page.waitForFunction(() => document.querySelector('#conn-t').textContent.startsWith('Updated'));
       await page.waitForSelector(screen.endsWith('/settings') ? '.settings .group' : screen.endsWith('/how') ? '.sqlb' : screen.endsWith('/observed') ? '.orow.pick, .bar' : 'tr.pick');
       await page.waitForLoadState('networkidle');
       const states = [['as loaded', async () => {}]];
@@ -72,6 +72,16 @@ try {
     }
     await page.close();
   }
+  // #150: on the start page the first finding shows without scrolling in the frame the console gives the page on a laptop,
+  // and the header has a pill only when the page is not updating
+  const page = await browser.newPage({ viewport: { width: 968, height: 600 } });
+  await page.goto(server.url + PAGE + '#attention'); await page.waitForSelector('tr.pick');
+  const first = await page.evaluate(() => ({ bottom: Math.round(document.querySelector('tr.pick').getBoundingClientRect().bottom), tiles: document.querySelectorAll('.tile').length, pill: document.querySelector('#conn').className }));
+  screens++;
+  if (first.bottom > 600) bad.push(`968 × 600 attention: the first finding ends at ${first.bottom}px, below the window`);
+  if (first.tiles) bad.push('968 × 600 attention: the start page has tiles');
+  if (first.pill.includes('pill')) bad.push(`968 × 600 attention: the header shows a pill while the page is updating (${first.pill})`);
+  await page.close();
 } finally { await browser.close(); await server.close(); }
 assert.deepEqual(bad, [], 'layout');
-console.log(`ok: ${screens} screens at ${WIDTHS.join(', ')}px: nothing in the main column scrolls sideways or inside the page, Observed rows are one line, a finding's sentence keeps its row, the diagram shows its five nodes`);
+console.log(`ok: ${screens} screens at ${WIDTHS.join(', ')}px: nothing in the main column scrolls sideways or inside the page, Observed rows are one line, a finding's sentence keeps its row, the diagram shows its five nodes, the first finding of the start page shows at 968 × 600`);

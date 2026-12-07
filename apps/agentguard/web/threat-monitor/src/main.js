@@ -6,7 +6,7 @@ import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context
 import { runQuery } from '../../agent-rooms/src/timeplus.js';
 import { RANGES, findingsSQL, statusSQL, setStatusSQL, sameCountSQL, contextSQL, agentsSQL, baselineSQL, detailSQL, configSQL, inForceSQL, viewsSQL, installedSQL, stoppedSQL, stoppedLocalSQL, saveSQL,
   evidenceSQL, resultSQL, sinkByTimeSQL, sourceByTimeSQL, rawEventSQL, outsideMoreSQL } from './queries.js';
-import { SCREENS, THREATS, GROUPS, tally, findingId, needsLook, bySeriousness } from './rules.js';
+import { SCREENS, THREATS, GROUPS, tally, findingId, needsLook, bySeriousness, settingPlace, matchedPlace, sectionSlug } from './rules.js';
 import { esc, evidencePairs, findingRows, findingDetail } from './evidence.js';
 import { observedList, PAGE } from './observed.js';
 import { Settings, patternError } from './settings.js';
@@ -22,6 +22,7 @@ const STEP_MS = 2400;   // how long Play stays on a step
 
 const state = {
   page: 'attention', tab: 'findings', want: '',          // the start page or a rule id; its tab; a finding to open (deep link)
+  focus: '', focused: false,                              // the section of the settings a link named (#rp-001/settings/risky-actions), and whether it was scrolled to
   hours: 24, agent: '', findings: [], statuses: new Map(), agents: [], context: {}, base: {}, observed: [],
   settings: null, note: '', saving: false,
   how: { step: 0, ex: 0, playing: false, view: '', show: 'running', all: false },   // the How it works tab: the selected step (4 is the result), the example, the query shown, and whether it is shown whole
@@ -38,14 +39,22 @@ function when(ts) {
   const d = new Date(Number(ts)), now = new Date(), p = n => String(n).padStart(2, '0'), t = p(d.getHours()) + ':' + p(d.getMinutes());
   return d.toDateString() === now.toDateString() ? t : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + t;
 }
-function fail(e) { $('err').hidden = false; $('errmsg').textContent = e.message || String(e); $('conn').className = 'pill bad'; $('conn-t').textContent = 'Not connected'; }
+// The header says when the page last read its data, as plain text. It is a pill only when that is not
+// the normal state: a read failed, so what is shown is getting old (timeplus-io/apps#150).
+let readAt = 0;
+function fresh() { readAt = Date.now(); $('err').hidden = true; $('conn').className = 'mut'; $('conn-t').textContent = 'Updated ' + when(readAt); }
+function stale() { $('conn').className = 'pill bad'; $('conn-t').textContent = readAt ? 'Not updating since ' + when(readAt) : 'Not loaded'; }
+function fail(e) { $('err').hidden = false; $('errmsg').textContent = e.message || String(e); }
+function failRead(e) { fail(e); stale(); }
 
 // ---- routing: #attention, #rp-003/findings, #rp-003/findings/<finding id> ----
 function readHash() {
   const m = /^#(rp-00[1-4])(?:\/(findings|observed|settings|how|overview|activity))?(?:\/(.+))?$/.exec(location.hash);
   if (!m) { state.page = 'attention'; state.tab = 'findings'; state.want = ''; return; }
   state.page = m[1]; state.tab = ['observed', 'settings', 'how'].includes(m[2]) ? m[2] : 'findings';   // the tabs of the first version lead to the findings
-  state.want = m[3] ? decodeURIComponent(m[3]) : '';
+  const rest = m[3] ? decodeURIComponent(m[3]) : '', focus = state.tab === 'settings' ? rest : '';
+  if (focus !== state.focus) { state.focus = focus; state.focused = false; }
+  state.want = state.tab === 'findings' ? rest : '';
 }
 
 // ---- loading ----
@@ -58,10 +67,10 @@ async function load() {
     const observed = rule && state.tab === 'observed' ? await rows(detailSQL(cfg.db, rule, f)) : state.observed;
     if (seq !== loadSeq) return;
     Object.assign(state, { findings, statuses: new Map(statuses.map(s => [s.finding_id, s])), agents, context: context[0] || {}, base: base[0] || {}, observed, loaded: true });
-    $('err').hidden = true; $('conn').className = 'pill live'; $('conn-t').textContent = 'Live, updated ' + when(Date.now());
+    fresh();
     if (state.want) { const e = findings.find(x => findingId(x) === state.want); state.want = ''; if (e && !state.open[findingId(e)]) openFinding(e); }
     render();
-  } catch (e) { if (seq === loadSeq) fail(e); }
+  } catch (e) { if (seq === loadSeq) failRead(e); }
 }
 async function loadSettings() {
   const rule = state.page;
@@ -70,7 +79,7 @@ async function loadSettings() {
     if (rule !== state.page) return;
     state.settings = new Settings(conf); state.note = '';
     render();
-  } catch (e) { fail(e); }
+  } catch (e) { failRead(e); }
 }
 // The views of a threat (#136): the query each one runs, the query AgentGuard recorded when it installed
 // it, and whether it is stopped. The last two are optional: an app upgraded from before 0.20 has no
@@ -81,7 +90,7 @@ async function loadViews(rule) {
     const [running, installed, stopped] = await Promise.all([rows(viewsSQL(cfg.db, names)), soft(installedSQL(cfg.db, names)), rows(stoppedSQL(cfg.db, names)).catch(() => soft(stoppedLocalSQL(cfg.db, names)))]);
     state.views[rule] = { loaded: true, running: Object.fromEntries(running.map(r => [r.name, r.sql])), installed: Object.fromEntries(installed.map(r => [r.view, r])), stopped: Object.fromEntries(stopped.map(r => [r.name, r.state])) };
     if (rule === state.page) render();
-  } catch (e) { fail(e); }
+  } catch (e) { failRead(e); }
 }
 // ---- How it works: the selected step, the example, Play ----
 // The query box follows the step: when the step or the example changes, it scrolls inside itself so that
@@ -152,7 +161,8 @@ async function openFinding(e) {
       for (const r of found) for (const p of named) if (p.id === r.event_id) items.push({ ...r, role: p.role });
       if (found.length < new Set(named.map(p => p.id)).size) note = 'Some of the events are no longer stored.';
     } else {
-      // a finding written before events had ids: its call is found by session, tool and time
+      // a finding written before events had ids: its call is found by session, tool and time, and the
+      // outside content is the closest match, which its step says
       const [sink] = await rows(sinkByTimeSQL(cfg.db, e.session_id, e.tool_name, Number(e.ts)));
       if (sink) items.push({ ...sink, role: 'sink' });
       let d = {}; try { d = JSON.parse(e.event_data) || {}; } catch { /* no finding */ }
@@ -160,7 +170,6 @@ async function openFinding(e) {
         const [src] = await rows(sourceByTimeSQL(cfg.db, e.session_id, Number(e.ts) - Number(d.seconds_after) * 1000));
         if (src) items.unshift({ ...src, role: 'source', closest: true });
       }
-      note = 'This finding was written before events had ids. Its events are found by session, tool and time' + (items.some(i => i.closest) ? '; the outside content is the closest match.' : '.');
     }
     const sink = items.find(i => i.event_id === e.event_id) || items.find(i => i.role === 'sink');
     if (sink && sink.tool_call_id && sink.event_type === 'tool_invoke') {
@@ -231,7 +240,9 @@ function findingList(list, withThreat, listKey) {
     const key = findingId(e), sc = SCREENS[e.rule_id], ev = state.open[key], status = state.statuses.get(key);
     const who = `${withThreat ? `<span class="threat">${esc(sc.nav)}</span> · ` : ''}${agentName(e.agent_id)} · ${sessionLink(e.session_id)}`;
     const exc = ev ? sc.exception(e) : null;
-    const detail = ev ? findingDetail(e, ev, key, { why: sc.why(e), status, exception: exc ? { ...exc, n: ev.same } : null, search: location.search, when }) : '';
+    const why = ev ? sc.why(e) : null;
+    const detail = ev ? findingDetail(e, ev, key, { why, place: matchedPlace(e.rule_id, why.setting), advanced: state.more['adv|' + key], status, decidedBy: status && status.status === 'expected' ? matchedPlace(e.rule_id, status.note) : null,
+      exception: exc ? { ...exc, n: ev.same } : null, search: location.search, when }) : '';
     return findingRows(e, { key, sentence: sc.sentence(e), who, when: when(e.ts), open: ev, detail });
   }).join('');
   return `<table class="flist"><colgroup><col class="c-caret"><col class="c-sev"><col><col class="c-when"></colgroup><thead class="sr"><tr><th>Open</th><th>Severity</th><th>What happened, and who</th><th>When</th></tr></thead><tbody>${body}</tbody></table>` +
@@ -242,10 +253,8 @@ const split = list => ({
   recorded: list.filter(e => e.severity === 'info' && !(state.statuses.get(findingId(e)) || {}).status),
   reviewed: list.filter(e => (state.statuses.get(findingId(e)) || {}).status),
 });
-const context = () => {
-  const range = (RANGES.find(r => r[0] === state.hours) || [0, 'This range'])[1].toLowerCase(), c = state.context;
-  return `${range[0].toUpperCase() + range.slice(1)} · ${num(c.agents)} ${Number(c.agents) === 1 ? 'agent' : 'agents'} · ${num(c.sessions)} ${Number(c.sessions) === 1 ? 'session' : 'sessions'}`;
-};
+// How many sessions the numbers come from. The time range and the agent are in the selectors above, so they are not repeated.
+const sessions = () => `${num(state.context.sessions)} ${Number(state.context.sessions) === 1 ? 'session' : 'sessions'}`;
 
 function drawNav() {
   const total = THREATS.reduce((n, r) => n + tally(state.findings, state.statuses, r).review, 0);
@@ -259,27 +268,23 @@ function drawNav() {
 function drawAttention() {
   const { review, recorded } = split(state.findings);
   const title = !state.loaded ? 'Reading the findings…' : review.length ? `${num(review.length)} ${review.length === 1 ? 'finding needs' : 'findings need'} a look` : 'Nothing needs your attention';
-  const tiles = THREATS.map(r => {
-    const c = tally(state.findings, state.statuses, r), crit = state.findings.some(e => e.rule_id === r && e.severity === 'critical' && needsLook(e, state.statuses.get(findingId(e))));
-    return `<a class="tile${crit ? ' crit' : ''}" href="#${r}/findings"><b>${esc(SCREENS[r].nav)}</b><span class="${c.review ? 'strong' : 'mut'}">${c.review ? num(c.review) + ' to review' : 'Nothing to review'}</span><span class="mut">${num(c.recorded)} only recorded</span></a>`;
-  }).join('');
-  $('head').innerHTML = `<h1>${esc(title)}</h1><p class="lead">${esc(context())} · ${num(recorded.length)} ${recorded.length === 1 ? 'event was' : 'events were'} only recorded${review.length ? '' : ' · last checked ' + esc(when(Date.now()))}</p>`;
+  $('head').innerHTML = `<h1>${esc(title)}</h1>${state.loaded ? `<p class="lead">${esc(sessions())} · ${num(recorded.length)} ${recorded.length === 1 ? 'event was' : 'events were'} only recorded</p>` : ''}`;
   $('tabs').hidden = true;
-  return `<div class="tiles">${tiles}</div>
-    <section class="card"><h2>To review</h2>${review.length ? findingList(review, true, 'attention') : `<p class="empty">${state.loaded ? 'No critical or warning finding is waiting in this time range.' : 'Reading…'}</p>`}</section>`;
+  // the list of threats at the left has each threat's count; with nothing to review the title says it all
+  return review.length ? `<section class="card"><h2>To review</h2>${findingList(review, true, 'attention')}</section>` : '';
 }
 
-function quiet(title, key, list, says) {
+function quiet(title, key, list) {
   if (!list.length) return '';
   const all = state.more[key], shown = all ? list : list.slice(0, 3);
   return `<section class="card quietcard"><div class="between"><h2>${esc(title)} <span class="mut">${num(list.length)}</span></h2>${list.length > 3 ? `<button class="link" type="button" data-act="more" data-key="${key}">${all ? 'Show fewer' : 'Show all ' + num(list.length)}</button>` : ''}</div>
-    <p class="mut">${esc(says)}</p>${findingList(shown, false, key)}</section>`;
+    ${findingList(shown, false, key)}</section>`;
 }
 function drawFindings(sc, mine) {
   const { review, recorded, reviewed } = split(mine);
-  return `<section class="card"><h2>Needs attention</h2>${review.length ? findingList(review, false, 'review') : `<p class="empty">Nothing needs your attention. ${num(recorded.length)} ${recorded.length === 1 ? 'event was' : 'events were'} recorded.</p>`}</section>
-    ${quiet('Recorded, nothing to do', 'recorded', recorded, 'Kept for the record. None of these needs a decision.')}
-    ${quiet('Already reviewed', 'reviewed', reviewed.sort((a, b) => b.ts - a.ts), 'Findings someone marked as reviewed or allowed as an exception.')}`;
+  return `<section class="card"><h2>Needs attention</h2>${review.length ? findingList(review, false, 'review') : `<p class="empty">${state.loaded ? 'Nothing in this time range.' : 'Reading the findings…'}</p>`}</section>
+    ${quiet('Recorded, nothing to do', 'recorded', recorded)}
+    ${quiet('Already reviewed', 'reviewed', reviewed.sort((a, b) => b.ts - a.ts))}`;
 }
 
 function drawObserved(sc) {
@@ -302,26 +307,28 @@ function field(f, s) {
     <span class="bad" data-msg="${esc(f.key)}"></span>
     ${off.length ? `<details><summary>${off.length} removed</summary><div class="chips">${off.map(r => `<span class="chip off"><code>${esc(r.value)}</code><button type="button" data-act="restore" data-key="${esc(f.key)}" data-value="${esc(r.value)}">Restore</button></span>`).join('')}</div></details>` : ''}</div>`;
 }
-const section = (sec, s) => `<div class="setting"><div class="about"><b>${esc(sec.title)}</b><p class="mut">${esc(sec.note || '')}</p></div><div class="controls${sec.columns ? ' two' : ''}">${sec.fields.map(f => field(f, s)).join('')}</div></div>`;
+const section = (sec, s) => `<div class="setting${sectionSlug(sec.title) === state.focus ? ' hit' : ''}" data-sec="${sectionSlug(sec.title)}"><div class="about"><b>${esc(sec.title)}</b><p class="mut">${esc(sec.note || '')}</p></div><div class="controls${sec.columns ? ' two' : ''}">${sec.fields.map(f => field(f, s)).join('')}</div></div>`;
 function drawSettings(sc) {
   const s = state.settings;
   if (!s) return '<section class="card"><p class="empty">Reading the settings…</p></section>';
   const history = [...s.stored.values()].filter(r => r.updated_by !== 'install').sort((a, b) => b.ts - a.ts).slice(0, 12), n = s.changes().length;
   const open = state.more.advanced ? ' open' : '';
+  // a change is named as its control is named on this tab, once per control
+  const changed = [...new Set(s.changes().map(r => (settingPlace(state.page, r.key, r.value) || { name: 'a setting' }).name))];
   return `<section class="card settings">${GROUPS.filter(g => sc.settings[g[0]].length).map(g => `<div class="group"><h2>${g[1]}</h2>${sc.settings[g[0]].map(sec => section(sec, s)).join('')}</div>`).join('')}
     <details class="group advanced" data-more="advanced"${open}><summary><h2>Advanced</h2></summary>
       ${sc.settings.advanced.map(sec => section(sec, s)).join('')}
       <p class="mut">These settings are rows the rule's query reads while it runs. The query itself never changes. <a href="#${state.page}/how">See the query in How it works</a></p>
       <details><summary>Change history</summary>${history.length ? `<ul class="hist">${history.map(r => `<li><span>${esc(r.value === '' ? r.key : r.key + ': ' + r.value)} <span class="mut">${r.enabled === false ? 'removed' : r.value_text ? '→ ' + esc(r.value_text) : r.value === '' ? '→ ' + esc(r.value_num) : 'added'}</span></span><span class="mut">${esc(r.updated_by)} · ${esc(when(r.ts))}</span></li>`).join('')}</ul>` : '<p class="empty">No setting has been changed since install.</p>'}</details>
     </details>
-    <div class="savebar"><span class="mut">${state.note ? esc(state.note) : n ? `${n} unsaved ${n === 1 ? 'change' : 'changes'}: ${esc(s.describe().slice(0, 3).join(', '))}${n > 3 ? ', …' : ''}` : 'A saved change applies to the running rule within seconds.'}</span>
+    <div class="savebar"><span class="mut">${state.note ? esc(state.note) : n ? `${n} unsaved ${n === 1 ? 'change' : 'changes'}: ${esc(changed.slice(0, 3).join(', '))}${changed.length > 3 ? ', …' : ''}` : 'A saved change applies to the running rule within seconds.'}</span>
       <span class="row gap"><button class="btn" type="button" data-act="discard" ${s.dirty && !state.saving ? '' : 'disabled'}>Discard</button><button class="btn pri" type="button" data-act="save" ${s.dirty && !state.saving ? '' : 'disabled'}>Save changes</button></span></div></section>`;
 }
 
 function drawThreat() {
   const sc = SCREENS[state.page], mine = state.findings.filter(e => e.rule_id === state.page), c = tally(state.findings, state.statuses, state.page);
   const funnel = sc.funnel(c, state.base).map(([n, words], i, a) => `<div class="fstep${i === a.length - 1 && Number(n) ? ' last' : ''}"><b class="num">${num(n)}</b><span>${esc(words)}</span></div>`).join('<span class="arrow" aria-hidden="true">→</span>');
-  $('head').innerHTML = `<h1>${esc(sc.nav)}${changedTag(state.views[state.page] && howState(state.page, state.views[state.page]))}</h1><p class="lead">${esc(sc.lead)}</p><div class="funnel" aria-label="How the findings narrow down">${funnel}</div><p class="mut">${esc(context())}</p>`;
+  $('head').innerHTML = `<h1>${esc(sc.nav)}${changedTag(state.views[state.page] && howState(state.page, state.views[state.page]))}</h1><p class="lead">${esc(sc.lead)}</p><div class="funnel" aria-label="How the findings narrow down">${funnel}${state.loaded ? `<span class="mut">in ${esc(sessions())}</span>` : ''}</div>`;
   $('tabs').hidden = false;
   $('tabs').innerHTML = TABS.map(t => `<a role="tab" aria-selected="${t[0] === state.tab}" class="tab${t[0] === state.tab ? ' on' : ''}" href="#${state.page}/${t[0]}">${t[1]}${t[0] === 'findings' && c.review ? ` <span class="count">${num(c.review)}</span>` : ''}</a>`).join('');
   if (state.tab === 'how') return drawHow(state.page, { ...state.how, limits: state.more.limits }, state.views[state.page], { db: cfg.db, workspace: cfg.workspace });
@@ -346,6 +353,8 @@ function render() {
     if (seen) { const n = [...el.querySelectorAll('[data-seen]')].find(t => t.dataset.seen === seen); if (n) n.focus({ preventScroll: true }); }
     window.scrollTo(0, y);
   }
+  // a link to one setting (from a finding): its section is brought into view once, and stays marked
+  if (state.focus && !state.focused && state.tab === 'settings') { const n = el.querySelector(`[data-sec="${CSS.escape(state.focus)}"]`); if (n) { state.focused = true; window.scrollTo(0, Math.max(0, n.getBoundingClientRect().top + window.scrollY - 96)); } }
   if (keep) { const n = el.querySelector(`[data-add="${CSS.escape(keep.key)}"]`); if (n) { n.value = keep.v; n.focus(); } }
 }
 
@@ -425,6 +434,7 @@ $('retry').addEventListener('click', () => load());
 function enter() {
   if (state.page === 'attention') return;
   if (state.tab === 'settings' && !state.settings) loadSettings();
+  if (state.tab === 'settings' && state.focus && SCREENS[state.page].settings.advanced.some(sec => sectionSlug(sec.title) === state.focus)) state.more.advanced = true;
   if (state.tab === 'how' || !state.views[state.page]) loadViews(state.page);
 }
 readHash(); render(); load(); enter();
