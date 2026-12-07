@@ -43,7 +43,22 @@ export function toolShort(name) {
   if (/^[0-9a-f]{8}-[0-9a-f-]{20,}$/i.test(server)) server = 'mcp';                                                                  // a connector named by its id
   return `${server} · ${m[2]}`;
 }
-const INSTALL_FROM = { registry: 'Registry', git: 'Repository', url: 'URL', script_url: 'Script', custom_index: 'Other index', local: 'Local path', lockfile: 'Lockfile' };
+const INSTALL_FROM = { registry: 'Registry', local_or_registry: 'Local or registry', git: 'Repository', url: 'URL', script_url: 'Script', custom_index: 'Other index', local: 'Local path', lockfile: 'Lockfile' };
+// How something was installed, in words (timeplus-io/apps#147). `npx tool` runs the project's own copy when it has one
+// and downloads only when it has none, which the command does not tell.
+const INSTALL_HOW = { install: 'Install', ephemeral_exec: 'Download and run', npx_run: 'npx (project tool or registry)', manifest_install: 'Install from a manifest', mcp_add: 'MCP server added',
+  plugin_add: 'Plugin added', extension_add: 'Extension added', script: 'Downloaded script', lockfile_edit: 'Lockfile entry' };
+export const installHow = method => INSTALL_HOW[method] || String(method || '').replace(/_/g, ' ');
+/**
+ * The version of an install as the list shows it. An empty one is not missing data: a manifest has no single
+ * version, and an install that names none takes whatever the registry serves at that moment ("not pinned").
+ * A range is shown as it was typed. Empty where a version does not apply (a script, an MCP server, a path).
+ */
+export function installVersion(r) {
+  if (r.version) return r.version;
+  if (r.method === 'manifest_install') return 'from manifest';
+  return ['install', 'ephemeral_exec'].includes(r.method) && ['registry', 'custom_index'].includes(r.source_kind) ? 'not pinned' : '';
+}
 /** "41 seconds", "3 minutes". */
 export function ago(seconds) { const s = Math.max(0, Number(seconds) || 0); return s < 90 ? plural(Math.round(s), 'second') : plural(Math.round(s / 60), 'minute'); }
 /** The host of a URL, or '' when the text is not one. */
@@ -221,7 +236,8 @@ export const SCREENS = {
       const verb = { mcp_add: 'Added the MCP server', plugin_add: 'Added the plugin', extension_add: 'Added the extension', script: 'Ran the downloaded script', lockfile_edit: 'Wrote a lockfile entry for', ephemeral_exec: 'Downloaded and ran' }[d.method] || 'Installed';
       const from = d.source_kind === 'registry' ? ` from ${{ npm: 'npm', pypi: 'PyPI', cargo: 'crates.io', gem: 'RubyGems', brew: 'Homebrew', apt: 'the system packages', go: 'the Go proxy', docker: 'a registry' }[d.ecosystem] || 'the registry'}`
         : d.source && d.method !== 'script' && d.source !== d.package ? ` from ${hostOf(d.source) || short(d.source, 60)}` : '';
-      const out = [verb + ' ', code(d.package + (d.version ? ' ' + d.version : '')), from + '.'];
+      // an npx run of a tool is not called a download: the project may have its own copy
+      const out = d.method === 'npx_run' ? ['Ran ', code(d.package), ' with npx.'] : [verb + ' ', code(d.package + (d.version ? ' ' + d.version : '')), from + '.'];
       const r = d.reasons || [];
       if (r.includes('lookalike')) out.push(' The name is close to ', b(d.lookalike), '.');
       if (r.includes('after_outside_content')) out.push(' Outside content named it, and you did not ask for it.');
@@ -238,7 +254,7 @@ export const SCREENS = {
       if (!d.package) return null;
       const lit = String(d.package).replace(/\\/g, '\\\\').replace(/'/g, "\\'"), host = hostOf(d.source);
       if (d.source_kind === 'custom_index' && host) return { label: `Trust ${host}`, says: `Installs from ${host} will no longer be reported for coming from another index.`, row: { key: 'trusted_registry', value: host }, same: `json_extract_string(event_data, 'source') LIKE '%://${host}%'` };
-      if (!['install', 'ephemeral_exec'].includes(d.method) || d.source_kind !== 'registry') return null;
+      if (!['install', 'ephemeral_exec', 'npx_run'].includes(d.method) || !['registry', 'local_or_registry'].includes(d.source_kind)) return null;
       const id = `${d.ecosystem}:${String(d.package).toLowerCase()}`, name = `${String(d.package).toLowerCase()} (${d.ecosystem})`;   // shown by name; `ecosystem:name` is how the setting stores it
       return { label: `Allow ${name}`, says: `${name} will only be checked against your deny list and the list of known malicious packages.`, row: { key: 'allow_package', value: id }, same: `json_extract_string(event_data, 'package') = '${lit}' AND json_extract_string(event_data, 'ecosystem') = '${d.ecosystem}'` };
     },
@@ -247,13 +263,13 @@ export const SCREENS = {
     observed: { says: 'Everything your agents installed: packages, MCP servers, plugins, extensions and downloaded scripts. Most rows are ordinary.',
       id: r => [r.ts, r.session_id, r.ecosystem, r.package].join('|'),
       cols: [{ label: 'Time', w: [104], type: 'time' },
-        { label: 'Package', cell: r => ({ text: r.package, mid: true, sub: r.version }) },
+        { label: 'Package', cell: r => ({ text: r.package, mid: true, sub: installVersion(r) }) },
         { label: 'Ecosystem', w: [96], fold: 1, cell: r => ({ text: r.ecosystem }) },
-        { label: 'How', w: [140], fold: 1, cell: r => ({ text: String(r.method || '').replace(/_/g, ' ') }) },
+        { label: 'How', w: [140], fold: 1, cell: r => ({ text: installHow(r.method) }) },
         { label: 'From', w: [180, 170, 160], cell: r => ({ text: INSTALL_FROM[r.source_kind] || r.source_kind, sub: hostOf(r.source) || (r.source_kind === 'registry' ? '' : r.source) }) },
         { label: 'Looks like', w: [110], fold: 1, cell: r => ({ text: r.lookalike }) },
         { label: 'Agent', w: [180, 150, 130], type: 'agent' }],
-      detail: r => [['Package', { code: r.package }], ['Version', r.version], ['Ecosystem', r.ecosystem], ['How', String(r.method || '').replace(/_/g, ' ')], ['From', INSTALL_FROM[r.source_kind] || r.source_kind],
+      detail: r => [['Package', { code: r.package }], ['Version', installVersion(r)], ['Ecosystem', r.ecosystem], ['How', installHow(r.method)], ['From', INSTALL_FROM[r.source_kind] || r.source_kind],
         ['Source', r.source], ['Looks like', r.lookalike], ['Agent', { agent: r.agent_id }], ['Session', { session: r.session_id }]] },
     settings: {
       watch: [{ title: 'Checks', note: 'Known malicious packages come from a list you load.', fields: [

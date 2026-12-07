@@ -109,7 +109,7 @@ export const HOW = {
       { name: 'Does a check fire?', says: 'Lookalike name, malicious or denied, script run at once, unusual source, machine-wide, new MCP server.', chip: '', question: 'Does a check fire?' },
       { name: 'How serious?', says: 'Critical for denied, malicious, lookalike, a script, or named by outside content. Otherwise a warning.', chip: '', question: 'How serious is it?' }],
     limits: ['Package age and download counts are not checked.', 'A dependency added by editing package.json or requirements.txt is not seen until it is installed.', 'A named package from the default registry raises nothing, even when it is new to you.'],
-    views: [['mv_rule_rp004_v4', 'the rule'], ['mv_installs_v3', 'recognizes installs, fills the inventory']],
+    views: [['mv_rule_rp004_v4', 'the rule'], ['mv_installs_v4', 'recognizes installs, fills the inventory']],
     examples: [
       { label: 'An install that was flagged', pill: 'pip install reqeusts', stop: 4, panels: [
         { facts: [['The call', [c('Bash'), ' · ', c('source .venv/bin/activate && pip install reqeusts')]], ['Recognized as', ['PyPI package ', b('reqeusts'), ', installed with pip from pypi.org']], ['Inventory', ['Added as a new row']]],

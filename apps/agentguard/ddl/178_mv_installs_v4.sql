@@ -1,6 +1,8 @@
--- Replaces mv_installs_v2, which keeps the ag_installs it started with: that version dropped the
--- tag of a docker image, so the inventory had no version for one.
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_installs_v3
+-- Replaces mv_installs_v3, which keeps the ag_installs it started with (timeplus-io/apps#147): that
+-- version read the options of the command after `npx` as npx's own (package "." for `npx tsc -p .`),
+-- wrote every `npx tool` as a download, a wheel file as a package with no version, and a version
+-- range as an exact version. The query is the same; only the function it calls is newer.
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_installs_v4
 INTO {{ .DB }}.agentguard_installs AS
 SELECT
   event_time, agent_type, agent_id, deployment_id, session_id, run_id, tool_name, raw_hook_name,

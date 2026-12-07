@@ -8,7 +8,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { q, ident, RULES, countsSQL, eventsSQL, findingsSQL, statusSQL, setStatusSQL, sameCountSQL, contextSQL, baselineSQL, detailSQL, configSQL, saveSQL, viewsSQL,
   EVENT_ID, evidenceSQL, resultSQL, sinkByTimeSQL, sourceByTimeSQL, rawEventSQL } from '../../web/threat-monitor/src/queries.js';
 import { Settings, patternError } from '../../web/threat-monitor/src/settings.js';
-import { SCREENS, THREATS, GROUPS, ROLES, tally, findingId, needsLook, bySeriousness, ago, hostOf, exactPattern, eventText, toolShort, settingPlace, matchedPlace, sectionSlug } from '../../web/threat-monitor/src/rules.js';
+import { installVersion, installHow, SCREENS, THREATS, GROUPS, ROLES, tally, findingId, needsLook, bySeriousness, ago, hostOf, exactPattern, eventText, toolShort, settingPlace, matchedPlace, sectionSlug } from '../../web/threat-monitor/src/rules.js';
 import { observedList, midParts, gridVars, PAGE } from '../../web/threat-monitor/src/observed.js';
 import { esc, sentenceHTML, evidencePairs, findingRows, findingDetail, timeline } from '../../web/threat-monitor/src/evidence.js';
 
@@ -288,7 +288,7 @@ test('the Observed list: one line per row, columns that fit the card, a row that
   assert.match(detail, /<h3>What was read<\/h3><pre>Hello &lt;agents&gt;<\/pre>/); assert.match(detail, /one of the <a href="#rp-001\/settings\/instruction-markers">instruction markers<\/a>:<\/p><pre>\(\?i\)note<\/pre>/); assert.ok(settingPlace('rp-001', 'instruction_marker_pattern').section === 'instruction-markers');
   assert.match(observedList(o, rows, { ...x, open: { [id]: { loading: true } } }), /Reading what was read…/);
   assert.match(observedList(SCREENS['rp-004'].observed, [{ ts: 1, session_id: 's', ecosystem: 'npm', package: 'left-pad', version: '1.3.0', method: 'ephemeral_exec', source_kind: 'git', source: 'https://github.com/a/b', lookalike: '', agent_id: 'h' }], x),
-    /<span class="cut" title="left-pad">left-pad<\/span><span class="osub" title="1\.3\.0">1\.3\.0<\/span>[\s\S]*>ephemeral exec<[\s\S]*<span class="cut" title="Repository">Repository<\/span><span class="osub" title="github\.com">github\.com<\/span>/);
+    /<span class="cut" title="left-pad">left-pad<\/span><span class="osub" title="1\.3\.0">1\.3\.0<\/span>[\s\S]*>Download and run<[\s\S]*<span class="cut" title="Repository">Repository<\/span><span class="osub" title="github\.com">github\.com<\/span>/);
   // the page: rows are a grid on one line, columns fold by the width of the main column, nothing scrolls in a box
   assert.match(html, /\.orow\{display:grid;grid-template-columns:var\(--g0\);[^}]*min-height:38px/);
   assert.match(html, /@container main \(max-width:1099px\)\{\.orow\{grid-template-columns:var\(--g1\)\}\.f1\{display:none\}\}\s*@container main \(max-width:759px\)\{\.orow\{grid-template-columns:var\(--g2\)\}\.f1,\.f2\{display:none\}\}/);
@@ -351,4 +351,22 @@ test('no stream, view or setting key is in the text outside Advanced, Raw event 
   assert.equal(/\.tiles?\{|pill live/.test(html + main), false, 'no tiles, and no pill for the normal state');
   assert.match(main, /className = 'mut'; \$\('conn-t'\)\.textContent = 'Updated '/); assert.match(main, /'Not updating since ' \+ when\(readAt\)/);
   assert.match(html, /\.exception\{border-top:1px solid var\(--line\);[^}]*\}/); assert.equal(/\.exception\{[^}]*(border-radius|background)/.test(html), false, 'a divider, not a box in a box');
+});
+
+// timeplus-io/apps#147
+test('an install says how it was made and what an empty version means', () => {
+  const v = (method, source_kind = 'registry', version = '') => installVersion({ method, source_kind, version });
+  assert.deepEqual([v('install'), v('ephemeral_exec'), v('install', 'custom_index'), v('manifest_install'), v('install', 'registry', '>=7.0.1'), v('install', 'registry', '2.31')], ['not pinned', 'not pinned', 'not pinned', 'from manifest', '>=7.0.1', '2.31']);
+  assert.deepEqual([v('npx_run', 'local_or_registry'), v('install', 'local'), v('install', 'git'), v('script', 'script_url'), v('mcp_add', 'local')], ['', '', '', '', ''], 'empty where a version does not apply');
+  assert.deepEqual(['install', 'ephemeral_exec', 'npx_run', 'manifest_install', 'something_new'].map(installHow), ['Install', 'Download and run', 'npx (project tool or registry)', 'Install from a manifest', 'something new']);
+  const x = { open: {}, listKey: 'observed', when: () => '10:00', agentKind: () => '', sessionLink: id => id };
+  const list = observedList(SCREENS['rp-004'].observed, [{ ts: 1, session_id: 's', ecosystem: 'npm', package: 'prettier', version: '', method: 'npx_run', source_kind: 'local_or_registry', source: '', lookalike: '', agent_id: 'h' },
+    { ts: 2, session_id: 's', ecosystem: 'pypi', package: 'requests', version: '', method: 'install', source_kind: 'registry', source: '', lookalike: '', agent_id: 'h' }], x);
+  assert.match(list, />npx \(project tool or registry\)<[\s\S]*>Local or registry<[\s\S]*title="requests">requests<\/span><span class="osub" title="not pinned">not pinned<\/span>/);
+  assert.equal(/_run|_exec|local_or_registry/.test(list), false, 'no stored code is shown');
+  // a finding about an npx run does not say it was downloaded, and offers the same exception as an install
+  const f = ev('rp-004', { package: 'Prettier', ecosystem: 'npm', method: 'npx_run', source_kind: 'local_or_registry', reasons: ['after_outside_content'] });
+  assert.equal(sentenceHTML(SCREENS['rp-004'].sentence(f)), 'Ran <code>Prettier</code> with npx. Outside content named it, and you did not ask for it.');
+  assert.deepEqual(SCREENS['rp-004'].exception(f).row, { key: 'allow_package', value: 'npm:prettier' });
+  assert.match(sentenceHTML(SCREENS['rp-004'].sentence(ev('rp-004', { package: 'cowsay', ecosystem: 'npm', method: 'ephemeral_exec', source_kind: 'registry', reasons: ['run_without_asking'] }))), /^Downloaded and ran <code>cowsay<\/code> from npm\./);
 });
