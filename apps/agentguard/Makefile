@@ -8,7 +8,7 @@ CHECK         := python3 ../../scripts/check_tpapp.py
 THREE_VERSION ?= 0.184.0
 THREE_DIR     := web/agent-rooms/vendor
 
-.PHONY: build install udf seeds test test-layout test-brief test-codex-hooks test-hook-events test-rules test-tool-extract vendor vendor-context simulate simulate-check record library
+.PHONY: build install udf seeds test test-layout test-brief test-lineage test-codex-hooks test-hook-events test-rules test-tool-extract vendor vendor-context simulate simulate-check record library
 
 # The custom UI directories come from the manifest (`uis[].dir`). The package is built
 # under a temporary name and only becomes $(OUT) once it passes the check, so a bad
@@ -56,6 +56,11 @@ test-rules:
 # TIMEPLUS_APP_URL (default http://localhost:8000), TIMEPLUS_WORKSPACE, TIMEPLUS_USER, TIMEPLUS_PASSWORD; SESSION=<id>.
 test-brief:
 	node tests/agent-monitor/brief-live.mjs
+
+# Live check of the Lineage tab of Threat Monitoring (#153): the topology of the installed app gives every threat
+# a path from agentguard_cim_event to agentguard_security_events. Reads only; same settings as test-brief.
+test-lineage:
+	node tests/threat-monitor/lineage-live.mjs
 
 # Simulated Claude Code and Codex sessions for testing and demos (tests/simulator/README.md).
 # Writes to the Timeplus named by SIM_TIMEPLUS_URL / _USER / _PASSWORD (or the TIMEPLUS_* variables

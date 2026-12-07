@@ -22,6 +22,8 @@
 // is in the message only, never in the URL, so it is empty until the first message and
 // stays empty on an older console and in a tab of its own. 'tabby-open': the console opens
 // its Tabby panel over the page with a brief the page prepared; see openTabby() below.
+// 'lineage-embed' (Timeplus Web 3.5.9): the console has a route that draws the data lineage of
+// a set of resources, for a frame in the page; see custom-ui.md, "Showing a data lineage".
 //
 // By default the helper keeps <html data-theme> and <html lang> current, so a page styled
 // with CSS variables under :root[data-theme=...] follows a theme change with no code.

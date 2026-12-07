@@ -263,7 +263,7 @@ test('the installed queries are recorded last, once per view, by this version', 
 
 test('the page: the fourth tab, its links, and motion only when asked for', () => {
   const main = read('web/threat-monitor/src/main.js'), html = read('web/threat-monitor/index.html');
-  assert.match(main, /\['settings', 'Settings'\], \['how', 'How it works'\]\]/);
+  assert.match(main, /\['settings', 'Settings'\], \['how', 'How it works'\], \['lineage', 'Lineage'\]\]/);
   assert.match(main, /\(findings\|observed\|settings\|how\|/, 'the route #<rule>/how');
   assert.equal(/Rule query \(read only\)/.test(main), false, 'the raw query left Settings');
   assert.match(main, /The query itself never changes\. <a href="#\$\{state\.page\}\/how">See the query in How it works<\/a>/);
