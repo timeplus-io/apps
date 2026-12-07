@@ -200,6 +200,26 @@ const n1 = await matrix('rp-001', './cases-rp001.json', 'severity', `length(list
 const n4 = await matrix('rp-004', './cases-rp004.json', 'severity', `length(lists['popular_package']) > 0`, true);
 const n2 = await matrix('rp-002', './cases-rp002.json', 'flow', `length(lists['secret_pattern']) > 0`);
 
+// ---- 3b. the inventory of installs, as the running view wrote it (#147) ----
+// A case of rp-004 that has `installs` names the rows its session must have in agentguard_installs.
+// This is the check that the view which fills the inventory runs the current ag_installs: a view
+// keeps the function it started with, so a fixed function alone changes nothing.
+{
+  const list = JSON.parse(readFileSync(new URL('./cases-rp004.json', import.meta.url), 'utf8')).cases.filter(c => c.installs);
+  const have = new Map();
+  for (const r of await rows(`SELECT session_id, ecosystem, package, version, method, source_kind FROM table(${DB}.agentguard_installs) WHERE session_id LIKE '${TAG}-rp004-%'`)) {
+    if (!have.has(r.session_id)) have.set(r.session_id, []);
+    have.get(r.session_id).push([r.ecosystem, r.package, r.version || '-', r.method, r.source_kind].join(' '));
+  }
+  const wrong = [];
+  for (const c of list) for (const agent of AGENTS) {
+    const got = (have.get(`${TAG}-rp004-${c.id}-${agent}`) || []).sort(), want = [...c.installs].sort();
+    if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${c.id}-${agent}: expected ${JSON.stringify(want)} got ${JSON.stringify(got)}`);
+  }
+  assert.deepEqual(wrong, [], 'the inventory of installs per case and agent');
+  console.log(`ok: the inventory has the expected package, version, method and source on ${list.length} cases, for ${AGENTS.join(', ')} alike`);
+}
+
 // ---- 4. a saved setting changes the running rule, with no restart (#117) ----
 // An exception takes one command out; switching a tier off silences it. Both are rows written to
 // agentguard_rule_config, and both are taken back at the end.

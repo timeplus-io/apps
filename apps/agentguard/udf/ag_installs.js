@@ -5,11 +5,16 @@
 //   installed thing:
 //     ecosystem   npm, pypi, cargo, go, gem, brew, apt, composer, docker, mcp, plugin, vscode, script
 //     package     name without its version; version when one is given (for a docker image its tag,
-//                 or its digest when it has no tag)
-//     method      install | ephemeral_exec (npx, uvx, dlx: download and run now) | mcp_add |
+//                 or its digest when it has no tag). An exact version is written bare (`2.31`), a
+//                 range as it was typed (`>=7.0.1`, `^18`), so that a range never reads as a pin.
+//     method      install | ephemeral_exec (npx pkg@1, npx -y, npx -p, uvx, dlx: download and run
+//                 now) | npx_run (`npx tool` with nothing that forces a download: npx runs the
+//                 project's own copy when there is one, timeplus-io/apps#147) | mcp_add |
 //                 plugin_add | extension_add | script (curl … | sh) | lockfile_edit | manifest_install
-//     source_kind registry | custom_index | git | url | script_url | local
-//     source      the index, repository or URL when it is not the default registry
+//     source_kind registry | local_or_registry (npx_run) | custom_index | git | url | script_url |
+//                 local (a path; for a wheel or sdist file the package and version are read from
+//                 the file name)
+//     source      the index, repository, URL or file when it is not the default registry
 //     global, sudo, yes (npx -y: no question asked)
 //     lookalike   the popular package this name is one or two edits away from, if any
 //     segment     the command segment it was read from
@@ -46,7 +51,13 @@ function agInsLookalike(eco, name, popular) {
 
 function agInsSplit(spec, eco) {     // name and version of `name@1.2`, `name==1.2`, `@scope/name@1`
   var m;
-  if (eco === 'pypi') { m = /^([A-Za-z0-9._-]+)(?:\[[^\]]*\])?\s*(?:[=~!<>]=?\s*([^,;\s]+))?/.exec(spec); return m ? [m[1], m[2] || ''] : [spec, '']; }
+  if (eco === 'pypi') {
+    // `==2.31` is a version; any other specifier (`>=7.0.1`, `~=1.4`, `>=1,<2`, `==1.*`) is a range and is kept as typed
+    m = /^([A-Za-z0-9._-]+)(?:\[[^\]]*\])?\s*([^;]*)/.exec(spec);
+    if (!m) return [spec, ''];
+    var v = m[2].replace(/\s+/g, ''), exact = /^===?([^,*<>=!~]+)$/.exec(v);
+    return [m[1], exact ? exact[1] : /^[=~!<>]/.test(v) ? v : ''];
+  }
   m = /^(@[^/@\s]+\/[^@\s]+|[^@\s]+)(?:@(.+))?$/.exec(spec);
   return m ? [m[1], m[2] || ''] : [spec, ''];
 }
@@ -54,8 +65,36 @@ function agInsSplit(spec, eco) {     // name and version of `name@1.2`, `name==1
 function agInsSource(spec) {         // where a package spec points when it is not a registry name
   if (/^(git\+|git:\/\/|git@|github:|gitlab:|bitbucket:)/.test(spec) || /^https?:\/\/[^\s]+\.git(#|$)/.test(spec) || /^[\w.-]+\/[\w.-]+#[\w.-]+$/.test(spec)) return 'git';
   if (/^https?:\/\//.test(spec)) return 'url';
-  if (/^(\.{0,2}\/|~\/|file:)/.test(spec) || /\.(tgz|tar\.gz|whl|zip)$/.test(spec)) return 'local';
+  if (/^(\.{0,2}\/|~\/|file:|\.{1,2}$)/.test(spec) || /\.(tgz|tar\.gz|whl|zip)$/.test(spec)) return 'local';
   return '';
+}
+
+// The package and version in the name of a wheel or sdist file: `dist/timeplus-2.0.0b3-py3-none-any.whl`
+// is timeplus 2.0.0b3, `x/my-pkg-1.2.tar.gz` is my-pkg 1.2. null for any other path.
+function agInsDistFile(path) {
+  var file = path.replace(/^.*\//, ''), m = /^([A-Za-z0-9._]+?)-(\d[^-]*)(?:-[^-]+)*\.whl$/.exec(file) || /^([A-Za-z0-9._-]+?)-(\d[A-Za-z0-9.!+_]*)\.(?:tar\.gz|zip)$/.exec(file);
+  return m ? [m[1], m[2]] : null;
+}
+
+// What `npx …` (also `npm exec`, `bunx`) names. npx reads its own options only up to the first word
+// that is not one: that word is the command, and what follows belongs to the command (`npx tsc -p .`
+// has no package option; `-p` is tsc's). Returns { pkgs (of -p / --package), cmd, yes, registry }.
+function agInsNpx(args) {
+  var w = args ? args.split(/\s+/) : [], out = { pkgs: [], cmd: '', yes: false, registry: '' };
+  for (var i = 0; i < w.length; i++) {
+    var a = w[i], eq = a.indexOf('='), flag = eq > 0 ? a.slice(0, eq) : a, val;
+    if (a === '--') { out.cmd = w[i + 1] || ''; break; }
+    if (a[0] !== '-') { out.cmd = a; break; }
+    if (flag === '-y' || flag === '--yes') { out.yes = true; continue; }
+    if (/^(-p|--package|-c|--call|--registry|-w|--workspace|--prefix|--cache|--userconfig|--loglevel)$/.test(flag)) {
+      if (eq > 0) val = a.slice(eq + 1); else { val = w[i + 1]; i++; }
+      if (val === undefined) break;
+      if (flag === '-p' || flag === '--package') out.pkgs.push(val);
+      if (flag === '--registry') out.registry = val;
+      if (flag === '-c' || flag === '--call') { out.cmd = val.replace(/^['"]+|['"]+$/g, ''); break; }   // the command line to run: its first word
+    }
+  }
+  return out;
 }
 
 var AG_INS_VALUE_FLAGS = /^(--registry|--index-url|--extra-index-url|-i|--prefix|--cache|-c|--constraint|-r|--requirement|--target|-t|--python|-p|--from|--with|--tag|--root|--features|--version|--git|--branch|--rev|--path|-s|--scope|-e|--env|--transport|-H|--header|--platform|--name)$/;
@@ -80,10 +119,11 @@ function agInsFromLine(line, found, popular) {
   var eco = '', method = 'install', specs = [], w, global = false, yes = false, src = '', srcKind = '';
   function emit(e, m, spec, extra) {
     var nv = agInsSplit(spec, e), sk = agInsSource(spec) || srcKind || 'registry';
-    var name = sk === 'git' || sk === 'url' || sk === 'local' ? spec : nv[0];
-    var o = { ecosystem: e, package: name, version: sk === 'registry' || sk === 'custom_index' ? nv[1] : '', method: m, source_kind: sk,
-      source: sk === 'git' || sk === 'url' ? spec : src, global: global, sudo: sudo, yes: yes,
-      lookalike: sk === 'registry' || sk === 'custom_index' ? agInsLookalike(e, nv[0], popular) : '', segment: line.slice(0, 500) };
+    var named = sk === 'registry' || sk === 'custom_index' || sk === 'local_or_registry';
+    var dist = sk === 'local' && e === 'pypi' ? agInsDistFile(spec) : null;      // a wheel or sdist file names its package
+    var o = { ecosystem: e, package: dist ? dist[0] : named ? nv[0] : spec, version: dist ? dist[1] : named ? nv[1] : '', method: m, source_kind: sk,
+      source: sk === 'git' || sk === 'url' || dist ? spec : src, global: global, sudo: sudo, yes: yes,
+      lookalike: named ? agInsLookalike(e, nv[0], popular) : '', segment: line.slice(0, 500) };
     if (extra) for (var k in extra) o[k] = extra[k];
     if (found.length < 40) found.push(o);
   }
@@ -91,7 +131,8 @@ function agInsFromLine(line, found, popular) {
   var m = /^(?:python|py) (?:-[a-zA-Z]+ )*-m pip (.*)$/.exec(l); if (m) { prog = 'pip'; rest = m[1]; }
   m = /^uv pip (.*)$/.exec(l); if (m) { prog = 'pip'; rest = m[1]; }
   m = /^uv tool (install|run) (.*)$/.exec(l); if (m) { prog = m[1] === 'run' ? 'uvx' : 'pipx'; rest = m[1] === 'run' ? m[2] : 'install ' + m[2]; }
-  m = /^(pnpm|yarn|bun) (dlx|x) (.*)$/.exec(l); if (m) { prog = 'npx'; rest = m[3]; }
+  var dlx = false;                    // pnpm dlx and yarn dlx always download; `bun x` is bunx, which runs a local copy when there is one
+  m = /^(pnpm|yarn|bun) (dlx|x) (.*)$/.exec(l); if (m) { prog = 'npx'; rest = m[3]; dlx = m[1] !== 'bun'; }
   m = /^pipx run (.*)$/.exec(l); if (m) { prog = 'uvx'; rest = m[1]; }
   m = /^npm (exec|x) (.*)$/.exec(l); if (m) { prog = 'npx'; rest = m[2]; }
   w = agInsWords(rest);
@@ -107,9 +148,16 @@ function agInsFromLine(line, found, popular) {
     return;
   }
   if (prog === 'npx' || prog === 'bunx') {
-    yes = !!(w.flags['-y'] || w.flags['--yes']);
-    var pk = w.values['-p'] || w.values['--package'] || w.pos[0];
-    if (pk) emit('npm', 'ephemeral_exec', pk);
+    var nx = agInsNpx(rest), local = function (s) { return agInsSource(s) === 'local'; }, x;
+    yes = nx.yes;
+    if (nx.registry) { src = nx.registry; srcKind = 'custom_index'; }
+    // a path (`npx ./tool.js`, `npx -p . tsc`) runs what is on disk: nothing is installed, and it is never a registry package
+    if (nx.pkgs.length) { for (x = 0; x < nx.pkgs.length; x++) if (!local(nx.pkgs[x])) emit('npm', 'ephemeral_exec', nx.pkgs[x]); return; }
+    if (!nx.cmd || local(nx.cmd)) return;
+    // `npx tool` alone runs the project's own copy when it has one, and downloads only when it has none: the
+    // command cannot tell. A version, -y, another registry or a dlx says a download is meant.
+    if (dlx || yes || srcKind || agInsSource(nx.cmd) || agInsSplit(nx.cmd, 'npm')[1]) emit('npm', 'ephemeral_exec', nx.cmd);
+    else { srcKind = 'local_or_registry'; emit('npm', 'npx_run', nx.cmd); }
     return;
   }
   if (prog === 'uvx') {
