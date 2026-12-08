@@ -5,7 +5,8 @@
   "description": "Marks the custom UI sources under web/ as ES modules for the unit tests, and names the browser the layout check drives. Not part of the .tpapp.",
   "scripts": {
     "test": "node --test",
-    "test:layout": "node tests/threat-monitor/layout/check.mjs"
+    "test:layout": "node tests/threat-monitor/layout/check.mjs",
+    "test:monitor-ui": "node tests/agent-monitor/ui/check.mjs"
   },
   "devDependencies": {
     "playwright": "1.49.1"

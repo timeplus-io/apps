@@ -24,16 +24,19 @@ const load = k => { try { return localStorage.getItem('agentMonitor.' + k); } ca
 const save = (k, v) => { try { localStorage.setItem('agentMonitor.' + k, v); } catch { /* storage unavailable */ } };
 
 const ui = {
-  sel: null, compact: load('compact') !== '0', note: '', mapOpen: load('map') !== '0', openFleet: false, openTrace: false, emptyText: '',
+  sel: null, compact: load('compact') !== '0', note: '', mapOpen: load('map') === '1', openFleet: false, openTrace: false, emptyText: '',
   winMs: pickMin(load('window'), WINDOWS, 30) * 60000, traceMs: pickMin(load('trace'), TRACE_WINDOWS, 2) * 60000,
   view: null, redraw: () => render(),
   session: null, turn: null, spanKey: null, openTools: false, openGroups: new Set(), traceText: '',
-  pick(id) { ui.sel = id; render(); },
+  // Nothing is selected until the viewer selects it (#157): a session in the monitor, a turn and a span in the trace.
+  // Selecting what is selected clears it, and the panel it opened closes.
+  pick(id) { ui.sel = ui.sel === id ? null : id; render(); },
   toggle(k) { ui[k] = !ui[k]; if (k === 'mapOpen') save('map', ui.mapOpen ? '1' : '0'); render(); },
-  pickTurn(n) { ui.turn = n; ui.spanKey = null; setHash(n); render(); },
+  pickTurn(n) { ui.turn = ui.turn === n ? null : n; ui.spanKey = null; setHash(ui.turn); render(); },
   pickSpan(key, group) {
-    if (group) { if (ui.openGroups.has(key) && ui.spanKey === key) ui.openGroups.delete(key); else ui.openGroups.add(key); }
-    ui.spanKey = key; render();
+    if (group) { if (ui.openGroups.has(key) && ui.spanKey === key) ui.openGroups.delete(key); else ui.openGroups.add(key); ui.spanKey = key; }
+    else ui.spanKey = ui.spanKey === key ? null : key; // a folded line folds again on its second click and stays selected
+    render();
   },
   loadDetail
 };
@@ -164,13 +167,14 @@ const startTrace = id => pipe(id, Date.now() - Math.max(SESSION_MS, ui.winMs)); 
 // The turn is in the hash so that a link back from a Tabby conversation lands on the turn it was started from (#133).
 const parseHash = h => { const m = /^#s=([^&]+)(?:&t=(\d{1,6}))?$/.exec(h || ''); let id = null; try { id = m ? decodeURIComponent(m[1]) : null; } catch { /* malformed escape */ } return { id, turn: m && m[2] != null ? Number(m[2]) : null }; };
 /** Keep the turn in the hash without a navigation: replaceState fires no hashchange. */
-function setHash(n) { try { history.replaceState(null, '', '#s=' + encodeURIComponent(ui.session) + '&t=' + n); } catch { /* the hash is a convenience */ } }
+function setHash(n) { try { history.replaceState(null, '', '#s=' + encodeURIComponent(ui.session) + (n == null ? '' : '&t=' + n)); } catch { /* the hash is a convenience */ } }
 function route() {
   const { id, turn } = parseHash(location.hash);
-  if (id === ui.session) { if (id && turn != null && turn !== ui.turn) { ui.turn = turn; ui.spanKey = null; render(); } return; }
+  if (id === ui.session) { if (id && turn !== ui.turn) { ui.turn = turn; ui.spanKey = null; render(); } return; }
   if (tracePipe) { tracePipe.stop(); tracePipe = null; }
   ui.session = id; ui.view = null; ui.turn = turn; ui.spanKey = null; ui.openGroups = new Set(); details.clear(); summary.reset(); ask.reset();
-  if (id) { ui.sel = id; if (fleetPipe) fleetPipe.stop(); if (validSession(id)) tracePipe = startTrace(id); window.scrollTo(0, 0); }
+  ui.sel = null; // back in the monitor no live trace is open until a session is selected there
+  if (id) { if (fleetPipe) fleetPipe.stop(); if (validSession(id)) tracePipe = startTrace(id); window.scrollTo(0, 0); }
   else if (!fleetPipe || fleetPipe.stopped) fleetPipe = startFleet();
   render();
 }
