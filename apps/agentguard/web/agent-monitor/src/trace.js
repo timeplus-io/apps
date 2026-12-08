@@ -18,8 +18,6 @@ const list = text => { try { const v = JSON.parse(text || '[]'); return Array.is
 
 /** Agents whose plugin says what the model answered in each call: Claude Code from plugin 0.9.0, Codex from 0.4.1. */
 export const reportsResponse = s => s.agentType === 'claudecode' || s.agentType === 'codex';
-/** Where the response of an LLM call is read from, for the line under the span detail. */
-export const responseSource = (s, db) => s.agentType === 'codex' ? `<code>post_model_request</code> row in <code>${esc(db)}.agentguard_cim_event</code>` : `<code>llm_call</code> row in <code>${esc(db)}.agentguard_hook_events</code>`;
 
 /**
  * What one LLM call answered, from the row llmDetailSQL reads (`d` as main.js loads it): extra
@@ -135,7 +133,7 @@ export function createTrace(ui) {
   $('zoom-all').onclick = () => { ui.view = null; ui.redraw(); };
 
   function render(s, now, db) {
-    for (const id of ['river-h', 't-now', 't-meta', 'wf-h', 'wf-sub']) $(id).hidden = !s;
+    for (const id of ['river-h', 't-now', 't-meta', 'wf-h']) $(id).hidden = !s;
     if (!s) { txt($('t-name'), ui.traceText || 'Loading session…'); det.hidden = true; $('wf').hidden = true; return; }
     const st = stateOf(s, now), turns = turnsOf(s, now);
     txt($('t-name'), s.name);
@@ -211,7 +209,7 @@ export function createTrace(ui) {
     const wbusy = spans.map(x => [x.start, x.end]); if (live && st.state === 'Thinking') wbusy.push([st.since, now]);
     const ws = timeScale(cur.start, t1, wbusy, ui.compact), rel = t => ws.pos(t);
     txt($('wf-h'), `${cur.n ? `Turn ${cur.n} of ${s.prompts.length}` : 'Before the first prompt'} · ${spans.length} spans in ${rows.length} lines · ${dur(span)}${live ? ' so far' : ''}`);
-    txt($('wf-sub'), (cur.prompt ? `User asked: “${short(cur.prompt.text, 220)}” ` : '') + 'Select a span to inspect it. A tool call is indented under the LLM call that asked for it, when the agent reports that.' + (s.agentType === 'codex' ? ' A Codex shell command has an id of its own, so it is placed by time: under the last LLM call of the same agent that began before it.' : '') + ' Three or more calls to the same tool in a row are folded into one line; select it to unfold.');
+    const sub = $('wf-sub'); sub.hidden = !cur.prompt; txt(sub, cur.prompt ? `User asked: “${short(cur.prompt.text, 220)}”` : '');
     const wa = $('wf-axis'); cls(wa, 'abs', ws.breaks.length > 0);
     html(wa, ws.breaks.length ? `<span>0</span>${cutLabels(ws)}<span class="n">${dur(span)}</span>` : [0, 0.25, 0.5, 0.75, 1].map(f => `<span>${f ? dur(span * f) : '0'}</span>`).join(''));
     html($('wf-breaks'), strips(ws));
@@ -249,7 +247,7 @@ export function createTrace(ui) {
     txt($('sp-h'), d.title); txt(P.status, d.status); P.status.className = 'status ' + d.tone;
     html(P.fields, d.fields.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join(''));
     txt(P.inl, d.inLabel); txt(P.in, d.input); txt(P.outl, d.outLabel); txt(P.out, d.output);
-    html(P.src, (d.note ? esc(d.note) + ' ' : '') + `Tool calls and prompts come from <code>${esc(db)}.agentguard_cim_event</code>; LLM calls come from <code>${esc(db)}.agentguard_cim_metrics</code>` + (d.note ? '.' : `, and what a call answered from its ${responseSource(s, db)}.`));
+    P.src.hidden = !d.note; txt(P.src, d.note || ''); // why there is no response to show
   }
   return { render };
 }
