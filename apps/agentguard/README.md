@@ -237,11 +237,26 @@ Left out on purpose, and said in a line under the graph: the settings every rule
 Known limits:
 
 - The console's page is never narrower than 1,000px. In a narrower frame the lineage scrolls sideways inside its box.
-- The console fits the whole path into the frame, so the 15 and 17 resources of Injection chains and Supply chain open small. Zoom in to read a card.
-- Functions (`ag_tool_extract`, `ag_installs`, `ag_dlp_scan`) are not in the graph: the console's lineage has no card for a function yet.
+- The console fits the whole path into the frame, so the 15 and 17 resources of Injection chains and Supply chain, with their functions, open small. Zoom in to read a card.
 - A change of the console's theme loads the frame again.
 
-Files: `web/threat-monitor/src/lineage.js` (the resources of a threat, the frame's address, the markup), `tests/threat-monitor/lineage.test.js`, `tests/threat-monitor/fixtures/topology.json` (a topology response of a workspace; read it again after a change of the rule views, the test says when), `tests/threat-monitor/layout/stub.mjs` (a stand-in console with a host frame for the tab). `make test-lineage` reads the topology of an installed app and checks that every threat has a path.
+### The functions of a threat (0.20.8)
+
+The lineage also shows the functions the views of the path call, each joined to those views ([#155](https://github.com/timeplus-io/apps/issues/155)). They are part of how a rule works: `ag_tool_extract` reads the parameters of a tool call, `ag_dlp_scan` finds the sensitive data, `ag_installs` reads the packages of an install command.
+
+| Threat | Resources of the path | Functions |
+|---|---|---|
+| Injection chains | 15 | `ag_find_in`, `ag_glob_find`, `ag_match_any`, `ag_tool_extract`, `ag_without_matches` |
+| Sensitive data | 6 | `ag_dlp_scan`, `ag_glob_find`, `ag_tool_extract` |
+| Dangerous commands | 7 | `ag_find_in`, `ag_glob_find`, `ag_tool_extract`, `ag_without_matches` |
+| Supply chain | 17 | `ag_installs`, `ag_match_any`, `ag_tool_extract`, `ag_without_matches` |
+
+- The functions are worked out too: the topology is read with `extraResources=udf`, and a function belongs to a threat when it has an edge to a resource of the threat's path. The page keeps no list of function names. `ag_dlp_jwt_check` is called by no view and is in no lineage.
+- The graph needs **Timeplus Web 3.5.10** ([axion#4511](https://github.com/timeplus-io/axion/issues/4511)). A 3.5.9 console draws the same path as before without the functions; the page cannot tell the two apart, so the line under the graph counts the resources of the path and not the functions.
+- In the list (older console, or a tab of its own) the functions follow the path under their own heading, each with the views that call it.
+- A function's card opens a read-only panel with its definition. From Timeplus Web 3.5.10 "See Details" and "Query with …" of any card open the console page in a new browser tab ([axion#4512](https://github.com/timeplus-io/axion/issues/4512)).
+
+Files: `web/threat-monitor/src/lineage.js` (the resources of a threat and its functions, the frame's address, the markup), `tests/threat-monitor/lineage.test.js`, `tests/threat-monitor/fixtures/topology.json` (a topology response of a workspace; read it again after a change of the rule views, the test says when), `tests/threat-monitor/layout/stub.mjs` (a stand-in console with a host frame for the tab). `make test-lineage` reads the topology of an installed app and checks that every threat has a path and its functions.
 
 No change to streams, views or functions. Upgrade the app as usual.
 

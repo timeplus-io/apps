@@ -441,11 +441,11 @@ $('monitor').href = '../agent-monitor/' + location.search;
 $('retry').addEventListener('click', () => load());
 // What a threat's screen reads once when it is opened: its settings on that tab, and its views (for the
 // "Query changed" tag on every tab, and again whenever How it works is opened).
-// The topology of the app's database, for the Lineage tab: one read when the tab opens and on "Try again".
+// The topology of the app's database with its functions (extraResources=udf), for the Lineage tab: one read when the tab opens and on "Try again".
 async function loadLineage() {
   state.lineage = { loading: true }; render();
   try {
-    const res = await fetch(`/${encodeURIComponent(cfg.workspace || 'default')}/api/v1beta2/topology?db=${encodeURIComponent(cfg.db)}`, { credentials: 'same-origin', redirect: 'manual', headers: { Accept: 'application/json' } });
+    const res = await fetch(`/${encodeURIComponent(cfg.workspace || 'default')}/api/v1beta2/topology?db=${encodeURIComponent(cfg.db)}&extraResources=udf`, { credentials: 'same-origin', redirect: 'manual', headers: { Accept: 'application/json' } });
     if (res.status === 401 || res.type === 'opaqueredirect') throw new Error('Your Timeplus session has ended. Sign in again in the console, then reload this page.');
     if (!res.ok) throw new Error(res.status + ' ' + res.statusText);
     state.lineage = { topology: await res.json() };

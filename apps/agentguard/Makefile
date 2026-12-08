@@ -57,8 +57,8 @@ test-rules:
 test-brief:
 	node tests/agent-monitor/brief-live.mjs
 
-# Live check of the Lineage tab of Threat Monitoring (#153): the topology of the installed app gives every threat
-# a path from agentguard_cim_event to agentguard_security_events. Reads only; same settings as test-brief.
+# Live check of the Lineage tab of Threat Monitoring (#153, #155): the topology of the installed app gives every threat
+# a path from agentguard_cim_event to agentguard_security_events, and the functions its views call. Reads only; same settings as test-brief.
 test-lineage:
 	node tests/threat-monitor/lineage-live.mjs
 
