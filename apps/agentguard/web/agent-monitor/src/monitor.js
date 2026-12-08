@@ -63,7 +63,8 @@ export function createMonitor(ui) {
       const tcm = s.tools.filter(c => c.start >= from).length, tpm = s.llm.reduce((a, c) => a + (c.ts >= from ? newTokens(c) : 0), 0);
       return [s.id, { st, tcm, tpm, ctx: s.ctx ? Math.min(1, s.ctx / s.ctxLimit) : null }];
     }));
-    if (!list.some(s => s.id === ui.sel)) ui.sel = list.length ? [...list].sort((a, b) => b.lastTs - a.lastTs)[0].id : null;
+    // no session is selected for the viewer (#157); one that has left the window is not replaced by another
+    if (ui.sel && fleet.live && !list.some(s => s.id === ui.sel)) ui.sel = null;
 
     // ---- header stats: the whole fleet, also the sessions that have no lane
     const from = now - 60000, lastType = new Map(); let lastLLM = 0, lastTools = 0, tpm = 0, active = 0;

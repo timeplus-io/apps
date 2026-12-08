@@ -523,6 +523,8 @@ Only the dashboards change ([#84](https://github.com/timeplus-io/apps/issues/84)
 
 ## Agent Monitor
 
+**0.20.9: the page opens quiet** ([#157](https://github.com/timeplus-io/apps/issues/157)). Nothing is selected for you: the activity map is hidden, the live trace shows after you select a session, the turn waterfall after you select a turn, and the span detail after you select a span. Selecting what is selected closes its panel again. Only this page changes; no stream or view does.
+
 A live page for monitoring and tracing: one entry point shows what every agent is doing now, and from there you open one session, one turn and one call. Open it in the console: **Apps → AgentGuard → Custom UI → Agent Monitor**. It follows the console's light or dark theme and needs no settings. Threat analysis is not part of it.
 
 **Live agent monitor** (the entry point):
@@ -530,16 +532,16 @@ A live page for monitoring and tracing: one entry point shows what every agent i
 - **Window** in the page header: 15 or 30 minutes, 1, 3, 6, 12 or 24 hours, 3 or 7 days. It always ends now, and a longer window is how you look back for an investigation. The timeline always has 60 buckets, so a bucket is 30 seconds at 30 minutes and 2.8 hours at 7 days. The choice is remembered in the browser.
 - **Compact idle time** in the page header, on by default and remembered in the browser: every time axis leaves out long stretches where nothing happened (see below).
 - **Header**: stream status and clock, Pause / Resume, and five figures with a sparkline each: active sessions, tool calls per minute, new tokens per minute, LLM latency p50, failed calls.
-- **Activity map**: one bubble per session, placed by its last 60 seconds (tool calls per minute across, new tokens per minute up). Size is the context window used; colour is the state. **Hide map** gives the timeline the full width; the choice is remembered in the browser.
+- **Activity map**: one bubble per session, placed by its last 60 seconds (tool calls per minute across, new tokens per minute up). Size is the context window used; colour is the state. Hidden when the page opens: **Show activity map** in the timeline's header shows it and **Hide map** gives the timeline the full width again; the choice is remembered in the browser.
 - **Fleet timeline**: one lane per session, 60 buckets over the window. A red cell is a failed tool call; a dashed bar is a session waiting on the user. Each lane says what the agent is doing now with a running timer. Below it, **Calls by kind**: LLM calls and tool calls on the same axis; open **Tool calls** to split them by type.
-- **Live trace** of the selected session (select a bubble or a lane): state, context window, the newest events, and the last stretch span by span. **Show the last** sets that stretch: 2, 4, 10, 20 or 60 minutes, never longer than the window.
+- **Live trace** of the selected session: state, context window, the newest events, and the last stretch span by span. **Show the last** sets that stretch: 2, 4, 10, 20 or 60 minutes, never longer than the window. No session is selected when the page opens, or when you come back from a session trace: select a lane or a bubble to open the live trace, and select it again to close it.
 
 **Session trace** (**Open full session trace**), over the last 24 hours of that session, or the window when that is longer:
 
-- **Whole session**: a band of turns, lanes for the user, LLM calls and tool calls, and the context window per LLM call with compactions marked. Select a turn to load it below.
+- **Whole session**: a band of turns, lanes for the user, LLM calls and tool calls, and the context window per LLM call with compactions marked. No turn is selected when a session opens: select one to show its waterfall below, and select it again to close it. A link that names a turn (`#s=<session id>&t=<turn>`) opens with that turn selected.
 - **Range**: a slider under the whole-session view, with the session drawn small on it. Drag a handle to set the start or the end of what the lanes show, drag the selected range to move it, and use **Show all** to go back. While the right handle rests at the end, the range keeps growing with the session. The handles also work from the keyboard (arrow keys, Shift for bigger steps, Home and End). The range is not remembered.
-- **Turn waterfall**: one line per prompt, LLM call and tool call. A running call grows; a failed call is red. A tool call is indented under the LLM call that asked for it, when the agent reports which one that was. Three or more calls to the same tool in a row fold into one line (`Read ×3`); select it to unfold.
-- **Span detail**: the fields of the selected line. For a tool call the input and result are read when you select it. For an LLM call it is the response: its text (the plugin cuts it to 4,000 characters), the stop reason, the tool calls it asked for, the size of thinking and the request settings.
+- **Turn waterfall** of the selected turn: one line per prompt, LLM call and tool call. A running call grows; a failed call is red. A tool call is indented under the LLM call that asked for it, when the agent reports which one that was. Three or more calls to the same tool in a row fold into one line (`Read ×3`); select it to unfold.
+- **Span detail**, beside the waterfall once you select a line (the waterfall has the full width until then; select the line again to close it): the fields of the selected line. For a tool call the input and result are read when you select it. For an LLM call it is the response: its text (the plugin cuts it to 4,000 characters), the stop reason, the tool calls it asked for, the size of thinking and the request settings.
 
 ### Ask Tabby
 
@@ -634,7 +636,7 @@ The monitor holds rows one by one only for about the last hour, which is what th
 
 ### Files
 
-`web/agent-monitor/` is the bundle. It imports the query client (`timeplus.js`, `sse.js`), the tool mapping (`mapping.js`), the SQL helpers (`queries.js`), the console-context helper and the Inter font from `web/agent-rooms/` by relative path: the two pages are served side by side. Tests are in `tests/agent-monitor/`.
+`web/agent-monitor/` is the bundle. It imports the query client (`timeplus.js`, `sse.js`), the tool mapping (`mapping.js`), the SQL helpers (`queries.js`), the console-context helper and the Inter font from `web/agent-rooms/` by relative path: the two pages are served side by side. Tests are in `tests/agent-monitor/`; `make test-monitor-ui` opens the page in a browser against a stand-in for the console and checks what shows before and after a session, a turn and a span are selected (`npm install` once).
 
 | File | Purpose |
 |---|---|

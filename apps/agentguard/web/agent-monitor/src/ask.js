@@ -55,15 +55,17 @@ export function createAsk(ui, deps) {
   const redraw = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; ui.redraw(); }); };
   deps.status().then(st => { status = st; redraw(); }, () => { status = null; });
 
-  const turnNow = () => { const turns = turnsOf(cur.s, cur.now), turn = turns.find(t => t.n === ui.turn) || turns[turns.length - 1]; return { turn, last: turn === turns[turns.length - 1] }; };
+  const turnNow = () => { const turns = turnsOf(cur.s, cur.now), turn = turns.find(t => t.n === ui.turn) || null; return { turn, last: turn === turns[turns.length - 1] }; };
   const make = (kind, q) => {
     if (kind === 'session') return sessionBrief(cur.s, cur.now, { db: deps.db, question: q });
     const { turn, last } = turnNow(); return turnBrief(cur.s, turn, cur.now, last, { db: deps.db, question: q });
   };
+  /** There is something to ask about: a session, and for a turn question a selected turn. */
+  const has = kind => !!cur.s && (kind !== 'turn' || !!turnNow().turn);
   const turnName = () => { const n = turnNow().turn.n; return n ? 'turn ' + n : 'the start of the session'; };
 
   async function send(kind, q) {
-    if (pending || !cur.s) return;
+    if (pending || !has(kind)) return;
     const b = make(kind, q), st = status; pending = kind; shown = null; notes[kind] = { text: 'Opening Tabby…', bad: false, until: 0 }; redraw();
     const r = await handOff(win, b), o = outcome(r, b, st);
     pending = null; notes[kind] = { ...o, until: o.bad ? 0 : Date.now() + 8000 }; redraw();
@@ -71,18 +73,18 @@ export function createAsk(ui, deps) {
   }
   /** A question from a button or the menu: ask first where Tabby could change the workspace unasked, else hand over. */
   function go(kind, q) {
-    if (pending || !cur.s || mode !== 'tabby' || !status.configured) return;
+    if (pending || !has(kind) || mode !== 'tabby' || !status.configured) return;
     if (needsNotice(status, load('tabbyok') === '1')) { shown = { kind, q, notice: true }; redraw(); reveal(); return; }
     send(kind, q);
   }
-  function see(kind, q) { shown = { kind, q, notice: false }; redraw(); reveal(); }
+  function see(kind, q) { if (!has(kind)) return; shown = { kind, q, notice: false }; redraw(); reveal(); }
   const reveal = () => requestAnimationFrame(() => panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
 
   $('bf-close').onclick = $('bf-no').onclick = () => { shown = null; redraw(); };
   $('bf-yes').onclick = () => { if (!shown) return; save('tabbyok', '1'); send(shown.kind, shown.q); };
   $('bf-open').onclick = () => { if (shown) go(shown.kind, shown.q); };
   $('bf-q').onclick = e => { const b = e.target.closest('[data-q]'); if (b && shown) { shown = { ...shown, q: b.dataset.q }; redraw(); } };
-  $('bf-copy').onclick = async () => { if (!shown || !cur.s) return; await copyText(briefText(make(shown.kind, shown.q))); copied = Date.now(); redraw(); setTimeout(redraw, 2100); };
+  $('bf-copy').onclick = async () => { if (!shown || !has(shown.kind)) return; await copyText(briefText(make(shown.kind, shown.q))); copied = Date.now(); redraw(); setTimeout(redraw, 2100); };
 
   function render(s, now) {
     cur = { s, now };
@@ -91,7 +93,7 @@ export function createAsk(ui, deps) {
     const ready = !!s && !!status && status.configured, model = (status && status.model) || 'the model';
     for (const kind of ['session', 'turn']) {
       const B = boxes[kind]; B.root.hidden = mode === 'none';
-      if (mode === 'none' || !s) { B.main.disabled = B.caret.disabled = true; continue; }
+      if (mode === 'none' || !has(kind)) { B.main.disabled = B.caret.disabled = true; continue; }
       const what = kind === 'turn' ? turnName() : 'this session', busy = mode === 'tabby' ? !!pending : deps.summary.busy;
       txt(B.label, mode === 'tabby' ? (kind === 'turn' ? `Summarize ${turnNow().turn.n ? 'turn ' + turnNow().turn.n : 'this part'} in Tabby` : 'Summarize session in Tabby') : kind === 'turn' ? 'AI summary' : 'AI summary of the session');
       B.main.disabled = !ready || busy; B.caret.disabled = false;
@@ -110,6 +112,7 @@ export function createAsk(ui, deps) {
       cls(B.note, 'bad', !!(live && live.bad)); B.note.hidden = !B.note.textContent;
     }
 
+    if (shown && !has(shown.kind)) shown = null; // the turn of the brief is no longer selected
     panel.hidden = mode === 'none' || !s || !shown;
     if (panel.hidden) return;
     const river = $('river'); // a session brief opens above the session panel, a turn brief between it and the waterfall, like the summary

@@ -8,7 +8,7 @@ CHECK         := python3 ../../scripts/check_tpapp.py
 THREE_VERSION ?= 0.184.0
 THREE_DIR     := web/agent-rooms/vendor
 
-.PHONY: build install udf seeds test test-layout test-brief test-lineage test-codex-hooks test-hook-events test-rules test-tool-extract vendor vendor-context simulate simulate-check record library
+.PHONY: build install udf seeds test test-layout test-monitor-ui test-brief test-lineage test-codex-hooks test-hook-events test-rules test-tool-extract vendor vendor-context simulate simulate-check record library
 
 # The custom UI directories come from the manifest (`uis[].dir`). The package is built
 # under a temporary name and only becomes $(OUT) once it passes the check, so a bad
@@ -31,6 +31,11 @@ test:
 # no Timeplus is needed. Once: `npm install` here, then `npx playwright install chromium`.
 test-layout:
 	node tests/threat-monitor/layout/check.mjs
+
+# Browser check of what the Agent Monitor shows before and after a session, a turn and a span are
+# selected (#157), served by a stand-in for the console. Needs Playwright, as test-layout does.
+test-monitor-ui:
+	node tests/agent-monitor/ui/check.mjs
 
 # Live check of the Codex hook-event path: replays a recorded session into a Timeplus that has this
 # app installed (TIMEPLUS_URL, default http://localhost:8123; TIMEPLUS_USER; TIMEPLUS_PASSWORD).

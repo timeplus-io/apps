@@ -137,7 +137,6 @@ export function createTrace(ui) {
   function render(s, now, db) {
     for (const id of ['river-h', 't-now', 't-meta', 'wf-h', 'wf-sub']) $(id).hidden = !s;
     if (!s) { txt($('t-name'), ui.traceText || 'Loading session…'); det.hidden = true; $('wf').hidden = true; return; }
-    det.hidden = false; $('wf').hidden = false;
     const st = stateOf(s, now), turns = turnsOf(s, now);
     txt($('t-name'), s.name);
     html($('t-now'), `<i class="st ${ST[st.state]}" aria-hidden="true"></i>${st.state} · ${esc(st.detail)} · ${st.state === 'Operating' ? 'running ' : ''}${mmss(now - st.since)}`);
@@ -159,7 +158,8 @@ export function createTrace(ui) {
     const at = t => pct(sc.pos(t)), wide = (a, b) => pct(sc.pos(b) - sc.pos(a));
     const endText = still && toEnd ? 'now' : clock(V1, false);
     txt($('river-h'), (zoomed ? `Part of the session, ${clock(V0, false)} to ${endText}` : `Whole session, ${clock(T0, false)} to ${endText}`) + (sc.breaks.length ? ` · ${sc.breaks.length} idle ${sc.breaks.length === 1 ? 'stretch' : 'stretches'} cut` : ''));
-    const cur = turns.find(t => t.n === ui.turn) || turns[turns.length - 1], isLast = cur === turns[turns.length - 1];
+    // the selected turn, or none: the waterfall and the span detail show only for what the viewer selected (#157)
+    const cur = turns.find(t => t.n === ui.turn) || null, isLast = cur === turns[turns.length - 1];
     keyed($('turns'), turns.filter(t => t.end > V0 && t.start < V1), t => t.n, t => { const b = el('<button type="button"></button>'); b.onclick = () => ui.pickTurn(t.n); return b; }, (b, t) => {
       const share = sc.pos(Math.min(t.end, V1)) - sc.pos(Math.max(t.start, V0));
       sty(b, 'flex', `${Math.max(1, Math.round(share * 10000))} 1 0`); txt(b, share > 0.025 ? (t.n || '·') : '');
@@ -179,8 +179,8 @@ export function createTrace(ui) {
     html($('ctx'), `<span class="lim"></span><span class="lt">${tok(s.ctxLimit)} limit</span>` + main.filter(c => inView(c.ts)).map(c => { const v = contextOf(s, c) / s.ctxLimit; return `<i${v > 0.8 ? ' class="hi"' : ''} style="left:${at(c.ts)};height:${pct(v)}"></i>`; }).join('') +
       s.compactions.filter(t => inView(t)).map(t => `<i class="cp" style="left:${at(t)}" title="Compaction at ${clock(t)}"></i>`).join('') + (s.ctx && toEnd ? `<span class="cur" style="bottom:${pct(Math.min(0.85, s.ctx / s.ctxLimit))}">${tok(s.ctx)}</span>` : ''));
     attr($('ctx'), 'aria-label', main.length ? `Context window per LLM call: highest ${tok(top)}, now ${tok(s.ctx)} of ${tok(s.ctxLimit)}` + (s.compactions.length ? `, compacted ${s.compactions.length} times` : '') : 'No LLM calls reported yet');
-    const band = $('band'); band.hidden = !(cur.end > V0 && cur.start < V1);
-    sty(band, 'left', at(Math.max(cur.start, V0))); sty(band, 'width', wide(Math.max(cur.start, V0), Math.min(cur.end, V1)));
+    const band = $('band'); band.hidden = !(cur && cur.end > V0 && cur.start < V1);
+    if (cur) sty(band, 'left', at(Math.max(cur.start, V0))); if (cur) sty(band, 'width', wide(Math.max(cur.start, V0), Math.min(cur.end, V1)));
     const ax = $('r-axis'), endLabel = still && toEnd ? '<span class="n">now</span>' : `<span${sc.breaks.length ? ' class="n"' : ''}>${clock(V1, V1 - V0 < 600000)}</span>`;
     cls(ax, 'abs', sc.breaks.length > 0);
     if (!sc.breaks.length) html(ax, [0, 0.2, 0.4, 0.6, 0.8].map(f => `<span>${clock(V0 + (V1 - V0) * f, V1 - V0 < 600000)}</span>`).join('') + endLabel);
@@ -203,6 +203,8 @@ export function createTrace(ui) {
     $('zoom-all').hidden = !zoomed;
 
     // ---- turn waterfall
+    $('wf').hidden = !cur;
+    if (!cur) { det.hidden = true; return; }
     const spans = spansOf(s, cur, now, isLast), rows = foldRows(spans, ui.openGroups);
     const live = isLast && !s.ended && st.state !== 'Idle';
     const t1 = Math.max(cur.start + 1000, live ? now : spans.reduce((a, x) => Math.max(a, x.end), cur.start)), span = t1 - cur.start;
@@ -213,7 +215,7 @@ export function createTrace(ui) {
     const wa = $('wf-axis'); cls(wa, 'abs', ws.breaks.length > 0);
     html(wa, ws.breaks.length ? `<span>0</span>${cutLabels(ws)}<span class="n">${dur(span)}</span>` : [0, 0.25, 0.5, 0.75, 1].map(f => `<span>${f ? dur(span * f) : '0'}</span>`).join(''));
     html($('wf-breaks'), strips(ws));
-    const selKey = rows.some(r => r.key === ui.spanKey) ? ui.spanKey : rows.length ? rows[rows.length - 1].key : null;
+    const selKey = rows.some(r => r.key === ui.spanKey) ? ui.spanKey : null;
     const seg = x => `<i class="${markClass(x)}" style="left:${pct(rel(x.start))};width:${pct(rel(x.end) - rel(x.start))}"></i>`;
     keyed($('spans'), rows, r => r.key, r => {
       const b = el(`<button type="button" class="sp"><span class="n"><span class="f"></span><span class="t"></span></span><span class="bar"><span></span><em></em></span></button>`);
@@ -240,9 +242,10 @@ export function createTrace(ui) {
 
     // ---- span detail
     const row = rows.find(r => r.key === selKey);
-    if (!row) { txt($('sp-h'), 'No spans in this turn yet'); for (const k of ['status', 'inl', 'outl', 'src']) txt(P[k], ''); html(P.fields, ''); P.in.hidden = P.out.hidden = true; return; }
+    det.hidden = !row;
+    if (!row) return;
     const d = detailOf(row, s, { now, db, lines: Math.max(0, spans.length - 1), load: ui.loadDetail });
-    P.in.hidden = P.out.hidden = false; P.in.parentNode.hidden = !d.inLabel; P.out.parentNode.hidden = !d.outLabel; // no box for what was not reported
+    P.in.parentNode.hidden = !d.inLabel; P.out.parentNode.hidden = !d.outLabel; // no box for what was not reported
     txt($('sp-h'), d.title); txt(P.status, d.status); P.status.className = 'status ' + d.tone;
     html(P.fields, d.fields.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join(''));
     txt(P.inl, d.inLabel); txt(P.in, d.input); txt(P.outl, d.outLabel); txt(P.out, d.output);

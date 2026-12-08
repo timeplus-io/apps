@@ -34,7 +34,7 @@ export function createSummary(ui, cfg, deps) {
   const check = fresh => (deps.status ? deps.status(fresh) : getStatus(cfg)).then(st => { status = st; redraw(); }, () => { status = { available: false }; });
   check();
 
-  const turnNow = () => { const turns = turnsOf(cur.s, cur.now); return { turns, turn: turns.find(t => t.n === ui.turn) || turns[turns.length - 1] }; };
+  const turnNow = () => { const turns = turnsOf(cur.s, cur.now); return { turns, turn: turns.find(t => t.n === ui.turn) || null }; };
   const keyOf = (kind, n) => cur.s.id + '|' + (kind === 'turn' ? n : 'all');
   const titleOf = e => e.kind === 'turn' ? (e.n ? `Turn ${e.n}` : 'Before the first prompt') : 'Whole session';
 
@@ -52,7 +52,7 @@ export function createSummary(ui, cfg, deps) {
 
   function build(kind, n, cap, details) {
     if (kind === 'session') return sessionDigest(cur.s, cur.now, { cap });
-    const { turns, turn } = turnNow(), t = turns.find(x => x.n === n) || turn;
+    const { turns, turn } = turnNow(), t = turns.find(x => x.n === n) || turn || turns[turns.length - 1];
     return turnDigest(cur.s, t, cur.now, t === turns[turns.length - 1], { cap, details });
   }
 
@@ -83,7 +83,7 @@ export function createSummary(ui, cfg, deps) {
 
   /** A click on one of the two buttons (ask.js): show what is there, ask before the first send, or send. */
   function open(kind) {
-    if (!cur.s || !status || !status.configured) return;
+    if (!cur.s || !status || !status.configured || (kind === 'turn' && !turnNow().turn)) return;
     const n = kind === 'turn' ? turnNow().turn.n : null, key = keyOf(kind, n), e = store.get(key);
     if (e && e.state !== 'error' && e.state !== 'stopped') { shown = key; ask = null; }
     else if (run) return;
