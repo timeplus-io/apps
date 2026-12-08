@@ -8,6 +8,12 @@
 // views, and TO. The rule views are found too: the views named after the rule that write to TO. A
 // new version of a view, or a new helper view, is therefore picked up with no change here.
 //
+// The functions the views of the path call are added (timeplus-io/apps#155): a function has no input, so
+// it is never downstream of FROM, and it is taken by its edge to a resource of the path instead. The
+// topology has functions only when read with extraResources=udf, and then every function of the
+// workspace, used or not. The console draws them from Timeplus Web 3.5.10; an older one leaves out an
+// id it does not know, so they are always listed and the text around the frame does not count them.
+//
 // Pure: the topology in, a list or markup out. main.js reads the topology and keeps the state.
 import { esc } from './evidence.js';
 
@@ -18,7 +24,8 @@ export const CAPABILITY = 'lineage-embed';
 // name again (timeplus-io/neutron#2388). Both are compared as `db.name`.
 const nodeKey = (n, db) => `${n.db || db}.${n.id}`;
 const endKey = (s, db) => String(s).includes('.') ? String(s) : `${db}.${s}`;
-const KIND = n => n.type === 'MaterializedView' ? 'Materialized view' : n.type === 'View' ? 'View'
+const isFn = n => n.type === 'udf';
+const KIND = n => isFn(n) ? 'Function' : n.type === 'MaterializedView' ? 'Materialized view' : n.type === 'View' ? 'View'
   : n.type === 'Stream' ? ((n.properties || {}).engine === 'MutableStream' ? 'Mutable stream' : 'Stream') : String(n.type || '');
 
 function reach(start, next) {
@@ -29,21 +36,28 @@ function reach(start, next) {
 
 /**
  * The resources of one threat, in the order a call passes through them.
- * @param {{nodes: object[], edges: {source: string, target: string}[]}} topology  the answer of GET …/topology?db=
+ * @param {{nodes: object[], edges: {source: string, target: string}[]}} topology  the answer of GET …/topology?db=&extraResources=udf
  * @param {string} db    the app's database
  * @param {string} rule  'rp-001'
- * @returns {{nodes: {id: string, name: string, kind: string, reads: string[], writes: string[]}[], finals: string[]}}
- *   `id` is the form the console's lineage uses, `db`.`name` in backticks. `reads` and `writes` are
- *   names within the set. Empty when the rule's views, FROM or TO are not in the topology.
+ * @returns {{nodes: {id: string, name: string, kind: string, reads: string[], writes: string[]}[], finals: string[],
+ *   functions: {id: string, name: string, kind: string, calledBy: string[]}[]}}
+ *   `id` is the form the console's lineage uses: `db`.`name` in backticks, and `name` alone for a
+ *   function, which belongs to the workspace. `reads`, `writes` and `calledBy` are names within the
+ *   path. `functions` are those with an edge to a resource of the path, by name. Empty when the rule's
+ *   views, FROM or TO are not in the topology.
  */
 export function ruleLineage(topology, db, rule) {
   const nodes = new Map(((topology || {}).nodes || []).map(n => [nodeKey(n, db), n]));
   const edges = ((topology || {}).edges || []).map(e => [endKey(e.source, db), endKey(e.target, db)]).filter(([a, b]) => nodes.has(a) && nodes.has(b));
-  const down = new Map(), up = new Map();
-  for (const [a, b] of edges) { (down.get(a) || down.set(a, []).get(a)).push(b); (up.get(b) || up.set(b, []).get(b)).push(a); }
+  const down = new Map(), up = new Map(), calls = new Map();   // calls: a function, and what its edges join it to
+  for (const [a, b] of edges) {
+    const fa = isFn(nodes.get(a)), fb = isFn(nodes.get(b));
+    if (fa || fb) { if (fa !== fb) { const [f, k] = fa ? [a, b] : [b, a]; (calls.get(f) || calls.set(f, []).get(f)).push(k); } continue; }
+    (down.get(a) || down.set(a, []).get(a)).push(b); (up.get(b) || up.set(b, []).get(b)).push(a);
+  }
   const from = `${db}.${FROM}`, to = `${db}.${TO}`, named = new RegExp(`^mv_rule_${rule.replace('-', '')}(_|$)`);
   const finals = (up.get(to) || []).filter(k => named.test(nodes.get(k).id));
-  if (!finals.length || !nodes.has(from)) return { nodes: [], finals: [] };
+  if (!finals.length || !nodes.has(from)) return { nodes: [], finals: [], functions: [] };
   const after = reach([from], down), before = reach(finals, up);
   const keep = new Set([...before].filter(k => after.has(k)).concat(to));
   // the order of the path: a resource comes after everything it reads (the longest way from the start)
@@ -60,6 +74,8 @@ export function ruleLineage(topology, db, rule) {
   return {
     finals: finals.map(name).sort(),
     nodes: ordered.map(k => { const n = nodes.get(k); return { id: '`' + (n.db || db) + '`.`' + n.id + '`', name: n.id, kind: KIND(n), reads: names(up.get(k) || []), writes: names(down.get(k) || []) }; }),
+    functions: [...calls].map(([f, ks]) => ({ id: '`' + name(f) + '`', name: name(f), kind: KIND(nodes.get(f)), calledBy: names(ks) }))
+      .filter(f => f.calledBy.length).sort((a, b) => a.name.localeCompare(b.name)),
   };
 }
 
@@ -83,7 +99,9 @@ function list(g) {
     const view = /view/i.test(n.kind), ins = n.reads.length ? (view ? 'Reads ' : 'Written by ') + codes(n.reads) : 'Every agent writes its events here';
     return ins + (n.writes.length ? (view ? ' · Writes to ' : ' · Read by ') + codes(n.writes) : '');
   };
-  return `<ol class="lin-list">${g.nodes.map(n => `<li><div><code>${esc(n.name)}</code> <span class="mut">${esc(n.kind)}</span></div><div class="quiet">${says(n)}</div></li>`).join('')}</ol>`;
+  const fns = g.functions || [];
+  return `<ol class="lin-list">${g.nodes.map(n => `<li><div><code>${esc(n.name)}</code> <span class="mut">${esc(n.kind)}</span></div><div class="quiet">${says(n)}</div></li>`).join('')}</ol>` + (fns.length
+    ? `<p class="mut lin-sub">Functions the views of this path call</p><ul class="lin-list lin-fns">${fns.map(f => `<li><div><code>${esc(f.name)}</code> <span class="mut">${esc(f.kind)}</span></div><div class="quiet">Called by ${codes(f.calledBy)}</div></li>`).join('')}</ul>` : '');
 }
 
 /**
@@ -98,7 +116,7 @@ export function drawLineage(lin, x) {
   if (!g.nodes.length) return `<section class="card">${lead}<p class="empty">The views of this threat were not found in this workspace.</p><button class="btn" type="button" data-act="lineage">Read again</button></section>`;
   const foot = `<p class="mut lin-foot">${g.nodes.length} resources · This threat also reads <a href="#${esc(x.rule)}/settings">your settings</a>, which are not on this path. What each agent sends before the first stream is left out.</p>`;
   if (x.mode === 'graph') return `<section class="card lin">${lead}
-    <div class="lin-wrap" tabindex="0" role="group" aria-label="Data lineage of ${esc(x.title)}"><iframe class="lin-frame" title="Data lineage of ${esc(x.title)}" src="${esc(embedURL(x.workspace, x.db, g.nodes.map(n => n.id), x.theme))}"></iframe></div>${foot}</section>`;
+    <div class="lin-wrap" tabindex="0" role="group" aria-label="Data lineage of ${esc(x.title)}"><iframe class="lin-frame" title="Data lineage of ${esc(x.title)}" src="${esc(embedURL(x.workspace, x.db, g.nodes.concat(g.functions || []).map(n => n.id), x.theme))}"></iframe></div>${foot}</section>`;
   const final = g.nodes.find(n => n.name === g.finals[0]);
   const why = x.mode === 'tab'
     ? `<p class="mut">The graph is drawn inside the Timeplus console. <a href="${esc(consoleLineageURL(x.workspace, x.db, final.id))}">Open the lineage in the console</a></p>`

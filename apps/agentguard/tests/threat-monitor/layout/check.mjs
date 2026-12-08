@@ -77,10 +77,11 @@ try {
     await page.close();
   }
   // #153: the Lineage tab of every threat
-  const COUNT = { 'rp-001': 15, 'rp-002': 6, 'rp-003': 7, 'rp-004': 17 };
+  // [the steps of the path, the functions its views call (#155)]
+  const COUNT = { 'rp-001': [15, 5], 'rp-002': [6, 3], 'rp-003': [7, 4], 'rp-004': [17, 4] };
   for (const width of WIDTHS) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
-    for (const [rule, n] of Object.entries(COUNT)) {
+    for (const [rule, [n, f]] of Object.entries(COUNT)) {
       for (const [form, url] of [['in a tab of its own', PAGE], ['in a console without the lineage route', FRAME + '?x=' + rule], ['in a console with the lineage route', FRAME + '?caps=lineage-embed&x=' + rule]]) {
         await page.goto('about:blank'); await page.goto(server.url + url + `#${rule}/lineage`);
         const ui = url === PAGE ? page.mainFrame() : await (await page.waitForSelector('#ui')).contentFrame(), graph = form.includes('with the');
@@ -96,9 +97,9 @@ try {
         if (graph) {
           const inner = await (await ui.waitForSelector('.lin-frame')).contentFrame(); await inner.waitForSelector('#n');
           const asked = await inner.evaluate(() => document.querySelector('#n').textContent);
-          if (asked !== n + ' resources') fail(`the frame was asked for ${asked}`);
+          if (asked !== (n + f) + ' resources') fail(`the frame was asked for ${asked}`);
           if (seen.rows || seen.frames !== 1 || seen.h < 440) fail('the frame is not the only form shown, or is too low: ' + JSON.stringify(seen));
-        } else if (seen.rows !== n || seen.frames || seen.link !== (url === PAGE)) fail('the list: ' + JSON.stringify(seen));
+        } else if (seen.rows !== n + f || seen.frames || seen.link !== (url === PAGE)) fail('the list: ' + JSON.stringify(seen));
       }
     }
     await page.close();

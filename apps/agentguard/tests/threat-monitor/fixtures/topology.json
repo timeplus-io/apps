@@ -80,7 +80,15 @@
 {"id": "otel_metrics_summary", "db": "ag", "name": "otel_metrics_summary", "type": "Stream", "properties": {"engine": "Stream"}},
 {"id": "otel_traces", "db": "ag", "name": "otel_traces", "type": "Stream", "properties": {"engine": "Stream"}},
 {"id": "task_rule_config_current", "db": "ag", "name": "task_rule_config_current", "type": "task", "properties": {}},
-{"id": "v_tool_coverage", "db": "ag", "name": "v_tool_coverage", "type": "View", "properties": {}}
+{"id": "v_tool_coverage", "db": "ag", "name": "v_tool_coverage", "type": "View", "properties": {}},
+{"id": "ag_dlp_jwt_check", "db": "", "name": "ag_dlp_jwt_check", "type": "udf", "properties": {"type": "javascript"}},
+{"id": "ag_dlp_scan", "db": "", "name": "ag_dlp_scan", "type": "udf", "properties": {"type": "javascript"}},
+{"id": "ag_find_in", "db": "", "name": "ag_find_in", "type": "udf", "properties": {"type": "javascript"}},
+{"id": "ag_glob_find", "db": "", "name": "ag_glob_find", "type": "udf", "properties": {"type": "javascript"}},
+{"id": "ag_installs", "db": "", "name": "ag_installs", "type": "udf", "properties": {"type": "javascript"}},
+{"id": "ag_match_any", "db": "", "name": "ag_match_any", "type": "udf", "properties": {"type": "javascript"}},
+{"id": "ag_tool_extract", "db": "", "name": "ag_tool_extract", "type": "udf", "properties": {"type": "javascript"}},
+{"id": "ag_without_matches", "db": "", "name": "ag_without_matches", "type": "udf", "properties": {"type": "javascript"}}
 ],
 "edges": [
 {"source": "ag.agentguard_cim_event", "target": "ag.mv_cim_metrics_claudecode_tools_v2"},
@@ -201,6 +209,19 @@
 {"source": "ag.otel_traces", "target": "ag.mv_hook_bridge_openinference"},
 {"source": "ag.otel_traces", "target": "ag.mv_hook_bridge_openinference_hooks"},
 {"source": "ag.otel_traces", "target": "ag.mv_skills_invoked_codex"},
-{"source": "ag.task_rule_config_current", "target": "ag.agentguard_rule_config_current"}
+{"source": "ag.task_rule_config_current", "target": "ag.agentguard_rule_config_current"},
+{"source": "ag_installs", "target": "mv_installs_v4"},
+{"source": "ag_match_any", "target": "mv_outside_content_v3"},
+{"source": "ag_without_matches", "target": "mv_outside_content_v3"},
+{"source": "ag_match_any", "target": "mv_rule_rp001_v5"},
+{"source": "ag_find_in", "target": "mv_rule_rp001_v5"},
+{"source": "ag_glob_find", "target": "mv_rule_rp001_v5"},
+{"source": "ag_dlp_scan", "target": "mv_rule_rp002_msg_v5"},
+{"source": "ag_glob_find", "target": "mv_rule_rp002_v5"},
+{"source": "ag_dlp_scan", "target": "mv_rule_rp002_v5"},
+{"source": "ag_find_in", "target": "mv_rule_rp003_v5"},
+{"source": "ag_glob_find", "target": "mv_rule_rp003_v5"},
+{"source": "ag_without_matches", "target": "mv_rule_rp003_v5"},
+{"source": "ag_tool_extract", "target": "mv_tool_event_v2"}
 ]
 }
