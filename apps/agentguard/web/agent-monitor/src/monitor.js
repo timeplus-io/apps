@@ -93,14 +93,13 @@ export function createMonitor(ui) {
       attr(b, 'aria-pressed', on); attr(b, 'aria-label', `${s.name} (${s.agent}), ${I.st.state}: ${vals}`); attr(b, 'title', `${s.name} · ${I.st.state} · ${vals}`);
       txt(b.firstChild, on ? `${s.name} · ${I.tcm} calls · ${tok(I.tpm)} tok` : s.name);
     });
-    html($('states'), Object.keys(ST).map(n => `<span><i class="st ${ST[n]}" aria-hidden="true"></i>${n} ${list.filter(s => info.get(s.id).st.state === n).length}</span>`).join('') + '<span>Size = context window used, against the model’s limit</span>');
+    html($('states'), Object.keys(ST).map(n => `<span><i class="st ${ST[n]}" aria-hidden="true"></i>${n} ${list.filter(s => info.get(s.id).st.state === n).length}</span>`).join('') + '<span>Size = context window used</span>');
 
     // ---- fleet timeline
     const agents = [...B.byAgent.keys()].filter(g => total(B.byAgent.get(g)) > 0), hmax = Math.max(6, ...B.all), cut = C.cols.filter(c => c.gap);
     const idle = c => about((c.to - c.from + 1) * SIZE);
     html($('hist'), C.cols.map(c => c.gap ? `<span class="gap" title="No events for ${idle(c)}"></span>` : '<span>' + agents.map((g, i) => `<i class="${AGENT_SW[Math.min(i, 2)]}" style="height:${B.byAgent.get(g)[c.k] / hmax * 100}%"></i>`).reverse().join('') + '</span>').join(''));
     txt($('hist-label'), 'Fleet events per ' + span(SIZE));
-    txt($('tl-sub'), `One lane per session, ${span(SIZE)} buckets scrolling left. The newest bucket fills in on the right.${cut.length ? ' Stretches where no session had events are cut (⋯).' : ''} Select a lane to trace it.`);
     const ax = $('tl-axis'); cls(ax, 'abs', cut.length > 0);
     if (!cut.length) html(ax, axis(WIN, WIN === 604800000 ? 7 : 6).map(l => `<span>${l}</span>`).join('') + '<span class="n">now</span>');
     else { // no even steps on a cut axis: the age of each stretch at its start, and the length of each cut

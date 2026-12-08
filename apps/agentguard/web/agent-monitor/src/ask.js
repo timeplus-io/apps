@@ -108,7 +108,7 @@ export function createAsk(ui, deps) {
       }
       B.menu.querySelector('hr').hidden = mode !== 'tabby';
       const n = notes[kind], live = n && (!n.until || n.until > Date.now()) ? n : null;
-      txt(B.note, live ? live.text : mode !== 'tabby' ? '' : !status.configured ? 'Set up a model for Tabby in workspace settings' : 'opens Tabby beside the trace');
+      txt(B.note, live ? live.text : mode !== 'tabby' ? '' : !status.configured ? 'Set up a model for Tabby in workspace settings' : '');
       cls(B.note, 'bad', !!(live && live.bad)); B.note.hidden = !B.note.textContent;
     }
 

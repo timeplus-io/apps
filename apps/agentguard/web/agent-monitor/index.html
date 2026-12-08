@@ -87,7 +87,6 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 .plot .yt{position:relative;height:360px}.plot .yt span{position:absolute;right:0;transform:translateY(50%);font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
 .plot .area{position:relative;height:360px;border-left:1px solid var(--mut);border-bottom:1px solid var(--mut)}
 .plot .area .gy{position:absolute;left:0;right:0;border-top:1px solid var(--line2)}.plot .area .gx{position:absolute;top:0;bottom:0;border-left:1px solid var(--line2)}
-.plot .area .corner{position:absolute;right:8px;top:6px;font-size:12px;color:var(--dim)}
 .plot .xt{position:relative;height:16px}.plot .xt span{position:absolute;top:0;transform:translateX(-50%);font-size:11px;color:var(--dim)}
 .plot .xl{font-size:12px;font-weight:600;color:var(--fg2);text-align:center}
 .bub{position:absolute;padding:0;border-radius:9999px;border:2px solid;outline:2px solid transparent;outline-offset:2px;cursor:pointer;transition:left .9s linear,bottom .9s linear,width .9s linear,height .9s linear;transform:translate(-50%,50%)}
@@ -228,33 +227,26 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 
 <main id="monitor">
   <div class="head">
-    <div class="col" style="gap:4px"><span class="eyebrow">Live agent monitor</span><h1>What every agent is doing right now</h1></div>
+    <h1>Live agent monitor</h1>
     <dl id="stats"></dl>
   </div>
   <div class="row">
     <section class="card" id="map" aria-labelledby="map-h">
-      <div class="col">
-        <div class="between" style="align-items:center"><h2 id="map-h">Activity map</h2>
+      <div class="between" style="align-items:center"><h2 id="map-h">Activity map</h2>
           <button class="btn sm" id="hide-map" type="button" aria-expanded="true"><svg class="chev back" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Hide map</button></div>
-        <span class="sub">One bubble per session, positioned by its last 60 seconds. New tokens are input, output and cache-write tokens; cache reads are left out. Select a bubble to trace it.</span>
-      </div>
       <div class="plot">
         <span class="yl">New tokens per minute (thousands)</span>
         <div class="yt" id="yt" aria-hidden="true"></div>
-        <div class="area"><span class="corner">Busy and token-heavy</span><div id="grid" aria-hidden="true"></div><div id="bubbles"></div></div>
+        <div class="area"><div id="grid" aria-hidden="true"></div><div id="bubbles"></div></div>
         <span></span><span></span><div class="xt" id="xt" aria-hidden="true"></div>
         <span></span><span></span><span class="xl">Tool calls per minute</span>
       </div>
       <div class="legend foot" id="states"></div>
-      <span class="sub">Waiting and idle sessions rest on the bottom axis. Claude Code reports the tokens of a turn when the turn ends, so its bubble rises then.</span>
     </section>
     <section class="card" id="time" aria-labelledby="time-h">
       <div class="between">
-        <div class="col">
-          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px"><h2 id="time-h">Fleet timeline</h2>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px"><h2 id="time-h">Fleet timeline</h2>
             <button class="btn sm" id="show-map" type="button" aria-expanded="false" hidden><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Show activity map</button></div>
-          <span class="sub" id="tl-sub"></span>
-        </div>
         <div class="legend">
           <span style="gap:4px">Fewer<span aria-hidden="true" style="display:inline-flex;gap:1px"><i class="sw c1" style="border-radius:0"></i><i class="sw c2" style="border-radius:0"></i><i class="sw c3" style="border-radius:0"></i><i class="sw c4" style="border-radius:0"></i><i class="sw c5" style="border-radius:0"></i></span>more events</span>
           <span><i class="sw cf" style="border-radius:0" aria-hidden="true"></i>Tool call failed</span>
@@ -267,7 +259,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
         <div class="empty" id="no-lanes" hidden></div>
         <div class="empty" id="tl-note" hidden></div>
         <div class="g3"><span></span><div class="axis" id="tl-axis" style="border-top:1px solid var(--line);padding-top:4px"></div><span></span></div>
-        <div class="g3" style="margin-top:12px;align-items:start"><span class="lbl" style="padding-left:16px">Calls by kind</span><span class="sub">Whole fleet, same time axis. Tool calls open into their types.</span><span class="sub">Last minute · in the window</span></div>
+        <div class="g3" style="margin-top:12px;align-items:start"><span class="lbl" style="padding-left:16px">Calls by kind</span><span></span><span class="sub">Last minute · in the window</span></div>
         <div id="fams"></div>
       </div></div>
     </section>
@@ -275,7 +267,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
   <section class="card hot" id="focus" aria-labelledby="focus-h">
     <div id="f-sum"></div>
     <div id="f-mid">
-      <div class="between" style="align-items:center"><span class="lbl">Span by span. Tool call opens into its types.</span><label class="ctl sm">Show the last<select id="tw" autocomplete="off"></select></label></div>
+      <div class="between" style="justify-content:flex-end"><label class="ctl sm">Show the last<select id="tw" autocomplete="off"></select></label></div>
       <div id="f-lanes"></div>
       <div class="sl"><span></span><div class="axis" id="f-axis"></div></div>
       <div class="legend"><span><i class="sw m-llm" aria-hidden="true"></i>LLM call</span><span><i class="sw m-tool" aria-hidden="true"></i>Tool call</span><span><i class="sw m-run" aria-hidden="true"></i>Running now</span><span><i class="sw m-fail" aria-hidden="true"></i>Failed</span></div>
@@ -295,8 +287,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
   </div>
   <section class="card" id="river" aria-labelledby="river-h">
     <div class="between">
-      <div class="col"><h2 id="river-h"></h2>
-        <span class="sub">Every call on one time axis, growing on the right as events arrive. A turn runs from one user prompt to the next. Tool call opens into its types; select a turn in the top band to zoom into it.</span></div>
+      <h2 id="river-h"></h2>
       <div class="legend"><span><i class="sw m-llm" aria-hidden="true"></i>LLM call</span><span><i class="sw m-tool" aria-hidden="true"></i>Tool call</span><span><i class="sw m-fail" aria-hidden="true"></i>Failed</span><span><i class="sw m-run" aria-hidden="true"></i>Running now, selected turn, compaction</span></div>
     </div>
     <div class="scroll"><div class="river">

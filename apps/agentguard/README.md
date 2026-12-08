@@ -525,6 +525,8 @@ Only the dashboards change ([#84](https://github.com/timeplus-io/apps/issues/84)
 
 **0.20.9: the page opens quiet** ([#157](https://github.com/timeplus-io/apps/issues/157)). Nothing is selected for you: the activity map is hidden, the live trace shows after you select a session, the turn waterfall after you select a turn, and the span detail after you select a span. Selecting what is selected closes its panel again. Only this page changes; no stream or view does.
 
+**0.20.10: less text on the page.** The sentences that explained each panel are removed: the lines under the Activity map, Fleet timeline and Whole session titles, the notes under the map and beside Calls by kind, the hint above the live trace lanes, the instructions under a turn's title (the user's prompt stays), the line under the span detail that named the streams (a reason why an LLM call has no response stays), and the line under the Tabby button. The page title is now "Live agent monitor" alone. Legends, axis labels, tooltips and the texts that say what is sent to a model are unchanged.
+
 A live page for monitoring and tracing: one entry point shows what every agent is doing now, and from there you open one session, one turn and one call. Open it in the console: **Apps → AgentGuard → Custom UI → Agent Monitor**. It follows the console's light or dark theme and needs no settings. Threat analysis is not part of it.
 
 **Live agent monitor** (the entry point):
