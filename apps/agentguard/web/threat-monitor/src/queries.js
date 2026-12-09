@@ -25,7 +25,7 @@ const ms = col => `to_unix_timestamp64_milli(${col}) AS ts`;
 export const EVENT_ID = "lower(hex(city_hash64(agent_type, session_id, event_type, to_string(event_time), raw_hook_name, tool_name, raw_event_data)))";
 const CALL_ID = "multi_if(json_value(raw_event_data, '$.tool_use_id') != '', json_value(raw_event_data, '$.tool_use_id'), json_value(raw_event_data, '$.call_id') != '', json_value(raw_event_data, '$.call_id'), json_value(raw_event_data, '$.tool_call_id') != '', json_value(raw_event_data, '$.tool_call_id'), json_value(raw_event_data, '$.toolCallId'))";
 const HOUR = 3600000;
-const BRIEF = `to_unix_timestamp64_milli(event_time) AS ts, ${EVENT_ID} AS event_id, event_type, tool_name, raw_hook_name, substring(user_message, 1, 800) AS user_message, substring(assistant_message, 1, 800) AS assistant_message, substring(tool_input, 1, 1500) AS tool_input, substring(tool_result, 1, 1500) AS tool_result, ${CALL_ID} AS tool_call_id`;
+const BRIEF = `to_unix_timestamp64_milli(event_time) AS ts, ${EVENT_ID} AS event_id, event_type, tool_name, raw_hook_name, substring_utf8(user_message, 1, 800) AS user_message, substring_utf8(assistant_message, 1, 800) AS assistant_message, substring_utf8(tool_input, 1, 1500) AS tool_input, substring_utf8(tool_result, 1, 1500) AS tool_result, ${CALL_ID} AS tool_call_id`;
 const within = (session, a, b) => `session_id = ${q(session)} AND event_time >= to_datetime64(${Math.floor(a / 1000)}, 3) AND event_time <= to_datetime64(${Math.ceil(b / 1000) + 1}, 3)`;
 const idList = ids => ids.filter(x => /^[0-9a-f]{1,32}$/.test(x)).map(q).join(', ') || "''";
 
@@ -41,7 +41,9 @@ export const sinkByTimeSQL = (db, session, tool, ts) => `SELECT ${BRIEF} FROM ta
 /** For such a finding of rp-001: the tool result closest to the time its source was read. */
 export const sourceByTimeSQL = (db, session, ts) => `SELECT ${BRIEF} FROM table(${ident(db)}.agentguard_cim_event) WHERE ${within(session, ts - 3000, ts + 3000)} AND event_type = 'tool_complete' ORDER BY abs(to_unix_timestamp64_milli(event_time) - ${Math.round(ts)}) LIMIT 1`;
 /** One CIM row in full. */
-export const rawEventSQL = (db, session, id, ts) => `SELECT * EXCEPT (_tp_time, _tp_sn, tool_input, tool_result, raw_event_data), substring(tool_input, 1, 60000) AS tool_input, substring(tool_result, 1, 60000) AS tool_result, substring(raw_event_data, 1, 60000) AS raw_event_data FROM table(${ident(db)}.agentguard_cim_event) WHERE ${within(session, ts - 1000, ts + 1000)} AND ${EVENT_ID} = ${q(id)} LIMIT 1`;
+// The row is found in the inner query, by the id of its whole raw_event_data, and cut outside: a cut column
+// of the same name beside the WHERE would be what the id is computed from, and a long row was never found (#161).
+export const rawEventSQL = (db, session, id, ts) => `SELECT * EXCEPT (_tp_time, _tp_sn, tool_input, tool_result, raw_event_data), substring_utf8(tool_input, 1, 60000) AS tool_input, substring_utf8(tool_result, 1, 60000) AS tool_result, substring_utf8(raw_event_data, 1, 60000) AS raw_event_data FROM (SELECT * FROM table(${ident(db)}.agentguard_cim_event) WHERE ${within(session, ts - 1000, ts + 1000)} AND ${EVENT_ID} = ${q(id)} LIMIT 1)`;
 
 /** Events per rule and severity, for the left navigation. */
 export const countsSQL = (db, f) => `SELECT rule_id, severity, count() AS n, count_distinct(session_id) AS sessions FROM table(${ident(db)}.agentguard_security_events) WHERE ${current} AND ${where('detected_at', f)} GROUP BY rule_id, severity`;
@@ -82,17 +84,17 @@ export function baselineSQL(db, rule, f) {
 /** The second list of a rule's Activity tab. */
 export function detailSQL(db, rule, f) {
   const d = ident(db), t = where('event_time', f);
-  if (rule === 'rp-001') return `SELECT ${ms('event_time')}, source_kind, tool_name, substring(source_ref, 1, 300) AS source_ref, marker != '' AS marked, agent_id, session_id FROM table(${d}.agentguard_outside_content) WHERE ${t} ORDER BY event_time DESC LIMIT 100`;
+  if (rule === 'rp-001') return `SELECT ${ms('event_time')}, source_kind, tool_name, substring_utf8(source_ref, 1, 300) AS source_ref, marker != '' AS marked, agent_id, session_id FROM table(${d}.agentguard_outside_content) WHERE ${t} ORDER BY event_time DESC LIMIT 100`;
   if (rule === 'rp-002') return `SELECT ${ms('max(last_seen)')}, any(secret_type) AS secret_type, fingerprint, any(masked) AS masked, array_string_concat(group_uniq_array(flow), ', ') AS flows, array_string_concat(array_slice(group_uniq_array(where_found), 1, 3), ', ') AS where_found, count_distinct(session_id) AS sessions FROM table(${d}.agentguard_secret_flows) WHERE last_seen > add_hours(now(), -${hours(f.hours)})` + (f.agent ? ` AND agent_id = ${q(f.agent)}` : '') + ' GROUP BY fingerprint ORDER BY ts DESC LIMIT 100';
   if (rule === 'rp-003') return `SELECT program, count() AS n FROM (SELECT array_join(cmd_programs) AS program FROM table(${d}.agentguard_tool_event) WHERE event_type = 'tool_invoke' AND command_kind = 'shell' AND ${t}) GROUP BY program ORDER BY n DESC LIMIT 12`;
-  return `SELECT ${ms('event_time')}, ecosystem, substring(package, 1, 120) AS package, version, method, source_kind, substring(source, 1, 120) AS source, lookalike, agent_id, session_id FROM table(${d}.agentguard_installs) WHERE ${t} ORDER BY event_time DESC LIMIT 200`;
+  return `SELECT ${ms('event_time')}, ecosystem, substring_utf8(package, 1, 120) AS package, version, method, source_kind, substring_utf8(source, 1, 120) AS source, lookalike, agent_id, session_id FROM table(${d}.agentguard_installs) WHERE ${t} ORDER BY event_time DESC LIMIT 200`;
 }
 
 /**
  * What an opened row of the Observed list of rp-001 adds (timeplus-io/apps#142): the first lines of what was
  * read, and the instruction marker it matched. `r` is a row of `detailSQL`: its session, instant and tool.
  */
-export const outsideMoreSQL = (db, r) => `SELECT substring(content, 1, 1200) AS excerpt, marker FROM table(${ident(db)}.agentguard_outside_content) WHERE ${within(r.session_id, Number(r.ts) - 1000, Number(r.ts) + 1000)} AND to_unix_timestamp64_milli(event_time) = ${Math.round(Number(r.ts))} AND tool_name = ${q(r.tool_name)} LIMIT 1`;
+export const outsideMoreSQL = (db, r) => `SELECT substring_utf8(content, 1, 1200) AS excerpt, marker FROM table(${ident(db)}.agentguard_outside_content) WHERE ${within(r.session_id, Number(r.ts) - 1000, Number(r.ts) + 1000)} AND to_unix_timestamp64_milli(event_time) = ${Math.round(Number(r.ts))} AND tool_name = ${q(r.tool_name)} LIMIT 1`;
 
 /** The settings of one rule, as stored. */
 export const configSQL = (db, rule) => `SELECT key, value, value_num, value_text, enabled, note, revision, updated_by, ${ms('updated_at')} FROM table(${ident(db)}.agentguard_rule_config) WHERE rule_id = ${q(rule)} AND scope = '*' ORDER BY key, value`;

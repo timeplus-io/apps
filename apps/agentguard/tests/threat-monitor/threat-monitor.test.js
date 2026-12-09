@@ -206,7 +206,10 @@ test('an event id is one expression, the same in every view and in the page (#12
   assert.equal(uses, 3);
   const ts = 1796264671000;
   assert.match(evidenceSQL('ag', "s'1", ['abc123', 'ABC', "x'); DROP", '0f'], ts), /session_id = 's\\'1' AND event_time >= to_datetime64\(1796178271, 3\)[\s\S]*IN \('abc123', '0f'\) ORDER BY event_time LIMIT 20$/);
-  for (const q2 of [resultSQL('ag', 's', "c'1", ts), sinkByTimeSQL('ag', 's', "T'x", ts), sourceByTimeSQL('ag', 's', ts), rawEventSQL('ag', 's', 'abc', ts)]) assert.match(q2, /table\(ag\.agentguard_cim_event\) WHERE session_id = 's' AND event_time >= [\s\S]*LIMIT 1$/);
+  for (const q2 of [resultSQL('ag', 's', "c'1", ts), sinkByTimeSQL('ag', 's', "T'x", ts), sourceByTimeSQL('ag', 's', ts)]) assert.match(q2, /table\(ag\.agentguard_cim_event\) WHERE session_id = 's' AND event_time >= [\s\S]*LIMIT 1$/);
+  // #161: the row is found by the id of its whole raw_event_data, then cut; a cut column of the same name in the WHERE gave another id
+  assert.match(rawEventSQL('ag', 's', 'abc', ts), /^SELECT \* EXCEPT \([^)]+\), substring_utf8\(tool_input, 1, 60000\) AS tool_input, [\s\S]* FROM \(SELECT \* FROM table\(ag\.agentguard_cim_event\) WHERE session_id = 's' AND event_time >= [\s\S]* = 'abc' LIMIT 1\)$/);
+  for (const q2 of [evidenceSQL('ag', 's', ['abc123'], ts), resultSQL('ag', 's', 'c', ts), rawEventSQL('ag', 's', 'abc', ts), ...['rp-001', 'rp-002'].map(r => eventsSQL('ag', r, { hours: 24 }))]) assert.doesNotMatch(q2, /\bsubstring\(/);
 });
 
 test('the page: no script from elsewhere, no response it cannot carry out, no rule ids in its words', () => {
