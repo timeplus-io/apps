@@ -3,10 +3,10 @@
     "package_format_version": 1,
     "id": "io.timeplus.agentguard",
     "name": "AgentGuard",
-    "version": "0.20.12",
+    "version": "0.21.0",
     "author": "Timeplus",
     "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJiZyIgeDE9IjAiIHkxPSIwIiB4Mj0iNDgiIHkyPSI0OCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiNENTNGOEMiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiM5RjJCQzAiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHJ4PSIxMSIgZmlsbD0idXJsKCNiZykiLz48cGF0aCBkPSJNMjQgMTEgTDM1IDE1LjUgVjI0IEMzNSAzMC41IDMwIDM2IDI0IDM4IEMxOCAzNiAxMyAzMC41IDEzIDI0IFYxNS41IFoiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PHBhdGggZD0iTTIxIDIwIEwxNy41IDI0LjUgTDIxIDI5IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PHBhdGggZD0iTTI3IDIwIEwzMC41IDI0LjUgTDI3IDI5IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PC9zdmc+",
-    "description": "AgentGuard core telemetry pipeline for AI coding agents (Claude Code, Codex, OpenClaw, Hermes, OpenInference/OTLP), with three live pages: Threat Monitoring (one screen per detection rule, with its findings and its settings), Agent Monitor (what every agent is doing now, with a trace of each session) and Agent Rooms 3D. Ingests OTLP traces/logs/metrics and agent hook events, normalizes them into a Common Information Model (agentguard_cim_event), computes per-call token/cost/latency metrics, and ships four Core Protection detection rules (prompt injection, DLP, privilege escalation, supply chain) that run from install. Eight dashboards cover the overview, sessions and activity, token usage, tool calls, a per-session trace, threats, usage by agent, and latency and errors. Agent Rooms 3D is an optional custom UI, shown on Timeplus app server 3.5.2 or later; older versions install the app without it. Pause a rule with:\n  SYSTEM PAUSE MATERIALIZED VIEW <db>.mv_rule_rp001_v5;\nRule settings are rows of agentguard_rule_config and apply to the running rules within seconds.\n",
+    "description": "AgentGuard core telemetry pipeline for AI coding agents (Claude Code, Codex, OpenClaw, Hermes, OpenInference/OTLP), with three live pages: Threat Monitoring (one screen per detection rule, with its findings and its settings), Agent Monitor (what every agent is doing now, with a trace of each session) and Agent Rooms 3D. Ingests OTLP traces/logs/metrics and agent hook events, normalizes them into a Common Information Model (agentguard_cim_event), computes per-call token/cost/latency metrics, and ships four Core Protection detection rules (prompt injection, DLP, privilege escalation, supply chain) that run from install. Eight dashboards cover the overview, sessions and activity, token usage, tool calls, a per-session trace, threats, usage by agent, and latency and errors. Agent Rooms 3D is an optional custom UI, shown on Timeplus app server 3.5.2 or later; older versions install the app without it. Pause a rule with:\n  SYSTEM PAUSE MATERIALIZED VIEW <db>.mv_rule_rp001_v6;\nRule settings are rows of agentguard_rule_config, edited on the Settings tab of each threat by the steps of the rule, and apply to the running rules within seconds.\n",
     "db_name": "ag",
     "categories": [
       "security",
@@ -370,11 +370,6 @@
         "name": "agentguard_rule_config_current"
       },
       {
-        "file": "ddl/085_task_rule_config_current.sql",
-        "type": "task",
-        "name": "task_rule_config_current"
-      },
-      {
         "file": "ddl/086_ag_match_any.sql",
         "type": "udf",
         "name": "ag_match_any"
@@ -405,11 +400,6 @@
         "name": "ag_without_matches"
       },
       {
-        "file": "ddl/093_seed_rule_config_rp003.sql",
-        "type": "system",
-        "name": "seed_rule_config_rp003"
-      },
-      {
         "file": "ddl/095_drop_mv_rule_rp003_v2.sql",
         "type": "system",
         "name": "drop_mv_rule_rp003_v2"
@@ -418,11 +408,6 @@
         "file": "ddl/096_ag_dlp_scan.sql",
         "type": "udf",
         "name": "ag_dlp_scan"
-      },
-      {
-        "file": "ddl/097_seed_rule_config_rp002.sql",
-        "type": "system",
-        "name": "seed_rule_config_rp002"
       },
       {
         "file": "ddl/100_agentguard_secret_flows.sql",
@@ -455,11 +440,6 @@
         "name": "agentguard_session_prompt"
       },
       {
-        "file": "ddl/111_seed_rule_config_rp001.sql",
-        "type": "system",
-        "name": "seed_rule_config_rp001"
-      },
-      {
         "file": "ddl/113_drop_mv_rule_rp001_v2.sql",
         "type": "system",
         "name": "drop_mv_rule_rp001_v2"
@@ -478,11 +458,6 @@
         "file": "ddl/116_agentguard_pkg_malicious.sql",
         "type": "mutable_stream",
         "name": "agentguard_pkg_malicious"
-      },
-      {
-        "file": "ddl/118_seed_rule_config_rp004.sql",
-        "type": "system",
-        "name": "seed_rule_config_rp004"
       },
       {
         "file": "ddl/120_drop_mv_rule_rp004.sql",
@@ -585,11 +560,6 @@
         "name": "alter_security_events_evidence"
       },
       {
-        "file": "ddl/145_mv_tool_event_v2.sql",
-        "type": "materialized_view",
-        "name": "mv_tool_event_v2"
-      },
-      {
         "file": "ddl/146_drop_mv_tool_event.sql",
         "type": "system",
         "name": "drop_mv_tool_event"
@@ -645,19 +615,9 @@
         "name": "drop_mv_secret_flows"
       },
       {
-        "file": "ddl/159_mv_rule_rp001_v5.sql",
-        "type": "materialized_view",
-        "name": "mv_rule_rp001_v5"
-      },
-      {
         "file": "ddl/160_drop_mv_rule_rp001_v4.sql",
         "type": "system",
         "name": "drop_mv_rule_rp001_v4"
-      },
-      {
-        "file": "ddl/161_mv_rule_rp002_v5.sql",
-        "type": "materialized_view",
-        "name": "mv_rule_rp002_v5"
       },
       {
         "file": "ddl/162_drop_mv_rule_rp002_v4.sql",
@@ -665,29 +625,14 @@
         "name": "drop_mv_rule_rp002_v4"
       },
       {
-        "file": "ddl/163_mv_rule_rp002_msg_v5.sql",
-        "type": "materialized_view",
-        "name": "mv_rule_rp002_msg_v5"
-      },
-      {
         "file": "ddl/164_drop_mv_rule_rp002_msg_v4.sql",
         "type": "system",
         "name": "drop_mv_rule_rp002_msg_v4"
       },
       {
-        "file": "ddl/165_mv_rule_rp003_v5.sql",
-        "type": "materialized_view",
-        "name": "mv_rule_rp003_v5"
-      },
-      {
         "file": "ddl/166_drop_mv_rule_rp003_v4.sql",
         "type": "system",
         "name": "drop_mv_rule_rp003_v4"
-      },
-      {
-        "file": "ddl/167_mv_rule_rp004_v4.sql",
-        "type": "materialized_view",
-        "name": "mv_rule_rp004_v4"
       },
       {
         "file": "ddl/168_drop_mv_rule_rp004_v3.sql",
@@ -720,24 +665,199 @@
         "name": "mv_session_page"
       },
       {
-        "file": "ddl/176_mv_outside_content_v3.sql",
-        "type": "materialized_view",
-        "name": "mv_outside_content_v3"
-      },
-      {
         "file": "ddl/177_drop_mv_outside_content_v2.sql",
         "type": "system",
         "name": "drop_mv_outside_content_v2"
       },
       {
-        "file": "ddl/178_mv_installs_v4.sql",
-        "type": "materialized_view",
-        "name": "mv_installs_v4"
-      },
-      {
         "file": "ddl/179_drop_mv_installs_v3.sql",
         "type": "system",
         "name": "drop_mv_installs_v3"
+      },
+      {
+        "file": "ddl/180_alter_rule_config_form.sql",
+        "type": "system",
+        "name": "alter_rule_config_form"
+      },
+      {
+        "file": "ddl/181_agentguard_rule_defaults.sql",
+        "type": "mutable_stream",
+        "name": "agentguard_rule_defaults"
+      },
+      {
+        "file": "ddl/182_clear_rule_defaults.sql",
+        "type": "system",
+        "name": "clear_rule_defaults"
+      },
+      {
+        "file": "ddl/183_rule_defaults_shared.sql",
+        "type": "system",
+        "name": "rule_defaults_shared"
+      },
+      {
+        "file": "ddl/184_rule_defaults_rp001.sql",
+        "type": "system",
+        "name": "rule_defaults_rp001"
+      },
+      {
+        "file": "ddl/185_rule_defaults_rp002.sql",
+        "type": "system",
+        "name": "rule_defaults_rp002"
+      },
+      {
+        "file": "ddl/186_rule_defaults_rp003.sql",
+        "type": "system",
+        "name": "rule_defaults_rp003"
+      },
+      {
+        "file": "ddl/187_rule_defaults_rp004.sql",
+        "type": "system",
+        "name": "rule_defaults_rp004"
+      },
+      {
+        "file": "ddl/188_seed_rule_config.sql",
+        "type": "system",
+        "name": "seed_rule_config"
+      },
+      {
+        "file": "ddl/189_fix_rule_config_tamper_flag.sql",
+        "type": "system",
+        "name": "fix_rule_config_tamper_flag"
+      },
+      {
+        "file": "ddl/190_fix_rule_config_download_run.sql",
+        "type": "system",
+        "name": "fix_rule_config_download_run"
+      },
+      {
+        "file": "ddl/191_move_egress_command.sql",
+        "type": "system",
+        "name": "move_egress_command"
+      },
+      {
+        "file": "ddl/192_drop_task_rule_config_current.sql",
+        "type": "system",
+        "name": "drop_task_rule_config_current"
+      },
+      {
+        "file": "ddl/193_task_rule_config_current_v2.sql",
+        "type": "task",
+        "name": "task_rule_config_current_v2"
+      },
+      {
+        "file": "ddl/194_rule_config_current_now.sql",
+        "type": "system",
+        "name": "rule_config_current_now"
+      },
+      {
+        "file": "ddl/195_ag_tool_extract_v2.sql",
+        "type": "udf",
+        "name": "ag_tool_extract_v2"
+      },
+      {
+        "file": "ddl/196_mv_tool_event_v3.sql",
+        "type": "materialized_view",
+        "name": "mv_tool_event_v3"
+      },
+      {
+        "file": "ddl/197_drop_mv_tool_event_v2.sql",
+        "type": "system",
+        "name": "drop_mv_tool_event_v2"
+      },
+      {
+        "file": "ddl/198_ag_download_run.sql",
+        "type": "udf",
+        "name": "ag_download_run"
+      },
+      {
+        "file": "ddl/199_ag_installs_v2.sql",
+        "type": "udf",
+        "name": "ag_installs_v2"
+      },
+      {
+        "file": "ddl/200_ag_dlp_scan_v2.sql",
+        "type": "udf",
+        "name": "ag_dlp_scan_v2"
+      },
+      {
+        "file": "ddl/201_ag_sends.sql",
+        "type": "udf",
+        "name": "ag_sends"
+      },
+      {
+        "file": "ddl/202_retire_egress_command.sql",
+        "type": "system",
+        "name": "retire_egress_command"
+      },
+      {
+        "file": "ddl/203_mv_outside_content_v4.sql",
+        "type": "materialized_view",
+        "name": "mv_outside_content_v4"
+      },
+      {
+        "file": "ddl/204_drop_mv_outside_content_v3.sql",
+        "type": "system",
+        "name": "drop_mv_outside_content_v3"
+      },
+      {
+        "file": "ddl/205_mv_rule_rp001_v6.sql",
+        "type": "materialized_view",
+        "name": "mv_rule_rp001_v6"
+      },
+      {
+        "file": "ddl/206_drop_mv_rule_rp001_v5.sql",
+        "type": "system",
+        "name": "drop_mv_rule_rp001_v5"
+      },
+      {
+        "file": "ddl/207_mv_rule_rp002_v6.sql",
+        "type": "materialized_view",
+        "name": "mv_rule_rp002_v6"
+      },
+      {
+        "file": "ddl/208_drop_mv_rule_rp002_v5.sql",
+        "type": "system",
+        "name": "drop_mv_rule_rp002_v5"
+      },
+      {
+        "file": "ddl/209_mv_rule_rp002_msg_v6.sql",
+        "type": "materialized_view",
+        "name": "mv_rule_rp002_msg_v6"
+      },
+      {
+        "file": "ddl/210_drop_mv_rule_rp002_msg_v5.sql",
+        "type": "system",
+        "name": "drop_mv_rule_rp002_msg_v5"
+      },
+      {
+        "file": "ddl/211_mv_rule_rp003_v6.sql",
+        "type": "materialized_view",
+        "name": "mv_rule_rp003_v6"
+      },
+      {
+        "file": "ddl/212_drop_mv_rule_rp003_v5.sql",
+        "type": "system",
+        "name": "drop_mv_rule_rp003_v5"
+      },
+      {
+        "file": "ddl/213_mv_installs_v5.sql",
+        "type": "materialized_view",
+        "name": "mv_installs_v5"
+      },
+      {
+        "file": "ddl/214_drop_mv_installs_v4.sql",
+        "type": "system",
+        "name": "drop_mv_installs_v4"
+      },
+      {
+        "file": "ddl/215_mv_rule_rp004_v5.sql",
+        "type": "materialized_view",
+        "name": "mv_rule_rp004_v5"
+      },
+      {
+        "file": "ddl/216_drop_mv_rule_rp004_v4.sql",
+        "type": "system",
+        "name": "drop_mv_rule_rp004_v4"
       },
       {
         "file": "ddl/173_record_view_installed.sql",
@@ -810,7 +930,7 @@
         "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJiZyIgeDE9IjAiIHkxPSIwIiB4Mj0iNDgiIHkyPSI0OCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiNENTNGOEMiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiM5RjJCQzAiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHJ4PSIxMSIgZmlsbD0idXJsKCNiZykiLz48cGF0aCBkPSJNMjQgMTEgTDM1IDE1LjUgVjI0IEMzNSAzMC41IDMwIDM2IDI0IDM4IEMxOCAzNiAxMyAzMC41IDEzIDI0IFYxNS41IFoiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PHBhdGggZD0iTTI0IDE5djciIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PGNpcmNsZSBjeD0iMjQiIGN5PSIzMCIgcj0iMS40IiBmaWxsPSJ3aGl0ZSIvPjwvc3ZnPg=="
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.34/agentguard.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.35/agentguard.tpapp"
   },
   {
     "package_format_version": 1,
@@ -1057,7 +1177,7 @@
         "description": "Cumulative PnL, Sharpe and hit rate \u2014 pick the alpha via the dropdown"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.34/alpha-101.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.35/alpha-101.tpapp"
   },
   {
     "package_format_version": 1,
@@ -1223,7 +1343,7 @@
         "description": "Realtime AWS spend by service, region, and creator"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.34/aws-cost.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.35/aws-cost.tpapp"
   },
   {
     "package_format_version": 1,
@@ -1321,7 +1441,7 @@
         "description": "Real-time post volume, engagement, language breakdown, and live feed"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.34/bluesky.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.35/bluesky.tpapp"
   },
   {
     "package_format_version": 1,
@@ -1381,7 +1501,7 @@
         "description": "Real-time complex event processing visualization"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.34/cep.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.35/cep.tpapp"
   },
   {
     "package_format_version": 1,
@@ -1599,7 +1719,7 @@
         "description": "Real-time spike ratio monitoring, baseline tables, and live traffic"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.34/cisco-asa-ddos.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.35/cisco-asa-ddos.tpapp"
   },
   {
     "package_format_version": 1,
@@ -1786,7 +1906,7 @@
         "name": "spending_alert"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.34/game-feature-pipeline.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.35/game-feature-pipeline.tpapp"
   },
   {
     "package_format_version": 1,
@@ -1868,7 +1988,7 @@
         "description": "Type an IP, see the city."
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.34/geo-ip-lookup.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.35/geo-ip-lookup.tpapp"
   },
   {
     "package_format_version": 1,
@@ -1919,7 +2039,7 @@
         "description": "Real-time view of GitHub public events"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.34/github.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.35/github.tpapp"
   },
   {
     "package_format_version": 1,
@@ -2060,7 +2180,7 @@
         "description": "Ask questions over live HN stories with vector search + LLM, plus embedding-pipeline health"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.34/hacker-news.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.35/hacker-news.tpapp"
   },
   {
     "package_format_version": 1,
@@ -2231,7 +2351,7 @@
         "description": "Real-time trading metrics \u2014 participation rate and P&L"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.34/invest-insights.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.35/invest-insights.tpapp"
   },
   {
     "package_format_version": 1,
@@ -2380,7 +2500,7 @@
         "description": "Real-time OHLC, returns, and RSI for Coinbase crypto pairs"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.34/market-data.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.35/market-data.tpapp"
   },
   {
     "package_format_version": 1,
@@ -2493,7 +2613,7 @@
         "description": "Findings (class 2001) \u2014 severity trends, malware, top finding titles"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.34/ocsf.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.35/ocsf.tpapp"
   },
   {
     "package_format_version": 1,
@@ -2571,6 +2691,6 @@
         "description": "Live map, speed analytics, and fleet KPIs"
       }
     ],
-    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.34/taxi-fleet.tpapp"
+    "download_url": "https://github.com/timeplus-io/apps/releases/download/registry-v1.6.35/taxi-fleet.tpapp"
   }
 ]
