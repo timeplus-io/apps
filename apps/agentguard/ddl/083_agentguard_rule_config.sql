@@ -8,6 +8,8 @@
 -- `value_num` (a toggle is 1 or 0) or the text in `value_text`. `enabled` = false takes an item
 -- out and keeps its history. Only rows with `scope` = '*' are applied; other scopes are kept for
 -- per-deployment and per-agent settings.
+-- `form` is how a value of a list is written (#162): 'name', 'path' or 'pattern'; '' is the form
+-- the list has always had. rule_id 'shared' holds the lists several rules use.
 CREATE MUTABLE STREAM IF NOT EXISTS {{ .DB }}.agentguard_rule_config
 (
   rule_id     string,
@@ -15,6 +17,7 @@ CREATE MUTABLE STREAM IF NOT EXISTS {{ .DB }}.agentguard_rule_config
   value       string,
   value_num   float64 DEFAULT 0,
   value_text  string DEFAULT '',
+  form        string DEFAULT '',
   scope       string DEFAULT '*',
   enabled     bool DEFAULT true,
   note        string DEFAULT '',

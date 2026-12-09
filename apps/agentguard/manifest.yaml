@@ -1,7 +1,7 @@
 package_format_version: 1
 id: io.timeplus.agentguard
 name: AgentGuard
-version: 0.20.12
+version: 0.21.0
 author: Timeplus
 icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJiZyIgeDE9IjAiIHkxPSIwIiB4Mj0iNDgiIHkyPSI0OCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiNENTNGOEMiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiM5RjJCQzAiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHJ4PSIxMSIgZmlsbD0idXJsKCNiZykiLz48cGF0aCBkPSJNMjQgMTEgTDM1IDE1LjUgVjI0IEMzNSAzMC41IDMwIDM2IDI0IDM4IEMxOCAzNiAxMyAzMC41IDEzIDI0IFYxNS41IFoiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PHBhdGggZD0iTTIxIDIwIEwxNy41IDI0LjUgTDIxIDI5IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PHBhdGggZD0iTTI3IDIwIEwzMC41IDI0LjUgTDI3IDI5IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PC9zdmc+"
 description: >
@@ -18,8 +18,9 @@ description: >
   Agent Rooms 3D is an optional custom UI, shown on
   Timeplus app server 3.5.2 or later; older versions install the app without
   it. Pause a rule with:
-    SYSTEM PAUSE MATERIALIZED VIEW <db>.mv_rule_rp001_v5;
-  Rule settings are rows of agentguard_rule_config and apply to the running rules within seconds.
+    SYSTEM PAUSE MATERIALIZED VIEW <db>.mv_rule_rp001_v6;
+  Rule settings are rows of agentguard_rule_config, edited on the Settings tab of each threat by
+  the steps of the rule, and apply to the running rules within seconds.
 db_name: ag
 categories:
   - security
@@ -242,9 +243,6 @@ resources:
   - file: ddl/084_agentguard_rule_config_current.sql
     type: mutable_stream
     name: agentguard_rule_config_current
-  - file: ddl/085_task_rule_config_current.sql
-    type: task
-    name: task_rule_config_current
   - file: ddl/086_ag_match_any.sql
     type: udf
     name: ag_match_any
@@ -263,18 +261,12 @@ resources:
   - file: ddl/091_ag_without_matches.sql
     type: udf
     name: ag_without_matches
-  - file: ddl/093_seed_rule_config_rp003.sql
-    type: system
-    name: seed_rule_config_rp003
   - file: ddl/095_drop_mv_rule_rp003_v2.sql
     type: system
     name: drop_mv_rule_rp003_v2
   - file: ddl/096_ag_dlp_scan.sql
     type: udf
     name: ag_dlp_scan
-  - file: ddl/097_seed_rule_config_rp002.sql
-    type: system
-    name: seed_rule_config_rp002
   - file: ddl/100_agentguard_secret_flows.sql
     type: mutable_stream
     name: agentguard_secret_flows
@@ -293,9 +285,6 @@ resources:
   - file: ddl/109_agentguard_session_prompt.sql
     type: mutable_stream
     name: agentguard_session_prompt
-  - file: ddl/111_seed_rule_config_rp001.sql
-    type: system
-    name: seed_rule_config_rp001
   - file: ddl/113_drop_mv_rule_rp001_v2.sql
     type: system
     name: drop_mv_rule_rp001_v2
@@ -308,9 +297,6 @@ resources:
   - file: ddl/116_agentguard_pkg_malicious.sql
     type: mutable_stream
     name: agentguard_pkg_malicious
-  - file: ddl/118_seed_rule_config_rp004.sql
-    type: system
-    name: seed_rule_config_rp004
   - file: ddl/120_drop_mv_rule_rp004.sql
     type: system
     name: drop_mv_rule_rp004
@@ -371,9 +357,6 @@ resources:
   - file: ddl/144_alter_security_events_evidence.sql
     type: system
     name: alter_security_events_evidence
-  - file: ddl/145_mv_tool_event_v2.sql
-    type: materialized_view
-    name: mv_tool_event_v2
   - file: ddl/146_drop_mv_tool_event.sql
     type: system
     name: drop_mv_tool_event
@@ -407,33 +390,18 @@ resources:
   - file: ddl/158_drop_mv_secret_flows.sql
     type: system
     name: drop_mv_secret_flows
-  - file: ddl/159_mv_rule_rp001_v5.sql
-    type: materialized_view
-    name: mv_rule_rp001_v5
   - file: ddl/160_drop_mv_rule_rp001_v4.sql
     type: system
     name: drop_mv_rule_rp001_v4
-  - file: ddl/161_mv_rule_rp002_v5.sql
-    type: materialized_view
-    name: mv_rule_rp002_v5
   - file: ddl/162_drop_mv_rule_rp002_v4.sql
     type: system
     name: drop_mv_rule_rp002_v4
-  - file: ddl/163_mv_rule_rp002_msg_v5.sql
-    type: materialized_view
-    name: mv_rule_rp002_msg_v5
   - file: ddl/164_drop_mv_rule_rp002_msg_v4.sql
     type: system
     name: drop_mv_rule_rp002_msg_v4
-  - file: ddl/165_mv_rule_rp003_v5.sql
-    type: materialized_view
-    name: mv_rule_rp003_v5
   - file: ddl/166_drop_mv_rule_rp003_v4.sql
     type: system
     name: drop_mv_rule_rp003_v4
-  - file: ddl/167_mv_rule_rp004_v4.sql
-    type: materialized_view
-    name: mv_rule_rp004_v4
   - file: ddl/168_drop_mv_rule_rp004_v3.sql
     type: system
     name: drop_mv_rule_rp004_v3
@@ -453,18 +421,125 @@ resources:
   - file: ddl/175_mv_session_page.sql
     type: materialized_view
     name: mv_session_page
-  - file: ddl/176_mv_outside_content_v3.sql
-    type: materialized_view
-    name: mv_outside_content_v3
   - file: ddl/177_drop_mv_outside_content_v2.sql
     type: system
     name: drop_mv_outside_content_v2
-  - file: ddl/178_mv_installs_v4.sql
-    type: materialized_view
-    name: mv_installs_v4
   - file: ddl/179_drop_mv_installs_v3.sql
     type: system
     name: drop_mv_installs_v3
+  # 180 to 193: settings as lists, shared between the rules (#162)
+  - file: ddl/180_alter_rule_config_form.sql
+    type: system
+    name: alter_rule_config_form
+  - file: ddl/181_agentguard_rule_defaults.sql
+    type: mutable_stream
+    name: agentguard_rule_defaults
+  - file: ddl/182_clear_rule_defaults.sql
+    type: system
+    name: clear_rule_defaults
+  - file: ddl/183_rule_defaults_shared.sql
+    type: system
+    name: rule_defaults_shared
+  - file: ddl/184_rule_defaults_rp001.sql
+    type: system
+    name: rule_defaults_rp001
+  - file: ddl/185_rule_defaults_rp002.sql
+    type: system
+    name: rule_defaults_rp002
+  - file: ddl/186_rule_defaults_rp003.sql
+    type: system
+    name: rule_defaults_rp003
+  - file: ddl/187_rule_defaults_rp004.sql
+    type: system
+    name: rule_defaults_rp004
+  - file: ddl/188_seed_rule_config.sql
+    type: system
+    name: seed_rule_config
+  - file: ddl/189_fix_rule_config_tamper_flag.sql
+    type: system
+    name: fix_rule_config_tamper_flag
+  - file: ddl/190_fix_rule_config_download_run.sql
+    type: system
+    name: fix_rule_config_download_run
+  - file: ddl/191_move_egress_command.sql
+    type: system
+    name: move_egress_command
+  - file: ddl/192_drop_task_rule_config_current.sql
+    type: system
+    name: drop_task_rule_config_current
+  - file: ddl/193_task_rule_config_current_v2.sql
+    type: task
+    name: task_rule_config_current_v2
+  - file: ddl/197_rule_config_current_now.sql
+    type: system
+    name: rule_config_current_now
+  - file: ddl/194_ag_tool_extract_v2.sql
+    type: udf
+    name: ag_tool_extract_v2
+  - file: ddl/195_mv_tool_event_v3.sql
+    type: materialized_view
+    name: mv_tool_event_v3
+  - file: ddl/196_drop_mv_tool_event_v2.sql
+    type: system
+    name: drop_mv_tool_event_v2
+  # 198 to 216: the rules read their lists and severity from the settings (#163 to #167)
+  - file: ddl/198_ag_download_run.sql
+    type: udf
+    name: ag_download_run
+  - file: ddl/203_ag_installs_v2.sql
+    type: udf
+    name: ag_installs_v2
+  - file: ddl/208_ag_dlp_scan_v2.sql
+    type: udf
+    name: ag_dlp_scan_v2
+  - file: ddl/209_ag_sends.sql
+    type: udf
+    name: ag_sends
+  - file: ddl/214_retire_egress_command.sql
+    type: system
+    name: retire_egress_command
+  - file: ddl/215_mv_outside_content_v4.sql
+    type: materialized_view
+    name: mv_outside_content_v4
+  - file: ddl/216_drop_mv_outside_content_v3.sql
+    type: system
+    name: drop_mv_outside_content_v3
+  - file: ddl/201_mv_rule_rp001_v6.sql
+    type: materialized_view
+    name: mv_rule_rp001_v6
+  - file: ddl/202_drop_mv_rule_rp001_v5.sql
+    type: system
+    name: drop_mv_rule_rp001_v5
+  - file: ddl/210_mv_rule_rp002_v6.sql
+    type: materialized_view
+    name: mv_rule_rp002_v6
+  - file: ddl/212_drop_mv_rule_rp002_v5.sql
+    type: system
+    name: drop_mv_rule_rp002_v5
+  - file: ddl/211_mv_rule_rp002_msg_v6.sql
+    type: materialized_view
+    name: mv_rule_rp002_msg_v6
+  - file: ddl/213_drop_mv_rule_rp002_msg_v5.sql
+    type: system
+    name: drop_mv_rule_rp002_msg_v5
+  - file: ddl/199_mv_rule_rp003_v6.sql
+    type: materialized_view
+    name: mv_rule_rp003_v6
+  - file: ddl/200_drop_mv_rule_rp003_v5.sql
+    type: system
+    name: drop_mv_rule_rp003_v5
+  - file: ddl/206_mv_installs_v5.sql
+    type: materialized_view
+    name: mv_installs_v5
+  - file: ddl/207_drop_mv_installs_v4.sql
+    type: system
+    name: drop_mv_installs_v4
+  - file: ddl/204_mv_rule_rp004_v5.sql
+    type: materialized_view
+    name: mv_rule_rp004_v5
+  - file: ddl/205_drop_mv_rule_rp004_v4.sql
+    type: system
+    name: drop_mv_rule_rp004_v4
   # keep this one last: it records the query of every view created above
   - file: ddl/173_record_view_installed.sql
     type: system

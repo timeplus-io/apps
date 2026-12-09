@@ -255,6 +255,88 @@ function agInstalls(lines, pipelines, writePaths, content, popular) {
   return found.map(function (o) { return JSON.stringify(o); });
 }
 
+// ---- ag_installs_v2: the installers are a list (timeplus-io/apps#167) ----
+// `installers` are rows "prefix<TAB>ecosystem/kind": the command up to its install word, the
+// ecosystem, and the kind (package, run_now, image, plugin). A line is read by the installer whose
+// prefix it starts with; options may stand between the words (`npm -g install`, `pip -q install`).
+// An installer AgentGuard ships (`builtin`) keeps its own reader, which knows its options; one a
+// user adds is read the general way: the words after the prefix that are not options are packages,
+// and `name@1.2` or `name==1.2` gives the version. An installer that is switched off reads nothing.
+// A script install is "Download and run" as rp-003 reads it (ag_download_run, the same lists).
+// The installers this file has a reader of its own for: the shipped rows of role_install (a unit
+// test keeps the two equal).
+var AG_INS_BUILTIN = [
+  'npm install', 'npm i', 'npm add', 'npm ci', 'npm global', 'pnpm install', 'pnpm i', 'pnpm add',
+  'yarn install', 'yarn add', 'yarn global', 'bun install', 'bun i', 'bun add', 'npx', 'bunx', 'npm exec',
+  'npm x', 'pnpm dlx', 'yarn dlx', 'bun x', 'pip install', 'pipx install', 'poetry add', 'poetry install',
+  'uv add', 'uv pip install', 'python -m pip install', 'py -m pip install', 'uv tool install', 'uvx', 'uv tool run', 'pipx run',
+  'cargo install', 'gem install', 'brew install', 'brew reinstall', 'go install', 'composer require',
+  'apt install', 'apt-get install', 'dnf install', 'yum install', 'apk add', 'docker pull', 'docker run',
+  'podman pull', 'podman run', 'claude mcp add', 'codex mcp add', 'gemini mcp add', 'cursor-agent mcp add',
+  'claude plugin install', 'claude plugin add', 'codex plugin install', 'codex plugin add',
+  'gemini plugin install', 'gemini plugin add', 'cursor-agent plugin install', 'cursor-agent plugin add',
+  'code --install-extension', 'cursor --install-extension', 'codium --install-extension'
+];
+var AG_INS_METHOD = { 'package': 'install', run_now: 'ephemeral_exec', image: 'install', plugin: 'plugin_add' };
+
+function agInsPrefixAt(line, prefix) {        // the number of words of `line` the prefix covers, or 0
+  var w = line.split(/\s+/), p = prefix.split(/\s+/), j = 0, i = 0;
+  for (; i < w.length && j < p.length; i++) {
+    if (w[i] === p[j]) { j++; continue; }
+    if (j === 0 || w[i][0] !== '-') return 0;  // an option may stand between two words of the prefix
+  }
+  return j === p.length ? i : 0;
+}
+
+function agInsGeneral(line, sudo, prefix, eco, kind, found, popular) {
+  var w = line.split(/\s+/).slice(agInsPrefixAt(line, prefix)), pkgs = [];
+  for (var i = 0; i < w.length; i++) {
+    if (w[i] === '--') break;
+    if (w[i] && w[i][0] !== '-') pkgs.push(w[i]);
+  }
+  if (kind === 'run_now') pkgs = pkgs.slice(0, 1);     // the rest are the arguments of what it runs
+  for (var k = 0; k < pkgs.length && found.length < 40; k++) {
+    var spec = pkgs[k], m = /^(.+?)==(.+)$/.exec(spec) || /^(@?[^@]+)@(.+)$/.exec(spec), src = agInsSource(spec);
+    var name = src ? spec : m ? m[1] : spec, ver = src ? '' : m ? m[2] : '';
+    found.push({ ecosystem: eco, package: name, version: ver, method: AG_INS_METHOD[kind] || 'install', source_kind: src || 'registry', source: src ? spec : '',
+      global: /(^| )(-g|--global)( |$)/.test(line), sudo: sudo, yes: /(^| )(-y|--yes)( |$)/.test(line), lookalike: src ? '' : agInsLookalike(eco, name, popular), segment: (sudo ? 'sudo ' : '') + line.slice(0, 500) });
+  }
+}
+
+function agInstallsV2(lines, pipelines, writePaths, content, popular, installers, fetch, run, anyUrl) {
+  var found = [], i, own = {};
+  for (i = 0; i < AG_INS_BUILTIN.length; i++) own[AG_INS_BUILTIN[i]] = 1;
+  var list = installers.map(function (r) { var p = String(r).split('\t'), ek = (p[1] || '').split('/'); return { prefix: p[0], eco: ek[0] || 'other', kind: ek[1] || 'package' }; })
+    .filter(function (r) { return r.prefix; })
+    .sort(function (a, b) { return b.prefix.split(' ').length - a.prefix.split(' ').length; });   // the longest prefix first
+  for (i = 0; i < lines.length; i++) {
+    var line = String(lines[i]), sudo = /^sudo /.test(line), l = sudo ? line.slice(5) : line;
+    for (var r = 0; r < list.length; r++) {
+      if (!agInsPrefixAt(l, list[r].prefix)) continue;
+      try {
+        if (own[list[r].prefix]) agInsFromLine(line, found, popular);
+        else agInsGeneral(l, sudo, list[r].prefix, list[r].eco, list[r].kind, found, popular);
+      } catch (e) { /* one odd segment does not hide the others */ }
+      break;
+    }
+  }
+  var dr = agDownloadRun(pipelines, lines, fetch, run, anyUrl);
+  if (dr[0] !== '' && found.length < 40) {
+    var u = /\bhttps?:\/\/[^\s'"|)]+/.exec(dr[0]);
+    found.push({ ecosystem: 'script', package: u ? u[0] : 'downloaded script', version: '', method: 'script', source_kind: 'script_url', source: u ? u[0] : '',
+      global: false, sudo: /(^|\| )sudo /.test(dr[0]), yes: false, lookalike: '', segment: dr[0].slice(0, 500) });
+  }
+  var files = JSON.parse('[' + agInstalls([], [], writePaths, content, popular).join(',') + ']');
+  for (i = 0; i < files.length && found.length < 40; i++) found.push(files[i]);
+  return found.map(function (o) { return JSON.stringify(o); });
+}
+
+function ag_installs_v2(lines, pipelines, writePaths, content, popular, installers, fetch, run, anyUrl) {
+  return lines.map(function (x, i) {
+    try { return agInstallsV2(x, pipelines[i], writePaths[i], content[i] || '', popular[i], installers[i], fetch[i], run[i], !!anyUrl[i]); } catch (e) { return []; }
+  });
+}
+
 function ag_installs(lines, pipelines, writePaths, content, popular) {
   return lines.map(function (x, i) {
     try { return agInstalls(x, pipelines[i], writePaths[i], content[i] || '', popular[i]); } catch (e) { return []; }

@@ -1,45 +1,58 @@
-// Writes the seed of each rule's settings from its source in this directory: `make seeds`.
+// Writes the settings each rule ships with from its source in this directory: `make seeds`.
 // `--check` writes nothing and fails when a ddl file is not what the source gives (unit test).
 //
-// A seed adds the rows a deployment does not have yet. It never changes a row that is there, so a
-// reinstall or an upgrade keeps what the user turned off or edited.
+// The shipped values go to agentguard_rule_defaults, which is cleared and written again at every
+// install and upgrade, so it always holds what the installed version ships: the page reads it for
+// "Reset list" and to mark the values an upgrade brought (#162). One seed then adds to
+// agentguard_rule_config the shipped rows a deployment does not have yet. It never changes a row that
+// is there, so an upgrade keeps what the user edited, and a value the user deleted (a row kept with
+// enabled = false) does not come back.
 import { readFileSync, writeFileSync } from 'node:fs';
+import * as shared from './shared.mjs';
 import * as rp001 from './rp001.mjs';
 import * as rp002 from './rp002.mjs';
 import * as rp003 from './rp003.mjs';
 import * as rp004 from './rp004.mjs';
 
 const here = new URL('.', import.meta.url);
-export const SEEDS = [
-  { rule: rp003, file: '093_seed_rule_config_rp003.sql' },
-  { rule: rp002, file: '097_seed_rule_config_rp002.sql' },
-  { rule: rp001, file: '111_seed_rule_config_rp001.sql' },
-  { rule: rp004, file: '118_seed_rule_config_rp004.sql' },
+export const RULES = [shared, rp001, rp002, rp003, rp004];
+export const DEFAULTS = [
+  { rule: shared, file: '183_rule_defaults_shared.sql' },
+  { rule: rp001, file: '184_rule_defaults_rp001.sql' },
+  { rule: rp002, file: '185_rule_defaults_rp002.sql' },
+  { rule: rp003, file: '186_rule_defaults_rp003.sql' },
+  { rule: rp004, file: '187_rule_defaults_rp004.sql' },
 ];
+export const FORMS = ['', 'name', 'path', 'pattern'];
 
 // A SQL string literal: every backslash doubled (a regex escape survives), quotes escaped.
 const lit = s => "'" + String(s).replaceAll('\\', '\\\\').replaceAll("'", "\\'") + "'";
+const source = id => id === 'shared' ? 'shared' : id.replace('-', '');
+
+/** The rows of a rule as objects: { key, value, num, text, note, enabled, form }. */
+export function rowsOf(rule) {
+  return rule.rows.map(([key, value, num, text, note, enabled = true, form = '']) => ({ key, value, num: Number(num), text, note, enabled, form }));
+}
 
 export function render({ rule }) {
-  const id = rule.RULE_ID;
-  const seen = new Set();
-  for (const r of rule.rows) {
-    const k = r[0] + '\u0000' + r[1];
-    if (seen.has(k)) throw new Error(`${id}: ${r[0]} / ${r[1]} is listed twice`);
+  const id = rule.RULE_ID, seen = new Set(), rows = rowsOf(rule);
+  for (const r of rows) {
+    const k = r.key + '\u0000' + r.value;
+    if (seen.has(k)) throw new Error(`${id}: ${r.key} / ${r.value} is listed twice`);
     seen.add(k);
-    if (String(r[1] + r[3] + r[4]).includes('{{')) throw new Error(`${id}: {{ is read as a template by the installer`);
+    if (String(r.value + r.text + r.note).includes('{{')) throw new Error(`${id}: {{ is read as a template by the installer`);
+    if (!FORMS.includes(r.form)) throw new Error(`${id}: ${r.key} / ${r.value}: form ${r.form}`);
   }
-  const tuples = rule.rows.map(([key, value, num, text, note, enabled = true]) => `    (${lit(key)}, ${lit(value)}, ${Number(num)}, ${lit(text)}, ${lit(note)}, ${enabled})`);
-  return `-- Generated from rules/${id.replace('-', '')}.mjs by \`make seeds\`. Edit the source, not this file.\n` +
-    `-- Adds the settings of ${id} that are not in agentguard_rule_config yet; rows that exist are left alone.\n` +
-    `INSERT INTO {{ .DB }}.agentguard_rule_config (rule_id, key, value, value_num, value_text, note, enabled, updated_by)\n` +
-    `SELECT ${lit(id)}, s.1, s.2, s.3, s.4, s.5, s.6, 'install'\nFROM (SELECT array_join([\n${tuples.join(',\n')}\n  ]) AS s)\n` +
-    `WHERE (s.1, s.2) NOT IN (SELECT key, value FROM table({{ .DB }}.agentguard_rule_config) WHERE rule_id = ${lit(id)} AND scope = '*')\n`;
+  const tuples = rows.map(r => `    (${lit(r.key)}, ${lit(r.value)}, ${r.num}, ${lit(r.text)}, ${lit(r.form)}, ${lit(r.note)}, ${r.enabled})`);
+  return `-- Generated from rules/${source(id)}.mjs by \`make seeds\`. Edit the source, not this file.\n` +
+    `-- The settings ${id} ships with, as this version has them (ddl/182 cleared the ones of the version before).\n` +
+    `INSERT INTO {{ .DB }}.agentguard_rule_defaults (rule_id, key, value, value_num, value_text, form, note, enabled)\n` +
+    `SELECT ${lit(id)}, s.1, s.2, s.3, s.4, s.5, s.6, s.7\nFROM (SELECT array_join([\n${tuples.join(',\n')}\n  ]) AS s)\n`;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   let stale = 0;
-  for (const s of SEEDS) {
+  for (const s of DEFAULTS) {
     const path = new URL(`../ddl/${s.file}`, here), sql = render(s);
     if (process.argv.includes('--check')) {
       let have = ''; try { have = readFileSync(path, 'utf8'); } catch {}

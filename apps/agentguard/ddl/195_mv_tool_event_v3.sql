@@ -1,7 +1,10 @@
--- Fills agentguard_tool_event: one call of ag_tool_extract per tool row of agentguard_cim_event,
+-- Fills agentguard_tool_event: one call of ag_tool_extract_v2 per tool row of agentguard_cim_event,
 -- for every agent type. The result of a tool is read only on its tool_complete row.
+-- The argument names, the programs that run code, the tools internal to the agent and the name form
+-- of an outside tool come from the shared settings (rule_id 'shared', timeplus-io/apps#162), handed
+-- over as "key<TAB>value<TAB>text" rows; a saved change applies to the next tool call.
 -- `event_id` is the id of the CIM row: the same expression gives it wherever that row is read.
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_tool_event_v2
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_tool_event_v3
 INTO {{ .DB }}.agentguard_tool_event AS
 SELECT
   event_time, event_type, agent_type, agent_id, deployment_id, session_id, run_id, tool_name,
@@ -35,13 +38,16 @@ SELECT
   tool_success, tool_duration_ms, hook_decision, block_reason, raw_hook_name,
   event_id, tool_call_id
 FROM (
-  SELECT *,
+  SELECT e.*,
     lower(hex(city_hash64(agent_type, session_id, event_type, to_string(event_time), raw_hook_name, tool_name, raw_event_data))) AS event_id,
     multi_if(json_value(raw_event_data, '$.tool_use_id') != '', json_value(raw_event_data, '$.tool_use_id'),
              json_value(raw_event_data, '$.call_id') != '', json_value(raw_event_data, '$.call_id'),
              json_value(raw_event_data, '$.tool_call_id') != '', json_value(raw_event_data, '$.tool_call_id'),
              json_value(raw_event_data, '$.toolCallId')) AS tool_call_id,
-    ag_tool_extract(tool_name, tool_input, if(event_type = 'tool_complete', tool_result, '')) AS x
-  FROM {{ .DB }}.agentguard_cim_event
-  WHERE event_type IN ('tool_invoke', 'tool_complete', 'permission_request')
+    ag_tool_extract_v2(tool_name, tool_input, if(event_type = 'tool_complete', tool_result, ''),
+      array_flatten(array_map(k -> array_map(v -> concat(k, '\t', v, '\t', c.texts[concat(k, ':', v)]), c.lists[k]),
+                              array_filter(k -> position(k, ':') = 0, map_keys(c.lists))))) AS x
+  FROM (SELECT *, 'shared' AS rule_key FROM {{ .DB }}.agentguard_cim_event
+        WHERE event_type IN ('tool_invoke', 'tool_complete', 'permission_request')) AS e
+  JOIN {{ .DB }}.agentguard_rule_config_current AS c ON e.rule_key = c.rule_id
 )

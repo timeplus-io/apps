@@ -64,7 +64,7 @@ test('rp-003: every tier and every setting list has a case, benign cases beside 
 });
 
 test('the seed of each rule is what its source gives (make seeds)', async () => {
-  const { SEEDS, render } = await import('../../rules/build.mjs');
+  const { DEFAULTS: SEEDS, render } = await import('../../rules/build.mjs');
   for (const s of SEEDS) assert.equal(readFileSync(new URL(`../../ddl/${s.file}`, import.meta.url), 'utf8'), render(s), `ddl/${s.file}: run \`make seeds\``);
 });
 

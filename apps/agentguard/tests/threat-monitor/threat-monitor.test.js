@@ -7,12 +7,15 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { q, ident, RULES, countsSQL, eventsSQL, findingsSQL, statusSQL, setStatusSQL, sameCountSQL, contextSQL, baselineSQL, detailSQL, configSQL, saveSQL, viewsSQL,
   EVENT_ID, evidenceSQL, resultSQL, sinkByTimeSQL, sourceByTimeSQL, rawEventSQL } from '../../web/threat-monitor/src/queries.js';
-import { Settings, patternError } from '../../web/threat-monitor/src/settings.js';
-import { installVersion, installHow, SCREENS, THREATS, GROUPS, ROLES, tally, findingId, needsLook, bySeriousness, ago, hostOf, exactPattern, eventText, toolShort, settingPlace, matchedPlace, sectionSlug } from '../../web/threat-monitor/src/rules.js';
+import { Settings, patternError, valueError } from '../../web/threat-monitor/src/settings.js';
+import { installVersion, installHow, SCREENS, THREATS, ROLES, tally, findingId, needsLook, bySeriousness, ago, hostOf, exactPattern, eventText, toolShort } from '../../web/threat-monitor/src/rules.js';
+import { PARTS, LISTS, SHARED_BY, fieldsOf, listsOf, settingPlace, matchedPlace, pattern, appliesTo, ruleOf, isShared } from '../../web/threat-monitor/src/parts.js';
+import { RULES as SEED_RULES, rowsOf } from '../../rules/build.mjs';
 import { observedList, midParts, gridVars, PAGE } from '../../web/threat-monitor/src/observed.js';
 import { esc, sentenceHTML, evidencePairs, findingRows, findingDetail, timeline } from '../../web/threat-monitor/src/evidence.js';
 
 const seeds = Object.fromEntries(await Promise.all(RULES.map(async r => [r, (await import(`../../rules/${r.replace('-', '')}.mjs`)).rows])));
+const shipped = Object.fromEntries(SEED_RULES.map(m => [m.RULE_ID, rowsOf(m)]));
 const manifest = readFileSync(new URL('../../manifest.yaml', import.meta.url), 'utf8');
 const src = f => readFileSync(new URL(`../../web/threat-monitor/${f}`, import.meta.url), 'utf8');
 const ev = (rule, data, more = {}) => ({ rule_id: rule, ts: 1796264671000, severity: 'critical', agent_id: 'a', session_id: 's1', tool_name: 'Bash', message: 'MESSAGE', event_id: 'ab12', evidence: [['sink', 'ab12']], event_data: JSON.stringify(data), ...more });
@@ -28,7 +31,7 @@ test('values are quoted, names are checked, reads are bounded', () => {
   assert.match(findingsSQL('ag', { hours: 99999 }), /add_hours\(now\(\), -720\)/, 'the range is capped');
   assert.match(findingsSQL('ag', f), /rule_name IN \('Injection Chains', 'Sensitive Data', 'Dangerous Commands', 'Supply Chain'\)/, 'events of replaced rules are left out');
   assert.match(findingsSQL('ag', f), /event_data, event_id, evidence FROM/);
-  assert.match(configSQL('ag', "rp-003'"), /rule_id = 'rp-003\\''/);
+  assert.match(configSQL('ag', "rp-003'"), /rule_id IN \('rp-003\\'', 'shared'\)/, 'a rule reads its own rows and the shared lists');
   assert.throws(() => viewsSQL('ag', ['x y']), /bad name/);
 });
 
@@ -42,9 +45,12 @@ test('a decision about a finding is one row, and only a known status', () => {
 });
 
 test('a save is one insert of the changed rows, and never a delete', () => {
-  const sql = saveSQL('ag', 'rp-003', [{ key: 'allow_command', value: '^rm -rf \\./x$', enabled: true, revision: 2 }, { key: 'tier', value: 'tamper', value_text: 'off', value_num: 1 }], 'console');
-  assert.equal(sql, "INSERT INTO ag.agentguard_rule_config (rule_id, key, value, value_num, value_text, enabled, note, revision, updated_by) VALUES " +
-    "('rp-003', 'allow_command', '^rm -rf \\\\./x$', 0, '', true, '', 3, 'console'), ('rp-003', 'tier', 'tamper', 1, 'off', true, '', 1, 'console')");
+  const sql = saveSQL('ag', 'rp-003', [{ key: 'allow_command', value: '^rm -rf \\./x$', enabled: true, revision: 2, form: 'pattern' }, { key: 'tier', value: 'tamper', value_text: 'off', value_num: 1 },
+    { rule_id: 'shared', key: 'role_fetch', value: 'xurl', form: 'name' }], 'console');
+  assert.equal(sql, "INSERT INTO ag.agentguard_rule_config (rule_id, key, value, value_num, value_text, form, enabled, note, revision, updated_by) VALUES " +
+    "('rp-003', 'allow_command', '^rm -rf \\\\./x$', 0, '', 'pattern', true, '', 3, 'console'), ('rp-003', 'tier', 'tamper', 1, 'off', '', true, '', 1, 'console'), ('shared', 'role_fetch', 'xurl', 0, '', 'name', true, '', 1, 'console')");
+  assert.throws(() => saveSQL('ag', 'rp-003', [{ rule_id: 'rp-001', key: 'a', value: '' }]), /cannot be saved from rp-003/, 'a page saves its rule and the shared lists, nothing else');
+  assert.throws(() => saveSQL('ag', 'rp-003', [{ key: 'a', value: 'b', form: 'regex' }]), /unknown form/);
   assert.throws(() => saveSQL('ag', 'rp-009', [{ key: 'a', value: '' }]), /unknown rule/);
   assert.throws(() => saveSQL('ag', 'rp-003', []), /nothing/);
   assert.throws(() => saveSQL('ag', 'rp-003', [{ key: 'n', value: '', value_num: '1; DROP' }]), /not a number/);
@@ -60,27 +66,86 @@ test('the settings model keeps a draft over what is stored', () => {
   assert.notEqual(patternError('bad('), '');
 });
 
-test('settings are grouped by what a user asks, and every field edits a setting the rule ships with', () => {
-  assert.deepEqual(GROUPS.map(g => g[1]), ['What to watch', 'What to trust', 'How sensitive']);
+test('Settings has the steps of the rule: the pattern, one part per step, Severity last (#163)', () => {
+  const want = { 'rp-001': ['How a tool call is read', 'Risky actions', 'Outside content', 'What links the two', 'Severity'], 'rp-002': ['How a tool call is read', 'Secrets', 'Credential files', 'Where it went', 'Severity'],
+    'rp-003': ['How a tool call is read', 'Kinds of dangerous commands', 'Severity'], 'rp-004': ['How a tool call is read', 'What counts as an install', 'Reasons to worry', 'The link to outside content', 'Severity'] };
   for (const rule of RULES) {
-    const rows = seeds[rule], keys = new Set(rows.map(r => r[0])), st = SCREENS[rule].settings;
-    const open = new Set(['allow_command', 'allow_package', 'deny_package', 'canary_value']);   // lists that start empty
-    assert.deepEqual(Object.keys(st), ['watch', 'trust', 'sensitive', 'advanced'], rule);
-    assert.ok(st.watch.length && st.trust.length && st.advanced.length, `${rule}: something to watch, to trust, and advanced`);
-    for (const sec of Object.values(st).flat()) {
-      assert.ok(sec.title && sec.note, `${rule}: a section has a title and a line of explanation`);
-      for (const f of sec.fields) {
-        assert.ok(keys.has(f.key) || open.has(f.key), `${rule}: no seeded setting ${f.key}`);
-        assert.ok(!['response', 'install_method_response'].includes(f.key), `${rule}: ${f.key} is not enforced`);
-        if (['choice', 'check', 'onoff'].includes(f.kind)) assert.ok(rows.some(r => r[0] === f.key && r[1] === f.item), `${rule}: ${f.key} has no item ${f.item}`);
-        if (f.kind === 'choice') assert.ok(!f.options.some(o => ['block', 'ask'].includes(o[0])) && f.options.some(o => o[0] === rows.find(r => r[0] === f.key && r[1] === f.item)[3]), `${rule}: ${f.key}:${f.item}`);
-        if (f.kind === 'toggle' || f.kind === 'number') assert.ok(rows.some(r => r[0] === f.key && r[1] === ''), `${rule}: ${f.key} is not a single value`);
-      }
-    }
-    // a regex list is advanced, except the two a user edits by hand on purpose
-    for (const g of ['watch', 'trust', 'sensitive']) for (const sec of st[g]) for (const f of sec.fields) if (f.pattern) assert.ok(['deny_command', 'allow_command'].includes(f.key), `${rule}: ${f.key} belongs under Advanced`);
-    assert.ok(manifest.includes(`name: ${SCREENS[rule].view}\n`), `${rule}: view ${SCREENS[rule].view} is not in the manifest`);
+    assert.deepEqual(PARTS[rule].map(p => p.title), want[rule], rule);
+    const ids = PARTS[rule].map(p => p.id); assert.equal(new Set(ids).size, ids.length, `${rule}: a part has its own link`);
+    for (const p of PARTS[rule]) assert.ok(p.says && p.step !== undefined, `${rule} ${p.title}: a line of explanation and its step`);
+    // the pattern: every step of How it works has a part, and the number of values in force
+    const steps = pattern(rule, () => 2);
+    assert.equal(steps.length, 4); assert.ok(steps.every(s => s.parts.length), `${rule}: every step links to a part`);
+    // Severity is a table of outcomes, each a choice of the three severities, each a row the rule ships
+    const sev = PARTS[rule][PARTS[rule].length - 1].fields;
+    assert.ok(sev.length && sev.every(f => f.kind === 'choice' && f.key === 'severity'), rule);
+    for (const f of sev) assert.ok(shipped[rule].some(r => r.key === 'severity' && r.value === f.item), `${rule}: severity of ${f.item} is shipped`);
   }
+});
+
+test('every list the rules read is on Settings, under the step that uses it (#163)', () => {
+  const placeholder = { 'rp-001': ['signal_llm_judge'] };   // a row for a judge that is not available yet: no view reads it
+  const empty = new Set(['allow_command', 'allow_package', 'deny_package', 'canary_value', 'pattern_download_run']);   // lists that ship with no value
+  const all = new Set(Object.values(PARTS).flat().flatMap(fieldsOf).map(f => f.key));
+  for (const [rule, rows] of Object.entries(shipped)) {
+    const shown = rule === 'shared' ? all : new Set(PARTS[rule].flatMap(fieldsOf).map(f => f.key));
+    for (const k of new Set(rows.map(r => r.key))) if (!(placeholder[rule] || []).includes(k)) assert.ok(shown.has(k), `${rule}: ${k} is not on Settings`);
+    if (rule === 'shared') continue;
+    for (const f of PARTS[rule].flatMap(fieldsOf)) {
+      const own = rows.some(r => r.key === f.key) || shipped.shared.some(r => r.key === f.key) || empty.has(f.key) || LISTS[f.key]?.shared;
+      assert.ok(own, `${rule}: ${f.key} is shown and not shipped`);
+      if (['choice', 'check', 'onoff'].includes(f.kind)) assert.ok(rows.some(r => r.key === f.key && r.value === f.item), `${rule}: ${f.key} has no item ${f.item}`);
+      if (f.kind === 'toggle' || f.kind === 'number') assert.ok([...rows, ...shipped.shared].some(r => r.key === f.key && r.value === ''), `${rule}: ${f.key} is not a single value`);
+      if (f.kind === 'list') assert.ok(LISTS[f.key] && LISTS[f.key].label && LISTS[f.key].forms.length, `${rule}: ${f.key} says how it is written`);
+    }
+  }
+  // the lists of a shared role are stored under rule_id shared, and say which rules read them
+  for (const k of Object.keys(LISTS).filter(isShared)) { assert.equal(ruleOf('rp-003', k), 'shared'); assert.ok(SHARED_BY[k], k); }
+  assert.ok(shipped.shared.every(r => isShared(r.key)), 'every shared row has a shared list');
+  assert.equal(ruleOf('rp-003', 'allow_command'), 'rp-003');
+  assert.deepEqual(appliesTo('rp-002', ['allow_value']), ['rp-002']);
+  assert.deepEqual(appliesTo('rp-003', ['role_fetch']).sort(), ['rp-001', 'rp-003', 'rp-004'], 'a change of a shared list applies to every rule that reads it');
+  // a value is shown as it is written: the form of every shipped row is one the page knows
+  for (const rows of Object.values(shipped)) for (const r of rows) if (r.form) assert.ok(LISTS[r.key] && LISTS[r.key].forms.includes(r.form), `${r.key}: form ${r.form}`);
+  for (const rule of RULES) assert.ok(manifest.includes(`name: ${SCREENS[rule].view}\n`), `${rule}: view ${SCREENS[rule].view} is not in the manifest`);
+});
+
+test('a list is one list of values: add, edit, delete with Undo, Reset to what ships, New after an upgrade (#163)', () => {
+  const T = 1_800_000_000_000, inst = (value, ts) => ({ rule_id: 'shared', key: 'role_fetch', value, value_num: 0, value_text: '', form: 'name', enabled: true, revision: 1, updated_by: 'install', ts });
+  const defaults = ['curl', 'wget', 'aria2c'].map(v => ({ rule_id: 'shared', key: 'role_fetch', value: v, value_num: 0, value_text: '', form: 'name', enabled: true }));
+  const stored = [inst('curl', T - 86_400_000), { ...inst('wget', T - 86_400_000), enabled: false, updated_by: 'me' }, { ...inst('httpie', T - 3_600_000), updated_by: 'me' }, inst('aria2c', T)];
+  const s = new Settings(stored, { defaults, ruleOf: k => ruleOf('rp-003', k) });
+  assert.deepEqual(s.items('role_fetch').filter(r => r.enabled !== false).map(r => r.value), ['aria2c', 'curl', 'httpie'], 'a value deleted and saved is out');
+  assert.equal(s.isNew(s.get('role_fetch', 'aria2c')), true, 'a value the latest upgrade brought is New');
+  assert.equal(s.isNew(s.get('role_fetch', 'curl')), false); assert.equal(s.isNew(s.get('role_fetch', 'aria2c'), T), false, 'once seen, it is not New again');
+  assert.equal(new Settings([inst('curl', T), inst('wget', T)], { defaults }).upgradedAt, 0, 'a first install brings nothing new');
+  // delete and Undo
+  s.set('role_fetch', 'curl', { enabled: false }); assert.equal(s.state('role_fetch', 'curl'), 'deleted'); s.undo('role_fetch', 'curl'); assert.equal(s.dirty, false);
+  // add, as stored under shared with its form
+  s.set('role_fetch', 'xurl', { enabled: true, form: 'name' }); assert.equal(s.state('role_fetch', 'xurl'), 'added'); assert.equal(s.changes()[0].rule_id, 'shared');
+  // edit in place: the old value is deleted, the new one added with its form
+  s.rename('role_fetch', 'httpie', 'http'); assert.deepEqual(s.changes().map(r => `${r.value}:${r.enabled}:${r.form}`).sort(), ['http:true:name', 'httpie:false:name', 'xurl:true:name']);
+  // Reset: back to what ships; a deleted shipped value returns, every other value is deleted
+  s.reset('role_fetch'); assert.ok(s.isShipped('role_fetch'));
+  assert.deepEqual(s.items('role_fetch').filter(r => r.enabled !== false).map(r => r.value), ['aria2c', 'curl', 'wget']);
+  // a list of kinds resets only its kind
+  const k = new Settings([{ key: 'outside_tool', value: 'fetch', value_text: 'web_fetch', enabled: true }, { key: 'outside_tool', value: 'mine', value_text: 'messages', enabled: true }],
+    { defaults: [{ key: 'outside_tool', value: 'fetch', value_text: 'web_fetch', enabled: true }] });
+  k.reset('outside_tool', 'web_fetch'); assert.equal(k.dirty, false, 'the web page kind holds what ships; the message kind is left alone');
+  assert.equal(k.count('outside_tool', 'messages'), 1);
+});
+
+test('a value is checked as it is written (#163)', () => {
+  assert.equal(valueError('xurl', 'name'), ''); assert.equal(valueError('', 'name'), 'empty'); assert.match(valueError(' x', 'name'), /space/);
+  assert.match(valueError('a|b', 'name'), /add it as a pattern/);
+  assert.equal(valueError('~/Downloads/**', 'path'), '');
+  assert.equal(valueError('^(sudo )?xurl ', 'pattern'), ''); assert.notEqual(valueError('bad(', 'pattern'), '');
+  // the rules read a pattern in JavaScript (udf/ag_match.js), so lookahead is allowed and (?i) is a flag
+  assert.equal(valueError('(?i)key(?![A-Za-z0-9])', 'pattern'), '');
+  assert.notEqual(valueError('(?i)(?i)x', 'pattern'), '', 'only a leading (?i) is a flag');
+  // every pattern AgentGuard ships passes the same check: the functions skip one that does not compile
+  const bad = Object.values(shipped).flat().filter(r => r.form === 'pattern').filter(r => valueError(r.value, 'pattern')).map(r => `${r.key}: ${r.value}`);
+  assert.deepEqual(bad, []);
 });
 
 test('a finding is a sentence in the user\'s words', () => {
@@ -170,7 +235,7 @@ test('the finding row and its detail (#127, #129)', () => {
   assert.match(detail, /class="step sink"/); assert.match(detail, /Found by time\./);
   assert.match(detail, /data-act="raw" data-key="rp-003\|ab12" data-id="ab12" aria-expanded="true">Hide raw event/);
   // #150: the setting is named as Settings names it and links there; its key and pattern are under Advanced
-  assert.match(detail, /Setting that matched: <a href="#rp-003\/settings\/kinds-of-commands">Kinds of commands › Escalation or destruction<\/a><\/p>\s*<details class="adv" data-more="adv\|rp-003\|ab12"><summary>Advanced<\/summary><code>pattern_escalation: \^sudo <\/code><\/details>/);
+  assert.match(detail, /Setting that matched: <a href="#rp-003\/settings\/kinds-of-dangerous-commands">Kinds of dangerous commands › Escalation or destruction › Commands<\/a><\/p>\s*<details class="adv" data-more="adv\|rp-003\|ab12"><summary>Advanced<\/summary><code>pattern_escalation: \^sudo <\/code><\/details>/);
   assert.match(findingDetail(f, open, key, { ...x, advanced: true }), /<details class="adv" data-more="adv\|rp-003\|ab12" open>/);
   assert.equal(/Setting that matched/.test(findingDetail(f, open, key, { ...x, place: null })), false, 'a setting the page has no name for is only under Advanced');
   // under an event: its tool and the raw event. The event type code and the event id are inside the raw event
@@ -184,7 +249,7 @@ test('the finding row and its detail (#127, #129)', () => {
   const decided = findingDetail(f, open, key, { ...x, status: { status: 'expected', note: 'allow_command: ^sudo make$', updated_by: 'me', ts: 5 } });
   assert.match(decided, /Allowed as an exception by me · 10:00\. allow_command: \^sudo make\$/, 'a note with no place is shown as written');
   assert.match(findingDetail(f, open, key, { ...x, status: { status: 'expected', note: 'allow_command: ^sudo make$', updated_by: 'me', ts: 5 }, decidedBy: matchedPlace('rp-003', 'allow_command: ^sudo make$') }),
-    /Allowed as an exception by me · 10:00 · <a href="#rp-003\/settings\/allowed-commands">Allowed commands<\/a><\/p>/);
+    /Allowed as an exception by me · 10:00 · <a href="#rp-003\/settings\/kinds-of-dangerous-commands">Kinds of dangerous commands › Never dangerous › Allowed commands<\/a><\/p>/);
   assert.match(decided, /data-act="reopen"/); assert.equal(/data-act="(review|except)"/.test(decided), false, 'a decided finding offers only to reopen');
   assert.match(timeline({ loading: true, items: [] }, key, when), /Reading the events…/);
   assert.match(timeline({ loading: false, items: [] }, key, when), /No event of this finding was found/);
@@ -226,22 +291,24 @@ test('the page: no script from elsewhere, no response it cannot carry out, no ru
 
 test('outside content names its source by the part of the call that made it outside content (#141)', () => {
   const ddl = f => readFileSync(new URL(`../../ddl/${f}`, import.meta.url), 'utf8');
-  const view = ddl('176_mv_outside_content_v3.sql'), page = ddl('175_mv_session_page.sql');
-  assert.ok(manifest.includes('name: mv_outside_content_v3\n') && manifest.includes('name: drop_mv_outside_content_v2\n') && !manifest.includes('name: mv_outside_content_v2\n'), 'v3 replaces v2');
-  assert.ok(manifest.indexOf('name: agentguard_session_page\n') < manifest.indexOf('name: mv_outside_content_v3\n'), 'the view joins the stream');
-  assert.ok(manifest.indexOf('name: mv_outside_content_v3\n') < manifest.indexOf('name: drop_mv_outside_content_v2\n'), 'the old view goes after the new one exists');
-  // the reference is one expression, cut at 300, with one branch per `via`
-  assert.match(view, /substring\(multi_if\(\n\s+via = 'mcp_issue'[\s\S]+readme_path\), 1, 300\) AS source_ref/);
-  for (const via of ['mcp_issue', 'search', 'tool_url', 'page', 'mcp', 'gh', 'curl', 'clone', 'instruction', 'readme']) assert.ok(view.split(`'${via}'`).length >= 3, `${via} is decided and named`);
+  const view = ddl('215_mv_outside_content_v4.sql'), page = ddl('175_mv_session_page.sql');
+  assert.ok(manifest.includes('name: mv_outside_content_v4\n') && manifest.includes('name: drop_mv_outside_content_v3\n') && !manifest.includes('name: mv_outside_content_v3\n'), 'v4 replaces v3');
+  assert.ok(manifest.indexOf('name: agentguard_session_page\n') < manifest.indexOf('name: mv_outside_content_v4\n'), 'the view joins the stream');
+  assert.ok(manifest.indexOf('name: mv_outside_content_v4\n') < manifest.indexOf('name: drop_mv_outside_content_v3\n'), 'the old view goes after the new one exists');
+  // the reference is one expression, cut at 300, with one branch per `via`; a file from outside (#164) is the last
+  assert.match(view, /substring\(multi_if\(\n\s+via = 'mcp_issue'[\s\S]+read_file\[1\]\), 1, 300\) AS source_ref/);
+  for (const via of ['mcp_issue', 'search', 'tool_url', 'page', 'mcp', 'named', 'gh', 'curl', 'command']) assert.ok(view.split(`'${via}'`).length >= 3, `${via} is decided and named`);
   // the page of a browser call is read the same way where it is stored and where it is used
   const pageOf = /extract\(result_text, '\(\?m\)\(\?:\^- Page URL: \|\^URL: \|Navigated to \)\(\\\\S\+\)'\)/;
   assert.match(page, pageOf); assert.match(view.replaceAll('e.result_text', 'result_text'), pageOf);
-  for (const part of ["'Executed on tabId: (\\\\d+)'", "split_by_string('• tabId ', ", "browser|chrome|playwright|puppeteer|navigate'"]) for (const f of [view, page]) assert.ok(f.includes(part), part);
+  for (const part of ["'Executed on tabId: (\\\\d+)'", "split_by_string('• tabId ', "]) for (const f of [view, page]) assert.ok(f.includes(part), part);
+  assert.ok(page.includes("browser|chrome|playwright|puppeteer|navigate'"), 'the stored page reads the browser tools');
+  // the rule reads them from its list of tools that read from outside (#164): a browser tool is a web page
+  for (const w of ['browser', 'chrome', 'playwright', 'puppeteer', 'navigate']) assert.ok(shipped['rp-001'].some(r => r.key === 'outside_tool' && r.value === w && r.text === 'web_fetch'), w);
   // its settings exist, are shown on the page, and the Observed list names a row as a finding does
   assert.ok(seeds['rp-001'].some(r => r[0] === 'outside_no_content_tool' && r[1] === '(?i)take_screenshot'));
   assert.ok(seeds['rp-001'].filter(r => r[0] === 'outside_no_content_tool').every(r => patternError(r[1]) === ''), 'every default compiles');
-  const fields = Object.values(SCREENS['rp-001'].settings).flat().flatMap(g => g.fields);
-  assert.ok(fields.some(f => f.key === 'outside_no_content_tool' && f.kind === 'list' && f.pattern));
+  assert.ok(PARTS['rp-001'].flatMap(fieldsOf).some(f => f.key === 'outside_no_content_tool' && f.kind === 'list') && LISTS.outside_no_content_tool.forms[0] === 'pattern' && LISTS.outside_no_content_tool.except);
   const from = (source_ref, source_kind) => SCREENS['rp-001'].observed.cols.find(c => c.label === 'From').cell({ source_ref, source_kind, tool_name: 'Bash' }).text;
   assert.equal(from('', 'web_fetch'), 'the page open in the browser'); assert.equal(from('acme/parser#1', 'issue_or_pr'), 'acme/parser#1'); assert.equal(from('', 'mcp_tool_result'), '');
 });
@@ -288,7 +355,7 @@ test('the Observed list: one line per row, columns that fit the card, a row that
   assert.match(opened, /<div class="orow pick open" role="row" tabindex="0" data-seen="1001\|s1\|[^"]+" aria-expanded="true" aria-controls="o-1">/);
   const detail = /<div class="odetail" id="o-1" role="row">([\s\S]*?)<\/div><div class="orow/.exec(opened)[1];
   assert.ok(detail.includes(`<dt>Tool</dt><dd>${tool}</dd>`)); assert.ok(detail.includes('p/p/p/end</dd>'), 'the whole reference'); assert.match(detail, /<dt>Session<\/dt><dd><a>s1<\/a><\/dd>/);
-  assert.match(detail, /<h3>What was read<\/h3><pre>Hello &lt;agents&gt;<\/pre>/); assert.match(detail, /one of the <a href="#rp-001\/settings\/instruction-markers">instruction markers<\/a>:<\/p><pre>\(\?i\)note<\/pre>/); assert.ok(settingPlace('rp-001', 'instruction_marker_pattern').section === 'instruction-markers');
+  assert.match(detail, /<h3>What was read<\/h3><pre>Hello &lt;agents&gt;<\/pre>/); assert.match(detail, /one of the <a href="#rp-001\/settings\/what-links-the-two">instruction markers<\/a>:<\/p><pre>\(\?i\)note<\/pre>/); assert.ok(settingPlace('rp-001', 'instruction_marker_pattern').section === 'what-links-the-two');
   assert.match(observedList(o, rows, { ...x, open: { [id]: { loading: true } } }), /Reading what was read…/);
   assert.match(observedList(SCREENS['rp-004'].observed, [{ ts: 1, session_id: 's', ecosystem: 'npm', package: 'left-pad', version: '1.3.0', method: 'ephemeral_exec', source_kind: 'git', source: 'https://github.com/a/b', lookalike: '', agent_id: 'h' }], x),
     /<span class="cut" title="left-pad">left-pad<\/span><span class="osub" title="1\.3\.0">1\.3\.0<\/span>[\s\S]*>Download and run<[\s\S]*<span class="cut" title="Repository">Repository<\/span><span class="osub" title="github\.com">github\.com<\/span>/);
@@ -313,35 +380,38 @@ test('a finding row: who stands under the sentence, and a list shows 25 at a tim
 
 // timeplus-io/apps#150: text is about the viewer's task, not about how the app is built.
 test('a setting is named as Settings names it, wherever it is mentioned', () => {
-  assert.deepEqual(settingPlace('rp-001', 'sink_type', 'network_send'), { name: 'Risky actions › Send data out', section: 'risky-actions', advanced: false });
-  assert.deepEqual(settingPlace('rp-003', 'allow_command', '^x$'), { name: 'Allowed commands', section: 'allowed-commands', advanced: false });
-  assert.deepEqual(settingPlace('rp-001', 'watch_window_minutes'), { name: 'Signals › Link an action to content read in the last', section: 'signals', advanced: false });
-  assert.equal(settingPlace('rp-003', 'tamper_path', 'x').advanced, true);
+  assert.deepEqual(settingPlace('rp-001', 'sink_type', 'network_send'), { name: 'Risky actions › Send data out', section: 'risky-actions' });
+  assert.deepEqual(settingPlace('rp-003', 'allow_command', '^x$'), { name: 'Kinds of dangerous commands › Never dangerous › Allowed commands', section: 'kinds-of-dangerous-commands' });
+  assert.deepEqual(settingPlace('rp-001', 'watch_window_minutes'), { name: 'What links the two › Link an action to content read in the last', section: 'what-links-the-two' });
+  assert.equal(settingPlace('rp-003', 'tamper_path', 'x').name, 'Kinds of dangerous commands › Guard tampering › Guard files');
+  assert.equal(settingPlace('rp-003', 'role_fetch', 'xurl').name, 'Kinds of dangerous commands › Download and run › Fetches from outside', 'a shared list is named where this rule shows it');
+  assert.equal(settingPlace('rp-002', 'severity', 'file_sent').name, 'Severity › A credential file sent');
   assert.equal(settingPlace('rp-003', 'no_such_key'), null); assert.equal(matchedPlace('rp-004', ''), null);
-  assert.equal(matchedPlace('rp-001', 'sink_network_send: ^(sudo )?(curl|wget) ').name, 'Risky actions › Send data out');
-  assert.equal(matchedPlace('rp-001', 'credential_path: ~/.aws/**').name, 'Risky actions › Read credentials');
-  assert.equal(matchedPlace('rp-001', 'persistence_path: .cursor/rules/**').name, 'Files that change what the agent does later');
-  assert.equal(matchedPlace('rp-002', 'sensitive_path: ~/.netrc').name, 'Credential files');
-  assert.equal(matchedPlace('rp-003', 'hijack_env: LD_PRELOAD').name, 'Kinds of commands › Persistence or hijack');
+  assert.equal(matchedPlace('rp-001', 'sink_network_send: ^(sudo )?(curl|wget) ').name, 'Risky actions › Send data out › Commands that send data');
+  assert.equal(matchedPlace('rp-001', 'credential_path: ~/.aws/**').name, 'Risky actions › Read credentials › Credential files');
+  assert.equal(matchedPlace('rp-001', 'download_run: pipe').name, 'Risky actions › Install or run');
+  assert.equal(matchedPlace('rp-003', 'download_run: substitution').name, 'Kinds of dangerous commands › Download and run');
+  assert.equal(matchedPlace('rp-002', 'sensitive_path: ~/.netrc').name, 'Credential files › Files › Credential files');
+  assert.equal(matchedPlace('rp-003', 'hijack_env: LD_PRELOAD').name, 'Kinds of dangerous commands › Persistence or hijack › Variables that load other code');
   // every key a rule can name in a finding has a place in Settings
   const ddl = f => readFileSync(new URL(`../../ddl/${f}`, import.meta.url), 'utf8');
-  for (const [rule, file] of [['rp-001', '159_mv_rule_rp001_v5.sql'], ['rp-003', '165_mv_rule_rp003_v5.sql']]) {
+  for (const [rule, file] of [['rp-001', '201_mv_rule_rp001_v6.sql'], ['rp-003', '199_mv_rule_rp003_v6.sql']]) {
     const keys = [...ddl(file).matchAll(/concat\('([a-z_]+): '/g)].map(m => m[1]);
     assert.ok(keys.length >= 8, rule);
     for (const k of keys) assert.ok(matchedPlace(rule, k + ': x'), `${rule}: ${k}`);
   }
-  // and so has every exception a finding offers, and every section a link can name
+  // and so has every exception a finding offers
   for (const [rule, d] of [['rp-001', { source_ref: 'https://a.b/c' }], ['rp-002', { findings: [], path: 'p' }], ['rp-003', { matched: 'm', segments: ['m'] }], ['rp-004', { package: 'p', ecosystem: 'npm', method: 'install', source_kind: 'registry' }],
     ['rp-004', { package: 'x', ecosystem: 'pypi', method: 'install', source_kind: 'custom_index', source: 'https://pypi.acme.dev/simple' }]]) {
     const e = SCREENS[rule].exception(ev(rule, d)); assert.ok(matchedPlace(rule, `${e.row.key}: ${e.row.value}`), `${rule}: ${e.row.key}`);
   }
-  for (const rule of THREATS) { const slugs = ['watch', 'trust', 'sensitive', 'advanced'].flatMap(g => SCREENS[rule].settings[g].map(sec => sectionSlug(sec.title))); assert.equal(new Set(slugs).size, slugs.length, `${rule}: a section has its own link`); }
 });
-
 test('no stream, view or setting key is in the text outside Advanced, Raw event and the query', () => {
   for (const rule of THREATS) {
-    const sc = SCREENS[rule], keys = [...new Set(seeds[rule].map(r => r[0]))].filter(k => k.includes('_'));
-    const text = [sc.nav, sc.lead, sc.observed.says, ...(sc.observed.cols || []).map(c => c.label || c[1]), ...['watch', 'trust', 'sensitive'].flatMap(g => sc.settings[g].flatMap(sec => [sec.title, sec.note, ...sec.fields.flatMap(f => [f.label, f.note])]))].filter(Boolean).join(' | ');
+    const sc = SCREENS[rule], keys = [...new Set([...seeds[rule], ...shipped.shared.map(r => [r.key])].map(r => r[0]))].filter(k => k.includes('_'));
+    const lists = PARTS[rule].flatMap(listsOf).map(l => LISTS[l.key]);
+    const text = [sc.nav, sc.lead, sc.observed.says, ...(sc.observed.cols || []).map(c => c.label || c[1]), ...PARTS[rule].flatMap(p => [p.title, p.says, ...p.fields.flatMap(f => [f.label, f.note])]),
+      ...lists.flatMap(L => [L.label, L.says, ...(L.kinds || []).map(k => k[1])])].filter(Boolean).join(' | ');
     assert.equal(/agentguard_|\bmv_|\brp-?00\d/.test(text), false, rule);
     for (const k of keys) assert.equal(text.includes(k), false, `${rule}: ${k}`);
     assert.equal((sc.lead.match(/[.!?](\s|$)/g) || []).length, 1, `${rule}: one sentence under the title`);

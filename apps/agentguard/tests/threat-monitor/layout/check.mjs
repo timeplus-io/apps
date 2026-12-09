@@ -5,7 +5,7 @@
 //
 // One rule holds on every screen: inside the main column nothing scrolls sideways except a code
 // box, and only the page scrolls up and down. Then the measures of the issue: one line per Observed
-// row, a finding's sentence that keeps most of its row, and a diagram that shows all its nodes.
+// row, a finding's sentence that keeps most of its row.
 //
 // The Lineage tab (timeplus-io/apps#153) is looked at in its three forms: as a list in a tab of its own and
 // in a console that has no lineage route, and as the console's lineage in a frame, which is the one
@@ -20,7 +20,7 @@ try { ({ chromium } = await import('playwright')); }
 catch { console.error('Playwright is not installed: run `npm install` in apps/agentguard, then `npx playwright install chromium`.'); process.exit(2); }
 
 const WIDTHS = [1024, 1280, 1440];
-const SCREENS = ['attention', ...['rp-001', 'rp-002', 'rp-003', 'rp-004'].flatMap(r => ['findings', 'observed', 'settings', 'how'].map(t => `${r}/${t}`))];
+const SCREENS = ['attention', ...['rp-001', 'rp-002', 'rp-003', 'rp-004'].flatMap(r => ['findings', 'observed', 'settings'].map(t => `${r}/${t}`))];
 
 // Runs in the page. Code boxes may scroll: a <pre>, the query of How it works, and what is inside one.
 const measure = () => {
@@ -39,9 +39,8 @@ const measure = () => {
   }
   const rows = sel => [...main.querySelectorAll(sel)].map(e => e.getBoundingClientRect());
   const findings = [...main.querySelectorAll('tr.pick:not(.open)')].map(tr => ({ h: tr.getBoundingClientRect().height, share: tr.querySelector('.say').getBoundingClientRect().width / tr.getBoundingClientRect().width }));
-  const card = main.querySelector('.hw-main'), nodes = card ? rows('.node').map(r => ({ in: r.left >= card.getBoundingClientRect().left - 1 && r.right <= card.getBoundingClientRect().right + 1, w: r.width })) : [];
   return { page: [document.documentElement.scrollWidth, window.innerWidth], main: Math.round(main.getBoundingClientRect().width), wide: [...new Set(wide)].slice(0, 8), tall,
-    observed: rows('.orow.pick:not(.open)').map(r => r.height), findings, nodes };
+    observed: rows('.orow.pick:not(.open)').map(r => r.height), findings };
 };
 
 const server = await start(), browser = await chromium.launch(), bad = [];
@@ -52,13 +51,13 @@ try {
     for (const screen of SCREENS) {
       await page.goto(server.url + PAGE + '#' + screen); await page.reload();
       await page.waitForFunction(() => document.querySelector('#conn-t').textContent.startsWith('Updated'));
-      await page.waitForSelector(screen.endsWith('/settings') ? '.settings .group' : screen.endsWith('/how') ? '.sqlb' : screen.endsWith('/observed') ? '.orow.pick, .bar' : 'tr.pick');
+      await page.waitForSelector(screen.endsWith('/settings') ? '.settings2 .part .vlist' : screen.endsWith('/observed') ? '.orow.pick, .bar' : 'tr.pick');
       await page.waitForLoadState('networkidle');
       const states = [['as loaded', async () => {}]];
       if (screen === 'attention' || screen.endsWith('/findings')) states.push(['a finding open', async () => { await page.click('tr.pick'); await page.waitForSelector('tr.evidence .timeline, tr.evidence .empty'); }], ['more shown', async () => { const b = await page.$('[data-act="page"]'); if (b) await b.click(); }]);
       if (screen.endsWith('/observed') && !screen.startsWith('rp-003')) states.push(['a row open', async () => { await page.click('.orow.pick'); await page.waitForSelector('.odetail .facts'); if (screen.startsWith('rp-001')) await page.waitForSelector('.odetail pre'); }], ['more shown', async () => { await page.click('[data-act="page"]'); }]);
-      if (screen.endsWith('/settings')) states.push(['advanced open', async () => { await page.click('details.advanced > summary'); }]);
-      if (screen.endsWith('/how')) states.push(['the result selected', async () => { await page.click('.node.result'); }], ['the whole query', async () => { const b = await page.$('[data-act="all"]'); if (b) await b.click(); }]);
+      if (screen.endsWith('/settings')) states.push(['a list open to edit', async () => { await page.click('.vlist.shut [data-act="more"]'); }], ['all its values shown', async () => { const b = await page.$('.vlist:not(.shut) [data-act="more"][data-key^="list|"]'); if (b) await b.click(); }],
+        ['a value edited in place', async () => { await page.click('.vlist:not(.shut) [data-act="edit"]'); }], ['the history open', async () => { await page.click('[data-more="history"] > summary'); }], ['what it does not catch open', async () => { await page.click('[data-more="limits"] > summary'); }]);
       for (const [state, act] of states) {
         await act(); await page.waitForTimeout(80);
         const m = await page.evaluate(measure), where = `${width}px ${screen} (${state}, main column ${m.main}px)`, fail = msg => bad.push(`${where}: ${msg}`);
@@ -71,14 +70,13 @@ try {
         if (m.findings.some(f => f.h >= 120)) fail(`a finding row is ${Math.round(Math.max(...m.findings.map(f => f.h)))}px tall`);
         if (m.findings.some(f => f.share < 0.55)) fail(`a finding's sentence has ${Math.round(100 * Math.min(...m.findings.map(f => f.share)))}% of its row`);
         if (m.findings.length > 50) fail(`${m.findings.length} findings in one screen: the lists show 25 at a time`);
-        if (screen.endsWith('/how') && (m.nodes.length !== 5 || m.nodes.some(n => !n.in || n.w < 120))) fail('the diagram does not show its five nodes: ' + JSON.stringify(m.nodes));
       }
     }
     await page.close();
   }
   // #153: the Lineage tab of every threat
   // [the steps of the path, the functions its views call (#155)]
-  const COUNT = { 'rp-001': [15, 5], 'rp-002': [6, 3], 'rp-003': [7, 4], 'rp-004': [17, 4] };
+  const COUNT = { 'rp-001': [15, 6], 'rp-002': [6, 5], 'rp-003': [7, 5], 'rp-004': [17, 6] };
   for (const width of WIDTHS) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     for (const [rule, [n, f]] of Object.entries(COUNT)) {
@@ -116,4 +114,4 @@ try {
   await page.close();
 } finally { await browser.close(); await server.close(); }
 assert.deepEqual(bad, [], 'layout');
-console.log(`ok: ${screens} screens at ${WIDTHS.join(', ')}px: nothing in the main column scrolls sideways or inside the page, Observed rows are one line, a finding's sentence keeps its row, the diagram shows its five nodes, the first finding of the start page shows at 968 × 600, the Lineage tab shows the path of each threat as a frame or as a list`);
+console.log(`ok: ${screens} screens at ${WIDTHS.join(', ')}px: nothing in the main column scrolls sideways or inside the page, Observed rows are one line, a finding's sentence keeps its row, the Settings tab with a list open, a value edited and its limits open, the first finding of the start page shows at 968 × 600, the Lineage tab shows the path of each threat as a frame or as a list`);
