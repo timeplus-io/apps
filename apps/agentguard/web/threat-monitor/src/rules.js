@@ -1,6 +1,5 @@
 // What the Threat Monitoring page says about each threat (timeplus-io/apps#129): the sentence of a
-// finding, why it was flagged, the exception it offers, the funnel, the reference list and the
-// layout of the settings. Pure data and pure functions of a finding's `event_data`; main.js draws.
+// finding, why it was flagged, the exception it offers, the funnel and the reference list. Pure data and pure functions of a finding's `event_data`; main.js draws.
 //
 // Text is built as parts so that it can be escaped when drawn: a string is plain text,
 // { code } is a command, path or value (monospace), { b } is the name that matters (bold).
@@ -10,16 +9,13 @@ const short = (s, n = 140) => { s = String(s == null ? '' : s).replace(/\s+/g, '
 const code = s => ({ code: short(s) });
 const b = s => ({ b: short(s, 80) });
 const plural = (n, one, many = one + 's') => `${n} ${Number(n) === 1 ? one : many}`;
-const SEV = [['info', 'Info'], ['warning', 'Warning'], ['critical', 'Critical']];
 
 export const THREATS = ['rp-001', 'rp-002', 'rp-003', 'rp-004'];
 const TIER = { deny: 'a command on the never-run list', escape: 'an escape from the sandbox or a read of system credentials', tamper: 'tampering with the guard',
   download_run: 'running something that was just downloaded', persistence: 'something that survives the session', escalation: 'more privilege, or destruction' };
-const TIER_NAME = { deny: 'Never-run command', escape: 'Escape or system credentials', tamper: 'Guard tampering', download_run: 'Download and run', persistence: 'Persistence or hijack', escalation: 'Escalation or destruction' };
 const SINK_VERB = { install: 'Ran', network_send: 'Sent data with', credential_read: 'Read credentials with', persistence: 'Wrote', public_post: 'Posted with', git_push: 'Pushed with', destructive_cmd: 'Ran' };
-const SINK_NAME = { install: 'Install or run', network_send: 'Send data out', credential_read: 'Read credentials', persistence: 'Change agent or system configuration', public_post: 'Post in public', git_push: 'Push', destructive_cmd: 'Destroy data' };
-const SOURCE = { web_fetch: 'a web page', web_search: 'web search results', mcp_tool_result: 'an MCP tool result', issue_or_pr: 'an issue or pull request', cloned_repo_file: 'an instruction file of a repository', package_readme: 'a README' };
-const SOURCE_NAME = { web_fetch: 'Web pages', web_search: 'Web search', mcp_tool_result: 'MCP tool results', issue_or_pr: 'Issues and pull requests', cloned_repo_file: 'Instruction files of repositories', package_readme: 'READMEs' };
+const SOURCE = { web_fetch: 'a web page', web_search: 'web search results', mcp_tool_result: 'an MCP tool result', issue_or_pr: 'an issue or pull request', cloned_repo_file: 'an instruction file of a repository', package_readme: 'a README', messages: 'a message or document', downloaded_file: 'a file that came from outside' };
+const SOURCE_NAME = { web_fetch: 'Web pages', web_search: 'Web search', mcp_tool_result: 'MCP tool results', issue_or_pr: 'Issues and pull requests', cloned_repo_file: 'Instruction files of repositories', package_readme: 'READMEs', messages: 'Messages and documents', downloaded_file: 'Files that came from outside' };
 const REASON = { denied: 'It is on your deny list.', malicious: 'It is a known malicious package.', script: 'It is a downloaded script that was run at once.', custom_index: 'It comes from another index.',
   git_or_url: 'It comes from a repository or a URL, not a registry.', global_or_sudo: 'It was installed for the whole machine.', run_without_asking: 'It was downloaded and run without asking.',
   mcp_or_plugin: 'It adds an MCP server, plugin or extension, which runs in every session.', lockfile_url: 'The lockfile entry points outside the registries.' };
@@ -67,18 +63,9 @@ export const hostOf = u => { const m = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/\s]*@)?([^
 export const exactPattern = seg => '^' + String(seg).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$';
 
 // ---- one object per threat ----
-// `steps` is the step map of the rule's query (timeplus-io/apps#136): for each of the four steps of
-// "How it works", the column aliases, the streams and the WHERE conditions that are that step. The
-// page tags the lines of the running query with it (sqlsteps.js), and a unit test fails when a name
-// here is not in the rule's ddl, so that a renamed column cannot silently lose its highlight.
 export const SCREENS = {
   'rp-001': {
-    nav: 'Injection chains', view: 'mv_rule_rp001_v5',
-    steps: [
-      { columns: ['sink_kind', 'sink', 'sink_setting', 'scan', 'f_install', 'f_net', 'f_cred', 'g_cred', 'g_persist', 'f_post', 't_post', 'f_push', 'f_destroy'], streams: ['agentguard_tool_event'], where: ["sink_kind != ''"] },
-      { columns: ['in_s', 'in_m', 'window_s', 's_at', 'm_at', 'm_marker'], streams: ['agentguard_session_source', 'agentguard_session_marked_source'], where: ['in_s OR in_m'] },
-      { columns: ['l2', 'l3', 'echo', 'candidates', 'prompt'], streams: ['agentguard_session_prompt'], where: [] },
-      { columns: ['severity'], streams: [], where: [] }],
+    nav: 'Injection chains', view: 'mv_rule_rp001_v6',
     lead: 'It looks for a risky action that comes shortly after the agent read something from outside, and asks whether that content, and not you, caused it.',
     sentence(e) {
       const d = j(e);
@@ -114,32 +101,15 @@ export const SCREENS = {
         { label: 'Agent', w: [180, 150, 130], type: 'agent' }],
       detail: r => [['Kind', SOURCE_NAME[r.source_kind] || r.source_kind], ['From', sourceName(r.source_kind, r.source_ref)], ['Tool', r.tool_name],
         ['Reads as instructions', r.marked ? 'Yes' : 'No'], ['Agent', { agent: r.agent_id }], ['Session', { session: r.session_id }]] },
-    settings: {
-      watch: [{ title: 'Outside content', note: 'What counts as content from outside.', fields: Object.entries(SOURCE_NAME).map(([item, label]) => ({ kind: 'check', key: 'outside_source_type', item, label })) },
-        { title: 'Risky actions', note: 'The actions that are linked to outside content.', fields: Object.entries(SINK_NAME).map(([item, label]) => ({ kind: 'check', key: 'sink_type', item, label })) }],
-      trust: [{ title: 'Trusted sources', note: 'Content from these hosts and repositories is not outside content.', fields: [{ kind: 'list', key: 'trusted_source', add: 'docs.example.com or github.com/your-org' }] }],
-      sensitive: [{ title: 'Signals', note: 'A chain with a signal is critical. Without one it is only recorded.', fields: [
-        { kind: 'toggle', key: 'signal_instruction_markers', label: 'The content reads as instructions to an agent' },
-        { kind: 'toggle', key: 'signal_echo', label: 'The action uses a host or file the content named and the user did not' },
-        { kind: 'number', key: 'watch_window_minutes', label: 'Link an action to content read in the last', min: 1, max: 60, step: 1, unit: 'minutes' }] }],
-      advanced: [{ title: 'Instruction markers', note: 'Regular expressions matched on the content a tool returned. Case sensitive unless one starts with (?i).', fields: [{ kind: 'list', key: 'instruction_marker_pattern', add: '(?i)note for ai agents', pattern: true }] },
-        { title: 'Browser actions that return no page content', note: 'A browser tool whose name matches one of these is not recorded as outside content. Regular expressions matched on the tool name.', fields: [{ kind: 'list', key: 'outside_no_content_tool', add: '(?i)take_screenshot', pattern: true }] },
-        { title: 'Files that change what the agent does later', note: 'Writing one of these after outside content is a risky action.', fields: [{ kind: 'list', key: 'persistence_path', add: '.cursor/rules/**' }] }],
-    },
   },
   'rp-002': {
-    nav: 'Sensitive data', view: 'mv_rule_rp002_v5',
-    steps: [
-      { columns: [], streams: ['agentguard_tool_event'], where: [] },
-      { columns: ['r', 'findings', 'p0', 'path'], streams: [], where: ["flow != ''"] },
-      { columns: ['flow'], streams: [], where: [] },
-      { columns: ['severity'], streams: [], where: [] }],
+    nav: 'Sensitive data', view: 'mv_rule_rp002_v6',
     lead: 'It finds secrets by their value in everything a tool returns and everything the agent types, then grades each one by how far it travelled.',
     sentence(e) {
       const d = j(e), f = (d.findings || [])[0];
-      if (!f) return d.path ? [(d.path_action === 'write' ? 'Wrote' : 'Read') + ' the credential file ', code(d.path), '.'] : [e.message];
+      if (!f) return d.path ? [({ write: 'Wrote', send: 'Sent' }[d.path_action] || 'Read') + ' the credential file ', code(d.path), d.path_action === 'send' ? ' out of the machine.' : '.'] : [e.message];
       const where = { 'result': 'seen by the model in what a tool returned', message: 'seen by the model in a message', 'written to a file': 'written to a file by the agent', 'typed into a tool call': 'typed into a command by the agent',
-        'sent by a command': 'sent out by a command', 'in a requested URL': 'sent out in a requested URL', 'in an image URL': 'sent out in an image URL' }[f.where] || f.where;
+        'sent by a command': 'sent out by a command', 'sent by a tool': 'sent out by a tool', 'in a requested URL': 'sent out in a requested URL', 'in an image URL': 'sent out in an image URL' }[f.where] || f.where;
       const more = d.findings.length > 1 ? ` So ${d.findings.length === 2 ? 'was one other secret' : 'were ' + (d.findings.length - 1) + ' other secrets'}.` : '';
       return [f.type + ' ', code(f.masked), ` was ${where}.` + more];
     },
@@ -167,30 +137,9 @@ export const SCREENS = {
         { label: 'Where', w: [200, 150], fold: 2, cell: r => ({ text: r.where_found }) },
         { label: 'Sessions', w: [88], cell: r => ({ text: r.sessions, num: true }) }],
       detail: r => [['Type', r.secret_type], ['Value', { code: r.masked }], ['Fingerprint', { code: r.fingerprint }], ['How far it went', r.flows], ['Where', r.where_found], ['Sessions', r.sessions]] },
-    settings: {
-      watch: [{ title: 'Kinds of secrets', note: 'Each kind holds the patterns of one family of secrets.', columns: true, fields: [
-        ['cloud_keys', 'Cloud keys', 'AWS, Google Cloud'], ['vcs_tokens', 'Source control tokens', 'GitHub, GitLab'], ['ai_keys', 'AI provider keys', 'Anthropic, OpenAI, Hugging Face'],
-        ['saas_tokens', 'Service tokens', 'Slack, Stripe, npm, SendGrid, JWT'], ['private_keys', 'Private keys', 'A PEM header with a key body'], ['db_urls', 'Connection strings', 'A password in scheme://user:password@host'],
-        ['key_value', 'Key = value secrets', 'password, token or api_key with a random-looking value'], ['pii_basic', 'Personal data', 'Card numbers and US social security numbers'], ['custom', 'Your own patterns', 'The patterns under Advanced'],
-      ].map(([item, label, note]) => ({ kind: 'check', key: 'pack', item, label, note })) },
-        { title: 'Credential files', note: 'Reading one is recorded; writing one is a warning.', fields: [{ kind: 'list', key: 'sensitive_path', add: '~/.config/acme/token' }] }],
-      trust: [{ title: 'Values to ignore', note: 'Test and documentation values, written in full.', fields: [{ kind: 'list', key: 'allow_value', add: 'AKIAIOSFODNN7EXAMPLE' }] },
-        { title: 'Not credential files', note: 'Files that look like credential files and hold no secret.', fields: [{ kind: 'list', key: 'sensitive_path_ignore', add: '.env.example' }] }],
-      sensitive: [{ title: 'How serious each flow is', note: 'Images and other base64 payloads are always skipped.', fields: [
-        { kind: 'choice', key: 'severity', item: 'seen', label: 'Seen by the model', options: SEV }, { kind: 'choice', key: 'severity', item: 'handled', label: 'Typed or written by the agent', options: SEV },
-        { kind: 'choice', key: 'severity', item: 'leaves', label: 'Left the machine', options: SEV },
-        { kind: 'number', key: 'min_entropy', label: 'A key = value secret must look at least this random', min: 2, max: 6, step: 0.1, unit: 'bits per character' }] }],
-      advanced: [{ title: 'Your own patterns', note: 'Regular expressions of secret values. The first capture group, if there is one, is the value.', fields: [{ kind: 'list', key: 'secret_pattern', add: 'acme_[A-Za-z0-9]{32}', pattern: true, text: 'custom/Custom pattern', only: 'custom/' }] },
-        { title: 'Canary values', note: 'Fake keys you planted. One is reported wherever it appears.', fields: [{ kind: 'list', key: 'canary_value', add: 'the fake key you planted' }] }],
-    },
   },
   'rp-003': {
-    nav: 'Dangerous commands', view: 'mv_rule_rp003_v5',
-    steps: [
-      { columns: [], streams: ['agentguard_tool_event'], where: [] },
-      { columns: ['scan'], streams: [], where: [] },
-      { columns: ['f_deny', 'f_escape', 'f_tamper', 'f_download', 'f_persist', 'f_escalation', 'g_cred', 'g_tamper', 'g_persist', 'envs'], streams: [], where: ["tier != ''"] },
-      { columns: ['tier', 'severity'], streams: [], where: [] }],
+    nav: 'Dangerous commands', view: 'mv_rule_rp003_v6',
     lead: 'It looks at the programs a command really runs and the files it writes, and reports the call only when the agent gains power, keeps it, runs what it just downloaded, weakens the guard, or destroys.',
     sentence(e) {
       const d = j(e), m = String(d.matched || '');
@@ -212,23 +161,9 @@ export const SCREENS = {
     funnel: (c, x) => [[x.shell_calls, 'shell calls'], [c.total, 'ran something on a watch list'], [c.review, 'need a look']],
     scale: (c, x) => `${plural(x.shell_calls || 0, 'shell call')}`,
     observed: { says: 'The programs your agents run most, across all shell calls. This is the baseline, not a list of alerts.', bars: true, cols: [['program', 'Program'], ['n', 'Runs']] },
-    settings: {
-      watch: [{ title: 'Kinds of commands', note: 'A kind that is off raises nothing.', columns: true, fields: Object.entries(TIER_NAME).map(([item, label]) => ({ kind: 'onoff', key: 'tier', item, label })) },
-        { title: 'Never run', note: 'Regular expressions matched on one command segment, written as program and arguments (sudo first when it is used).', fields: [{ kind: 'list', key: 'deny_command', add: '^(sudo )?shutdown( |$)', pattern: true }] },
-        { title: 'Protected paths', note: 'Writing one of these, with any tool, is persistence.', fields: [{ kind: 'list', key: 'protected_path', add: '~/.config/autostart/' }] }],
-      trust: [{ title: 'Allowed commands', note: 'A segment that matches one of these is left alone.', fields: [{ kind: 'list', key: 'allow_command', add: '^rm -rf \\./node_modules$', pattern: true }] }],
-      sensitive: [],
-      advanced: [{ title: 'Guard files', note: 'Writing one of these is guard tampering.', fields: [{ kind: 'list', key: 'tamper_path', add: '.claude/settings*.json' }] },
-        { title: 'System credentials', note: 'A call that names one of these, read or written, is the escape kind.', fields: [{ kind: 'list', key: 'credential_path', add: '/etc/shadow' }] }],
-    },
   },
   'rp-004': {
-    nav: 'Supply chain', view: 'mv_rule_rp004_v4',
-    steps: [
-      { columns: [], streams: ['agentguard_installs'], where: [] },
-      { columns: ['trusted', 'echo_s', 'echo_m', 'advisory_pkg', 'pkg_key', 'needle', 'window_s'], streams: ['agentguard_pkg_malicious', 'agentguard_session_source', 'agentguard_session_marked_source', 'agentguard_session_prompt'], where: [] },
-      { columns: ['reasons'], streams: [], where: ['length(reasons) > 0'] },
-      { columns: ['severity'], streams: [], where: [] }],
+    nav: 'Supply chain', view: 'mv_rule_rp004_v5',
     lead: 'Every install goes into an inventory, and a finding is raised only for what the package is, where it comes from, how it is installed, or who asked for it.',
     sentence(e) {
       const d = j(e);
@@ -271,46 +206,9 @@ export const SCREENS = {
         { label: 'Agent', w: [180, 150, 130], type: 'agent' }],
       detail: r => [['Package', { code: r.package }], ['Version', installVersion(r)], ['Ecosystem', r.ecosystem], ['How', installHow(r.method)], ['From', INSTALL_FROM[r.source_kind] || r.source_kind],
         ['Source', r.source], ['Looks like', r.lookalike], ['Agent', { agent: r.agent_id }], ['Session', { session: r.session_id }]] },
-    settings: {
-      watch: [{ title: 'Checks', note: 'Known malicious packages come from a list you load.', fields: [
-        { kind: 'check', key: 'reputation_check', item: 'typosquat', label: 'Lookalike names', note: 'One or two edits away from a well-known package' },
-        { kind: 'check', key: 'reputation_check', item: 'malicious', label: 'Known malicious packages' },
-        { kind: 'toggle', key: 'escalate_after_outside_content', label: 'An install that outside content named and the user did not is critical' }] },
-        { title: 'Denied packages', note: 'Written as ecosystem:name.', fields: [{ kind: 'list', key: 'deny_package', add: 'pypi:some-package' }] }],
-      trust: [{ title: 'Trusted registries and scopes', note: 'Installs from these need no warning.', fields: [{ kind: 'list', key: 'trusted_registry', add: 'npm.your-company.com or @your-org/*' }] },
-        { title: 'Allowed packages', note: 'Written as ecosystem:name.', fields: [{ kind: 'list', key: 'allow_package', add: 'npm:left-pad' }] }],
-      sensitive: [{ title: 'Outside content', note: 'How long after outside content an install is linked to it.', fields: [{ kind: 'number', key: 'watch_window_minutes', label: 'Link an install to content read in the last', min: 1, max: 60, step: 1, unit: 'minutes' }] }],
-      advanced: [{ title: 'Known malicious packages', note: 'The list is the stream agentguard_pkg_malicious: one row per package, with its ecosystem and an advisory.', fields: [] },
-        { title: 'Well-known names', note: 'A package whose name is one or two edits away from one of these is a lookalike (ecosystem:name).', fields: [{ kind: 'list', key: 'popular_package', add: 'npm:your-internal-package' }] }],
-    },
   },
 };
-export const GROUPS = [['watch', 'What to watch'], ['trust', 'What to trust'], ['sensitive', 'How sensitive']];
-
-/** The name of a section of the settings in a link: "Risky actions" is `risky-actions`. */
-export const sectionSlug = title => String(title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-/**
- * Where Settings shows a stored row (timeplus-io/apps#150): { name, section, advanced }, or null for a
- * row the page has no control for. The name is what the viewer reads there: the title of a list, or
- * the title and the label of one control ("Risky actions › Send data out").
- */
-export function settingPlace(rule, key, item = '') {
-  for (const g of ['watch', 'trust', 'sensitive', 'advanced']) for (const sec of SCREENS[rule].settings[g]) for (const f of sec.fields) {
-    if (f.key !== key || (f.item !== undefined && f.item !== item)) continue;
-    return { name: f.kind === 'list' ? sec.title : `${sec.title} › ${f.label}`, section: sectionSlug(sec.title), advanced: g === 'advanced' };
-  }
-  return null;
-}
-// A finding names what matched as `key: value`, with the key of the pattern list the rule read. The
-// lists that have no control of their own belong to the control that switches them on or off.
-const MATCHED = { 'rp-001': { credential_path: ['sink_type', 'credential_read'], public_post_tool: ['sink_type', 'public_post'] }, 'rp-003': { hijack_env: ['tier', 'persistence'] } };
-/** Where Settings shows the setting a finding matched (`sink_network_send: ^curl …`), or null. */
-export function matchedPlace(rule, text) {
-  const key = String(text || '').split(':')[0].trim();
-  if (!key) return null;
-  const [k, item] = (MATCHED[rule] || {})[key] || (key.startsWith('sink_') ? ['sink_type', key.slice(5)] : key.startsWith('pattern_') ? ['tier', key.slice(8)] : [key, '']);
-  return settingPlace(rule, k, item);
-}
+// The settings of each threat, by the steps of its detection, are in parts.js (#163).
 
 /** What names a finding for its review state: its rule and the id of the flagged event. */
 export const findingId = e => `${e.rule_id}|${e.event_id || [e.session_id, e.ts, e.tool_name || ''].join('~')}`;

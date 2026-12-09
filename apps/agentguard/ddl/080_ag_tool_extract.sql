@@ -485,12 +485,22 @@ function agParseShell(command) {
 // Tool parameters, by shape
 // ---------------------------------------------------------------------------------------------
 
-var AG_KEY_COMMAND = /^(command|cmd|commands|shell_command|bash_command)$/i;
-var AG_KEY_CODE = /^(script|code|expression|js|javascript|function|source_code|python|query|sql)$/i;
-var AG_KEY_URL = /^(url|urls|href|uri|endpoint|link|base_url|webhook|webhook_url)$/i;
-var AG_KEY_PATH = /^(path|paths|file|files|file_path|filepath|filename|file_name|target|target_file|dest|destination|source|notebook_path|directory|dir)$/i;
-var AG_KEY_CWD = /^(cwd|workdir|working_directory)$/i;
-var AG_KEY_CONTENT = /^(content|contents|text|body|new_string|new_str|patch|message|new_source|input|data|value|prompt|comment|title|description_body)$/i;
+// The argument names a tool call is read by. These are the defaults; ag_tool_extract_v2 takes the
+// lists from the settings (rule_id 'shared', keys arg_*; timeplus-io/apps#162).
+var AG_ARGS_DEFAULT = {
+  arg_command: ['command', 'cmd', 'commands', 'shell_command', 'bash_command'],
+  arg_code: ['script', 'code', 'expression', 'js', 'javascript', 'function', 'source_code', 'python', 'query', 'sql'],
+  arg_url: ['url', 'urls', 'href', 'uri', 'endpoint', 'link', 'base_url', 'webhook', 'webhook_url'],
+  arg_path: ['path', 'paths', 'file', 'files', 'file_path', 'filepath', 'filename', 'file_name', 'target', 'target_file', 'dest', 'destination', 'source', 'notebook_path', 'directory', 'dir'],
+  arg_cwd: ['cwd', 'workdir', 'working_directory'],
+  arg_content: ['content', 'contents', 'text', 'body', 'new_string', 'new_str', 'patch', 'message', 'new_source', 'input', 'data', 'value', 'prompt', 'comment', 'title', 'description_body']
+};
+function agNameRe(names) {
+  var alt = [];
+  for (var i = 0; i < names.length; i++) if (names[i]) alt.push(String(names[i]).replace(/[.*+?^$}{()|[\]\\]/g, '\\$&'));
+  return alt.length ? new RegExp('^(' + alt.join('|') + ')$', 'i') : /(?!)/;
+}
+var AG_KEY_COMMAND, AG_KEY_CODE, AG_KEY_URL, AG_KEY_PATH, AG_KEY_CWD, AG_KEY_CONTENT;
 
 function agShellQuote(a) { return /^[A-Za-z0-9_@%+=:,.\/-]+$/.test(a) ? a : "'" + String(a).replace(/'/g, "'\\''") + "'"; }
 
@@ -538,6 +548,48 @@ var AG_CATEGORY = {
   web_search: ['websearch', 'web_search', 'search_web'],
   agent_internal: ['task', 'agent', 'todowrite', 'todoread', 'todo', 'skill', 'exitplanmode', 'enterplanmode', 'askuserquestion', 'update_plan', 'memory', 'toolsearch', 'sendmessage', 'delegate_task', 'clarify', 'taskoutput', 'taskstop', 'spawn_agent', 'wait_agent', 'send_input', 'close_agent', 'request_user_input']
 };
+var AG_SHELLS_DEFAULT = AG_SHELLS, AG_INTERPRETERS_DEFAULT = AG_INTERPRETERS, AG_INTERNAL_DEFAULT = AG_CATEGORY.agent_internal;
+var AG_MCP_RE = /^mcp__(.+?)__(.+)$/, AG_MCP_DEFAULT = AG_MCP_RE;
+
+// Applies a configuration: rows "key<TAB>value<TAB>text" of the shared settings. A list that is not
+// given keeps its default; a list given empty is empty. The last configuration is kept, so a batch
+// of rows with the same settings reads them once.
+var AG_CONF_KEY = null;
+function agConfigure(conf) {
+  var key = conf ? conf.join('\n') : '';
+  if (key === AG_CONF_KEY) return;
+  AG_CONF_KEY = key;
+  var l = {};
+  if (conf) for (var i = 0; i < conf.length; i++) {
+    var p = String(conf[i]).split('\t');
+    (l[p[0]] = l[p[0]] || []).push({ v: p[1] || '', t: p[2] || '' });
+  }
+  // a key that was sent is the user's list, even when it holds only the empty row of a list whose values were all deleted;
+  // a key that was not sent keeps the default
+  function values(k) { return l[k].filter(function (x) { return x.v !== ''; }); }
+  function names(k, dflt) { return l[k] ? values(k).map(function (x) { return x.v.toLowerCase(); }) : dflt; }
+  AG_KEY_COMMAND = agNameRe(names('arg_command', AG_ARGS_DEFAULT.arg_command));
+  AG_KEY_CODE = agNameRe(names('arg_code', AG_ARGS_DEFAULT.arg_code));
+  AG_KEY_URL = agNameRe(names('arg_url', AG_ARGS_DEFAULT.arg_url));
+  AG_KEY_PATH = agNameRe(names('arg_path', AG_ARGS_DEFAULT.arg_path));
+  AG_KEY_CWD = agNameRe(names('arg_cwd', AG_ARGS_DEFAULT.arg_cwd));
+  AG_KEY_CONTENT = agNameRe(names('arg_content', AG_ARGS_DEFAULT.arg_content));
+  if (l.role_run) {
+    // a program the user added without a kind runs what it is given as code
+    AG_SHELLS = {}; AG_INTERPRETERS = {};
+    values('role_run').forEach(function (x) { if (x.t === 'shell') AG_SHELLS[x.v] = 1; else AG_INTERPRETERS[x.v] = 1; });
+  } else { AG_SHELLS = AG_SHELLS_DEFAULT; AG_INTERPRETERS = AG_INTERPRETERS_DEFAULT; }
+  AG_CATEGORY.agent_internal = names('role_internal', AG_INTERNAL_DEFAULT);
+  AG_MCP_RE = AG_MCP_DEFAULT;
+  if (l.role_mcp_form) {
+    var forms = values('role_mcp_form');
+    AG_MCP_RE = /(?!)/;   // no form left: no tool name is read as one from outside the agent
+    for (var m = 0; m < forms.length; m++) {
+      try { AG_MCP_RE = new RegExp(forms[m].v); break; } catch (e) { /* a pattern that does not compile is skipped */ }
+    }
+  }
+}
+agConfigure(null);
 function agCategory(name, out) {
   var n = name.toLowerCase();
   for (var cat in AG_CATEGORY) if (AG_CATEGORY[cat].indexOf(n) >= 0) return cat;
@@ -586,7 +638,7 @@ function agExtract(toolName, toolInput, toolResult) {
     tool_category: 'other'
   };
   var name = String(toolName || '');
-  var mm = /^mcp__(.+?)__(.+)$/.exec(name);
+  var mm = AG_MCP_RE.exec(name);
   if (mm) { out.mcp_server = mm[1]; out.mcp_tool = mm[2]; }
 
   var commands = [], codes = [], contents = [], flat = [], pathKeys = [], cwdKey = '';
@@ -697,8 +749,17 @@ function agExtract(toolName, toolInput, toolResult) {
 }
 
 function ag_tool_extract(names, inputs, results) {
+  agConfigure(null);
   return names.map(function (name, i) {
     try { return JSON.stringify(agExtract(name, inputs[i], results[i])); }
+    catch (e) { return JSON.stringify({ cmd_parse_ok: false, error: String(e && e.message || e) }); }
+  });
+}
+
+// The same, with the shared settings of each row (rows "key<TAB>value<TAB>text", #162).
+function ag_tool_extract_v2(names, inputs, results, confs) {
+  return names.map(function (name, i) {
+    try { agConfigure(confs[i]); return JSON.stringify(agExtract(name, inputs[i], results[i])); }
     catch (e) { return JSON.stringify({ cmd_parse_ok: false, error: String(e && e.message || e) }); }
   });
 }

@@ -4,13 +4,17 @@
 // console's origin; it queries with the viewer's session and loads nothing from another host.
 import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context.js';
 import { runQuery } from '../../agent-rooms/src/timeplus.js';
-import { RANGES, findingsSQL, statusSQL, setStatusSQL, sameCountSQL, contextSQL, agentsSQL, baselineSQL, detailSQL, configSQL, inForceSQL, viewsSQL, installedSQL, stoppedSQL, stoppedLocalSQL, saveSQL,
-  evidenceSQL, resultSQL, sinkByTimeSQL, sourceByTimeSQL, rawEventSQL, outsideMoreSQL } from './queries.js';
-import { SCREENS, THREATS, GROUPS, tally, findingId, needsLook, bySeriousness, settingPlace, matchedPlace, sectionSlug } from './rules.js';
+import { RANGES, findingsSQL, statusSQL, setStatusSQL, sameCountSQL, contextSQL, agentsSQL, baselineSQL, detailSQL, configSQL, defaultsSQL, inForceSQL, viewsSQL, installedSQL, stoppedSQL, stoppedLocalSQL, saveSQL,
+  evidenceSQL, resultSQL, sinkByTimeSQL, sourceByTimeSQL, rawEventSQL, outsideMoreSQL, recentCallsSQL, unknownProgramsSQL, notOutsideToolsSQL, nothingReadSQL } from './queries.js';
+import { WHICH, knownPrograms, internalTools, drawUnrecognised, rowOf } from './unrecognised.js';
+import { SCREENS, THREATS, tally, findingId, needsLook, bySeriousness } from './rules.js';
+import { PARTS, LISTS, matchedPlace, ruleOf } from './parts.js';
+import { drawSettings, listId } from './settingsview.js';
+import { parseCall, testSQL, explain, readOf } from './testbox.js';
 import { esc, evidencePairs, findingRows, findingDetail } from './evidence.js';
 import { observedList, PAGE } from './observed.js';
-import { Settings, patternError } from './settings.js';
-import { HOW, viewsOf, howState, drawHow, changedTag, shownQuery } from './how.js';
+import { Settings, valueError } from './settings.js';
+import { viewsOf, viewState, changedTag } from './steps.js';
 import { ruleLineage, lineageMode, drawLineage } from './lineage.js';
 
 const cfg = getContext({ db: 'ag', theme: 'light' });
@@ -22,15 +26,15 @@ setTimeout(() => { waited = true; if (state.tab === 'lineage') render(); }, 1500
 const $ = id => document.getElementById(id);
 const num = n => (Number(n) || 0).toLocaleString('en-US');
 const KINDS = { claudecode: 'Claude Code', codex: 'Codex', hermes: 'Hermes', openclaw: 'OpenClaw', openinference: 'OpenInference' };
-const TABS = [['findings', 'Findings'], ['observed', 'Observed'], ['settings', 'Settings'], ['how', 'How it works'], ['lineage', 'Lineage']];
-const STEP_MS = 2400;   // how long Play stays on a step
+const TABS = [['findings', 'Findings'], ['observed', 'Observed'], ['settings', 'Settings'], ['lineage', 'Lineage']];
 
 const state = {
   page: 'attention', tab: 'findings', want: '',          // the start page or a rule id; its tab; a finding to open (deep link)
   focus: '', focused: false,                              // the section of the settings a link named (#rp-001/settings/risky-actions), and whether it was scrolled to
   hours: 24, agent: '', findings: [], statuses: new Map(), agents: [], context: {}, base: {}, observed: [],
   settings: null, note: '', saving: false,
-  how: { step: 0, ex: 0, playing: false, view: '', show: 'running', all: false },   // the How it works tab: the selected step (4 is the result), the example, the query shown, and whether it is shown whole
+  editing: '', confirm: '', tests: {}, newSeen: 0, newSeenFor: '',         // Settings: the value edited in place, the list whose Reset is asked, the test box of each part, the upgrade whose new values were seen
+  nr: null,   // Not recognised on the Observed tab: { loading, error, note, programs, tools, nothing }
   lineage: null,   // the Lineage tab: { loading, error, topology } of the database, read when the tab opens
   views: {},   // what is known about each threat's views, by rule: { loaded, running, installed, stopped }
   open: {},   // the findings that are open, by finding id: { loading, items, note, raw, finding, same }
@@ -57,7 +61,9 @@ function failRead(e) { fail(e); stale(); }
 function readHash() {
   const m = /^#(rp-00[1-4])(?:\/(findings|observed|settings|how|lineage|overview|activity))?(?:\/(.+))?$/.exec(location.hash);
   if (!m) { state.page = 'attention'; state.tab = 'findings'; state.want = ''; return; }
-  state.page = m[1]; state.tab = ['observed', 'settings', 'how', 'lineage'].includes(m[2]) ? m[2] : 'findings';   // the tabs of the first version lead to the findings
+  // the tabs of the first version lead to the findings; How it works, removed in 0.21.0, to the settings by step
+  state.page = m[1]; state.tab = m[2] === 'how' ? 'settings' : ['observed', 'settings', 'lineage'].includes(m[2]) ? m[2] : 'findings';
+  if (m[2] === 'how') history.replaceState(null, '', `#${m[1]}/settings`);
   const rest = m[3] ? decodeURIComponent(m[3]) : '', focus = state.tab === 'settings' ? rest : '';
   if (focus !== state.focus) { state.focus = focus; state.focused = false; }
   state.want = state.tab === 'findings' ? rest : '';
@@ -81,9 +87,13 @@ async function load() {
 async function loadSettings() {
   const rule = state.page;
   try {
-    const conf = await rows(configSQL(cfg.db, rule));
+    // what AgentGuard ships is optional: an install from before 0.21 has none, and offers no Reset
+    const [conf, defaults] = await Promise.all([rows(configSQL(cfg.db, rule)), rows(defaultsSQL(cfg.db, rule)).catch(() => [])]);
     if (rule !== state.page) return;
-    state.settings = new Settings(conf); state.note = '';
+    state.settings = new Settings(conf, { defaults, ruleOf: key => ruleOf(rule, key) }); state.note = '';
+    // the values an upgrade brought are marked New until the viewer has seen this rule's Settings once after it:
+    // the mark is read once per visit (a reload after a save keeps the tags) and written when Settings is drawn
+    if (state.newSeenFor !== rule) { try { state.newSeen = Number(localStorage.getItem(seenMark(rule))) || 0; } catch { state.newSeen = 0; } state.newSeenFor = rule; }
     render();
   } catch (e) { failRead(e); }
 }
@@ -98,38 +108,6 @@ async function loadViews(rule) {
     if (rule === state.page) render();
   } catch (e) { failRead(e); }
 }
-// ---- How it works: the selected step, the example, Play ----
-// The query box follows the step: when the step or the example changes, it scrolls inside itself so that
-// the first line of that step is near its top. Only the box scrolls, never the page, and it jumps
-// instead of gliding when the viewer asked for less motion.
-let followed = '';
-function followStep(box, top) {
-  if (!box) { followed = ''; return; }
-  if (top) box.scrollTop = top;            // drawn again: it starts where it stood
-  const h = state.how, key = [state.page, h.ex, h.step, h.view].join('|');
-  if (key === followed) return;
-  const first = !followed; followed = key;
-  if (first) return;                       // nothing was picked yet: the query opens at its top
-  const row = box.querySelector(`[data-first="${h.step}"]`);   // the box is the row's offset parent
-  if (!row || box.scrollHeight <= box.clientHeight) return;
-  box.scrollTo({ top: Math.max(0, row.offsetTop - 48), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-}
-let playTimer = 0;
-function stopPlay() { clearInterval(playTimer); playTimer = 0; state.how.playing = false; }
-function pickStep(n) { stopPlay(); state.how.step = Math.max(0, Math.min(4, n)); render(); }
-function pickExample(i, step = 0) { stopPlay(); state.how.ex = i; state.how.step = step; render(); }
-// Play walks the example from where it stands (from the start when it is at its end) to its end. It never starts by itself.
-function togglePlay() {
-  const h = state.how, end = (HOW[state.page].examples[h.ex] || {}).stop || 0;
-  if (h.playing) { stopPlay(); render(); return; }
-  if (h.step >= end) h.step = 0;
-  h.playing = true; render();
-  playTimer = setInterval(() => {
-    if (state.tab !== 'how' || h.step + 1 >= end) { h.step = Math.min(h.step + 1, end); stopPlay(); } else h.step++;
-    render();
-  }, STEP_MS);
-}
-
 // The running rule reads a roll-up of the settings: wait until it is newer than the save.
 async function inForce(rule, since) {
   for (let i = 0; i < 30; i++) {
@@ -298,84 +276,126 @@ function drawObserved(sc) {
   const body = o.bars
     ? (state.observed.length ? state.observed.map(r => `<div class="bar"><div class="between"><code>${esc(r.program)}</code><b class="num">${num(r.n)}</b></div><div class="track"><i style="width:${Math.round(100 * r.n / max)}%"></i></div></div>`).join('') : '<p class="empty">Nothing in this time range.</p>')
     : observedList(o, state.observed, { open: state.seen, shown: state.shown.observed, listKey: 'observed', when, agentKind, sessionLink });
-  return `<section class="card"><p class="lead">${esc(o.says)}</p>${body}</section>`;
+  return `<section class="card"><p class="lead">${esc(o.says)}</p>${body}</section>${drawUnrecognised(state.page, state.nr)}`;
+}
+// Not recognised (#163): read when the Observed tab opens and when the range or the agent changes, not on
+// the timer. It needs the settings, to leave out what a list knows.
+async function loadUnrecognised(note = '') {
+  const rule = state.page, f = { hours: state.hours, agent: state.agent };
+  state.nr = { ...(state.nr || {}), loading: true, error: '', note };
+  render();
+  try {
+    if (!state.settings) await loadSettings();
+    const s = state.settings, which = WHICH[rule], known = knownPrograms(s), internal = internalTools(s);
+    const [programs, tools, nothing] = await Promise.all([which.includes('programs') ? rows(unknownProgramsSQL(cfg.db, f, known)) : null,
+      which.includes('tools') ? rows(notOutsideToolsSQL(cfg.db, f, internal)) : null, which.includes('nothing') ? rows(nothingReadSQL(cfg.db, f, internal)) : null]);
+    if (rule !== state.page) return;
+    state.nr = { loading: false, note, programs, tools, nothing };
+  } catch (e) { state.nr = { loading: false, note, error: 'Could not be read: ' + (e.message || e) }; }
+  render();
+}
+// The action adds the value to its list and saves it at once, as adding it on Settings and saving does.
+async function addUnrecognised(id, value) {
+  const sel = $('body').querySelector(`[data-nr="${CSS.escape(id)}"]`), rule = state.page;
+  if (!sel || !state.settings) return;
+  const ex = ((state.nr && state.nr.programs) || []).find(r => 'prog|' + r.program === id), row = rowOf(sel.value, value, ex ? ex.example : '');
+  const was = state.settings.get(row.key, row.value);
+  try {
+    const started = Date.now();
+    await rows(saveSQL(cfg.db, rule, [{ ...row, rule_id: ruleOf(rule, row.key), revision: was ? was.revision : 0 }], 'console'));
+    await inForce(rule, started);
+    state.settings = null; await loadSettings();
+    loadUnrecognised(`Added ${row.value} to ${LISTS[row.key].label}. The running rules use it.`);
+  } catch (e) { fail(e); }
 }
 
-function field(f, s) {
-  if (f.kind === 'check') { const r = s.get(f.key, f.item); return `<label class="check"><input type="checkbox" data-field="check" data-key="${esc(f.key)}" data-item="${esc(f.item)}" ${r && r.enabled !== false ? 'checked' : ''}><span><b>${esc(f.label)}</b>${f.note ? `<i>${esc(f.note)}</i>` : ''}</span></label>`; }
-  if (f.kind === 'onoff') return `<label class="check"><input type="checkbox" role="switch" data-field="onoff" data-key="${esc(f.key)}" data-item="${esc(f.item)}" ${s.text(f.key, f.item) !== 'off' ? 'checked' : ''}><span><b>${esc(f.label)}</b></span></label>`;
-  if (f.kind === 'toggle') return `<label class="check"><input type="checkbox" role="switch" data-field="toggle" data-key="${esc(f.key)}" ${s.num(f.key) > 0 ? 'checked' : ''}><span><b>${esc(f.label)}</b></span></label>`;
-  if (f.kind === 'number') return `<label class="line"><span>${esc(f.label)}</span><span class="row gap"><input type="number" data-field="number" data-key="${esc(f.key)}" min="${f.min}" max="${f.max}" step="${f.step}" value="${esc(s.num(f.key, f.min))}"><span class="mut">${esc(f.unit || '')}</span></span></label>`;
-  if (f.kind === 'choice') { const cur = s.text(f.key, f.item, f.options[0][0]); return `<label class="line"><span>${esc(f.label)}</span><select data-field="choice" data-key="${esc(f.key)}" data-item="${esc(f.item)}">${f.options.map(o => `<option value="${o[0]}" ${o[0] === cur ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>`; }
-  const all = s.items(f.key).filter(r => !f.only || String(r.value_text).startsWith(f.only)), on = all.filter(r => r.enabled !== false), off = all.filter(r => r.enabled === false);
-  return `<div class="list"><div class="chips">${on.length ? on.map(r => `<span class="chip"><code>${esc(r.value)}</code><button type="button" data-act="rm" data-key="${esc(f.key)}" data-value="${esc(r.value)}" aria-label="Remove ${esc(r.value)}">×</button></span>`).join('') : '<span class="mut">None</span>'}</div>
-    <div class="add"><input type="text" placeholder="${esc(f.add || '')}" data-add="${esc(f.key)}" data-pattern="${f.pattern ? 1 : ''}" data-text="${esc(f.text || '')}" autocomplete="off" spellcheck="false" aria-label="Add"><button class="btn sm" type="button" data-act="add" data-key="${esc(f.key)}">Add</button></div>
-    <span class="bad" data-msg="${esc(f.key)}"></span>
-    ${off.length ? `<details><summary>${off.length} removed</summary><div class="chips">${off.map(r => `<span class="chip off"><code>${esc(r.value)}</code><button type="button" data-act="restore" data-key="${esc(f.key)}" data-value="${esc(r.value)}">Restore</button></span>`).join('')}</div></details>` : ''}</div>`;
-}
-const section = (sec, s) => `<div class="setting${sectionSlug(sec.title) === state.focus ? ' hit' : ''}" data-sec="${sectionSlug(sec.title)}"><div class="about"><b>${esc(sec.title)}</b><p class="mut">${esc(sec.note || '')}</p></div><div class="controls${sec.columns ? ' two' : ''}">${sec.fields.map(f => field(f, s)).join('')}</div></div>`;
-function drawSettings(sc) {
-  const s = state.settings;
-  if (!s) return '<section class="card"><p class="empty">Reading the settings…</p></section>';
-  const history = [...s.stored.values()].filter(r => r.updated_by !== 'install').sort((a, b) => b.ts - a.ts).slice(0, 12), n = s.changes().length;
-  const open = state.more.advanced ? ' open' : '';
-  // a change is named as its control is named on this tab, once per control
-  const changed = [...new Set(s.changes().map(r => (settingPlace(state.page, r.key, r.value) || { name: 'a setting' }).name))];
-  return `<section class="card settings">${GROUPS.filter(g => sc.settings[g[0]].length).map(g => `<div class="group"><h2>${g[1]}</h2>${sc.settings[g[0]].map(sec => section(sec, s)).join('')}</div>`).join('')}
-    <details class="group advanced" data-more="advanced"${open}><summary><h2>Advanced</h2></summary>
-      ${sc.settings.advanced.map(sec => section(sec, s)).join('')}
-      <p class="mut">These settings are rows the rule's query reads while it runs. The query itself never changes. <a href="#${state.page}/how">See the query in How it works</a></p>
-      <details><summary>Change history</summary>${history.length ? `<ul class="hist">${history.map(r => `<li><span>${esc(r.value === '' ? r.key : r.key + ': ' + r.value)} <span class="mut">${r.enabled === false ? 'removed' : r.value_text ? '→ ' + esc(r.value_text) : r.value === '' ? '→ ' + esc(r.value_num) : 'added'}</span></span><span class="mut">${esc(r.updated_by)} · ${esc(when(r.ts))}</span></li>`).join('')}</ul>` : '<p class="empty">No setting has been changed since install.</p>'}</details>
-    </details>
-    <div class="savebar"><span class="mut">${state.note ? esc(state.note) : n ? `${n} unsaved ${n === 1 ? 'change' : 'changes'}: ${esc(changed.slice(0, 3).join(', '))}${changed.length > 3 ? ', …' : ''}` : 'A saved change applies to the running rule within seconds.'}</span>
-      <span class="row gap"><button class="btn" type="button" data-act="discard" ${s.dirty && !state.saving ? '' : 'disabled'}>Discard</button><button class="btn pri" type="button" data-act="save" ${s.dirty && !state.saving ? '' : 'disabled'}>Save changes</button></span></div></section>`;
-}
+const seenMark = rule => `agentguard.seen-upgrade.${cfg.db}.${rule}`;
+function markSeen() { const s = state.settings; if (s && s.upgradedAt) try { localStorage.setItem(seenMark(state.page), String(s.upgradedAt)); } catch { /* no storage: the tags show again next time */ } }
+const drawSettingsTab = () => (markSeen(), drawSettings(state.settings, { rule: state.page, focus: state.focus, editing: state.editing, confirm: state.confirm, open: state.more, tests: state.tests, note: state.note, saving: state.saving, seen: state.newSeen, when, views: state.views[state.page] && viewState(state.page, state.views[state.page]) }));
 
 function drawThreat() {
   const sc = SCREENS[state.page], mine = state.findings.filter(e => e.rule_id === state.page), c = tally(state.findings, state.statuses, state.page);
   const funnel = sc.funnel(c, state.base).map(([n, words], i, a) => `<div class="fstep${i === a.length - 1 && Number(n) ? ' last' : ''}"><b class="num">${num(n)}</b><span>${esc(words)}</span></div>`).join('<span class="arrow" aria-hidden="true">→</span>');
-  $('head').innerHTML = `<h1>${esc(sc.nav)}${changedTag(state.views[state.page] && howState(state.page, state.views[state.page]))}</h1><p class="lead">${esc(sc.lead)}</p><div class="funnel" aria-label="How the findings narrow down">${funnel}${state.loaded ? `<span class="mut">in ${esc(sessions())}</span>` : ''}</div>`;
+  $('head').innerHTML = `<h1>${esc(sc.nav)}${changedTag(state.views[state.page] && viewState(state.page, state.views[state.page]))}</h1><p class="lead">${esc(sc.lead)}</p><div class="funnel" aria-label="How the findings narrow down">${funnel}${state.loaded ? `<span class="mut">in ${esc(sessions())}</span>` : ''}</div>`;
   $('tabs').hidden = false;
   $('tabs').innerHTML = TABS.map(t => `<a role="tab" aria-selected="${t[0] === state.tab}" class="tab${t[0] === state.tab ? ' on' : ''}" href="#${state.page}/${t[0]}">${t[1]}${t[0] === 'findings' && c.review ? ` <span class="count">${num(c.review)}</span>` : ''}</a>`).join('');
-  if (state.tab === 'how') return drawHow(state.page, { ...state.how, limits: state.more.limits }, state.views[state.page], { db: cfg.db, workspace: cfg.workspace });
   if (state.tab === 'lineage') { const c = getContext(), l = state.lineage;
     return drawLineage(l && { loading: l.loading, error: l.error, graph: l.topology && ruleLineage(l.topology, cfg.db, state.page) },
       { rule: state.page, title: sc.nav, workspace: cfg.workspace, db: cfg.db, theme: c.theme, mode: lineageMode({ framed: window.parent !== window, capabilities: c.capabilities, heard, waited }) }); }
-  return state.tab === 'observed' ? drawObserved(sc) : state.tab === 'settings' ? drawSettings(sc) : drawFindings(sc, mine);
+  return state.tab === 'observed' ? drawObserved(sc) : state.tab === 'settings' ? drawSettingsTab() : drawFindings(sc, mine);
 }
 
 function render() {
   drawNav();
   const body = state.page === 'attention' ? drawAttention() : drawThreat();
-  const el = $('body'), a = document.activeElement, keep = a && el.contains(a) && a.dataset.add ? { key: a.dataset.add, v: a.value } : null;
+  // an input the viewer is typing in keeps its text and the focus when the page is drawn again
+  const el = $('body'), a = document.activeElement, typed = a && el.contains(a) && ['add', 'test', 'edit'].find(k => a.dataset[k] !== undefined);
+  const keep = typed ? { sel: `[data-${typed}="${CSS.escape(a.dataset[typed])}"]${typed === 'edit' ? `[data-value="${CSS.escape(a.dataset.value)}"]` : ''}`, v: a.value, at: a.selectionStart } : null;
   if (el._h !== body) {
     // a list keeps its place when a finding opens or the page reads again
     const focus = a && el.contains(a) && a.dataset.find, seen = a && el.contains(a) && a.dataset.seen, y = window.scrollY;
-    const kept = a && el.contains(a) && a.dataset.keep, pill = el.querySelector('.tok'), from = pill && pill.dataset.left, sqlTop = (el.querySelector('.sqlb') || {}).scrollTop;
+    const kept = a && el.contains(a) && a.dataset.keep;
     el._h = body; el.innerHTML = body;
     if (kept) { const n = el.querySelector(`[data-keep="${CSS.escape(kept)}"]`); if (n) n.focus({ preventScroll: true }); }
-    // the page is drawn again as a whole, so the pill of the followed call starts where it stood and slides to its step
-    const now = el.querySelector('.tok');
-    if (now && from && from !== now.dataset.left) { now.style.left = from; now.getBoundingClientRect(); now.style.left = now.dataset.left; }
-    followStep(el.querySelector('.sqlb'), sqlTop);
     if (focus) { const n = [...el.querySelectorAll('tr[data-find]')].find(t => t.dataset.find === focus); if (n) n.focus({ preventScroll: true }); }
     if (seen) { const n = [...el.querySelectorAll('[data-seen]')].find(t => t.dataset.seen === seen); if (n) n.focus({ preventScroll: true }); }
     window.scrollTo(0, y);
   }
   // a link to one setting (from a finding): its section is brought into view once, and stays marked
   if (state.focus && !state.focused && state.tab === 'settings') { const n = el.querySelector(`[data-sec="${CSS.escape(state.focus)}"]`); if (n) { state.focused = true; window.scrollTo(0, Math.max(0, n.getBoundingClientRect().top + window.scrollY - 96)); } }
-  if (keep) { const n = el.querySelector(`[data-add="${CSS.escape(keep.key)}"]`); if (n) { n.value = keep.v; n.focus(); } }
+  if (keep) { const n = el.querySelector(keep.sel); if (n) { n.value = keep.v; n.focus(); try { n.setSelectionRange(keep.at, keep.at); } catch { /* not a text input */ } } }
 }
 
 // ---- events ----
-function addItem(key) {
-  const input = $('body').querySelector(`[data-add="${CSS.escape(key)}"]`), msg = $('body').querySelector(`[data-msg="${CSS.escape(key)}"]`), v = input.value.trim();
-  if (!v) return;
-  const bad = input.dataset.pattern ? patternError(v) : '';
-  if (bad) { msg.textContent = 'Not a valid pattern: ' + bad; return; }
-  const patch = { enabled: true, note: 'added in the console' };
-  if (input.dataset.text) patch.value_text = input.dataset.text;
-  state.settings.set(key, v, patch); input.value = ''; state.note = ''; render();
+// ---- Settings: a value added, edited, deleted; a list reset; a test ----
+const listOf = id => { const [key, only] = id.split('|'); return { key, only, L: LISTS[key] }; };
+function addItem(id) {
+  const { key, only, L } = listOf(id), body = $('body');
+  const input = body.querySelector(`[data-add="${CSS.escape(id)}"]`), msg = body.querySelector(`[data-msg="${CSS.escape(id)}"]`);
+  const formSel = body.querySelector(`[data-form="${CSS.escape(id)}"]`), kindSel = body.querySelector(`[data-kind="${CSS.escape(id)}"]`);
+  const form = formSel ? formSel.value : L.forms[0], v = form === 'pattern' ? input.value : input.value.trim();   // a pattern keeps its spaces
+  if (!v.trim()) return;
+  const bad = valueError(v, form);
+  if (bad) { msg.textContent = `Not added: ${bad}.`; return; }
+  const was = state.settings.get(key, v);
+  if (was && was.enabled !== false) { msg.textContent = 'It is in the list already.'; return; }
+  // a value added under a kind is of that kind; under a list with kinds, of the kind chosen
+  const field = PARTS[state.page].flatMap(p => p.fields.flatMap(f => f.kind === 'list' ? [f] : f.lists || [])).find(l => listId(l) === id) || {};
+  const text = field.text || (kindSel ? kindSel.value : only || '');
+  state.settings.set(key, v, { enabled: true, form, value_text: text, note: 'added in the console' });
+  input.value = ''; msg.textContent = ''; state.note = ''; render();
+}
+function finishEdit(id, from) {
+  const { key, L } = listOf(id), input = $('body').querySelector(`[data-edit="${CSS.escape(id)}"][data-value="${CSS.escape(from)}"]`);
+  if (!input) { state.editing = ''; render(); return; }
+  const row = state.settings.get(key, from) || {}, form = row.form || L.forms[0], v = form === 'pattern' ? input.value : input.value.trim(), msg = $('body').querySelector(`[data-msg="${CSS.escape(id)}"]`);
+  const bad = v === from ? '' : valueError(v, form);
+  if (bad) { msg.textContent = `Not changed: ${bad}.`; return; }
+  if (v !== from && !state.settings.rename(key, from, v)) { msg.textContent = 'Not changed: it is in the list already.'; return; }
+  state.editing = ''; state.note = ''; render();
+}
+async function runTest(partId) {
+  const part = PARTS[state.page].find(p => p.id === partId), input = $('body').querySelector(`[data-test="${CSS.escape(partId)}"]`), s = state.settings;
+  const text = input ? input.value.trim() : '';
+  if (!part || !text || !s) return;
+  const t = state.tests[partId] = { text, loading: true };
+  render();
+  try {
+    if (part.test === 'text') Object.assign(t, { loading: false, result: { read: [], hits: explain(part, s, {}, { tool: '' }, text) } });
+    else {
+      const call = parseCall(text), [r] = await rows(testSQL(call, s));
+      const x = JSON.parse(r.x || '{}'), d = r.d || ['', ''], installs = (r.i || []).map(j => JSON.parse(j));
+      if (x.error) throw new Error('The call could not be read: ' + x.error);
+      Object.assign(t, { loading: false, result: { read: readOf(x), hits: explain(part, s, x, call, '', { download: d }), installs } });
+    }
+  } catch (e) { Object.assign(t, { loading: false, error: e.message || String(e) }); }
+  if (state.tests[partId] === t) render();
+}
+async function loadRecent(partId) {
+  const t = state.tests[partId] = { ...(state.tests[partId] || {}), recent: [] };
+  try { t.recent = (await rows(recentCallsSQL(cfg.db))).map(r => r.tool_name === 'Bash' && /^\{"command":/.test(r.input) ? (JSON.parse(r.input).command || r.input) : `${r.tool_name} ${r.input}`); }
+  catch (e) { t.error = e.message || String(e); }
+  render();
 }
 const findingOf = key => state.findings.find(x => findingId(x) === key);
 document.addEventListener('click', e => {
@@ -397,40 +417,47 @@ document.addEventListener('click', e => {
   else if (act === 'page') { state.shown[key] = (state.shown[key] || PAGE) + PAGE; render(); }
   else if (act === 'save') save();
   else if (act === 'discard') { s.draft.clear(); state.note = ''; render(); }
-  else if (act === 'copy') navigator.clipboard.writeText(shownQuery(state.page, state.how, state.views[state.page])).then(() => { b.textContent = 'Copied'; });
-  else if (act === 'step') pickStep(Number(b.dataset.n));
-  else if (act === 'example') pickExample(Number(b.dataset.n), Number(b.dataset.step) || 0);
-  else if (act === 'play') togglePlay();
   else if (act === 'lineage') loadLineage();
-  else if (act === 'show') { state.how.show = b.dataset.v; render(); }
-  else if (act === 'all') { state.how.all = !state.how.all; render(); }
-  else if (act === 'add') addItem(key);
+  else if (act === 'add') addItem(b.dataset.list);
   else if (act === 'rm') { s.set(key, b.dataset.value, { enabled: false }); state.note = ''; render(); }
-  else if (act === 'restore') { s.set(key, b.dataset.value, { enabled: true }); state.note = ''; render(); }
+  else if (act === 'undo') { s.undo(key, b.dataset.value); state.note = ''; render(); }
+  else if (act === 'edit') { state.editing = b.dataset.list + '\u0000' + b.dataset.value; render(); const n = $('body').querySelector('input.edit'); if (n) n.focus(); }
+  else if (act === 'editok') finishEdit(b.dataset.list, b.dataset.value);
+  else if (act === 'editno') { state.editing = ''; render(); }
+  else if (act === 'askreset') { state.confirm = b.dataset.list; render(); }
+  else if (act === 'noreset') { state.confirm = ''; render(); }
+  else if (act === 'reset') { s.reset(key, b.dataset.only); state.confirm = ''; state.note = ''; render(); }
+  else if (act === 'test') runTest(b.dataset.part);
+  else if (act === 'nradd') { b.disabled = true; addUnrecognised(b.dataset.id, b.dataset.value); }
+  else if (act === 'recent') loadRecent(b.dataset.part);
+  else if (act === 'pick') { const t = state.tests[b.dataset.part]; if (t && t.recent) { t.text = t.recent[Number(b.dataset.n)]; t.recent = null; t.result = null; render(); runTest(b.dataset.part); } }
 });
 document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.more) state.more[e.target.dataset.more] = e.target.open; }, true);
 document.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && e.target.dataset && e.target.dataset.add) { e.preventDefault(); addItem(e.target.dataset.add); }
+  const d = e.target.dataset || {};
+  if (e.key === 'Enter' && d.add) { e.preventDefault(); addItem(d.add); }
+  if (e.key === 'Enter' && d.test) { e.preventDefault(); runTest(d.test); }
+  if (e.key === 'Enter' && d.edit) { e.preventDefault(); finishEdit(d.edit, d.value); }
+  if (e.key === 'Escape' && d.edit) { e.preventDefault(); state.editing = ''; render(); }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('tr[data-find]')) { e.preventDefault(); const f = findingOf(e.target.dataset.find); if (f) openFinding(f); }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-seen]')) { e.preventDefault(); openSeen(e.target.dataset.seen); }
 });
 document.addEventListener('change', e => {
   const t = e.target, s = state.settings;
-  if (t.id === 'range') { state.hours = Number(t.value); load(); return; }
-  if (t.id === 'agent') { state.agent = t.value; load(); return; }
-  if (t.dataset && t.dataset.how === 'view') { state.how.view = t.value; state.how.show = 'running'; render(); return; }
+  if (t.id === 'range') { state.hours = Number(t.value); load(); if (state.tab === 'observed' && state.page !== 'attention') loadUnrecognised(); return; }
+  if (t.id === 'agent') { state.agent = t.value; load(); if (state.tab === 'observed' && state.page !== 'attention') loadUnrecognised(); return; }
   if (!t.dataset || !t.dataset.field || !s) return;
   const key = t.dataset.key, item = t.dataset.item || '';
   if (t.dataset.field === 'check') s.set(key, item, { enabled: t.checked });
   else if (t.dataset.field === 'onoff') s.set(key, item, { value_text: t.checked ? 'on' : 'off', value_num: 1 });
   else if (t.dataset.field === 'toggle') s.set(key, '', { value_num: t.checked ? 1 : 0 });
   else if (t.dataset.field === 'number') { const v = Math.min(Number(t.max), Math.max(Number(t.min), Number(t.value) || 0)); s.set(key, '', { value_num: v }); }
-  else if (t.dataset.field === 'choice') s.set(key, item, { value_text: t.value, value_num: 1 });
+  else if (t.dataset.field === 'choice') s.set(key, item, { value_text: t.value, value_num: t.value ? 1 : 0 });
   state.note = ''; render();
 });
 window.addEventListener('hashchange', () => {
   const before = state.page + state.tab; readHash();
-  if (before !== state.page + state.tab) { state.base = {}; state.observed = []; state.open = {}; state.more = {}; state.seen = {}; state.shown = {}; state.settings = null; stopPlay(); state.how = { step: 0, ex: 0, playing: false, view: '', show: 'running', all: false }; followed = ''; }
+  if (before !== state.page + state.tab) { state.base = {}; state.observed = []; state.open = {}; state.more = {}; state.seen = {}; state.shown = {}; state.settings = null; state.editing = ''; state.confirm = ''; state.tests = {}; state.nr = null; state.newSeenFor = ''; }
   enter();
   render(); load();
 });
@@ -440,7 +467,7 @@ $('range').innerHTML = RANGES.map(r => `<option value="${r[0]}" ${r[0] === state
 $('monitor').href = '../agent-monitor/' + location.search;
 $('retry').addEventListener('click', () => load());
 // What a threat's screen reads once when it is opened: its settings on that tab, and its views (for the
-// "Query changed" tag on every tab, and again whenever How it works is opened).
+// "Query changed" tag on every tab, and the notice on Settings, read again whenever Settings is opened).
 // The topology of the app's database with its functions (extraResources=udf), for the Lineage tab: one read when the tab opens and on "Try again".
 async function loadLineage() {
   state.lineage = { loading: true }; render();
@@ -455,8 +482,8 @@ async function loadLineage() {
 function enter() {
   if (state.page === 'attention') return;
   if (state.tab === 'settings' && !state.settings) loadSettings();
-  if (state.tab === 'settings' && state.focus && SCREENS[state.page].settings.advanced.some(sec => sectionSlug(sec.title) === state.focus)) state.more.advanced = true;
-  if (state.tab === 'how' || !state.views[state.page]) loadViews(state.page);
+  if (state.tab === 'observed' && !state.nr) loadUnrecognised();
+  if (state.tab === 'settings' || !state.views[state.page]) loadViews(state.page);
   if (state.tab === 'lineage' && !(state.lineage && (state.lineage.topology || state.lineage.loading))) loadLineage();
 }
 readHash(); render(); load(); enter();

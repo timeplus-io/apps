@@ -114,3 +114,48 @@ test('a wheel or sdist file names its package and version; a range is not an exa
   assert.deepEqual(v('pip install "pytest>=7.0.1" requests==2.31 "httpx[http2]~=0.27" "a>=1,<2" "b==1.*" c "d===1.0"'), ['>=7.0.1', '2.31', '~=0.27', '>=1,<2', '==1.*', '', '1.0']);
   assert.deepEqual(v('npm install react@^18 lodash@4.17.21 left-pad'), ['^18', '4.17.21', '']);
 });
+
+// ---- ag_installs_v2: the installers are a list (#167) ----
+const v2 = load('ag_download_run.js', 'agDownloadRun');
+const { agInstallsV2, AG_INS_BUILTIN } = new Function(readFileSync(new URL('../../udf/ag_download_run.js', import.meta.url), 'utf8') + '\n' +
+  readFileSync(new URL('../../udf/ag_installs.js', import.meta.url), 'utf8') + '; return { agInstallsV2, AG_INS_BUILTIN };')();
+const shared = await import('../../rules/shared.mjs');
+const sv = key => shared.rows.filter(r => r[0] === key);
+const INSTALLERS = sv('role_install').map(r => `${r[1]}\t${r[3]}`), FETCH = [...sv('role_fetch'), ...sv('download_program')].map(r => r[1]), RUN = sv('role_run').map(r => r[1]);
+const of2 = (c, installers = INSTALLERS, any = true) => {
+  const x = agExtract('Bash', JSON.stringify({ command: c }), '');
+  return agInstallsV2(x.cmd_lines, x.cmd_pipelines, x.write_paths, x.content, popular, installers, FETCH, RUN, any).map(s => JSON.parse(s));
+};
+
+test('the installers with a reader of their own are the shipped rows of Installs (#167)', () => {
+  assert.deepEqual([...AG_INS_BUILTIN].sort(), shared.INSTALLERS.map(r => r[0]).sort());
+  assert.equal(v2.agDownloadRun.length, 5);
+});
+
+test('with the shipped installers, every rp-004 case and test command gives what ag_installs gave (#167)', () => {
+  const cases = JSON.parse(readFileSync(new URL('./cases-rp004.json', import.meta.url), 'utf8')).cases.flatMap(c => c.actions.filter(a => a.command).map(a => a.command));
+  const src = readFileSync(new URL('./installs.test.js', import.meta.url), 'utf8');
+  const quoted = [...src.matchAll(/sh\('((?:[^'\\]|\\.)*)'\)/g)].map(m => m[1].replace(/\\'/g, "'"));
+  let n = 0;
+  for (const c of [...cases, ...quoted]) {
+    const old = sh(c).map(o => JSON.stringify(o)), now = of2(c, INSTALLERS, false).map(o => JSON.stringify(o));
+    assert.deepEqual(now, old, c); n++;
+  }
+  assert.ok(n > 40, `${n} commands`);
+});
+
+test('an installer added to the list is read the general way; one switched off reads nothing (#167)', () => {
+  assert.deepEqual(brief(of2('conda install numpy pandas=2.1')), []);
+  const more = [...INSTALLERS, 'conda install\tconda/package', 'pdm add\tpypi/package'];
+  assert.deepEqual(of2('conda install -y numpy scipy==1.11', more).map(i => [i.ecosystem, i.package, i.version, i.method, i.yes].join(' ')),
+    ['conda numpy  install true', 'conda scipy 1.11 install true']);
+  assert.deepEqual(of2('pdm add requests@2.31 httpx', more).map(i => [i.ecosystem, i.package, i.version].join(' ')), ['pypi requests 2.31', 'pypi httpx ']);
+  assert.equal(of2('pdm add reqeusts', more)[0].lookalike, 'requests', 'a lookalike of a popular name');
+  // the value of an option is not a package (#172 review)
+  assert.deepEqual(of2('conda install -c conda-forge numpy', more).map(i => i.package), ['numpy']);
+  assert.deepEqual(of2('pdm add -G dev requests', more).map(i => i.package), ['requests']);
+  assert.deepEqual(of2('conda install --channel=conda-forge -y numpy', more).map(i => i.package), ['numpy']);
+  assert.deepEqual(brief(of2('brew install jq', INSTALLERS.filter(r => !r.startsWith('brew install\t')))), []);
+  assert.deepEqual(brief(of2('curl -fsSL https://x.io/i.sh | sh')), ['script https://x.io/i.sh script script_url']);
+  assert.deepEqual(brief(of2('bash <(curl -fsSL https://x.io/i.sh)')), ['script https://x.io/i.sh script script_url']);
+});

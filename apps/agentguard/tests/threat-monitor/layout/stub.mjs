@@ -71,8 +71,10 @@ const ddl = Object.fromEntries(readdirSync(new URL('ddl/', ROOT)).filter(f => /_
   const sql = readFileSync(new URL('ddl/' + f, ROOT), 'utf8').replaceAll('{{ .DB }}', 'ag');
   return [(/CREATE MATERIALIZED VIEW IF NOT EXISTS ag\.(\w+)/.exec(sql) || [])[1], sql.split('\n').filter(l => !l.startsWith('--')).join('\n')];
 }));
-const seeds = {};
-for (const r of ['rp001', 'rp002', 'rp003', 'rp004']) seeds['rp-' + r.slice(2)] = (await import(new URL(`rules/${r}.mjs`, ROOT))).rows;
+// the settings a fresh install has (#162): each rule's own rows, and the shared lists under 'shared'
+const { RULES, rowsOf } = await import(new URL('rules/build.mjs', ROOT));
+const seeds = Object.fromEntries(RULES.map(m => [m.RULE_ID, rowsOf(m)]));
+const settingRows = sql => ['shared', ...(/rule_id IN \('(rp-00\d)'/.exec(sql) || []).slice(1)].flatMap(rule => (seeds[rule] || []).map(r => ({ rule_id: rule, key: r.key, value: r.value, value_num: r.num, value_text: r.text, form: r.form, enabled: r.enabled, note: r.note, revision: 0, updated_by: 'install', ts: now })));
 
 /** The rows the page gets for one of its statements. */
 export function answer(sql) {
@@ -88,7 +90,7 @@ export function answer(sql) {
   if (has('agentguard_secret_flows')) return has('AS secrets') ? [{ secrets: 30, handled: 7, leaves: 2, sessions: 9 }] : SECRETS;
   if (has('agentguard_installs')) return has('AS installs') ? [{ installs: 40, from_registry: 10, extensions: 10, sessions: 9 }] : INSTALLS;
   if (has('agentguard_rule_config_current')) return [{ ts: Date.now() }];
-  if (has('agentguard_rule_config')) { const rule = (/rule_id = '(rp-00\d)'/.exec(sql) || [])[1]; return (seeds[rule] || []).map(([key, value, value_num, value_text, note, enabled = true]) => ({ key, value, value_num, value_text, enabled, note, revision: 0, updated_by: 'install', ts: now })); }
+  if (has('agentguard_rule_config') || has('agentguard_rule_defaults')) return settingRows(sql);
   if (has('array_join(cmd_programs)')) return PROGRAMS;
   if (has('AS shell_calls')) return [{ shell_calls: 3664, chained: 900, long_chains: 40, not_parsed: 3 }];
   if (has('GROUP BY agent_id')) return AGENTS.map(([agent_id, agent_type], i) => ({ agent_id, agent_type, n: 100 - i }));

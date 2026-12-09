@@ -96,8 +96,14 @@ export function detailSQL(db, rule, f) {
  */
 export const outsideMoreSQL = (db, r) => `SELECT substring_utf8(content, 1, 1200) AS excerpt, marker FROM table(${ident(db)}.agentguard_outside_content) WHERE ${within(r.session_id, Number(r.ts) - 1000, Number(r.ts) + 1000)} AND to_unix_timestamp64_milli(event_time) = ${Math.round(Number(r.ts))} AND tool_name = ${q(r.tool_name)} LIMIT 1`;
 
-/** The settings of one rule, as stored. */
-export const configSQL = (db, rule) => `SELECT key, value, value_num, value_text, enabled, note, revision, updated_by, ${ms('updated_at')} FROM table(${ident(db)}.agentguard_rule_config) WHERE rule_id = ${q(rule)} AND scope = '*' ORDER BY key, value`;
+/** The settings of one rule, as stored, with the shared lists it reads (rule_id 'shared', #162). */
+export const configSQL = (db, rule) => `SELECT rule_id, key, value, value_num, value_text, form, enabled, note, revision, updated_by, ${ms('updated_at')} FROM table(${ident(db)}.agentguard_rule_config) WHERE rule_id IN (${q(rule)}, 'shared') AND scope = '*' ORDER BY key, value`;
+/**
+ * What AgentGuard ships for one rule and the shared lists (#163): "Reset list" puts a list back to
+ * these rows, and a value an upgrade brought is one of them. An install from before 0.21 has no such
+ * stream; the page then offers no Reset.
+ */
+export const defaultsSQL = (db, rule) => `SELECT rule_id, key, value, value_num, value_text, form, enabled, note FROM table(${ident(db)}.agentguard_rule_defaults) WHERE rule_id IN (${q(rule)}, 'shared')`;
 /** Whether the saved settings have reached the running rule. One row with the roll-up time. */
 export const inForceSQL = (db, rule) => `SELECT ${ms('updated_at')} FROM table(${ident(db)}.agentguard_rule_config_current) WHERE rule_id = ${q(rule)}`;
 const names = list => list.map(n => q(ident(n))).join(', ');
@@ -117,7 +123,6 @@ export const installedSQL = (db, views) => `SELECT view, arg_min(query, installe
 export const stoppedSQL = (db, views) => `SELECT name, any(state) AS state FROM system.v_failed_mat_views WHERE database = ${q(ident(db))} AND name IN (${names(views)}) GROUP BY name`;
 export const stoppedLocalSQL = (db, views) => `SELECT name, any(state_string_value) AS state FROM system.local_system_states WHERE database = ${q(ident(db))} AND dimension = 'materialized_view' AND state_name = 'status' AND state_string_value NOT IN ('Executing', 'Suspended') AND name IN (${names(views)}) GROUP BY name`;
 /** The findings a rule has written, as a statement to open in the console's SQL editor. */
-export const writtenSQL = (db, rule) => `SELECT detected_at, severity, message, session_id FROM table(${ident(db)}.agentguard_security_events) WHERE rule_id = ${q(rule)} ORDER BY detected_at DESC LIMIT 100`;
 
 /**
  * The insert that saves changed settings. A row is { key, value, value_num, value_text, enabled,
@@ -127,6 +132,35 @@ export function saveSQL(db, rule, rows, user) {
   if (!RULES.includes(rule)) throw new Error('unknown rule ' + rule);
   if (!rows.length) throw new Error('nothing to save');
   const num = n => { const v = Number(n); if (!Number.isFinite(v)) throw new Error('not a number: ' + n); return String(v); };
-  const tuples = rows.map(r => `(${q(rule)}, ${q(r.key)}, ${q(r.value)}, ${num(r.value_num || 0)}, ${q(r.value_text || '')}, ${r.enabled === false ? 'false' : 'true'}, ${q(r.note || '')}, ${num((r.revision || 0) + 1)}, ${q(user || 'console')})`);
-  return `INSERT INTO ${ident(db)}.agentguard_rule_config (rule_id, key, value, value_num, value_text, enabled, note, revision, updated_by) VALUES ${tuples.join(', ')}`;
+  // a row of a shared list is stored under rule_id 'shared'; any other row under the rule
+  const owner = r => { const o = r.rule_id || rule; if (o !== rule && o !== 'shared') throw new Error('a row of ' + o + ' cannot be saved from ' + rule); return o; };
+  const form = f => { if (!['', 'name', 'path', 'pattern'].includes(f || '')) throw new Error('unknown form ' + f); return q(f || ''); };
+  const tuples = rows.map(r => `(${q(owner(r))}, ${q(r.key)}, ${q(r.value)}, ${num(r.value_num || 0)}, ${q(r.value_text || '')}, ${form(r.form)}, ${r.enabled === false ? 'false' : 'true'}, ${q(r.note || '')}, ${num((r.revision || 0) + 1)}, ${q(user || 'console')})`);
+  return `INSERT INTO ${ident(db)}.agentguard_rule_config (rule_id, key, value, value_num, value_text, form, enabled, note, revision, updated_by) VALUES ${tuples.join(', ')}`;
 }
+
+/** Recent tool calls to test a part of Settings with (#163): the last distinct ones, newest first. */
+export const recentCallsSQL = db => `SELECT tool_name, any(substring_utf8(tool_input, 1, 4000)) AS input, max(event_time) AS t FROM table(${ident(db)}.agentguard_cim_event) WHERE event_type = 'tool_invoke' AND event_time > add_hours(now(), -24) GROUP BY tool_name, city_hash64(tool_input) ORDER BY t DESC LIMIT 12`;
+
+// ---- "Not recognised" on the Observed tab (#163): what passed a recognise step unrecognised ----
+// The hints only rank a list. They raise no finding. `known` and `internal` are the values the page has.
+const strs = list => `[${list.map(q).join(', ')}]`;
+/** Programs no list knows, with how often each was given a URL that is not local, or an install word. */
+export const unknownProgramsSQL = (db, f, known) => `SELECT program, count() AS n, count_if(position(args, '://') > 0 AND NOT match(args, '://(localhost|127\\\\.|\\\\[::1\\\\])')) AS with_url,
+  count_if(match(args, '(^| )(install|add)( |$)')) AS installs, any(substring_utf8(concat(program, ' ', args), 1, 200)) AS example
+FROM (SELECT array_join(array_zip(cmd_seg_program, cmd_seg_args)) AS p, p.1 AS program, p.2 AS args FROM table(${ident(db)}.agentguard_tool_event) WHERE event_type = 'tool_invoke' AND command_kind = 'shell' AND ${where('event_time', f)})
+WHERE program != '' AND NOT has(${strs(known)}, program)
+GROUP BY program ORDER BY with_url + installs DESC, n DESC LIMIT 25`;
+/** Tools that returned a long text that was not treated as outside content, and are not part of the agent. */
+export const notOutsideToolsSQL = (db, f, internal) => `SELECT tool_name, count() AS n, to_int64(avg(length_utf8(result_text))) AS chars
+FROM table(${ident(db)}.agentguard_tool_event)
+WHERE event_type = 'tool_complete' AND tool_category NOT IN ('shell', 'file_read', 'file_write', 'agent_internal') AND length_utf8(result_text) > 200 AND ${where('event_time', f)}
+  AND NOT has(${strs(internal)}, lower(tool_name))
+  AND NOT has((SELECT group_uniq_array(tool_name) FROM table(${ident(db)}.agentguard_outside_content) WHERE ${where('event_time', f)}), tool_name)
+GROUP BY tool_name ORDER BY n DESC LIMIT 25`;
+/** Tool calls where nothing was read (no command, URL, file or content), with the names of their long arguments. */
+export const nothingReadSQL = (db, f, internal) => `SELECT tool_name, count() AS n, array_slice(group_uniq_array(arg), 1, 6) AS args
+FROM (SELECT tool_name, array_join(if(empty(a), [''], a)) AS arg FROM (SELECT tool_name, extract_all(tool_args_flat, '(?m)^([A-Za-z_][A-Za-z0-9_.]*)=[^\\\\n]{40,}') AS a
+  FROM table(${ident(db)}.agentguard_tool_event)
+  WHERE event_type = 'tool_invoke' AND command = '' AND url = '' AND empty(file_paths) AND content = '' AND tool_category != 'agent_internal' AND ${where('event_time', f)} AND NOT has(${strs(internal)}, lower(tool_name))))
+GROUP BY tool_name ORDER BY n DESC LIMIT 25`;

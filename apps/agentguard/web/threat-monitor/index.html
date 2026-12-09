@@ -127,80 +127,41 @@ table.flist{table-layout:fixed}.flist td{vertical-align:top}.flist .say{overflow
 /* #150: a heading over a divider line, not a box inside the opened finding */
 .exception{border-top:1px solid var(--line);margin-top:6px;padding-top:14px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .adv summary{margin:0}.adv code{display:block;margin-top:6px;padding:6px 10px;background:var(--card);border:1px solid var(--line2);border-radius:4px;overflow-wrap:anywhere}
-.setting.hit{margin-left:-16px;padding-left:14px;border-left:2px solid var(--acc)}
 .exp{overflow-wrap:anywhere}.exception .btn{height:auto;min-height:32px;max-width:100%;padding:6px 16px;line-height:1.3;white-space:normal;text-align:left}
-.settings{display:flex;flex-direction:column;gap:0;columns:auto}.settings .group{padding:8px 0 16px;border-bottom:1px solid var(--line2);display:flex;flex-direction:column;gap:16px}
-.settings .group>h2,.settings summary h2{font-size:14px}.settings summary{cursor:pointer}.settings summary h2{display:inline}
-.setting{display:grid;grid-template-columns:minmax(180px,260px) 1fr;gap:8px 32px}.setting .about{display:flex;flex-direction:column;gap:2px}.setting .about b{font-weight:600;color:var(--fgh)}
-.controls{display:flex;flex-direction:column;gap:10px;min-width:0}.controls.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 24px}
-.advanced{border-bottom:0!important}.advanced details{margin-top:8px}.settings .savebar{position:sticky;bottom:0;border:0;border-top:1px solid var(--line);border-radius:0;margin:0 -24px -24px;padding:12px 24px}
-@media (max-width:860px){.setting{grid-template-columns:1fr}}
-/* #136, #138: How it works. The diagram is the explanation; a step is selected in the diagram, its panel and the query. */
-:root{--step:#B83280;--halt:#514E58;--err-wash:rgba(209,45,80,.07)}:root[data-theme=dark]{--err-wash:rgba(229,72,106,.18)}
-.wrap{flex-wrap:wrap}.badge.changed{border-color:var(--err);color:var(--err-fg);vertical-align:middle;margin-left:8px}
-.hw{gap:16px}.hw h2{font-size:16px}.hw h3{font:600 14px/1.4 var(--ff);color:var(--fgh);margin:0}
-.hw-main{padding-bottom:0}.hw-label{font:600 12px/1.5 var(--ff);color:var(--dim)}
-.hw-bar{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:flex-end;justify-content:space-between}.hw-bar.mid{align-items:center;gap:12px 24px}.hw-bar .row{gap:8px 12px}
-.sn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:9999px;font:600 12px/1 var(--ff);background:var(--line2);color:var(--fg2)}
-.sn.done{background:var(--fgh);color:var(--card)}.sn.on{background:var(--step);color:#fff}
-.ic{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
-.hw-limits{border-top:1px solid var(--line2);margin-top:4px}.hw-limits>summary{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0;padding:16px 0;cursor:pointer;font:600 14px/1.4 var(--ff);color:var(--fgh);list-style:none}
-.hw-limits>summary::-webkit-details-marker{display:none}.hw-limits>summary span:first-child::before{content:"▸";display:inline-block;width:16px;color:var(--dim)}.hw-limits[open]>summary span:first-child::before{content:"▾"}
-.hw-limits ul{margin:0;padding:0 0 20px 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:8px 40px;font-size:13px;color:var(--fg2)}
-.sw{display:inline-flex;border:1px solid var(--line3);border-radius:4px;overflow:hidden}
-.sw button{height:32px;padding:0 12px;border:0;background:var(--card);color:var(--fg2);font:600 13px/1 var(--ff);cursor:pointer}.sw button+button{border-left:1px solid var(--line3)}
-.sw button[aria-pressed=true]{background:var(--fgh);color:var(--card)}.sw button:focus-visible{outline-offset:-2px}
-.hw-play{height:32px;min-width:104px;justify-content:center;border-color:var(--acc2);color:var(--acc2);font-size:13px}
-.hw-dg{display:flex;flex-direction:column;padding:2px}.tok-in{display:none}
-@media (max-width:860px){main{align-self:stretch}}
-.dg{display:grid;grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr) 20px minmax(0,1fr) 20px minmax(0,1fr) 20px minmax(0,1fr);align-items:stretch}
-.src-cell{display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:flex-end;padding-bottom:4px;color:var(--mut)}.dim{opacity:.4}
-.src{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 8px;border:1px dashed var(--line3);border-radius:4px;background:var(--card);font-size:12px;line-height:1.35;color:var(--fg2)}
-.dg .arrow{display:flex;align-items:center;justify-content:center}
-.node{display:flex;flex-direction:column;gap:6px;align-items:flex-start;width:100%;height:100%;padding:12px;border:0;border-radius:4px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);text-align:left;font:inherit;color:inherit;cursor:pointer}
-.node:hover{background:var(--well)}.node.result{background:var(--page)}.node.on{box-shadow:inset 0 0 0 2px var(--acc)}.node b{font-weight:600;line-height:1.3;color:var(--fg)}.node .says{font-size:13px;line-height:1.45;color:var(--fg2)}
-.tok-row{position:relative;height:38px;margin-top:8px}
-.tok{--pill:var(--step);position:absolute;top:0;display:flex;flex-direction:column;align-items:center;transform:translateX(-50%);transition:left .45s cubic-bezier(.4,0,.2,1)}.tok.halted{--pill:var(--halt)}
-.tok i{width:0;height:0;border:6px solid transparent;border-top:0;border-bottom:7px solid var(--pill)}
-.tok code{display:block;max-width:160px;padding:4px 10px;border-radius:4px;background:var(--pill);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (prefers-reduced-motion:reduce){.tok{transition:none}}
-.hw-detail{display:flex;flex-wrap:wrap;gap:20px 40px;padding:20px 24px;background:var(--well);border:1px solid var(--line);border-radius:4px}
-.hw-detail .l{flex:3 1 420px;min-width:0;display:flex;flex-direction:column;gap:16px}.hw-detail .r{flex:2 1 240px;min-width:0;display:flex;flex-direction:column;gap:16px}
+/* #163: Settings by the steps of the rule: the pattern, one card per part, lists of values */
+.settings2{display:flex;flex-direction:column;gap:16px;columns:auto}.settings2 .card{margin:0}.settings2 h2{font-size:14px}
+.psteps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}@media (max-width:860px){.psteps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pattern .limits{border-top:1px solid var(--line2);margin-top:16px;padding-top:12px}.pattern .limits>summary{cursor:pointer;font:600 13px/1.5 var(--ff);color:var(--fgh)}.pattern .limits ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--fg2);max-width:780px}
+.psteps li{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line2);border-radius:4px;padding:10px 12px}.psteps b{color:var(--fgh);font-weight:600}
+.psteps .n{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--line2);font-size:12px;margin-right:8px}
+.part.hit{border-left:2px solid var(--acc)}.pfields{display:flex;flex-direction:column;gap:14px}
+.kind{display:flex;flex-direction:column;gap:8px;padding-bottom:14px;border-bottom:1px solid var(--line2)}.kind:last-child{border-bottom:0;padding-bottom:0}
+.khead{display:flex;gap:8px;align-items:center}.khead b{color:var(--fgh);font-weight:600}.klists{display:flex;flex-direction:column;gap:12px;margin-left:28px}
+.kind.except .klists,.kind.except>.vlist,.kind.plain>.vlist{margin-left:0}
+.vlist{display:flex;flex-direction:column;gap:6px;min-width:0}.vlist p{margin:0}.vlist .sum{display:flex;flex-wrap:wrap;gap:6px;align-items:center;overflow-wrap:anywhere}.vlist .sum code.pat{background:var(--line2);border-radius:4px;padding:1px 6px}
+.lhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.lhead b{font-weight:600}.lhead .link{margin-left:auto}
+.tag{display:inline-block;font-size:11px;line-height:16px;padding:0 6px;border:1px solid var(--line);border-radius:4px;color:var(--fg2);white-space:nowrap}
+.tag.new{border-color:var(--acc);color:var(--acc)}.tag.shared{border-style:dashed}
+.vals{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.vals li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:3px 0;min-width:0}.vals code{overflow-wrap:anywhere;min-width:0}
+.vals code.pat{background:var(--line2);border-radius:4px;padding:1px 6px}.vals li.del code{text-decoration:line-through;color:var(--mut)}
+.vals .acts{margin-left:auto;display:inline-flex;gap:12px}.vals input.edit{flex:1;min-width:160px;font-family:var(--mono);font-size:12px}
+.vlist .add select,.tbox select{font-size:12px}.form{font-size:12px;align-self:center}
+.confirm{display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;margin-left:auto}
+.tbox{display:flex;flex-direction:column;gap:8px;border:1px dashed var(--line);border-radius:4px;padding:10px 12px}.tbox .add input{font-family:var(--mono)}
+.tout:empty{display:none}.hits{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}.hits ul{margin:4px 0 0;padding-left:16px}.hits li.off{color:var(--dim)}
+.kv2{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0}.kv2 dd{margin:0;overflow-wrap:anywhere}.kv2 dt{color:var(--dim)}
+.recent{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}.recent .link{text-align:left;overflow-wrap:anywhere}
+.settings2 .savebar{position:sticky;bottom:0}.sev select{min-width:140px}
+/* #163: Not recognised on the Observed tab */
+.nr h3{font-size:13px;margin:8px 0 0}.nr p{margin:0}.nrlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.nrlist li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 16px;padding:6px 0;border-bottom:1px solid var(--line2)}.nrname{min-width:0;overflow-wrap:anywhere}
+@media (max-width:860px){.klists{margin-left:0}.vals .acts{margin-left:0}}
+/* A view of the threat that is missing, changed or stopped: the tag next to its name, and the notice on Settings. */
+.badge.changed{border-color:var(--err);color:var(--err-fg);vertical-align:middle;margin-left:8px}
 .facts{display:grid;grid-template-columns:132px minmax(0,1fr);gap:12px 16px;margin:0}.facts dt{font:600 12px/1.5 var(--ff);color:var(--dim);padding-top:2px}.facts dd{margin:0;min-width:0;color:var(--fgh);overflow-wrap:anywhere}
-.pgs{display:flex;flex-wrap:wrap;gap:6px}.pg{display:inline-flex;align-items:center;min-height:24px;padding:1px 8px;border:1px solid var(--line);border-radius:4px;background:var(--card);font:12px/1.5 var(--mono);color:var(--fgh);overflow-wrap:anywhere}
-.pg.hot{border-color:var(--err);background:var(--err-wash);color:var(--err-fg);font-weight:600}.pg.cut{color:var(--dim);text-decoration:line-through;background:var(--page)}
-.hw-win{display:flex;flex-direction:column;gap:6px;max-width:520px}.hw-win .at{position:relative;height:18px}.hw-win .at span{position:absolute;transform:translateX(-12px);font:600 12px/1.5 var(--ff);color:var(--err-fg);white-space:nowrap}
-.wbar{position:relative;height:12px;border-radius:9999px;background:var(--acc-wash)}.wbar i{position:absolute;left:0;top:0;width:12px;height:12px;border-radius:9999px;background:var(--step)}.wbar b{position:absolute;top:-4px;width:4px;height:20px;border-radius:2px;background:var(--err)}
-.hw-win .ends{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--dim)}
-.hw-ladder{display:flex;flex-wrap:wrap;gap:6px}.lad{display:flex;flex-direction:column;gap:2px;flex:1 1 0;min-width:120px;padding:8px 10px;border-radius:4px;font-size:13px;line-height:1.35;background:var(--line2);color:var(--fgh)}.lad.on{background:var(--err);color:#fff}
-.hw-checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}.hw-checks li{display:flex;gap:10px;align-items:flex-start}
-.hw-checks li>span{display:flex;flex-direction:column;gap:2px;min-width:0}.hw-checks b{font-weight:600;color:var(--fgh)}.hw-checks li>span>span{font-size:13px;color:var(--fg2);overflow-wrap:anywhere}.hw-checks span b{font-weight:600}
-.mark{flex:none}.mark path{fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.mark.yes circle{fill:var(--fgh)}.mark.yes path{stroke:var(--card)}
-.mark.no circle{fill:var(--card);stroke:var(--mut);stroke-width:1.5}.mark.no path{stroke:var(--dim)}.mark.go circle{fill:var(--step)}.mark.go path{stroke:#fff}
-.mark.stop circle{fill:var(--card);stroke:var(--dim);stroke-width:2}.mark.stop path{fill:var(--dim);stroke:none}
-.hw-out{display:flex;gap:10px;align-items:flex-start}.hw-out>span{display:flex;flex-direction:column;gap:2px;min-width:0}.hw-out b{font:600 15px/1.4 var(--ff);color:var(--fg)}.hw-out span span{font-size:13px;color:var(--fg2)}
-.kv{display:flex;flex-direction:column;gap:2px;align-items:flex-start;font-size:13px}.kv>span{font:600 12px/1.5 var(--ff);color:var(--dim)}.kv code{overflow-wrap:anywhere;color:var(--fgh)}
-.hw-bar select{font:13px var(--mono);max-width:100%}
-.hw-status{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--err-fg)}.hw-status::before{content:"";width:8px;height:8px;border-radius:9999px;background:var(--err)}
-.sqlb{position:relative;padding:12px 0;background:#120F1A;border:1px solid var(--line);border-radius:4px;font:12px/1.7 var(--mono);color:#B5B4B8}.sqlb.capped{max-height:392px;overflow:auto;overscroll-behavior:contain}
-.sqlrow{display:grid;grid-template-columns:36px minmax(0,1fr);align-items:start;padding-right:14px}.sqlrow .g{display:flex;justify-content:center;padding-top:1px}.sqlrow .c{white-space:pre-wrap;overflow-wrap:anywhere}
-.sqlrow.st{color:#ECECED}.sqlrow.on{background:rgba(213,63,140,.26);box-shadow:inset 3px 0 0 #D53F8C;color:#fff}
-.sqlrow.del{background:rgba(209,45,80,.3);color:#F3C9D2}.sqlrow.del .c{text-decoration:line-through}.sqlrow.add{background:rgba(255,255,255,.14);color:#fff}.pm{font-weight:600}
-.sqlnum{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:0;border-radius:9999px;background:#514E58;color:#fff;font:600 12px/1 var(--ff);cursor:pointer}
-.sqlnum[aria-current]{background:var(--step)}.sqlnum:focus-visible{outline-color:#fff}.sqlnum .ic{width:10px;height:10px;stroke-width:2}
-.hw-foot{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline;justify-content:space-between;font-size:13px;color:var(--dim)}.hw-foot span{flex:1 1 420px}
 .hw-notice{flex-direction:row;gap:14px;align-items:flex-start;border-color:var(--err)}.hw-notice>div{display:flex;flex-direction:column;gap:10px;min-width:0}.hw-notice h2{font-size:16px}.hw-notice p{max-width:780px;color:var(--fg2)}
-.ic.warn{stroke:var(--err);stroke-width:1.8;margin-top:1px}.hw-facts{display:flex;flex-wrap:wrap;gap:6px 32px;margin:0;font-size:13px}.hw-facts div{display:flex;gap:8px}.hw-facts dt{color:var(--dim)}.hw-facts dd{margin:0;color:var(--fgh)}
-@media (max-width:760px){.facts{grid-template-columns:minmax(0,1fr);gap:2px 0}.facts dd{padding-bottom:10px}.hw-detail{padding:16px}}
-/* #142: in a card too narrow for five nodes side by side the diagram is a list. One node per row with its number, name and
-   sentence, a down arrow between rows, and the pill of the followed call at the right end of the node it stands at. */
-@container main (max-width:929px){
-  .hw-dg .dg[aria-hidden],.tok-row{display:none}
-  .dg{grid-template-columns:minmax(0,1fr)}.dg .arrow{height:20px}.dg .arrow svg{transform:rotate(90deg)}
-  .node{display:grid;grid-template-columns:minmax(132px,200px) minmax(0,1fr) auto;align-items:center;gap:6px 16px;height:auto}
-  .tok-in{display:block;max-width:200px;padding:4px 10px;border-radius:4px;background:var(--step);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tok-in.halted{background:var(--halt)}
-}
-@container main (max-width:560px){.node{grid-template-columns:minmax(0,1fr)}.tok-in{justify-self:start}}
+@media (max-width:760px){.facts{grid-template-columns:minmax(0,1fr);gap:2px 0}.facts dd{padding-bottom:10px}}
 /* #142: the Observed list. One line per row and never wider than its card: a value that does not fit is cut, and the row
    opens in place with the full values. The columns are a grid whose template the list sets for three card widths
    (--g0, --g1, --g2); a column marked f1 or f2 is left out below that width. */

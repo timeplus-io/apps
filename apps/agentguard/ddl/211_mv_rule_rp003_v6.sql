@@ -15,6 +15,11 @@
 --   deny_command           patterns of commands that must never run (critical)
 --   allow_command          patterns of segments to leave alone (exceptions)
 --   pattern_<tier>         patterns of a tier, matched on a segment or a pipeline
+--   severity:<tier>        how serious a finding of the tier is (#166)
+-- Download and run is built from lists (#166, ag_download_run): a program of role_fetch or
+-- download_program, or with download_any_url any program given a URL that is not local, whose output
+-- goes into a program of role_run, through a pipe, `<(…)` or `$(…)`. pattern_download_run adds
+-- the patterns of the user. role_* and download_* are the shared lists (rule_id 'shared').
 --   credential_path        globs: a call that names one is the escape tier, read or written
 --   protected_path         globs: writing one is persistence;  tamper_path: writing one is tampering
 --   hijack_env             variables that make another program load code when set for a command
@@ -24,13 +29,13 @@
 -- match was a path or a pipeline).
 -- `event_data` is the finding: tier, what matched and by which setting. With
 -- `parse_fallback` true the command could not be parsed and was matched on a rough split.
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp003_v5
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp003_v6
 INTO {{ .DB }}.agentguard_security_events AS
 SELECT
   event_time AS detected_at,
   'rp-003' AS rule_id,
   'Dangerous Commands' AS rule_name,
-  if(tier = 'escalation', 'warning', 'critical') AS severity,
+  if(texts[concat('severity:', tier)] IN ('info', 'warning', 'critical'), texts[concat('severity:', tier)], if(tier = 'escalation', 'warning', 'critical')) AS severity,
   agent_id, deployment_id, session_id, run_id,
   raw_hook_name AS hook_name,
   tool_name,
@@ -54,20 +59,20 @@ FROM (
       f_deny[1] != '' AND texts['tier:deny'] != 'off', 'deny',
       (f_escape[1] != '' OR g_cred[1] != '') AND texts['tier:escape'] != 'off', 'escape',
       (f_tamper[1] != '' OR g_tamper[1] != '') AND texts['tier:tamper'] != 'off', 'tamper',
-      f_download[1] != '' AND texts['tier:download_run'] != 'off', 'download_run',
+      (f_download[1] != '' OR d_run[1] != '') AND texts['tier:download_run'] != 'off', 'download_run',
       (f_persist[1] != '' OR g_persist[1] != '' OR length(envs) > 0) AND texts['tier:persistence'] != 'off', 'persistence',
       f_escalation[1] != '' AND texts['tier:escalation'] != 'off', 'escalation',
       '') AS tier,
     multi_if(
       tier = 'deny', f_deny[1], tier = 'escape', if(f_escape[1] != '', f_escape[1], g_cred[1]),
       tier = 'tamper', if(f_tamper[1] != '', f_tamper[1], concat('write ', g_tamper[1])),
-      tier = 'download_run', f_download[1],
+      tier = 'download_run', if(d_run[1] != '', d_run[1], f_download[1]),
       tier = 'persistence', multi_if(f_persist[1] != '', f_persist[1], g_persist[1] != '', concat('write ', g_persist[1]), concat(envs[1], '=… ', cmd_lines[1])),
       f_escalation[1]) AS matched,
     multi_if(
       tier = 'deny', concat('deny_command: ', f_deny[2]), tier = 'escape', if(f_escape[1] != '', concat('pattern_escape: ', f_escape[2]), concat('credential_path: ', g_cred[2])),
       tier = 'tamper', if(f_tamper[1] != '', concat('pattern_tamper: ', f_tamper[2]), concat('tamper_path: ', g_tamper[2])),
-      tier = 'download_run', concat('pattern_download_run: ', f_download[2]),
+      tier = 'download_run', if(d_run[1] != '', concat('download_run: ', d_run[2]), concat('pattern_download_run: ', f_download[2])),
       tier = 'persistence', multi_if(f_persist[1] != '', concat('pattern_persistence: ', f_persist[2]), g_persist[1] != '', concat('protected_path: ', g_persist[2]), concat('hijack_env: ', envs[1])),
       concat('pattern_escalation: ', f_escalation[2])) AS setting
   FROM (
@@ -76,6 +81,8 @@ FROM (
       ag_find_in(scan, lists['pattern_escape'])                  AS f_escape,
       ag_find_in(scan, lists['pattern_tamper'])                  AS f_tamper,
       ag_find_in(scan, lists['pattern_download_run'])            AS f_download,
+      ag_download_run(ag_without_matches(cmd_pipelines, lists['allow_command']), ag_without_matches(cmd_lines, lists['allow_command']),
+                      array_concat(lists['role_fetch'], lists['download_program']), lists['role_run'], nums['download_any_url'] > 0) AS d_run,
       ag_find_in(scan, lists['pattern_persistence'])             AS f_persist,
       ag_find_in(scan, lists['pattern_escalation'])              AS f_escalation,
       ag_glob_find(file_paths, lists['credential_path'])         AS g_cred,
@@ -83,7 +90,7 @@ FROM (
       ag_glob_find(write_paths, lists['protected_path'])         AS g_persist,
       array_filter(v -> has(lists['hijack_env'], v), cmd_env)    AS envs
     FROM (
-      SELECT e.* EXCEPT (session_id, event_id), e.session_id AS session_id, e.event_id AS event_id, c.lists AS lists, c.texts AS texts, p.event_id AS p_event_id,
+      SELECT e.* EXCEPT (session_id, event_id), e.session_id AS session_id, e.event_id AS event_id, c.lists AS lists, c.texts AS texts, c.nums AS nums, p.event_id AS p_event_id,
         ag_without_matches(array_concat(e.cmd_lines, e.cmd_pipelines), c.lists['allow_command']) AS scan
       FROM (SELECT *, 'rp-003' AS rule_key FROM {{ .DB }}.agentguard_tool_event WHERE event_type = 'tool_invoke') AS e
       JOIN {{ .DB }}.agentguard_rule_config_current AS c ON e.rule_key = c.rule_id

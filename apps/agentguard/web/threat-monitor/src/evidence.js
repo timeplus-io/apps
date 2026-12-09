@@ -61,7 +61,7 @@ export function findingDetail(e, ev, key, x) {
       <ul class="why">${x.why.signals.map(s => `<li>${esc(s)}</li>`).join('')}</ul>
       ${x.why.setting && x.place ? `<p class="mut">Setting that matched: ${place(x.place)}</p>` : ''}
       ${x.why.setting ? `<details class="adv" data-more="adv|${esc(key)}"${x.advanced ? ' open' : ''}><summary>Advanced</summary><code>${esc(x.why.setting)}</code></details>` : ''}
-      <p><a href="#${esc(e.rule_id)}/how">See how it was detected, step by step</a></p>
+      <p><a href="#${esc(e.rule_id)}/settings">See the steps of this detection and their settings</a></p>
       <h3>What you can do</h3>${decided}
       <div class="actions">
         ${st ? `<button class="btn" type="button" data-act="reopen" data-key="${esc(key)}">Reopen</button>` : `<button class="btn pri" type="button" data-act="review" data-key="${esc(key)}">Mark as reviewed</button>`}

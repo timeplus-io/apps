@@ -16,7 +16,7 @@ Installs the [AgentGuard](https://github.com/timeplus-io/AgentGuard) streaming p
 | Security | `agentguard_security_events`, `agentguard_threats` + `mv_threats` |
 | Derived | `agentguard_skills` + `mv_skills_*`, `agentguard_memory_ops` + `mv_memory_*` |
 | Cost | `agentguard_pricing`, `agentguard_cost_budgets` (schema only) |
-| Rules | `agentguard_rules` + four Core Protection detections (`mv_rule_rp001_v5`, `mv_rule_rp002_v5`, `mv_rule_rp003_v5`, `mv_rule_rp004_v4`), running from install; rule settings in `agentguard_rule_config`; what the rules record besides findings: `agentguard_outside_content`, `agentguard_secret_flows`, `agentguard_installs` |
+| Rules | `agentguard_rules` + four Core Protection detections (`mv_rule_rp001_v6`, `mv_rule_rp002_v6` and `mv_rule_rp002_msg_v6`, `mv_rule_rp003_v6`, `mv_rule_rp004_v5`), running from install; rule settings in `agentguard_rule_config`, what each version ships in `agentguard_rule_defaults`; what the rules record besides findings: `agentguard_outside_content`, `agentguard_secret_flows`, `agentguard_installs` |
 | Dashboards | Eight dashboards: overview, sessions and activity, token usage, tool calls, session trace, threats, usage by agent, latency and errors (see below) |
 | Custom UI | Threat Monitoring, one screen per rule with its findings and its settings; Agent Monitor, what every agent is doing now with a trace of each session; Agent Rooms 3D, a live 3D view of agent sessions (see below) |
 
@@ -138,7 +138,7 @@ INSERT INTO ag.agentguard_rule_config (rule_id, key, value, enabled) VALUES ('rp
 INSERT INTO ag.agentguard_rule_config (rule_id, key, value, value_num, value_text) VALUES ('rp-003', 'tier', 'escalation', 1, 'off');
 ```
 
-A list setting is one row per item; a single value is a row with `value = ''`. `task_rule_config_current` rolls the rows up into `agentguard_rule_config_current` every 5 seconds, which is what the rule views join. The defaults are seeded at install; an upgrade adds new defaults and never changes a row that exists. A pattern is a JavaScript regular expression (case sensitive unless it starts with `(?i)`); one that does not compile matches nothing and cannot stop a rule.
+A list setting is one row per item; a single value is a row with `value = ''`. `task_rule_config_current` rolls the rows up into `agentguard_rule_config_current` every 5 seconds, which is what the rule views join. The defaults are seeded at install; an upgrade adds new defaults and never changes a row that exists (0.21.0 switches off two shipped rows that nobody edited, see below). From 0.21.0 the lists that several rules read are rows with `rule_id = 'shared'`, and `task_rule_config_current_v2` does the roll-up. A pattern is a JavaScript regular expression (case sensitive unless it starts with `(?i)`); one that does not compile matches nothing and cannot stop a rule.
 
 **rp-003 Dangerous Commands** (`mv_rule_rp003_v5`, [#118](https://github.com/timeplus-io/apps/issues/118)) no longer reports every shell call. It reports a call for its highest tier: never-run commands (`deny_command`), escape or system credentials, guard tampering, download and run, persistence or hijack (all critical), escalation or destruction (warning). Files are checked whatever tool writes them (`protected_path`, `tamper_path`, `credential_path`). `event_data` of its events is the finding: `tier`, `matched`, `setting`, `command`, `segments`. On five days of real sessions (3,664 tool calls) it raises 20 events where the previous rule raised about 2,000. Not in this version: retry after a denied call, a guard that goes silent, escalation chains, and code handed to an interpreter (`python -c`).
 
@@ -159,6 +159,26 @@ Every case of the four rules is replayed once as Claude Code, Codex, Hermes and 
 - **Rule settings**: the rule's lists, toggles and thresholds. Save writes rows to `agentguard_rule_config` with the viewer's session and waits until the running rule has them. The tab also shows the rule's query (read only; on the How it works tab from 0.20.0), what the rule raised in the last 7 days, and the latest change of each setting.
 
 The time range and the agent filter apply to every screen. The page reads with bounded queries on a 15-second timer and holds no streaming query. Not in this version: a preview of draft settings against stored events, rollback to an earlier version, creating a custom rule, and summaries written by a model.
+
+## Rule settings by the steps of each rule (0.21.0)
+
+A rule keeps its process; what it recognises is in lists you can change ([#162](https://github.com/timeplus-io/apps/issues/162)). The Settings tab of each threat is rebuilt around that ([#163](https://github.com/timeplus-io/apps/issues/163)):
+
+- **The pattern first**: the steps of the rule, each with the part below that controls it and how many values its lists hold. Then one part per step, then Severity, then the change history (collapsed). "Advanced" is gone: every list is in the part of the step that reads it.
+- **Every list can be edited.** A list is one line (its first values and Edit list) until it is opened. Edit a value in place, delete it with Undo, put the shipped values back with Reset (it asks first). A value is added as a name (`xurl`), a path (`~/Downloads/**`) or a pattern, and the page refuses one the rule could not read: a name with `| ; & < >`, a pattern that does not compile as JavaScript. Values an upgrade brought are marked New until the tab is seen. The form of a value is the new column `form` of `agentguard_rule_config`.
+- **Shared lists** (which programs fetch, run code, send data out or install; how a tool call is read) are read by several rules. Their rows have `rule_id = 'shared'`; the list says which other rules a change applies to, and so does the save bar.
+- **A test box per part**: paste a command, or a tool call as `Tool {"argument": "value"}`, and the part says which of its values the call meets, with the unsaved values, by the same functions the running rule uses. **Recent calls** fills it from the workspace.
+- **The How it works tab is removed.** Its diagram, sample calls and read-only query explained the rule apart from its settings, and some of that did not match them. The steps of the rule now lead the Settings tab, with "What it does not catch" under them, and a notice there when a view of the threat is missing, runs a changed query, or is stopped (the "Query changed" tag next to the name stays). An old link to `#rp-003/how` opens Settings; a finding links to the steps and their settings.
+- **Not recognised**, on the Observed tab: programs no list knows (a program given a URL or an install word first), tools whose long results were not treated as outside content, and calls where nothing was read. Each row adds to a list in one step. It is a hint, never a finding. `ordinary_program` lists the programs left out of it.
+
+What changes in the rules (the views are new versions; the old ones are dropped):
+
+- **Injection chains** ([#164](https://github.com/timeplus-io/apps/issues/164)): what counts as outside content comes from lists of kinds: tools (web, search, messages and documents, issues and pull requests, MCP results), commands, words in an issue tool's name, and files (instruction files, downloaded files). A list of trusted sources and one of tools whose results are never outside content take content out. `mv_outside_content_v4`, `mv_rule_rp001_v6`.
+- **Sensitive data** ([#165](https://github.com/timeplus-io/apps/issues/165)): where a secret goes is read from the shared role *Sends data out* and the list *Tools that send*, not from a fixed program list. A credential file that a command sends out is its own outcome, with its own severity. `mv_rule_rp002_v6`, `mv_rule_rp002_msg_v6`.
+- **Dangerous commands** ([#166](https://github.com/timeplus-io/apps/issues/166)): Download and run is found by `ag_download_run` from the shared roles (fetches, decodes, runs code) and, on by default, any program given a URL that is not local. The guard tampering pattern for the flags that skip permission checks matched the flag anywhere (a commit message that named it was critical); the shipped row is switched off where nobody edited it and a corrected one added. `mv_rule_rp003_v6`.
+- **Supply chain** ([#167](https://github.com/timeplus-io/apps/issues/167)): the commands that install are a list, each with its ecosystem (`conda install` → conda, `pdm add` → pypi). Each reason can be switched off and has its own severity; a finding lists all its reasons in `reasons`. `mv_installs_v5`, `mv_rule_rp004_v5`.
+
+`make test-rules` saves seven values a user would add (`xurl` as a fetcher and as a sender, the argument `cmdline`, `pdm add`, `conda install`, the tool `read_email`, `~/Downloads/**`) and checks that each reaches the running rules. On replayed sessions the findings are the same as 0.20.12 apart from information findings of Injection chains in sessions written in one batch, where a call can arrive before the content it follows.
 
 ## Event ids and evidence (0.17.0)
 
@@ -187,6 +207,8 @@ A finding can be traced to the events it was made from ([#124](https://github.co
 Not in this version: the link does not scroll the Agent Monitor to the call; `first_event_id` on `agentguard_secret_flows`.
 
 ## How it works: each detection explained on its own tab (0.20.0)
+
+Removed in 0.21.0: the steps lead the Settings tab instead (see above).
 
 0.20.0 adds a fourth tab, **How it works**, to every threat of the Threat Monitoring page ([#136](https://github.com/timeplus-io/apps/issues/136)), at `#<rule>/how`. It answers three readers: what the detection catches and misses, at which point a call is kept or dropped and which setting controls that point, and the query itself. From 0.20.1 the tab is two cards ([#138](https://github.com/timeplus-io/apps/issues/138)):
 

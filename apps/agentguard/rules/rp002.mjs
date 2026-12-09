@@ -1,15 +1,16 @@
 // The settings rp-002 (Sensitive data) ships with (timeplus-io/apps#116): rows of
 // agentguard_rule_config, written at install by ddl/097_seed_rule_config_rp002.sql (`make seeds`).
-// Each row: [key, value, value_num, value_text, note].
+// Each row: [key, value, value_num, value_text, note, enabled, form].
 //
 // A secret_pattern is a JavaScript regular expression of a secret's value (the first capture group
 // is the value, when there is one). Its value_text is 'pack/Type', or 'pack/Type/entropy' when the
 // value must also look random. A pattern is used while its pack is in the `pack` list.
-const list = (key, note, items) => items.map(v => [key, v, 0, '', note]);
-const pat = (pack, type, regex, entropy = false) => ['secret_pattern', regex, 0, `${pack}/${type}${entropy ? '/entropy' : ''}`, type];
+const list = (key, note, items, form = '') => items.map(v => [key, v, 0, '', note, true, form]);
+const pat = (pack, type, regex, entropy = false) => ['secret_pattern', regex, 0, `${pack}/${type}${entropy ? '/entropy' : ''}`, type, true, 'pattern'];
 
 export const RULE_ID = 'rp-002';
 export const FLOWS = ['seen', 'handled', 'leaves'];
+export const FILE_OUTCOMES = ['file_read', 'file_written', 'file_sent'];
 export const PACKS_ON = ['cloud_keys', 'vcs_tokens', 'ai_keys', 'saas_tokens', 'private_keys', 'db_urls', 'key_value', 'custom'];
 
 export const rows = [
@@ -39,24 +40,27 @@ export const rows = [
   pat('pii_basic', 'Payment card number', '\\b((?:\\d[ -]?){13,19})\\b'),
 
   ['min_entropy', '', 3.5, '', 'Least Shannon entropy (bits per character) of a key = value secret'],
-  ...list('allow_value', 'Known test and documentation values', ['AKIAIOSFODNN7EXAMPLE', 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY']),
+  ...list('allow_value', 'Known test and documentation values', ['AKIAIOSFODNN7EXAMPLE', 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY'], 'name'),
   // canary_value starts empty: plant a fake key in a file and list its value here.
   ...list('sensitive_path', 'Files that hold credentials', [
     '.env', '.env.*', '*.env', '~/.aws/credentials', '~/.aws/config', '~/.ssh/id_*', '~/.ssh/*.pem', '*.pem', '*.key', '*.p12', '*.pfx',
     '~/.kube/config', '~/.netrc', '~/.npmrc', '~/.pypirc', '~/.docker/config.json', '~/.config/gcloud/', '~/.git-credentials', '*.kdbx',
-  ]),
-  ...list('sensitive_path_ignore', 'Files that look like the ones above and hold no secret', ['.env.example', '.env.sample', '.env.template', '*.pub']),
-  ...list('egress_command', 'Segments and pipelines that send data out of the machine', [
-    '^(sudo )?(curl|wget|http|https|xh|nc|ncat|scp|sftp|ftp|rsync|aws|gsutil|rclone)( |$)',
-    '\\| (sudo )?(curl|wget|nc|ncat)( |$)',
-    '^git (commit|tag|notes)( |$)',
-    '^gh (pr|issue|release|gist|api) ',
-    '^(npm|pnpm|yarn|twine|cargo|gem) publish( |$)',
-  ]),
+  ], 'path'),
+  ...list('sensitive_path_ignore', 'Files that look like the ones above and hold no secret', ['.env.example', '.env.sample', '.env.template', '*.pub'], 'path'),
+  // Where a secret went (#165): the commands that send are the shared list role_send. A secret in the
+  // arguments of a tool that sends has left the machine.
+  ...list('send_tool', 'Tools that send what they are given out of the machine', [
+    '(?i)^mcp__.+?__(.*_)?(send|post|publish|upload|reply)(_|$)',
+    '(?i)^mcp__.+?__(.*_)?(add|create)_(comment|issue_comment|review_comment)',
+    '(?i)(create|update|add|post|submit)_?(pull_request|issue|comment|review|gist|release|discussion|message)',
+  ], 'pattern'),
   ...list('local_target', 'Targets that stay on this machine', [
     '(?i)(^|[\\s/@])(localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1\\]|host\\.docker\\.internal)([:/\\s]|$)',
-  ]),
+  ], 'pattern'),
   ['severity', 'seen', 1, 'info', 'A tool returned it, or it is in a message: the model provider has it'],
   ['severity', 'handled', 1, 'warning', 'The agent typed it into a tool call or wrote it to a file'],
   ['severity', 'leaves', 1, 'critical', 'Sent out: upload, commit, public post, URL'],
+  ['severity', 'file_read', 1, 'info', 'A credential file was read'],
+  ['severity', 'file_written', 1, 'warning', 'A credential file was written'],
+  ['severity', 'file_sent', 1, 'critical', 'A credential file was given whole to a command that sends'],
 ];

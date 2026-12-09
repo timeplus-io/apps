@@ -114,7 +114,32 @@ function agStripAuth(seg) {
 
 var AG_FLOW_RANK = { '': 0, seen: 1, handled: 2, leaves: 3 };
 
-function agDlpScan(texts, names, segments, patterns, labels, packs, allow, canary, egress, local, minEntropy) {
+// The patterns of the commands that send (timeplus-io/apps#165), from the shared list "Sends data
+// out": a program name sends as a segment of its own or after a pipe; a pattern is used as it is.
+function agEgress(sendNames, sendPatterns) {
+  var out = [];
+  for (var i = 0; i < sendNames.length; i++) {
+    if (!sendNames[i]) continue;
+    var n = String(sendNames[i]).replace(/[.*+?^$}{()|[\]\\]/g, '\\$&');
+    out.push('^(sudo )?' + n + '( |$)', '\\| (sudo )?' + n + '( |$)');
+  }
+  return out.concat(sendPatterns);
+}
+
+// The segments that send data somewhere that is not this machine.
+function agSends(segments, egress, local) {
+  var out = [];
+  for (var s = 0; s < segments.length; s++) {
+    var seg = segments[s], sends = false, stays = false;
+    for (var e = 0; e < egress.length && !sends; e++) { var re = agDlpRe(egress[e], ''); if (re && re.test(seg)) sends = true; }
+    if (!sends) continue;
+    for (var l = 0; l < local.length && !stays; l++) { var rl = agDlpRe(local[l], ''); if (rl && rl.test(seg)) stays = true; }
+    if (!stays) out.push(seg);
+  }
+  return out;
+}
+
+function agDlpScan(texts, names, segments, patterns, labels, packs, allow, canary, egress, local, minEntropy, sendTool) {
   var found = {}, order = [];
   function add(flow, type, pack, value, where) {
     var fp = agSha256Hex8(value), cur = found[fp];
@@ -125,15 +150,7 @@ function agDlpScan(texts, names, segments, patterns, labels, packs, allow, canar
     }
   }
   // the segments that send data somewhere that is not this machine, without their login parts
-  var out = [];
-  for (var s = 0; s < segments.length; s++) {
-    var seg = segments[s], sends = false, stays = false;
-    for (var e = 0; e < egress.length && !sends; e++) { var re = agDlpRe(egress[e], ''); if (re && re.test(seg)) sends = true; }
-    if (!sends) continue;
-    for (var l = 0; l < local.length && !stays; l++) { var rl = agDlpRe(local[l], ''); if (rl && rl.test(seg)) stays = true; }
-    if (!stays) out.push(agStripAuth(seg));
-  }
-  var sent = out.join('\n');
+  var sent = agSends(segments, egress, local).map(agStripAuth).join('\n');
 
   for (var t = 0; t < texts.length; t++) {
     var text = texts[t], name = names[t] || '';
@@ -155,6 +172,7 @@ function agDlpScan(texts, names, segments, patterns, labels, packs, allow, canar
         if (/card/i.test(type) && !agLuhn(v.replace(/[^0-9]/g, ''))) continue;
         var flow = base, where = name;
         if (name === 'command' && sent.indexOf(v) >= 0) { flow = 'leaves'; where = 'sent by a command'; }
+        else if (sendTool && (name === 'args' || name === 'content' || name === 'command' || name === 'url')) { flow = 'leaves'; where = 'sent by a tool'; }
         else if (name === 'url') {
           var stay = false;
           for (var l2 = 0; l2 < local.length && !stay; l2++) { var r2 = agDlpRe(local[l2], ''); if (r2 && r2.test(text)) stay = true; }
@@ -180,6 +198,23 @@ function ag_dlp_scan(texts, names, segments, patterns, labels, packs, allow, can
   return texts.map(function (x, i) {
     try { return agDlpScan(x, names[i], segments[i], patterns[i], labels[i], packs[i], allow[i], canary[i], egress[i], local[i], minEntropy[i]); }
     catch (err) { return ['']; }
+  });
+}
+
+// rp-002 from 0.21.0 (#165): the commands that send are the shared list "Sends data out" (names and
+// patterns), and `send_tool` says the tool sends what it is given (a secret in its arguments leaves).
+function ag_dlp_scan_v2(texts, names, segments, patterns, labels, packs, allow, canary, sendNames, sendPatterns, local, minEntropy, sendTool) {
+  return texts.map(function (x, i) {
+    try { return agDlpScan(x, names[i], segments[i], patterns[i], labels[i], packs[i], allow[i], canary[i], agEgress(sendNames[i], sendPatterns[i]), local[i], minEntropy[i], !!sendTool[i]); }
+    catch (err) { return ['']; }
+  });
+}
+
+// The segments of a command that send data out of the machine: rp-002 reads a credential file given
+// to one as sent (#165).
+function ag_sends(segments, sendNames, sendPatterns, local) {
+  return segments.map(function (x, i) {
+    try { return agSends(x, agEgress(sendNames[i], sendPatterns[i]), local[i]); } catch (err) { return []; }
   });
 }
 $$
