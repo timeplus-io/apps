@@ -18,16 +18,18 @@ export function html(el, s) {
 /**
  * Keep `parent`'s children in step with `items`, one element per key, in order.
  * `make(item)` builds an element once; `update(el, item)` refreshes it on every pass.
+ * A child marked `_aside` is not one of the items (the live trace under a lane, #169): it is stepped
+ * over and stays where it was put, so it is not moved on every pass.
  */
 export function keyed(parent, items, keyOf, make, update) {
   const old = parent._k || new Map(), next = new Map();
-  let i = 0;
+  const skip = n => { while (n && n._aside) n = n.nextElementSibling; return n; };
+  let at = skip(parent.firstElementChild);
   for (const it of items) {
     const k = keyOf(it); let el = old.get(k);
     if (!el) el = make(it);
     update(el, it); next.set(k, el);
-    if (parent.children[i] !== el) parent.insertBefore(el, parent.children[i] || null);
-    i++;
+    if (at === el) at = skip(el.nextElementSibling); else parent.insertBefore(el, at);
   }
   for (const [k, el] of old) if (!next.has(k)) el.remove();
   parent._k = next;

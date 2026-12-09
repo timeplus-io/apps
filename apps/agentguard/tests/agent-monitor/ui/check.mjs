@@ -44,12 +44,14 @@ const llm = (session_id, ts) => Object.entries({ 'llm.call': 1, 'llm.latency_ms'
   .map(([metric_name, metric_value]) => ({ ts, session_id, agent_type: 'claudecode', metric_name, metric_value, model: 'claude-x', provider: 'anthropic', side: '' }));
 const METRICS = [llm(A, ago(284)), llm(A, ago(262)), llm(A, ago(112)), llm(A, ago(92)), llm(B, ago(184))].flat();
 
+// a busy fleet (#169): the page asks for the database "crowd" and gets 28 more sessions, all older than A and B
+const CROWD = Array.from({ length: 28 }, (_, i) => { const id = `cccc${String(i).padStart(4, '0')}-0000-4000-8000-000000000003`; return [ev(id, ago(900 - i * 5), 'session_start'), ev(id, ago(890 - i * 5), 'user_input', { user_message: 'hello' })]; }).flat();
 const asked = []; // every statement the page sent
 function answer(sql) {
   const mine = rows => { const m = /session_id = '([^']+)'/.exec(sql); return m ? rows.filter(r => r.session_id === m[1]) : rows; };
   if (sql.includes('input_chars') || sql.includes('agentguard_hook_events')) return []; // span detail, compactions
   if (sql.includes('agentguard_cim_metrics')) return mine(METRICS);
-  if (sql.includes('agentguard_cim_event')) return mine(EVENTS);
+  if (sql.includes('agentguard_cim_event')) return mine(sql.includes('crowd.') ? CROWD.concat(EVENTS) : EVENTS);
   return [];
 }
 const head = rows => `event: query\ndata: ${JSON.stringify({ status: 'running', result: { header: Object.keys(rows[0] || { ts: 0 }).map(name => ({ name, type: 'string' })) } })}\n\n`;
@@ -79,8 +81,12 @@ const url = `http://127.0.0.1:${server.address().port}`;
 const look = () => {
   const shown = id => { const e = document.getElementById(id); return !!e && e.getClientRects().length > 0; };
   const pressed = sel => [...document.querySelectorAll(sel)].filter(b => b.getAttribute('aria-pressed') === 'true').length;
+  const open = [...document.querySelectorAll('#lanes .lane > button')].filter(b => b.getAttribute('aria-expanded') === 'true');
+  // the live trace is under the lane of its session (#169): the lane it follows, how many lanes are open, and whether that lane is on screen
+  const f = document.getElementById('focus'), before = f.previousElementSibling, box = open[0] && open[0].getBoundingClientRect();
+  const under = shown('focus') && before && before.matches('#lanes > .lane.on') ? before.querySelector('.nm').textContent : '';
   const w = id => Math.round(document.getElementById(id).getBoundingClientRect().width);
-  return { map: shown('map'), showMap: shown('show-map'), focus: shown('focus'), lanes: document.querySelectorAll('#lanes .lane').length, lanesOn: pressed('#lanes button'), bubblesOn: pressed('#bubbles button'),
+  return { map: shown('map'), showMap: shown('show-map'), focus: shown('focus'), lanes: document.querySelectorAll('#lanes .lane').length, lanesOn: open.length, under, laneSeen: !!box && box.top >= 0 && box.bottom <= innerHeight, laneTop: box ? Math.round(box.top) : null, controls: open.map(b => b.getAttribute('aria-controls')).join(), bubblesOn: pressed('#bubbles button'),
     name: document.getElementById('focus-h').textContent, river: shown('river'), wf: shown('wf'), detail: shown('detail'), band: shown('band'), turns: document.querySelectorAll('#turns button').length,
     turnsOn: pressed('#turns button'), spans: document.querySelectorAll('#spans .sp').length, spansOn: pressed('#spans .sp'), wfHead: document.getElementById('wf-h').textContent, wfWide: shown('wf') ? w('wf') / w('trace') : 0,
     hash: location.hash, errors: document.getElementById('err').hidden ? '' : document.getElementById('errmsg').textContent };
@@ -100,13 +106,25 @@ try {
   await page.waitForTimeout(1300); // the page draws again every second: still nothing selected
   await see('a second later', { focus: false, lanesOn: 0 });
   await page.click('#lanes .lane:first-child button');
-  await see('a lane selected', { focus: true, lanesOn: 1, name: 'payments-api · aaaa1111' });
-  await page.click('#lanes .lane:first-child button');
-  await see('the same lane again', { focus: false, lanesOn: 0 });
+  await see('a lane selected', { focus: true, lanesOn: 1, name: 'payments-api · aaaa1111', under: 'payments-api · aaaa1111', controls: 'focus' });
+  await page.waitForTimeout(1300); // drawn again: the trace stays under its lane
+  await see('a lane selected, a second later', { focus: true, lanesOn: 1, under: 'payments-api · aaaa1111' });
+  // another session: one trace, under that lane, and the lane that was clicked has not moved under the pointer
+  // (a short window, so that the page is scrolled and the lane can be held in place)
+  await page.setViewportSize({ width: 1440, height: 420 });
+  const at = await page.evaluate(() => { const b = document.querySelector('#lanes > .lane:last-of-type > button'); b.scrollIntoView({ block: 'start' }); return Math.round(b.getBoundingClientRect().top); });
+  await page.click('#lanes > .lane:last-of-type > button');
+  const other = await see('another lane selected', { focus: true, lanesOn: 1, name: 'docs · bbbb2222', under: 'docs · bbbb2222', laneSeen: true });
+  assert.ok(Math.abs(other.laneTop - at) <= 1, `another lane selected: the lane moved from ${at}px to ${other.laneTop}px when the trace above it closed`);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  assert.equal(await page.evaluate(() => document.querySelectorAll('#focus').length), 1);
+  await page.click('#lanes > .lane:last-of-type > button');
+  await see('the same lane again', { focus: false, lanesOn: 0, under: '' });
   await page.click('#show-map');
   await see('map shown', { map: true, showMap: false, bubblesOn: 0, focus: false });
   await page.click('#bubbles button');
-  await see('a bubble selected', { focus: true, bubblesOn: 1, lanesOn: 1 });
+  const bub = await see('a bubble selected', { focus: true, bubblesOn: 1, lanesOn: 1, laneSeen: true });
+  assert.ok(bub.under, 'a bubble selected: the live trace is not under the lane of its session');
   await page.reload(); await page.waitForSelector('#lanes .lane');
   await see('after a reload', { map: true, focus: false, lanesOn: 0, bubblesOn: 0 });
   await page.click('#hide-map');
@@ -139,6 +157,27 @@ try {
   await page.click('#back'); await page.waitForSelector('#lanes .lane');
   await see('back to all agents', { focus: false, lanesOn: 0, river: false });
 
+  // ---- more sessions than lanes (#169): 12 lanes, more on request, and the trace still opens under its lane
+  const more = () => page.evaluate(() => { const v = id => { const e = document.getElementById(id); return e.getClientRects().length ? e.textContent : ''; }; return { count: v('lane-count'), add: v('lanes-add'), less: v('lanes-less') }; });
+  await see('a short list', { lanes: 2 }); assert.deepEqual(await more(), { count: '', add: '', less: '' }, 'a short list: no line about more sessions');
+  await page.goto('about:blank'); await page.goto(url + PAGE.replace('db=ag', 'db=crowd')); await page.waitForSelector('#lanes .lane');
+  await see('30 sessions', { lanes: 12, focus: false, errors: '' });
+  assert.deepEqual(await more(), { count: '12 of 30 sessions shown, the most recently active. The figures above and "Calls by kind" count all of them.', add: 'Show 12 more', less: '' });
+  await page.click('#lanes-add');
+  await see('12 more lanes', { lanes: 24 }); assert.deepEqual([(await more()).add, (await more()).less], ['Show 6 more', 'Show the first 12']);
+  await page.click('#lanes > .lane:last-of-type > button');
+  await see('the last of 24 lanes selected', { focus: true, lanesOn: 1, under: 'docs · bbbb2222', laneSeen: true });
+  // on a narrow page the trace keeps to the width of the timeline: nothing of it is cut off or scrolls sideways on its own
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await see('the trace at 1,024px', { focus: true, under: 'docs · bbbb2222' });
+  const fit = await page.evaluate(() => { const f = document.getElementById('focus'), t = f.closest('.tl'); return { over: f.scrollWidth - f.clientWidth, wider: Math.round(f.getBoundingClientRect().width - t.getBoundingClientRect().width), page: document.documentElement.scrollWidth - innerWidth }; });
+  assert.deepEqual(fit, { over: 0, wider: 0, page: 0 }, 'the trace at 1,024px: ' + JSON.stringify(fit));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.click('#lanes-add');
+  await see('every session', { lanes: 30, focus: true, under: 'docs · bbbb2222' }); assert.deepEqual(await more(), { count: 'All 30 sessions shown.', add: '', less: 'Show the first 12' });
+  await page.click('#lanes-less');
+  await see('the first 12 again', { lanes: 12, focus: true, under: 'docs · bbbb2222' });
+
   // ---- a link with a turn selects that turn, and nothing more
   await page.goto('about:blank'); await page.goto(url + PAGE + '#s=' + A + '&t=2'); await page.waitForSelector('#turns button');
   const linked = await see('a link with a turn', { wf: true, detail: false, band: true, turnsOn: 1, spansOn: 0 });
@@ -146,4 +185,4 @@ try {
   await page.close();
 } finally { await browser.close(); server.closeAllConnections(); await new Promise(r => server.close(r)); }
 assert.deepEqual(errors, [], 'errors in the page');
-console.log(`ok: ${steps} states of the Agent Monitor: it opens with no activity map and no live trace, a session trace opens with no turn and no span selected, each panel shows for what is selected and closes when that is selected again, and Back to all agents selects no session`);
+console.log(`ok: ${steps} states of the Agent Monitor: it opens with no activity map and no live trace, a session trace opens with no turn and no span selected, the live trace opens under the lane of the selected session, a long list shows 12 sessions and more on request, each panel shows for what is selected and closes when that is selected again, and Back to all agents selects no session`);
