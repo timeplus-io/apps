@@ -6,7 +6,7 @@ import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context
 import { follow, runQuery } from '../../agent-rooms/src/timeplus.js';
 import { eventsSQL, metricsSQL, hooksSQL, detailSQL, llmDetailSQL, validSession, lastTurnSQL, sessionBucketsSQL, toolBucketsSQL, llmBucketsSQL, contextSQL } from './queries.js';
 import { Fleet, byTime, BUCKETS } from './model.js';
-import { createMonitor } from './monitor.js';
+import { createMonitor, MAX_LANES } from './monitor.js';
 import { createTrace } from './trace.js';
 import { createSummary } from './summary.js';
 import { createAsk } from './ask.js';
@@ -24,13 +24,15 @@ const load = k => { try { return localStorage.getItem('agentMonitor.' + k); } ca
 const save = (k, v) => { try { localStorage.setItem('agentMonitor.' + k, v); } catch { /* storage unavailable */ } };
 
 const ui = {
-  sel: null, compact: load('compact') !== '0', note: '', mapOpen: load('map') === '1', openFleet: false, openTrace: false, emptyText: '',
+  sel: null, lanes: MAX_LANES, compact: load('compact') !== '0', note: '', mapOpen: load('map') === '1', openFleet: false, openTrace: false, emptyText: '',
   winMs: pickMin(load('window'), WINDOWS, 30) * 60000, traceMs: pickMin(load('trace'), TRACE_WINDOWS, 2) * 60000,
   view: null, redraw: () => render(),
   session: null, turn: null, spanKey: null, openTools: false, openGroups: new Set(), traceText: '',
   // Nothing is selected until the viewer selects it (#157): a session in the monitor, a turn and a span in the trace.
   // Selecting what is selected clears it, and the panel it opened closes.
   pick(id) { ui.sel = ui.sel === id ? null : id; render(); },
+  // lanes of the fleet timeline: MAX_LANES, and that many more each time the viewer asks (0: back to the first)
+  moreLanes(n) { ui.lanes = n ? ui.lanes + n : MAX_LANES; render(); },
   toggle(k) { ui[k] = !ui[k]; if (k === 'mapOpen') save('map', ui.mapOpen ? '1' : '0'); render(); },
   pickTurn(n) { ui.turn = ui.turn === n ? null : n; ui.spanKey = null; setHash(ui.turn); render(); },
   pickSpan(key, group) {

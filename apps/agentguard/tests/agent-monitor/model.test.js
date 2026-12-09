@@ -9,7 +9,7 @@ import { lastTurnSQL, sessionBucketsSQL, toolBucketsSQL, llmBucketsSQL, contextS
 import { Fleet, byTime, toolType, mcpServer, sortTypes, stateOf, turnsOf, spansOf, foldRows, buckets, heat, heatAt, median, contextOf, newTokens, BUCKET_MS } from '../../web/agent-monitor/src/model.js';
 import { eventsSQL, metricsSQL, hooksSQL, detailSQL, llmDetailSQL, validSession } from '../../web/agent-monitor/src/queries.js';
 import { mmss, dur, tok, pct, esc, span, axis } from '../../web/agent-monitor/src/fmt.js';
-import { visible, MAX_LANES } from '../../web/agent-monitor/src/monitor.js';
+import { visible, laneSteps, MAX_LANES } from '../../web/agent-monitor/src/monitor.js';
 import { pretty, detailOf, llmResponse } from '../../web/agent-monitor/src/trace.js';
 
 const T = 1800000000000, S = 'sess-1';
@@ -179,6 +179,12 @@ test('the monitor shows the most recently active sessions in a stable order', ()
   f.event({ ts: T - 3600000, event_type: 'user_input', session_id: 'old', agent_type: 'codex' });
   const v = visible(f, now);
   assert.equal(v.list.length, MAX_LANES); assert.equal(v.more, 3);
+  // #169: the viewer can ask for more lanes
+  const w = visible(f, now, undefined, MAX_LANES * 2); assert.equal(w.list.length, MAX_LANES + 3); assert.equal(w.more, 0);
+  assert.equal(laneSteps(2, 0), null, 'nothing to say when every session has a lane');
+  assert.deepEqual(laneSteps(12, 3), { text: '12 of 15 sessions shown, the most recently active. The figures above and "Calls by kind" count all of them.', add: 3, fewer: false });
+  assert.deepEqual([laneSteps(12, 40).add, laneSteps(24, 28).add, laneSteps(24, 28).fewer], [12, 12, true]);
+  assert.deepEqual(laneSteps(15, 0), { text: 'All 15 sessions shown.', add: 0, fewer: true });
   assert.equal(v.list[0].id, 's03'); assert.ok(!v.list.some(s => s.id === 'old'), 'nothing in the window');
 });
 

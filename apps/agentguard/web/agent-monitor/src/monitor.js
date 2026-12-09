@@ -1,6 +1,6 @@
 // Screen 1, the live agent monitor: header stats, activity map, fleet timeline, live trace.
 import { $, txt, attr, cls, sty, html, keyed, el, CHEV } from './dom.js';
-import { esc, mmss, dur, clock, tok, pct, span, axis, about } from './fmt.js';
+import { esc, mmss, dur, clock, tok, num, pct, span, axis, about } from './fmt.js';
 import { BUCKETS, WINDOW_MS, stateOf, isActive, fleetBuckets, weightedMedian, heatAt, newTokens, sortTypes } from './model.js';
 import { bucketColumns } from './scale.js';
 
@@ -13,10 +13,21 @@ const total = a => a.reduce((x, y) => x + y, 0);
 const spark = (a, kind) => { const v = a.slice(-SPARK), max = Math.max(1e-9, ...v); return `<span class="spark ${kind}" aria-hidden="true">${v.map(x => `<i style="height:${Math.max(4, Math.round(x / max * 100))}%"></i>`).join('')}</span>`; };
 
 /** The sessions the monitor shows at `now`: the most recently active, in a stable order. */
-export function visible(fleet, now, win = WINDOW_MS) {
+export function visible(fleet, now, win = WINDOW_MS, max = MAX_LANES) {
   const all = [...fleet.sessions.values()].filter(s => s.lastTs >= now - win || s.open.size);
-  const top = [...all].sort((a, b) => b.lastTs - a.lastTs).slice(0, MAX_LANES);
+  const top = [...all].sort((a, b) => b.lastTs - a.lastTs).slice(0, Math.max(1, max));
   return { all, list: [...top].sort((a, b) => (a.startTs || a.firstTs) - (b.startTs || b.firstTs) || a.id.localeCompare(b.id)), more: all.length - top.length };
+}
+
+/**
+ * The line under the lanes when the window has more sessions than lanes (#169): what it says, how many lanes
+ * "Show more" adds (0: no button), and whether "Show fewer" goes back to the first MAX_LANES. Null: nothing to say.
+ */
+export function laneSteps(shown, more, max = MAX_LANES) {
+  if (!(more > 0) && shown <= max) return null;
+  const all = shown + more;
+  return { text: more > 0 ? `${num(shown)} of ${num(all)} sessions shown, the most recently active. The figures above and "Calls by kind" count all of them.` : `All ${num(all)} sessions shown.`,
+    add: Math.min(max, Math.max(0, more)), fewer: shown > max };
 }
 
 /** A row with a label (plain or a toggle), a strip and a figure on the right. Used for "Calls by kind" and the span lanes. */
@@ -39,19 +50,35 @@ export function createMonitor(ui) {
   html($('xt'), [0, 5, 10, 15, 20].map(v => `<span style="left:${8 + v / 20 * 84}%">${v === 20 ? '20+' : v}</span>`).join(''));
   html($('grid'), [0, 20, 40, 60, 80].map(v => `<span class="gy" style="bottom:${6 + v / 80 * 88}%"></span>`).join('') + [0, 5, 10, 15, 20].map(v => `<span class="gx" style="left:${8 + v / 20 * 84}%"></span>`).join(''));
   const sum = $('f-sum');
-  sum.innerHTML = `<span class="eyebrow">Live trace</span><h2 id="focus-h" style="font-size:18px"></h2><span class="sub" data-p="who"></span><span class="state" data-p="state"></span>` +
+  sum.innerHTML = `<span class="eyebrow">Live trace</span><h3 id="focus-h"></h3><span class="sub" data-p="who"></span><span class="state" data-p="state"></span>` +
     `<div class="col" style="gap:4px"><div class="between sub"><span>Context window</span><span data-p="ctx"></span></div><span class="gauge"><i data-p="bar"></i></span></div>` +
     `<span class="sub num" data-p="rate"></span><a class="btn primary" data-p="open" style="align-self:flex-start">Open full session trace</a>`;
   const P = {}; sum.querySelectorAll('[data-p]').forEach(n => { P[n.dataset.p] = n; });
 
+  // The live trace opens under the lane of the selected session (#169), so the two are read together however long the list is.
+  const focus = $('focus'); focus._aside = true;
+  const laneOf = id => { const k = $('lanes')._k; return k && k.get(id); };
+  /**
+   * Select a session, or clear the selection when it is the selected one. From a lane, the lane stays where the
+   * pointer is: the trace that closes above it would otherwise move it away. From the map, the lane is brought on screen.
+   */
+  function select(id, lane) {
+    const top = lane && lane.getBoundingClientRect().top;
+    ui.pick(id);
+    if (lane) { const d = lane.getBoundingClientRect().top - top; if (d) window.scrollBy(0, d); return; }
+    const l = ui.sel === id && laneOf(id);
+    if (l) { focus.scrollIntoView({ block: 'nearest' }); l.scrollIntoView({ block: 'nearest' }); }
+  }
+
   for (const id of ['fams', 'f-lanes']) $(id).addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) ui.toggle(b.dataset.act); });
   $('hide-map').onclick = $('show-map').onclick = () => ui.toggle('mapOpen');
+  $('lanes-add').onclick = () => ui.moreLanes(MAX_LANES); $('lanes-less').onclick = () => ui.moreLanes(0);
 
   let memo = null;
   function render(fleet, now) {
     // 60 buckets over the chosen window; the live trace shows its own, shorter, stretch
     const WIN = ui.winMs, SIZE = WIN / BUCKETS, TRACE_MS = Math.min(ui.traceMs, WIN), tick = Math.floor(now / SIZE), first = tick - BUCKETS + 1;
-    const { all, list, more } = visible(fleet, now, WIN);
+    const { all, list, more } = visible(fleet, now, WIN, ui.lanes);
     // The buckets change when rows arrive or a bucket boundary passes, not every second.
     const key = [fleet.version, tick, WIN, ui.compact].join('|');
     if (!memo || memo.key !== key || memo.fleet !== fleet) { const b = fleetBuckets(fleet, now, BUCKETS, SIZE); memo = { key, fleet, B: b, C: bucketColumns(b.all, ui.compact) }; }
@@ -83,7 +110,7 @@ export function createMonitor(ui) {
     $('map').hidden = !ui.mapOpen; $('show-map').hidden = ui.mapOpen;
     let parked = 0;
     keyed($('bubbles'), list, s => s.id, s => {
-      const b = el('<button type="button" class="bub"><span></span></button>'); b.onclick = () => ui.pick(s.id); return b;
+      const b = el('<button type="button" class="bub"><span></span></button>'); b.onclick = () => select(s.id); return b;
     }, (b, s) => {
       const I = info.get(s.id), run = isActive(I.st), on = s.id === ui.sel, size = Math.round(12 + (I.ctx || 0) * 30);
       const x = run ? 8 + Math.min(20, I.tcm) / 20 * 84 : 8 + (parked++) * 5.5, y = run ? 6 + Math.min(80, I.tpm / 1000) / 80 * 88 : 6;
@@ -115,10 +142,10 @@ export function createMonitor(ui) {
     keyed($('lanes'), list, s => s.id, s => {
       const e = el('<div class="g3 lane"><button type="button"><i class="st" aria-hidden="true"></i><span class="nm"></span><span class="ag"></span></button><div class="strip edge"><div class="cells" aria-hidden="true"></div><span class="wait" aria-hidden="true" hidden></span></div><span class="now"><span></span><span></span></span></div>');
       e._p = { b: e.firstChild, dot: e.querySelector('.st'), nm: e.querySelector('.nm'), ag: e.querySelector('.ag'), cells: e.querySelector('.cells'), wait: e.querySelector('.wait'), now: e.querySelector('.now').firstChild, ctx: e.querySelector('.now').lastChild };
-      e._p.b.onclick = () => ui.pick(s.id); return e;
+      attr(e._p.b, 'aria-controls', 'focus'); e._p.b.onclick = () => select(s.id, e); return e;
     }, (e, s) => {
       const p = e._p, I = info.get(s.id), st = I.st, on = s.id === ui.sel, mine = B.bySession.get(s.id);
-      cls(e, 'on', on); attr(p.b, 'aria-pressed', on); attr(p.b, 'title', s.name + (s.cwd ? ' · ' + s.cwd : ''));
+      cls(e, 'on', on); attr(p.b, 'aria-expanded', on); attr(p.b, 'title', s.name + (s.cwd ? ' · ' + s.cwd : ''));
       p.dot.className = 'st ' + ST[st.state]; txt(p.nm, s.name); txt(p.ag, s.agent);
       if (mine) html(p.cells, cells(mine.events, mine.fails, Math.floor(s.firstTs / SIZE) - first));
       const waiting = st.state === 'Waiting on user'; p.wait.hidden = !waiting;
@@ -135,12 +162,18 @@ export function createMonitor(ui) {
     if (ui.openFleet) for (const t of types) famRows.push({ key: 'ty:' + t, label: t, indent: true, body: cells(B.byType.get(t)), right: `${lastType.get(t) || 0} · ${total(B.byType.get(t))}` });
     for (const r of famRows) r.bodyClass = 'cells edge';
     keyed($('fams'), famRows, r => r.key, fam.make, fam.update);
-    if (more > 0) { none.hidden = false; txt(none, `${more} more ${more === 1 ? 'session is' : 'sessions are'} not shown: the ${MAX_LANES} most recently active are. The figures above and "Calls by kind" count all of them.`); }
+    const steps = laneSteps(list.length, more), bar = $('lane-more'); bar.hidden = !steps;
+    if (steps) {
+      txt($('lane-count'), steps.text);
+      const add = $('lanes-add'), less = $('lanes-less'); add.hidden = !steps.add; less.hidden = !steps.fewer;
+      txt(add, `Show ${steps.add} more`); txt(less, `Show the first ${MAX_LANES}`);
+    }
     const note = $('tl-note'); note.hidden = !ui.note; txt(note, ui.note || '');
 
     // ---- live trace
-    const s = list.find(x => x.id === ui.sel); $('focus').hidden = !s;
+    const s = list.find(x => x.id === ui.sel); focus.hidden = !s;
     if (!s) return;
+    const under = laneOf(s.id); if (under && under.nextElementSibling !== focus) under.after(focus);
     const I = info.get(s.id), st = I.st;
     txt($('focus-h'), s.name); txt(P.who, [s.agent, s.model, s.host].filter(Boolean).join(' · '));
     html(P.state, `<b>${st.state}</b> · ${esc(st.detail)}, ${st.state === 'Operating' ? 'running ' + mmss(now - st.since) : mmss(now - st.since) + (st.state === 'Thinking' ? '' : ' ago')}`);
