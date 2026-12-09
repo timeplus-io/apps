@@ -151,6 +151,7 @@ test('what an LLM call answered: text, tool calls, and what a row can lack', () 
   assert.deepEqual(a.fields, [['stop_reason', 'tool_use'], ['response.tool_calls', 'Read, Bash'], ['response.text_chars', '27'], ['response.thinking', '375 tokens · 3.9 s'],
     ['request', 'effort medium · thinking adaptive · max 128,000 tokens'], ['request.query_source', 'repl_main_thread'], ['cache write, 1 h / 5 min', '1,265 / 0'], ['message_id', 'msg_1']]);
   assert.match(of({ ...full, text: 'abc', text_chars: '9000' }).text, /^abc\n… 8,997 more characters$/, 'a cut text says how much is missing');
+  assert.equal(of({ ...full, text: '完成 😀', text_chars: '4' }).text, '完成 😀', 'characters, not UTF-16 units (#161)');
   assert.equal(of({ ...full, text: '', text_chars: '0', tool_names: '["Bash"]', tool_ids: '["t"]' }).text, '(no text: the response is tool calls only)');
   assert.match(of({ ...full, text: '', text_chars: '812' }).text, /AGENTGUARD_LLM_CONTENT=false. The response had 812 characters/);
   const old = of({ stop_reason: 'end_turn', message_id: 'm', text: '', text_chars: '', tool_names: '', tool_ids: '' });
@@ -204,6 +205,18 @@ test('queries: a range that ends now, a resumed stream, one session', () => {
   const sql = detailSQL('ag', 'abc', { tool: "it's", callId: 'toolu_1', start: T, end: T + 1000 });
   assert.match(sql, /tool_name = 'it\\'s'/); assert.match(sql, /tool_use_id'\) = 'toolu_1'/); assert.match(sql, /^SELECT .* FROM table\(ag\.agentguard_cim_event\)/);
   assert.doesNotMatch(detailSQL('ag', 'abc', { tool: 'Bash', callId: '', start: T, end: 0 }), /tool_use_id/);
+});
+
+test('texts are cut and counted by characters, not bytes (#161)', async () => {
+  const sql = detailSQL('ag', 'abc', { tool: 'Bash', callId: '', start: T, end: 0 });
+  // the count reads the column (e.…), not the alias of the same name, which is the text already cut
+  assert.match(sql, /substring_utf8\(tool_input, 1, 6000\) AS tool_input, length_utf8\(e\.tool_input\) AS input_chars/);
+  assert.match(sql, /substring_utf8\(tool_result, 1, 6000\) AS tool_result, length_utf8\(e\.tool_result\) AS result_chars/);
+  assert.match(sql, /FROM table\(ag\.agentguard_cim_event\) AS e WHERE/);
+  // substring() and length() of a string count bytes: a cut can land inside a character
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../../web/agent-monitor/src/queries.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /\bsubstring\(/); assert.doesNotMatch(src, /\blength\((tool_input|tool_result|user_message|assistant_message)\)/);
 });
 
 test('what a Codex LLM call answered (plugin 0.4.1), and the rows that have no response', () => {
@@ -271,6 +284,12 @@ test('span detail: tool, LLM call, prompt and folded group', () => {
   const failed = d(spans[2]);
   assert.equal(failed.status, 'Failed · 2.0 s'); assert.equal(failed.tone, 'bad'); assert.equal(failed.input, '{\n  "command": "npm test"\n}'); assert.match(failed.output, /^exit 1\n… 8,994 more characters$/);
   assert.deepEqual(failed.fields.find(x => x[0] === 'raw_hook_name'), ['raw_hook_name', 'before_tool_call → tool_call_failure']);
+  // #161: the query counts characters, so the page must too. A text shown whole has no "more characters" line.
+  const shown = (input, inChars, result, outChars) => detailOf({ key: spans[2].id, span: spans[2] }, s, { ...ctx, load: () => ({ done: true, rows: [{ event_type: 'tool_invoke', tool_input: input, input_chars: inChars }, { event_type: 'tool_complete', tool_result: result, result_chars: outChars }] }) });
+  const whole = shown('echo 字节', 7, '• tabId 1 😀', 11);
+  assert.equal(whole.input, 'echo 字节'); assert.equal(whole.output, '• tabId 1 😀', 'an emoji is one character, as length_utf8 counts it');
+  const part = shown('字节', 10, '😀😀', 5);
+  assert.equal(part.input, '字节\n… 8 more characters'); assert.equal(part.output, '😀😀\n… 3 more characters');
   const running = d(spans[3]); assert.equal(running.status, 'Running · 0:06'); assert.equal(running.output, 'Waiting for the call to return…');
   assert.match(d(spans[1]).title, /^LLM call · claude-x/); assert.match(d(spans[1]).note, /has no llm_call row/); assert.deepEqual([d(spans[1]).inLabel, d(spans[1]).outLabel], ['', ''], 'no box for a response that was not reported');
   assert.equal(d(spans[0]).input, 'go');

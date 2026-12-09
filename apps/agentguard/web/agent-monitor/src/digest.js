@@ -15,7 +15,8 @@ const MAX_TOKENS = 2000;
 const iso = ts => new Date(ts).toISOString().slice(0, 19) + 'Z';
 // the tags that close the data block must not appear inside it
 const clean = s => String(s == null ? '' : s).replace(/<\s*\/?\s*trace\s*>/gi, '[trace]');
-const clip = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n) + ` … (${num(s.length - n)} more characters)` : s; };
+// never between the two halves of an emoji
+const clip = (s, n) => { s = String(s || ''); if (s.length <= n) return s; const k = /[\uD800-\uDBFF]/.test(s[n - 1]) ? n - 1 : n; return s.slice(0, k) + ` … (${num(s.length - k)} more characters)`; };
 const counts = map => sortTypes([...map.keys()]).map(t => `${t} ${map.get(t)}`).join(', ');
 const tally = (map, key, n = 1) => map.set(key, (map.get(key) || 0) + n);
 const inTurn = (turn, last) => t => t >= turn.start && (last || t < turn.end);

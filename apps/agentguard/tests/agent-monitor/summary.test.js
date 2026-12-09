@@ -78,6 +78,12 @@ test('a small limit cuts a long prompt and a long reply as well', () => {
   assert.match(d.text, /p{1000} … \(3,000 more characters\)/); assert.match(d.text, /r{1000} … \(3,000 more characters\)$/); assert.match(d.text, /Bash \[Terminal\]: ls/);
 });
 
+test('a cut prompt does not end on half an emoji (#161)', () => {
+  const s = session([ev(0, 'session_start'), ev(1000, 'user_input', { user_message: 'a' + '😀'.repeat(2000) }), ev(3000, 'llm_response', { assistant_message: 'ok', raw_hook_name: 'llm_output' })]), now = T + 5000;
+  const d = turnDigest(s, turnsOf(s, now)[0], now, true, { cap: 4000 });
+  assert.match(d.text, /😀 … \(3,002 more characters\)/); assert.doesNotMatch(d.text, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+});
+
 test('a session digest has one block per turn and drops the oldest turns over the limit', () => {
   const s = twoTurns(), now = T + 70000, d = sessionDigest(s, now);
   assert.match(d.text, /Started 2027-01-15T08:00:01Z, still running after 1 min 9 s/);

@@ -16,7 +16,11 @@ test('reports a failed query', () => {
   assert.equal(d.status, 'failed'); assert.equal(d.message, 'boom');
 });
 test('queries target the app streams and reject bad database names', () => {
-  assert.match(eventsSQL('ag', 30), /FROM ag\.agentguard_cim_event WHERE .*_tp_time > now\(\) - 30m$/);
+  assert.match(eventsSQL('ag', 30), /FROM ag\.agentguard_cim_event AS e WHERE .*_tp_time > now\(\) - 30m$/);
+  // #161: texts are cut by characters, and a count reads the column (e.…), not the alias that holds the cut text
+  assert.match(eventsSQL('ag', 30), /substring_utf8\(user_message, 1, 2000\) AS user_message, length_utf8\(e\.user_message\) AS user_chars/);
+  assert.match(eventsSQL('ag', 30), /AS assistant_message, length_utf8\(e\.assistant_message\) AS assistant_chars/);
+  for (const sql of [eventsSQL('ag', 30), hooksSQL('ag', 30), memorySQL('ag', 30)]) { assert.doesNotMatch(sql, /\bsubstring\(/); assert.doesNotMatch(sql, /\blength\(/); }
   assert.match(eventsSQL('ag', 30), / AND raw_hook_name != 'llm_call' AND /, 'the rows of Claude Code model requests are not read');
   assert.match(metricsSQL('ag', 30), /FROM ag\.agentguard_cim_metrics/);
   assert.match(hooksSQL('ag', 30), /FROM ag\.agentguard_hook_events/);

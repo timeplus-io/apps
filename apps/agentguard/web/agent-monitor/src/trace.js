@@ -13,7 +13,9 @@ export function pretty(text) {
   const t = String(text || '');
   try { let v = JSON.parse(t); if (Array.isArray(v) && v.length === 1) v = v[0]; return typeof v === 'string' ? v : JSON.stringify(v, null, 2); } catch { return t; }
 }
-const cut = (text, total) => { const more = (Number(total) || 0) - String(text || '').length; return pretty(text) + (more > 0 ? `\n… ${num(more)} more characters` : ''); };
+/** Characters as length_utf8() and the plugins count them: an emoji is one, where String.length says two (#161). */
+const chars = text => { let n = 0; for (const _ of String(text || '')) n++; return n; };
+const cut = (text, total) => { const more = (Number(total) || 0) - chars(text); return pretty(text) + (more > 0 ? `\n… ${num(more)} more characters` : ''); };
 const list = text => { try { const v = JSON.parse(text || '[]'); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } };
 
 /** Agents whose plugin says what the model answered in each call: Claude Code from plugin 0.9.0, Codex from 0.4.1. */
@@ -36,9 +38,9 @@ export function llmResponse(c, s, d) {
   const fields = codex ? [['status', (r.status || '–') + (Number(r.attempt) > 1 ? ` · attempt ${r.attempt}` : '')]].concat(r.sub_name ? [['sub-agent', r.sub_name]] : []) : [['stop_reason', r.stop_reason || '–']];
   if (codex && r.status && r.status !== 'completed') return { row: r, fields, asked: null, text: `This attempt ${r.status === 'failed' ? 'failed' : 'was ' + r.status}, so it has no response` + (r.error ? ': ' + r.error : '') + '. When Codex sends the request again, that is the next LLM call.' };
   if (r.text_chars == null || r.text_chars === '') return { row: r, fields, asked: null, text: NOT + (codex ? 'the row comes from a Codex plugin older than 0.4.1, the request is a compaction, or the plugin could not read the Codex session file.' : 'the row comes from a Claude Code plugin older than 0.9.0.') };
-  const names = list(r.tool_names), ids = list(r.tool_ids), chars = Number(r.text_chars) || 0;
+  const names = list(r.tool_names), ids = list(r.tool_ids), total = Number(r.text_chars) || 0;
   if (codex) fields.push(['response.phase', r.phase || '–']);
-  fields.push(['response.tool_calls', names.length ? names.join(', ') : 'none'], ['response.text_chars', num(chars)]);
+  fields.push(['response.tool_calls', names.length ? names.join(', ') : 'none'], ['response.text_chars', num(total)]);
   if (codex) { const set = [r.effort && 'effort ' + r.effort, r.summary && 'summary ' + r.summary].filter(Boolean); if (set.length) fields.push(['request', set.join(' · ')]); }
   if (r.thinking_tokens) fields.push(['response.thinking', `${num(r.thinking_tokens)} tokens` + (r.thinking_ms ? ' · ' + dur(r.thinking_ms) : '')]);
   const req = codex ? [] : [r.effort && 'effort ' + r.effort, r.thinking && 'thinking ' + r.thinking, r.max_tokens && 'max ' + num(r.max_tokens) + ' tokens'].filter(Boolean);
@@ -46,9 +48,9 @@ export function llmResponse(c, s, d) {
   if (r.query_source) fields.push(['request.query_source', r.query_source]);
   if (r.write_1h || r.write_5m) fields.push(['cache write, 1 h / 5 min', `${num(r.write_1h)} / ${num(r.write_5m)}`]);
   if (r.message_id) fields.push(['message_id', r.message_id]);
-  const more = chars - String(r.text).length;
+  const more = total - chars(r.text);
   return { row: r, fields, asked: names.length ? names.map((n, i) => n + (ids[i] ? '   ' + ids[i] : '')).join('\n') : '(none)',
-    text: r.text ? r.text + (more > 0 ? `\n… ${num(more)} more characters` : '') : chars ? `Not sent: this deployment has AGENTGUARD_LLM_CONTENT=false. The response had ${num(chars)} characters of text.` : names.length ? '(no text: the response is tool calls only)' : '(no text)' };
+    text: r.text ? r.text + (more > 0 ? `\n… ${num(more)} more characters` : '') : total ? `Not sent: this deployment has AGENTGUARD_LLM_CONTENT=false. The response had ${num(total)} characters of text.` : names.length ? '(no text: the response is tool calls only)' : '(no text)' };
 }
 
 /** The detail panel's content for a waterfall row: { title, status, tone, fields, inLabel, input, outLabel, output }. */

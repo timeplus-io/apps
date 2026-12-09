@@ -23,10 +23,10 @@ const lit = s => "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "
 const OTEL_CALLS = `json_extract_string(raw_event_data, 'agentguard.response.tool_calls')`;
 const EVENT_TYPES = `'session_start', 'session_end', 'user_input', 'llm_response', 'tool_invoke', 'tool_complete', 'notification', 'permission_request'`;
 const EVENT_COLS = `to_unix_timestamp64_milli(event_time) AS ts, event_type, agent_type, agent_id, session_id, tool_name, ` +
-  `substring(${firstArg('tool_input')}, 1, 240) AS tool_arg, tool_success, tool_duration_ms, raw_hook_name, ` +
-  `substring(user_message, 1, 4000) AS user_message, substring(assistant_message, 1, 4000) AS assistant_message, ` +
-  `substring(if(json_value(tool_input, '$.questions[0].question') != '', json_value(tool_input, '$.questions[0].question'), ${jv('tool_input', 'question')}), 1, 200) AS ask_text, ` +
-  `substring(json_value(raw_event_data, '$.message'), 1, 200) AS note, ` +
+  `substring_utf8(${firstArg('tool_input')}, 1, 240) AS tool_arg, tool_success, tool_duration_ms, raw_hook_name, ` +
+  `substring_utf8(user_message, 1, 4000) AS user_message, substring_utf8(assistant_message, 1, 4000) AS assistant_message, ` +
+  `substring_utf8(if(json_value(tool_input, '$.questions[0].question') != '', json_value(tool_input, '$.questions[0].question'), ${jv('tool_input', 'question')}), 1, 200) AS ask_text, ` +
+  `substring_utf8(json_value(raw_event_data, '$.message'), 1, 200) AS note, ` +
   `json_value(raw_event_data, '$.cwd') AS cwd, json_value(raw_event_data, '$.source') AS source, json_value(raw_event_data, '$.tool_use_id') AS call_id, ` +
   `if(json_value(raw_event_data, '$.agent_id') != '', json_value(raw_event_data, '$.agent_id'), json_extract_string(raw_event_data, 'agentguard.subagent.id')) AS sub_id, ` +
   `if(json_value(raw_event_data, '$.agent_type') != '', json_value(raw_event_data, '$.agent_type'), json_extract_string(raw_event_data, 'agentguard.subagent.type')) AS sub_name, ` +
@@ -108,13 +108,19 @@ export function hooksSQL(db, r) {
     `WHERE hook_name IN ('pre_compact', 'post_compact') AND ${range(r)}`;
 }
 
-/** Input and result of one tool call (bounded). `callId` is empty when the agent reported none. */
+/**
+ * Input and result of one tool call (bounded). `callId` is empty when the agent reported none.
+ * Texts are cut and counted in characters: the plain substring and length functions count bytes,
+ * which cuts inside a character and gives a count the page cannot compare with (#161).
+ * The counts name the column as `e.…`: the cut text has the column's name as its alias, and a bare
+ * `length_utf8(tool_result)` would count the cut text, so a long text never said that it was cut.
+ */
 export function detailSQL(db, session, span) {
   const from = ((span.start - 5000) / 1000).toFixed(3), to = (((span.end || span.start) + 5000) / 1000).toFixed(3);
   return `SELECT to_unix_timestamp64_milli(event_time) AS ts, event_type, raw_hook_name, tool_name, tool_success, tool_duration_ms, ` +
-    `substring(tool_input, 1, 6000) AS tool_input, length(tool_input) AS input_chars, ` +
-    `substring(tool_result, 1, 6000) AS tool_result, length(tool_result) AS result_chars ` +
-    `FROM table(${ident(db, 'database')}.agentguard_cim_event) ` +
+    `substring_utf8(tool_input, 1, 6000) AS tool_input, length_utf8(e.tool_input) AS input_chars, ` +
+    `substring_utf8(tool_result, 1, 6000) AS tool_result, length_utf8(e.tool_result) AS result_chars ` +
+    `FROM table(${ident(db, 'database')}.agentguard_cim_event) AS e ` +
     `WHERE event_type IN ('tool_invoke', 'tool_complete')${one(session)} AND tool_name = ${lit(span.tool)} ` +
     `AND _tp_time >= to_datetime64(${from}, 3, 'UTC') AND _tp_time <= to_datetime64(${to}, 3, 'UTC') ` +
     (span.callId ? `AND json_value(raw_event_data, '$.tool_use_id') = ${lit(span.callId)} ` : '') +
@@ -131,7 +137,7 @@ export function detailSQL(db, session, span) {
 export function llmDetailSQL(db, session, c, agentType = 'claudecode') {
   if (agentType === 'codex') return codexLlmDetailSQL(db, session, c);
   const j = (path, as) => `json_value(event_data, '$.${path}') AS ${as}`;
-  return `SELECT ${j('stop_reason', 'stop_reason')}, ${j('message_id', 'message_id')}, substring(json_value(event_data, '$.response.text'), 1, 6000) AS text, ${j('response.text_chars', 'text_chars')}, ` +
+  return `SELECT ${j('stop_reason', 'stop_reason')}, ${j('message_id', 'message_id')}, substring_utf8(json_value(event_data, '$.response.text'), 1, 6000) AS text, ${j('response.text_chars', 'text_chars')}, ` +
     `json_query(event_data, '$.response.tool_calls[*].name') AS tool_names, json_query(event_data, '$.response.tool_calls[*].id') AS tool_ids, ` +
     `${j('response.thinking_tokens', 'thinking_tokens')}, ${j('response.thinking_duration_ms', 'thinking_ms')}, ` +
     `${j('request.effort', 'effort')}, ${j('request.thinking', 'thinking')}, ${j('request.max_tokens', 'max_tokens')}, ${j('request.query_source', 'query_source')}, ` +
@@ -152,8 +158,8 @@ function codexLlmDetailSQL(db, session, c) {
   const flat = key => `json_extract_string(raw_event_data, '${key}')`;
   const v = (path, key) => `if(${flat(key)} != '', ${flat(key)}, json_value(raw_event_data, '$.${path}'))`;
   const calls = field => `if(${OTEL_CALLS} != '', json_query(${OTEL_CALLS}, '$[*].${field}'), json_query(raw_event_data, '$.response.tool_calls[*].${field}'))`;
-  return `SELECT ${v('status', 'codex.request.status')} AS status, substring(${v('error', 'codex.request.error')}, 1, 400) AS error, ${v('attempt_number', 'codex.request.attempt')} AS attempt, ` +
-    `substring(${v('response.text', 'agentguard.response.text')}, 1, 6000) AS text, ${v('response.text_chars', 'agentguard.response.text_chars')} AS text_chars, ` +
+  return `SELECT ${v('status', 'codex.request.status')} AS status, substring_utf8(${v('error', 'codex.request.error')}, 1, 400) AS error, ${v('attempt_number', 'codex.request.attempt')} AS attempt, ` +
+    `substring_utf8(${v('response.text', 'agentguard.response.text')}, 1, 6000) AS text, ${v('response.text_chars', 'agentguard.response.text_chars')} AS text_chars, ` +
     `${calls('name')} AS tool_names, ${calls('id')} AS tool_ids, ${v('response.phase', 'agentguard.response.phase')} AS phase, ` +
     `${v('request.effort', 'agentguard.request.effort')} AS effort, ${v('request.summary', 'agentguard.request.summary')} AS summary, ${v('agent_type', 'agentguard.subagent.type')} AS sub_name ` +
     `FROM table(${ident(db, 'database')}.agentguard_cim_event) ` +
@@ -185,18 +191,18 @@ export function briefSQL(db, r) {
   return {
     // one row: what the range holds, the prompt it starts with and the last reply in it
     overview: `SELECT max(event_time) AS last_event, count_if(event_type = 'user_input') AS prompts, count_if(event_type = 'tool_invoke') AS tool_calls, count_if(${FAILED}) AS failed, ` +
-      `substring(arg_min_if(user_message, event_time, event_type = 'user_input'), 1, 1500) AS prompt, substring(arg_max_if(assistant_message, event_time, assistant_message != ''), 1, 2500) AS last_reply FROM ${ev} WHERE ${W}`,
+      `substring_utf8(arg_min_if(user_message, event_time, event_type = 'user_input'), 1, 1500) AS prompt, substring_utf8(arg_max_if(assistant_message, event_time, assistant_message != ''), 1, 2500) AS last_reply FROM ${ev} WHERE ${W}`,
     tools: `SELECT tool_name, count_if(event_type = 'tool_invoke') AS calls, count_if(${FAILED}) AS failed, sum_if(tool_duration_ms, event_type = 'tool_complete') AS ms FROM ${ev} WHERE ${W} AND event_type IN ('tool_invoke', 'tool_complete') GROUP BY tool_name ORDER BY calls DESC LIMIT 40`,
     // 70 rows of 80 characters stay under the result size also when every character is escaped
-    steps: `SELECT event_time, tool_name, substring(tool_input, 1, 80) AS input FROM ${ev} WHERE ${W} AND event_type = 'tool_invoke' ORDER BY event_time LIMIT 70`,
-    failed: `SELECT event_time, tool_name, substring(tool_input, 1, 300) AS input, substring(tool_result, 1, 600) AS result FROM ${ev} WHERE ${W} AND ${FAILED} ORDER BY event_time DESC LIMIT 12`,
+    steps: `SELECT event_time, tool_name, substring_utf8(tool_input, 1, 80) AS input FROM ${ev} WHERE ${W} AND event_type = 'tool_invoke' ORDER BY event_time LIMIT 70`,
+    failed: `SELECT event_time, tool_name, substring_utf8(tool_input, 1, 300) AS input, substring_utf8(tool_result, 1, 600) AS result FROM ${ev} WHERE ${W} AND ${FAILED} ORDER BY event_time DESC LIMIT 12`,
     // one row per model and metric: `n` rows, `total` is tokens, or milliseconds for llm.latency_ms
     llm: `SELECT tags['model'] AS model, metric_name, count() AS n, sum(metric_value) AS total FROM table(${d}.agentguard_cim_metrics) WHERE ${W} AND metric_name LIKE 'llm.%' GROUP BY model, metric_name`,
     // agentguard_tool_event has the parameters of each call extracted, the same for every agent
-    changes: `SELECT event_time, tool_name, tool_category, substring(command, 1, 110) AS command, write_paths, url FROM table(${d}.agentguard_tool_event) WHERE ${W} AND event_type = 'tool_invoke' ` +
+    changes: `SELECT event_time, tool_name, tool_category, substring_utf8(command, 1, 110) AS command, write_paths, url FROM table(${d}.agentguard_tool_event) WHERE ${W} AND event_type = 'tool_invoke' ` +
       `AND (length(write_paths) > 0 OR command != '' OR url != '') ORDER BY event_time LIMIT 80`,
     // prompts and replies of a session in one list: the time of a prompt is the start of its turn
-    dialogue: `SELECT event_time, event_type, substring(if(event_type = 'user_input', user_message, assistant_message), 1, 180) AS text FROM ${ev} WHERE ${W} ` +
+    dialogue: `SELECT event_time, event_type, substring_utf8(if(event_type = 'user_input', user_message, assistant_message), 1, 180) AS text FROM ${ev} WHERE ${W} ` +
       `AND (event_type = 'user_input' OR (event_type = 'llm_response' AND assistant_message != '')) ORDER BY event_time DESC LIMIT 60`
   };
 }
