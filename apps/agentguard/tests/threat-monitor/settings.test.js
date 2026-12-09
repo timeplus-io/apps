@@ -126,7 +126,17 @@ test('Not recognised: three bounded lists, and an action that adds to a list', (
 
 test('the roll-up task and the first roll-up at upgrade run the same query (#162)', () => {
   const body = f => read(f).split('\n').filter(l => !l.startsWith('--')).join('\n');
-  const task = body('ddl/193_task_rule_config_current_v2.sql'), now = body('ddl/197_rule_config_current_now.sql');
+  const task = body('ddl/193_task_rule_config_current_v2.sql'), now = body('ddl/194_rule_config_current_now.sql');
   const sel = s => s.slice(s.search(/\bSELECT\b/)).trim();
   assert.equal(sel(now), sel(task.replace(/^[\s\S]*?\bAS SELECT\b/, 'SELECT')));
+});
+
+test('editing a value into one already in the list is refused, not merged (#172 review)', () => {
+  const row = (value, value_text) => ({ rule_id: 'shared', key: 'role_run', value, value_num: 0, value_text, form: 'name', enabled: true, note: '', revision: 1, updated_by: 'install', ts: 1 });
+  const s = new Settings([row('bash', 'shell'), row('python3', 'interpreter')], { defaults: [] });
+  assert.equal(s.rename('role_run', 'python3', 'bash'), false);
+  assert.equal(s.get('role_run', 'bash').value_text, 'shell');
+  assert.notEqual(s.get('role_run', 'python3').enabled, false);
+  assert.equal(s.rename('role_run', 'python3', 'python3.12'), true);
+  assert.equal(s.get('role_run', 'python3.12').value_text, 'interpreter');
 });

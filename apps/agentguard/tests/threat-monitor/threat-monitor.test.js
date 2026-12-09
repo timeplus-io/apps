@@ -291,12 +291,12 @@ test('the page: no script from elsewhere, no response it cannot carry out, no ru
 
 test('outside content names its source by the part of the call that made it outside content (#141)', () => {
   const ddl = f => readFileSync(new URL(`../../ddl/${f}`, import.meta.url), 'utf8');
-  const view = ddl('215_mv_outside_content_v4.sql'), page = ddl('175_mv_session_page.sql');
+  const view = ddl('203_mv_outside_content_v4.sql'), page = ddl('175_mv_session_page.sql');
   assert.ok(manifest.includes('name: mv_outside_content_v4\n') && manifest.includes('name: drop_mv_outside_content_v3\n') && !manifest.includes('name: mv_outside_content_v3\n'), 'v4 replaces v3');
   assert.ok(manifest.indexOf('name: agentguard_session_page\n') < manifest.indexOf('name: mv_outside_content_v4\n'), 'the view joins the stream');
   assert.ok(manifest.indexOf('name: mv_outside_content_v4\n') < manifest.indexOf('name: drop_mv_outside_content_v3\n'), 'the old view goes after the new one exists');
   // the reference is one expression, cut at 300, with one branch per `via`; a file from outside (#164) is the last
-  assert.match(view, /substring\(multi_if\(\n\s+via = 'mcp_issue'[\s\S]+read_file\[1\]\), 1, 300\) AS source_ref/);
+  assert.match(view, /substring_utf8\(multi_if\(\n\s+via = 'mcp_issue'[\s\S]+read_file\[1\]\), 1, 300\) AS source_ref/);
   for (const via of ['mcp_issue', 'search', 'tool_url', 'page', 'mcp', 'named', 'gh', 'curl', 'command']) assert.ok(view.split(`'${via}'`).length >= 3, `${via} is decided and named`);
   // the page of a browser call is read the same way where it is stored and where it is used
   const pageOf = /extract\(result_text, '\(\?m\)\(\?:\^- Page URL: \|\^URL: \|Navigated to \)\(\\\\S\+\)'\)/;
@@ -395,7 +395,7 @@ test('a setting is named as Settings names it, wherever it is mentioned', () => 
   assert.equal(matchedPlace('rp-003', 'hijack_env: LD_PRELOAD').name, 'Kinds of dangerous commands › Persistence or hijack › Variables that load other code');
   // every key a rule can name in a finding has a place in Settings
   const ddl = f => readFileSync(new URL(`../../ddl/${f}`, import.meta.url), 'utf8');
-  for (const [rule, file] of [['rp-001', '201_mv_rule_rp001_v6.sql'], ['rp-003', '199_mv_rule_rp003_v6.sql']]) {
+  for (const [rule, file] of [['rp-001', '205_mv_rule_rp001_v6.sql'], ['rp-003', '211_mv_rule_rp003_v6.sql']]) {
     const keys = [...ddl(file).matchAll(/concat\('([a-z_]+): '/g)].map(m => m[1]);
     assert.ok(keys.length >= 8, rule);
     for (const k of keys) assert.ok(matchedPlace(rule, k + ': x'), `${rule}: ${k}`);

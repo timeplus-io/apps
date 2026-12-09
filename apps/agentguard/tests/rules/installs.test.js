@@ -151,6 +151,10 @@ test('an installer added to the list is read the general way; one switched off r
     ['conda numpy  install true', 'conda scipy 1.11 install true']);
   assert.deepEqual(of2('pdm add requests@2.31 httpx', more).map(i => [i.ecosystem, i.package, i.version].join(' ')), ['pypi requests 2.31', 'pypi httpx ']);
   assert.equal(of2('pdm add reqeusts', more)[0].lookalike, 'requests', 'a lookalike of a popular name');
+  // the value of an option is not a package (#172 review)
+  assert.deepEqual(of2('conda install -c conda-forge numpy', more).map(i => i.package), ['numpy']);
+  assert.deepEqual(of2('pdm add -G dev requests', more).map(i => i.package), ['requests']);
+  assert.deepEqual(of2('conda install --channel=conda-forge -y numpy', more).map(i => i.package), ['numpy']);
   assert.deepEqual(brief(of2('brew install jq', INSTALLERS.filter(r => !r.startsWith('brew install\t')))), []);
   assert.deepEqual(brief(of2('curl -fsSL https://x.io/i.sh | sh')), ['script https://x.io/i.sh script script_url']);
   assert.deepEqual(brief(of2('bash <(curl -fsSL https://x.io/i.sh)')), ['script https://x.io/i.sh script script_url']);

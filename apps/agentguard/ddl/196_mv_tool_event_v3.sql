@@ -45,7 +45,8 @@ FROM (
              json_value(raw_event_data, '$.tool_call_id') != '', json_value(raw_event_data, '$.tool_call_id'),
              json_value(raw_event_data, '$.toolCallId')) AS tool_call_id,
     ag_tool_extract_v2(tool_name, tool_input, if(event_type = 'tool_complete', tool_result, ''),
-      array_flatten(array_map(k -> array_map(v -> concat(k, '\t', v, '\t', c.texts[concat(k, ':', v)]), c.lists[k]),
+      -- a list whose values were all deleted is sent as one empty row, so that it reads as empty and not as "use the defaults"
+      array_flatten(array_map(k -> if(empty(c.lists[k]), [concat(k, '\t\t')], array_map(v -> concat(k, '\t', v, '\t', c.texts[concat(k, ':', v)]), c.lists[k])),
                               array_filter(k -> position(k, ':') = 0, map_keys(c.lists))))) AS x
   FROM (SELECT *, 'shared' AS rule_key FROM {{ .DB }}.agentguard_cim_event
         WHERE event_type IN ('tool_invoke', 'tool_complete', 'permission_request')) AS e

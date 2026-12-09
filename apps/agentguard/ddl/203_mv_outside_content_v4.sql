@@ -1,5 +1,5 @@
 -- Fills agentguard_outside_content from the results of tool calls, for any agent
--- (timeplus-io/apps#115, #141, #164). Replaces mv_outside_content_v4.
+-- (timeplus-io/apps#115, #141, #164). Replaces mv_outside_content_v3.
 --
 -- One part of a call decides that it read outside content (`via`), and the kind and the reference
 -- (`source_ref`, "From" on the page) both come from that part, never from another one. What each
@@ -47,7 +47,7 @@ FROM (
     multi_if(via IN ('mcp_issue', 'gh'), 'issue_or_pr', via = 'search', 'web_search', via IN ('tool_url', 'page', 'curl'), 'web_fetch',
              via = 'mcp', 'mcp_tool_result', via = 'named', texts[concat('outside_tool:', named_word)],
              via = 'command', texts[concat('outside_command:', other_cmd[2])], via = 'file', texts[concat('outside_file:', read_file[2])], '') AS source_kind,
-    substring(multi_if(
+    substring_utf8(multi_if(
       via = 'mcp_issue', concat(mcp_server, ' · ', mcp_tool, if(mcp_repo != '' AND mcp_number != '', concat(' · ', mcp_repo, '#', mcp_number), if(mcp_repo != '', concat(' · ', mcp_repo), ''))),
       via = 'search', if(command != '', command, extract(tool_args_flat, '(?m)^(?:q|search|search_query|keywords?)=([^\\n]+)')),
       via = 'tool_url', target_url,
@@ -56,7 +56,7 @@ FROM (
       via = 'named', tool_name,
       via = 'gh', if(gh_repo != '' AND gh_number != '', concat(gh_repo, '#', gh_number), substring(gh_line, 1, 160)),
       via = 'curl', curl_url,
-      via = 'command', substring(other_cmd[1], 1, 160),
+      via = 'command', substring_utf8(other_cmd[1], 1, 160),
       read_file[1]), 1, 300) AS source_ref,
     multi_if(via = 'tool_url', array_filter(h -> h != '', [lower(if(position(target_url, '://') > 0, domain(target_url), extract(target_url, '^([^/:?#\\s]+)')))]),
              via = 'page', array_filter(h -> h != '', [page_host]),

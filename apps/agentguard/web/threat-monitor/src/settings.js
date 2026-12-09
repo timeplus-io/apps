@@ -62,11 +62,15 @@ export class Settings {
   /** Take a value back from the draft: an unsaved delete, add or edit is undone. */
   undo(key, value) { this.draft.delete(id(key, value)); }
   /** Replace a value by another one (an edit in place): the old value is deleted and the new one added with its kind and form. */
+  /** Edit a value into another. Refused (false) when the new value is in the list already: the two would merge and the kept one would take the edited one's kind. */
   rename(key, from, to, patch = {}) {
-    if (from === to) return;
+    if (from === to) return true;
+    const there = this.get(key, to);
+    if (there && there.enabled !== false) return false;
     const old = this.get(key, from) || {};
     this.set(key, from, { enabled: false });
     this.set(key, to, { value_num: old.value_num || 0, value_text: old.value_text || '', form: old.form || '', note: 'edited in the console', ...patch, enabled: true });
+    return true;
   }
   /**
    * Put a list back to what AgentGuard ships: every shipped value in force as shipped, every other

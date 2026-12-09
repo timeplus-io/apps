@@ -560,7 +560,10 @@ function agConfigure(conf) {
     var p = String(conf[i]).split('\t');
     (l[p[0]] = l[p[0]] || []).push({ v: p[1] || '', t: p[2] || '' });
   }
-  function names(k, dflt) { return l[k] ? l[k].map(function (x) { return x.v.toLowerCase(); }) : dflt; }
+  // a key that was sent is the user's list, even when it holds only the empty row of a list whose values were all deleted;
+  // a key that was not sent keeps the default
+  function values(k) { return l[k].filter(function (x) { return x.v !== ''; }); }
+  function names(k, dflt) { return l[k] ? values(k).map(function (x) { return x.v.toLowerCase(); }) : dflt; }
   AG_KEY_COMMAND = agNameRe(names('arg_command', AG_ARGS_DEFAULT.arg_command));
   AG_KEY_CODE = agNameRe(names('arg_code', AG_ARGS_DEFAULT.arg_code));
   AG_KEY_URL = agNameRe(names('arg_url', AG_ARGS_DEFAULT.arg_url));
@@ -570,12 +573,16 @@ function agConfigure(conf) {
   if (l.role_run) {
     // a program the user added without a kind runs what it is given as code
     AG_SHELLS = {}; AG_INTERPRETERS = {};
-    l.role_run.forEach(function (x) { if (x.t === 'shell') AG_SHELLS[x.v] = 1; else AG_INTERPRETERS[x.v] = 1; });
+    values('role_run').forEach(function (x) { if (x.t === 'shell') AG_SHELLS[x.v] = 1; else AG_INTERPRETERS[x.v] = 1; });
   } else { AG_SHELLS = AG_SHELLS_DEFAULT; AG_INTERPRETERS = AG_INTERPRETERS_DEFAULT; }
   AG_CATEGORY.agent_internal = names('role_internal', AG_INTERNAL_DEFAULT);
   AG_MCP_RE = AG_MCP_DEFAULT;
-  if (l.role_mcp_form) for (var m = 0; m < l.role_mcp_form.length; m++) {
-    try { AG_MCP_RE = new RegExp(l.role_mcp_form[m].v); break; } catch (e) { /* a pattern that does not compile is skipped */ }
+  if (l.role_mcp_form) {
+    var forms = values('role_mcp_form');
+    AG_MCP_RE = /(?!)/;   // no form left: no tool name is read as one from outside the agent
+    for (var m = 0; m < forms.length; m++) {
+      try { AG_MCP_RE = new RegExp(forms[m].v); break; } catch (e) { /* a pattern that does not compile is skipped */ }
+    }
   }
 }
 agConfigure(null);

@@ -470,74 +470,74 @@ resources:
   - file: ddl/193_task_rule_config_current_v2.sql
     type: task
     name: task_rule_config_current_v2
-  - file: ddl/197_rule_config_current_now.sql
+  - file: ddl/194_rule_config_current_now.sql
     type: system
     name: rule_config_current_now
-  - file: ddl/194_ag_tool_extract_v2.sql
+  - file: ddl/195_ag_tool_extract_v2.sql
     type: udf
     name: ag_tool_extract_v2
-  - file: ddl/195_mv_tool_event_v3.sql
+  - file: ddl/196_mv_tool_event_v3.sql
     type: materialized_view
     name: mv_tool_event_v3
-  - file: ddl/196_drop_mv_tool_event_v2.sql
+  - file: ddl/197_drop_mv_tool_event_v2.sql
     type: system
     name: drop_mv_tool_event_v2
   # 198 to 216: the rules read their lists and severity from the settings (#163 to #167)
   - file: ddl/198_ag_download_run.sql
     type: udf
     name: ag_download_run
-  - file: ddl/203_ag_installs_v2.sql
+  - file: ddl/199_ag_installs_v2.sql
     type: udf
     name: ag_installs_v2
-  - file: ddl/208_ag_dlp_scan_v2.sql
+  - file: ddl/200_ag_dlp_scan_v2.sql
     type: udf
     name: ag_dlp_scan_v2
-  - file: ddl/209_ag_sends.sql
+  - file: ddl/201_ag_sends.sql
     type: udf
     name: ag_sends
-  - file: ddl/214_retire_egress_command.sql
+  - file: ddl/202_retire_egress_command.sql
     type: system
     name: retire_egress_command
-  - file: ddl/215_mv_outside_content_v4.sql
+  - file: ddl/203_mv_outside_content_v4.sql
     type: materialized_view
     name: mv_outside_content_v4
-  - file: ddl/216_drop_mv_outside_content_v3.sql
+  - file: ddl/204_drop_mv_outside_content_v3.sql
     type: system
     name: drop_mv_outside_content_v3
-  - file: ddl/201_mv_rule_rp001_v6.sql
+  - file: ddl/205_mv_rule_rp001_v6.sql
     type: materialized_view
     name: mv_rule_rp001_v6
-  - file: ddl/202_drop_mv_rule_rp001_v5.sql
+  - file: ddl/206_drop_mv_rule_rp001_v5.sql
     type: system
     name: drop_mv_rule_rp001_v5
-  - file: ddl/210_mv_rule_rp002_v6.sql
+  - file: ddl/207_mv_rule_rp002_v6.sql
     type: materialized_view
     name: mv_rule_rp002_v6
-  - file: ddl/212_drop_mv_rule_rp002_v5.sql
+  - file: ddl/208_drop_mv_rule_rp002_v5.sql
     type: system
     name: drop_mv_rule_rp002_v5
-  - file: ddl/211_mv_rule_rp002_msg_v6.sql
+  - file: ddl/209_mv_rule_rp002_msg_v6.sql
     type: materialized_view
     name: mv_rule_rp002_msg_v6
-  - file: ddl/213_drop_mv_rule_rp002_msg_v5.sql
+  - file: ddl/210_drop_mv_rule_rp002_msg_v5.sql
     type: system
     name: drop_mv_rule_rp002_msg_v5
-  - file: ddl/199_mv_rule_rp003_v6.sql
+  - file: ddl/211_mv_rule_rp003_v6.sql
     type: materialized_view
     name: mv_rule_rp003_v6
-  - file: ddl/200_drop_mv_rule_rp003_v5.sql
+  - file: ddl/212_drop_mv_rule_rp003_v5.sql
     type: system
     name: drop_mv_rule_rp003_v5
-  - file: ddl/206_mv_installs_v5.sql
+  - file: ddl/213_mv_installs_v5.sql
     type: materialized_view
     name: mv_installs_v5
-  - file: ddl/207_drop_mv_installs_v4.sql
+  - file: ddl/214_drop_mv_installs_v4.sql
     type: system
     name: drop_mv_installs_v4
-  - file: ddl/204_mv_rule_rp004_v5.sql
+  - file: ddl/215_mv_rule_rp004_v5.sql
     type: materialized_view
     name: mv_rule_rp004_v5
-  - file: ddl/205_drop_mv_rule_rp004_v4.sql
+  - file: ddl/216_drop_mv_rule_rp004_v4.sql
     type: system
     name: drop_mv_rule_rp004_v4
   # keep this one last: it records the query of every view created above

@@ -52,7 +52,14 @@ FROM (
   SELECT *,
     array_slice(r, 2) AS findings,
     if(ag_glob_find([p0[1]], lists['sensitive_path_ignore'])[1] = '', p0, ['', '']) AS path,
-    multi_if(path[1] = '', '', array_exists(s -> position(s, path[1]) > 0, sends), 'file_sent', has(write_paths, path[1]), 'file_written', 'file_read') AS file_outcome,
+    -- sent: the path is a whole word of a sending segment (or of the pipeline that feeds it), as an argument,
+    -- @file, <file or name=@file. Not read: a quoted text with a space in it, and the text of a message option
+    -- (-m, --message, --body, --title) up to the next option, since a segment has lost its quotes
+    multi_if(path[1] = '', '',
+             array_exists(s -> array_exists(w -> replace_regex(replace_regex(w, '[\'"]', ''), '^([A-Za-z0-9_.-]*=)?[@<]?', '') = replace_regex(path[1], '^[@<]', ''),
+                                            extract_all(replace_regex(replace_regex(s, '"[^"]* [^"]*"|\'[^\']* [^\']*\'', ' '),
+                                                                     '(^| )(-m|--message|--body|--title)[= ][^ -][^ ]*( [^ -][^ ]*)*', ' '), '[^ ]+')), sends), 'file_sent',
+             has(write_paths, path[1]), 'file_written', 'file_read') AS file_outcome,
     multi_if(r[1] = 'leaves' OR file_outcome = 'file_sent', 'leaves',
              r[1] = 'handled' OR file_outcome = 'file_written', 'handled',
              r[1] = 'seen' OR path[1] != '', 'seen', '') AS flow,

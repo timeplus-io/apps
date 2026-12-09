@@ -21,6 +21,9 @@ const scan = (texts, names, segments = [], packs = PACKS_ON, egress = EGRESS, se
   agDlpScan(texts, names, segments, P.map(r => r[1]), P.map(r => r[3]), packs, of('allow_value'), [], egress, of('local_target'), 3.5, sendTool);
 const { cases } = JSON.parse(readFileSync(new URL('./cases-rp002.json', import.meta.url), 'utf8'));
 const RANK = { '': 0, seen: 1, handled: 2, leaves: 3 };
+// as file_outcome of the view: the path is a whole word of a segment that sends; quoted text and message text are not read
+const wordsOf = seg => seg.replace(/"[^"]* [^"]*"|'[^']* [^']*'/g, ' ').replace(/(^| )(-m|--message|--body|--title)[= ][^ -][^ ]*( [^ -][^ ]*)*/g, ' ').match(/[^ ]+/g) || [];
+const sentIn = (path, sends) => sends.some(seg => wordsOf(seg).some(w => w.replace(/['"]/g, '').replace(/^([A-Za-z0-9_.-]*=)?[@<]?/, '') === path.replace(/^[@<]/, '')));
 
 test('SHA-256 and entropy are computed right', () => {
   assert.equal(agSha256Hex8('abc'), 'ba7816bf');
@@ -45,7 +48,8 @@ test('every case gives its flow, as the rule view computes it', () => {
       up(scan([x.command, x.content, x.tool_args_flat, x.urls.join(' ')], ['command', 'content', 'args', 'url'], [...x.cmd_lines, ...x.cmd_pipelines])[0]);
       if (a.result !== undefined) up(scan([x.result_text], ['result'])[0]);
       const [path] = ag_glob_find([x.file_paths], [of('sensitive_path')])[0];
-      if (path && !ag_glob_find([[path]], [of('sensitive_path_ignore')])[0][0]) up(x.write_paths.includes(path) ? 'handled' : 'seen');
+      const sends = agSends([...x.cmd_lines, ...x.cmd_pipelines], EGRESS, shared.rows.filter(r => r[0] === 'local_target').map(r => r[1]));
+      if (path && !ag_glob_find([[path]], [of('sensitive_path_ignore')])[0][0]) up(sentIn(path, sends) ? 'leaves' : x.write_paths.includes(path) ? 'handled' : 'seen');
     }
     assert.equal(top || null, c.flow, c.id);
   }

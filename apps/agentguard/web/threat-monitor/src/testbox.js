@@ -20,7 +20,8 @@ export function parseCall(text) {
   return { tool: 'Bash', input: JSON.stringify({ command: t }), args: ['command'] };
 }
 /** The configuration the extraction reads: every shared value in force, as "key\tvalue\ttext". */
-export const confOf = s => [...new Set(fieldsOfShared().map(f => f.key))].flatMap(k => on(s, k).map(r => `${k}\t${r.value}\t${r.value_text || ''}`));
+// as the view sends them: a list whose values were all deleted is one empty row, so that it reads as empty, not as the defaults
+export const confOf = s => [...new Set(fieldsOfShared().map(f => f.key))].flatMap(k => { const rows = on(s, k); return rows.length ? rows.map(r => `${k}\t${r.value}\t${r.value_text || ''}`) : s.items(k).length ? [`${k}\t\t`] : []; });
 const fieldsOfShared = () => Object.keys(LISTS).filter(k => LISTS[k].shared).map(key => ({ key }));
 
 /** One query: the call as the rule reads it, and what download and run and the installers make of it. */

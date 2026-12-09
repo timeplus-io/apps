@@ -33,7 +33,7 @@ const state = {
   focus: '', focused: false,                              // the section of the settings a link named (#rp-001/settings/risky-actions), and whether it was scrolled to
   hours: 24, agent: '', findings: [], statuses: new Map(), agents: [], context: {}, base: {}, observed: [],
   settings: null, note: '', saving: false,
-  editing: '', confirm: '', tests: {}, newSeen: 0,         // Settings: the value edited in place, the list whose Reset is asked, the test box of each part, the upgrade whose new values were seen
+  editing: '', confirm: '', tests: {}, newSeen: 0, newSeenFor: '',         // Settings: the value edited in place, the list whose Reset is asked, the test box of each part, the upgrade whose new values were seen
   nr: null,   // Not recognised on the Observed tab: { loading, error, note, programs, tools, nothing }
   lineage: null,   // the Lineage tab: { loading, error, topology } of the database, read when the tab opens
   views: {},   // what is known about each threat's views, by rule: { loaded, running, installed, stopped }
@@ -91,9 +91,9 @@ async function loadSettings() {
     const [conf, defaults] = await Promise.all([rows(configSQL(cfg.db, rule)), rows(defaultsSQL(cfg.db, rule)).catch(() => [])]);
     if (rule !== state.page) return;
     state.settings = new Settings(conf, { defaults, ruleOf: key => ruleOf(rule, key) }); state.note = '';
-    // the values an upgrade brought are marked New on the first visit after it, and not again
-    const mark = 'agentguard.seen-upgrade.' + cfg.db;
-    try { state.newSeen = Number(localStorage.getItem(mark)) || 0; if (state.settings.upgradedAt) localStorage.setItem(mark, String(state.settings.upgradedAt)); } catch { state.newSeen = 0; }
+    // the values an upgrade brought are marked New until the viewer has seen this rule's Settings once after it:
+    // the mark is read once per visit (a reload after a save keeps the tags) and written when Settings is drawn
+    if (state.newSeenFor !== rule) { try { state.newSeen = Number(localStorage.getItem(seenMark(rule))) || 0; } catch { state.newSeen = 0; } state.newSeenFor = rule; }
     render();
   } catch (e) { failRead(e); }
 }
@@ -309,7 +309,9 @@ async function addUnrecognised(id, value) {
   } catch (e) { fail(e); }
 }
 
-const drawSettingsTab = () => drawSettings(state.settings, { rule: state.page, focus: state.focus, editing: state.editing, confirm: state.confirm, open: state.more, tests: state.tests, note: state.note, saving: state.saving, seen: state.newSeen, when, views: state.views[state.page] && viewState(state.page, state.views[state.page]) });
+const seenMark = rule => `agentguard.seen-upgrade.${cfg.db}.${rule}`;
+function markSeen() { const s = state.settings; if (s && s.upgradedAt) try { localStorage.setItem(seenMark(state.page), String(s.upgradedAt)); } catch { /* no storage: the tags show again next time */ } }
+const drawSettingsTab = () => (markSeen(), drawSettings(state.settings, { rule: state.page, focus: state.focus, editing: state.editing, confirm: state.confirm, open: state.more, tests: state.tests, note: state.note, saving: state.saving, seen: state.newSeen, when, views: state.views[state.page] && viewState(state.page, state.views[state.page]) }));
 
 function drawThreat() {
   const sc = SCREENS[state.page], mine = state.findings.filter(e => e.rule_id === state.page), c = tally(state.findings, state.statuses, state.page);
@@ -369,7 +371,7 @@ function finishEdit(id, from) {
   const row = state.settings.get(key, from) || {}, form = row.form || L.forms[0], v = form === 'pattern' ? input.value : input.value.trim(), msg = $('body').querySelector(`[data-msg="${CSS.escape(id)}"]`);
   const bad = v === from ? '' : valueError(v, form);
   if (bad) { msg.textContent = `Not changed: ${bad}.`; return; }
-  if (v !== from) state.settings.rename(key, from, v);
+  if (v !== from && !state.settings.rename(key, from, v)) { msg.textContent = 'Not changed: it is in the list already.'; return; }
   state.editing = ''; state.note = ''; render();
 }
 async function runTest(partId) {
@@ -455,7 +457,7 @@ document.addEventListener('change', e => {
 });
 window.addEventListener('hashchange', () => {
   const before = state.page + state.tab; readHash();
-  if (before !== state.page + state.tab) { state.base = {}; state.observed = []; state.open = {}; state.more = {}; state.seen = {}; state.shown = {}; state.settings = null; state.editing = ''; state.confirm = ''; state.tests = {}; state.nr = null; }
+  if (before !== state.page + state.tab) { state.base = {}; state.observed = []; state.open = {}; state.more = {}; state.seen = {}; state.shown = {}; state.settings = null; state.editing = ''; state.confirm = ''; state.tests = {}; state.nr = null; state.newSeenFor = ''; }
   enter();
   render(); load();
 });

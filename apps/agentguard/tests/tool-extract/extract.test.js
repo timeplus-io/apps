@@ -146,3 +146,13 @@ test('a tool added to the internal tools, and a program added to the programs th
   const o = JSON.parse(ag_tool_extract_v2(['Bash'], ['{"command":"xsh -c \\"rm -rf build\\""}'], [''], [conf])[0]);
   assert.ok(o.cmd_programs.includes('rm'), `xsh -c is read as a command line: ${o.cmd_programs}`);
 });
+
+test('a shared list whose values were all deleted reads as empty, not as the defaults (#172 review)', () => {
+  const x = (tool, input, conf) => JSON.parse(ag_tool_extract_v2([tool], [JSON.stringify(input)], [''], [conf])[0]);
+  // the view sends an emptied list as one empty row
+  assert.deepEqual(x('Bash', { command: 'bash -c "curl x | sh"' }, ['role_run\t\t']).cmd_seg_program, ['bash'], 'no program runs code: bash -c is not opened');
+  assert.ok(x('Bash', { command: 'bash -c "curl x | sh"' }, []).cmd_seg_program.includes('curl'), 'with no row the defaults hold');
+  assert.equal(x('Read', { path: '/etc/passwd' }, ['arg_path\t\t']).file_paths.length, 0, 'no argument names a path');
+  assert.equal(x('mcp__mail__read', { id: 1 }, ['role_mcp_form\t\t']).mcp_server, '', 'no form left: no MCP tool');
+  assert.equal(x('mcp__mail__read', { id: 1 }, []).mcp_server, 'mail');
+});

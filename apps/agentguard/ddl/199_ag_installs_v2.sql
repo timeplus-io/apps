@@ -358,10 +358,13 @@ function agInsPrefixAt(line, prefix) {        // the number of words of `line` t
   return j === p.length ? i : 0;
 }
 
+// options of installers a user adds that take the next word as their value (a channel, a group, an index, a file)
+var AG_INS_VALUE_OPT = /^(-[cnpGr]|--(channel|name|prefix|group|index-url|extra-index-url|registry|target|requirement|constraint|python|platform|source))$/;
 function agInsGeneral(line, sudo, prefix, eco, kind, found, popular) {
   var w = line.split(/\s+/).slice(agInsPrefixAt(line, prefix)), pkgs = [];
   for (var i = 0; i < w.length; i++) {
     if (w[i] === '--') break;
+    if (AG_INS_VALUE_OPT.test(w[i])) { i++; continue; }   // its value is not a package: conda install -c conda-forge numpy
     if (w[i] && w[i][0] !== '-') pkgs.push(w[i]);
   }
   if (kind === 'run_now') pkgs = pkgs.slice(0, 1);     // the rest are the arguments of what it runs
