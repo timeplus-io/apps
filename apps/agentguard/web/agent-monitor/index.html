@@ -38,6 +38,9 @@ button{font-family:var(--ff)}
 .tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .pill{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--fg2);border:1px solid var(--line);border-radius:4px;padding:4px 10px;font-variant-numeric:tabular-nums}
 .pill .dot{width:8px;height:8px;border-radius:9999px;background:var(--line3)}.pill.live .dot{background:var(--acc)}.pill.bad .dot{background:var(--err)}
+.pill.paused{background:var(--well);border-color:var(--line3);color:var(--fgh);font-weight:600}
+.pill.paused .dot{border-radius:0;background:none;border-inline:2px solid currentColor}
+#pause{min-width:156px;justify-content:center}
 .btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:4px;border:1px solid var(--line3);background:var(--card);color:var(--fgh);font:600 14px/1 var(--ff);cursor:pointer;white-space:nowrap}
 .btn:hover{border-color:var(--mut);text-decoration:none;color:var(--fgh)}
 .btn.primary{background:var(--acc);border-color:var(--acc);color:var(--acc-fg)}.btn.primary:hover{background:var(--acc2);border-color:var(--acc2);color:var(--acc-fg)}:root[data-theme=dark] .btn.primary:hover{background:#B83280;border-color:#B83280}
@@ -121,6 +124,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 .lane.on .now > .chev{transform:rotate(-90deg)}
 .lane .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lane .ag{font-size:11px;color:var(--dim);white-space:nowrap;flex-shrink:0}
 .strip{position:relative;height:20px}.cells{display:flex;gap:1px;height:100%}.cells i{flex:1 1 0}
+.timeline-paused #hist > span,.timeline-paused .cells > i{opacity:.5}
 .c0{background:var(--h0)}.c1{background:var(--h1)}.c2{background:var(--h2)}.c3{background:var(--h3)}.c4{background:var(--h4)}.c5{background:var(--h5)}.cx{background:transparent}.cf{background:var(--err)}
 .cells i.gap,#hist span.gap{flex:.6 1 0;background:repeating-linear-gradient(135deg,var(--line) 0 2px,transparent 2px 4px)}
 .axis.abs{display:block;position:relative;height:18px}.axis.abs span{position:absolute;top:0;white-space:nowrap}.axis.abs .n{right:0}.axis.abs .gp{transform:translateX(-50%);color:var(--mut)}
@@ -251,7 +255,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
     <span class="pill" id="conn" role="status"></span>
     <label class="ctl" id="window">Window<select id="win" autocomplete="off"></select></label>
     <label class="ctl" title="Leave out stretches where nothing happened, on every time axis"><input type="checkbox" id="compact" autocomplete="off">Compact idle time</label>
-    <button class="btn" id="pause" type="button">Pause</button>
+    <button class="btn" id="pause" type="button">Pause Updates</button>
   </div>
 </header>
 <div id="err" hidden><span id="errmsg"></span><button class="btn" id="retry" type="button">Try again</button></div>

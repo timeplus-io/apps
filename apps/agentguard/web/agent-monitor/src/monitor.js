@@ -133,15 +133,17 @@ export function createMonitor(ui) {
     const idle = c => about((c.to - c.from + 1) * SIZE);
     html($('hist'), C.cols.map(c => c.gap ? `<span class="gap" title="No events for ${idle(c)}"></span>` : '<span>' + agents.map((g, i) => `<i class="${AGENT_SW[Math.min(i, 2)]}" style="height:${B.byAgent.get(g)[c.k] / hmax * 100}%"></i>`).reverse().join('') + '</span>').join(''));
     txt($('hist-label'), 'Fleet events per ' + span(SIZE));
+    cls($('time'), 'timeline-paused', ui.paused);
     const ax = $('tl-axis'); cls(ax, 'abs', cut.length > 0);
-    if (!cut.length) html(ax, axis(WIN, WIN === 604800000 ? 7 : 6).map(l => `<span>${l}</span>`).join('') + '<span class="n">now</span>');
+    const axisEnd = `<span class="n">${ui.paused ? 'Paused' : 'now'}</span>`;
+    if (!cut.length) html(ax, axis(WIN, WIN === 604800000 ? 7 : 6).map(l => `<span>${l}</span>`).join('') + axisEnd);
     else { // no even steps on a cut axis: the age of each stretch at its start, and the length of each cut
       let last = -1; const out = [];
       C.cols.forEach((c, i) => {
         if (c.gap) out.push(`<span class="gp" style="left:${pct(c.left + c.width / 2)}" title="No events for ${idle(c)}">⋯</span>`);
         else if ((i === 0 || C.cols[i - 1].gap) && c.left - last > 0.1 && c.left < 0.9) { last = c.left; out.push(`<span style="left:${pct(c.left)}">−${about(now - (first + c.k) * SIZE)}</span>`); }
       });
-      html(ax, out.join('') + '<span class="n">now</span>');
+      html(ax, out.join('') + axisEnd);
     }
     attr($('hist'), 'aria-label', `Fleet events per ${span(SIZE)} over ${span(WIN)}` + (agents.length ? ', by agent: ' + agents.join(', ') : '') + (cut.length ? `; ${cut.length} idle stretches cut` : ''));
     html($('hist-legend'), agents.map((g, i) => `<span><i class="sw ${AGENT_SW[Math.min(i, 2)]}" aria-hidden="true"></i>${esc(g)}</span>`).join(''));

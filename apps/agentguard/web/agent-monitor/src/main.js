@@ -24,7 +24,7 @@ const load = k => { try { return localStorage.getItem('agentMonitor.' + k); } ca
 const save = (k, v) => { try { localStorage.setItem('agentMonitor.' + k, v); } catch { /* storage unavailable */ } };
 
 const ui = {
-  sel: null, lanes: MAX_LANES, compact: load('compact') !== '0', note: '', mapOpen: load('map') === '1', openFleet: false, openTrace: false, emptyText: '',
+  paused: false, sel: null, lanes: MAX_LANES, compact: load('compact') !== '0', note: '', mapOpen: load('map') === '1', openFleet: false, openTrace: false, emptyText: '',
   winMs: pickMin(load('window'), WINDOWS, 30) * 60000, traceMs: pickMin(load('trace'), TRACE_WINDOWS, 2) * 60000,
   view: null, redraw: () => render(),
   session: null, turn: null, spanKey: null, openTools: false, openGroups: new Set(), traceText: '',
@@ -43,7 +43,7 @@ const ui = {
   loadDetail
 };
 
-let paused = false, now = Date.now();
+let now = Date.now();
 // What the workspace's agent can do, read once and shared by the summary and the hand-off to Tabby; `fresh` reads it again.
 let agent = null; const agentStatus = fresh => (!fresh && agent) || (agent = getStatus(cfg));
 const monitor = createMonitor(ui), trace = createTrace(ui), summary = createSummary(ui, cfg, { runQuery, status: agentStatus });
@@ -137,9 +137,10 @@ function drawStatus() {
   const v = [fleetPipe, tracePipe].filter(p => p && !p.stopped).flatMap(p => Object.values(p.status));
   const state = v.includes('signedout') ? 'signedout' : v.includes('error') ? 'error' : v.every(x => x === 'live') ? 'live' : v.includes('retrying') ? 'retrying' : 'connecting';
   const bad = state === 'error' || state === 'signedout', msg = (tracePipe && tracePipe.error) || (fleetPipe && fleetPipe.error) || '';
-  const label = paused ? 'Paused' : { live: ui.session ? 'Following live' : 'Streaming', signedout: 'Signed out', error: 'Query failed', retrying: 'Reconnecting', connecting: 'Connecting' }[state];
-  const pill = $('conn'); pill.className = 'pill num' + (bad ? ' bad' : state === 'live' && !paused ? ' live' : '');
-  html(pill, `<span class="dot" aria-hidden="true"></span>${label} · ${clock(now)}`); pill.title = `workspace ${cfg.workspace} · database ${cfg.db}`;
+  const label = ui.paused ? 'Paused' : { live: ui.session ? 'Following live' : 'Streaming', signedout: 'Signed out', error: 'Query failed', retrying: 'Reconnecting', connecting: 'Connecting' }[state];
+  const pill = $('conn'); pill.className = 'pill num' + (ui.paused ? ' paused' : bad ? ' bad' : state === 'live' ? ' live' : '');
+  html(pill, `<span class="dot" aria-hidden="true"></span>${label}${ui.paused ? ' at ' : ' · '}${clock(now)}`); pill.title = `workspace ${cfg.workspace} · database ${cfg.db}`;
+  txt($('pause'), ui.paused ? 'Resume live updates' : 'Pause Updates');
   $('err').hidden = !bad; txt($('errmsg'), bad ? (state === 'error' ? 'Query failed: ' : '') + msg : '');
   const w = span(ui.winMs);
   ui.emptyText = bad ? $('errmsg').textContent : !(fleetPipe && fleetPipe.settled) ? `Loading ${w}…` : `No agent sessions in the last ${w}. Waiting for events on ${cfg.db}.agentguard_cim_event.`;
@@ -189,7 +190,7 @@ function connect() {
   render();
 }
 $('retry').onclick = connect;
-$('pause').onclick = () => { paused = !paused; txt($('pause'), paused ? 'Resume' : 'Pause'); if (!paused) now = Date.now(); render(); };
+$('pause').onclick = () => { ui.paused = !ui.paused; if (!ui.paused) now = Date.now(); render(); };
 
 // ---------- time controls: the window (it always ends now) and the length of the live trace ----------
 const options = (el, list, value) => { el.innerHTML = list.map(m => `<option value="${m}">${span(m * 60000)}</option>`).join(''); el.value = String(value); };
@@ -207,11 +208,11 @@ $('tw').onchange = () => { ui.traceMs = Number($('tw').value) * 60000; save('tra
 
 // Pausing freezes the picture: the clock stops and arriving rows wait in the buffer.
 setInterval(() => {
-  if (paused) return;
+  if (ui.paused) return;
   let changed = false; for (const p of [fleetPipe, tracePipe]) if (p && !p.stopped && p.drain()) changed = true;
   if (changed) { now = Date.now(); render(); }
 }, 200);
-setInterval(() => { if (paused) return; now = Date.now(); render(); }, 1000);
-setInterval(() => { if (fleetPipe && !paused) fleetPipe.fleet.prune(Date.now() - ui.winMs - 2 * ui.winMs / BUCKETS, ui.winMs / BUCKETS); }, 60000);
+setInterval(() => { if (ui.paused) return; now = Date.now(); render(); }, 1000);
+setInterval(() => { if (fleetPipe && !ui.paused) fleetPipe.fleet.prune(Date.now() - ui.winMs - 2 * ui.winMs / BUCKETS, ui.winMs / BUCKETS); }, 60000);
 
 route(); if (!ui.session) connect();
