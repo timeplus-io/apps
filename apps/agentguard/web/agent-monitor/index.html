@@ -24,6 +24,7 @@
   --well:#1A1622;--tool:#ECECED;--llm:#7D7B82;--idle:#3A3741;
   --h0:#1A1622;--h1:#33303B;--h2:#514E58;--h3:#7D7B82;--h4:#B5B4B8;--h5:#F7F6F6}
 *{box-sizing:border-box}
+html{scrollbar-gutter:stable}
 html,body{margin:0;min-height:100%;background:var(--page);color:var(--fg);font:400 14px/1.5 var(--ff)}
 :root[data-theme=dark]{color-scheme:dark}
 a{color:var(--acc2);text-decoration:none}a:hover{color:var(--acc);text-decoration:underline}
@@ -37,6 +38,9 @@ button{font-family:var(--ff)}
 .tools{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .pill{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--fg2);border:1px solid var(--line);border-radius:4px;padding:4px 10px;font-variant-numeric:tabular-nums}
 .pill .dot{width:8px;height:8px;border-radius:9999px;background:var(--line3)}.pill.live .dot{background:var(--acc)}.pill.bad .dot{background:var(--err)}
+.pill.paused{background:var(--well);border-color:var(--line3);color:var(--fgh);font-weight:600}
+.pill.paused .dot{border-radius:0;background:none;border-inline:2px solid currentColor}
+#pause{min-width:156px;justify-content:center}
 .btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:4px;border:1px solid var(--line3);background:var(--card);color:var(--fgh);font:600 14px/1 var(--ff);cursor:pointer;white-space:nowrap}
 .btn:hover{border-color:var(--mut);text-decoration:none;color:var(--fgh)}
 .btn.primary{background:var(--acc);border-color:var(--acc);color:var(--acc-fg)}.btn.primary:hover{background:var(--acc2);border-color:var(--acc2);color:var(--acc-fg)}:root[data-theme=dark] .btn.primary:hover{background:#B83280;border-color:#B83280}
@@ -58,6 +62,13 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 .sub{font-size:12px;color:var(--dim)}
 .lbl{font-size:12px;font-weight:600;color:var(--fg2)}
 .row{display:flex;flex-wrap:wrap;gap:24px;align-items:stretch}
+.monitor-panels{display:grid;gap:0;padding:0}
+.monitor-panels>.card{border:0;border-radius:0;background:transparent}
+.monitor-panels>#map:not([hidden])+#time{border-top:1px solid var(--line)}
+@media (min-width:1190px){
+  .monitor-panels:has(>#map:not([hidden])){grid-template-columns:420px minmax(0,1fr)}
+  .monitor-panels>#map:not([hidden])+#time{border-top:0;border-left:1px solid var(--line)}
+}
 .between{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;align-items:flex-end}
 .col{display:flex;flex-direction:column;gap:2px;min-width:0}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--fg2);align-items:center}
@@ -81,7 +92,6 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 .st-wa{background:var(--card);border-color:var(--mut)}.st-id{background:var(--idle);border-color:var(--line3)}
 
 /* activity map */
-#map{flex:1 1 420px}
 .plot{display:grid;grid-template-columns:18px 30px minmax(0,1fr);gap:4px 6px}
 .plot .yl{height:360px;writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;font-size:12px;font-weight:600;color:var(--fg2)}
 .plot .yt{position:relative;height:360px}.plot .yt span{position:absolute;right:0;transform:translateY(50%);font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
@@ -91,37 +101,59 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 .plot .xl{font-size:12px;font-weight:600;color:var(--fg2);text-align:center}
 .bub{position:absolute;padding:0;border-radius:9999px;border:2px solid;outline:2px solid transparent;outline-offset:2px;cursor:pointer;transition:left .9s linear,bottom .9s linear,width .9s linear,height .9s linear;transform:translate(-50%,50%)}
 .bub[aria-pressed=true]{outline-color:var(--fgh)}
-.bub span{position:absolute;top:50%;transform:translateY(-50%);white-space:nowrap;font:400 11px/1 var(--ff);color:var(--fgh);background:var(--card);padding:2px 4px;border-radius:4px;left:calc(100% + 8px)}
-.bub.flip span{left:auto;right:calc(100% + 8px)}.bub[aria-pressed=true] span{font-weight:600}.bub.quiet:not([aria-pressed=true]) span{display:none}
+.bub:focus-visible{outline-color:var(--acc)}
+.map-selection{border:1px solid var(--line);border-radius:4px;background:var(--well);color:var(--fg2);padding:8px 12px;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 .foot{border-top:1px solid var(--line2);padding-top:12px}
 
 /* fleet timeline */
-#time{flex:999 1 720px}
+.fleet-header{min-height:28px;align-items:center}
+#tl-axis{height:26px;padding:4px 0;line-height:18px}
+#tl-axis.abs span{top:4px}
 .tl{min-width:760px;display:flex;flex-direction:column;gap:2px}
 .g3{display:grid;grid-template-columns:230px minmax(0,1fr) 230px;gap:12px;align-items:center}
 .edge{border-right:2px solid var(--acc)}
 #hist{display:flex;align-items:flex-end;gap:1px;height:48px;border-bottom:1px solid var(--line)}
 #hist span{flex:1 1 0;height:100%;display:flex;flex-direction:column;justify-content:flex-end}#hist i{display:block}
-.lane{height:30px;border-radius:4px;box-shadow:inset 0 0 0 1px transparent}.lane.on{background:var(--well);box-shadow:inset 0 0 0 1px var(--acc)}
-.lane>button{display:flex;align-items:center;gap:8px;min-width:0;height:30px;padding:0 8px;background:none;border:none;cursor:pointer;text-align:left;font:400 14px/1 var(--ff);color:var(--fgh)}
+#lanes > .lane + .lane{margin-top:4px}
+.lane>button{width:100%;min-height:36px;padding:0;border:1px solid var(--line);border-radius:4px;background:var(--card);cursor:pointer;text-align:left;font:400 14px/1 var(--ff);color:var(--fgh)}
+.lane>button:hover{background:var(--h1);border-color:var(--mut)}
+.lane>button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.lane.on>button{background:var(--well);border-color:var(--acc)}
+.lane .lane-name{display:flex;align-items:center;gap:8px;min-width:0;padding:0 8px}
+.lane .now > .chev{color:var(--dim);transform:rotate(90deg)}
+.lane.on .now > .chev{transform:rotate(-90deg)}
 .lane .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lane .ag{font-size:11px;color:var(--dim);white-space:nowrap;flex-shrink:0}
 .strip{position:relative;height:20px}.cells{display:flex;gap:1px;height:100%}.cells i{flex:1 1 0}
+.timeline-paused #hist > span,.timeline-paused .cells > i{opacity:.5}
 .c0{background:var(--h0)}.c1{background:var(--h1)}.c2{background:var(--h2)}.c3{background:var(--h3)}.c4{background:var(--h4)}.c5{background:var(--h5)}.cx{background:transparent}.cf{background:var(--err)}
 .cells i.gap,#hist span.gap{flex:.6 1 0;background:repeating-linear-gradient(135deg,var(--line) 0 2px,transparent 2px 4px)}
 .axis.abs{display:block;position:relative;height:18px}.axis.abs span{position:absolute;top:0;white-space:nowrap}.axis.abs .n{right:0}.axis.abs .gp{transform:translateX(-50%);color:var(--mut)}
 .wait{position:absolute;top:4px;height:12px;right:0;border:1px dashed var(--mut);background:var(--card)}
 .lane .now{font-size:12px;color:var(--fg2);display:flex;justify-content:space-between;gap:8px;padding-right:8px;min-width:0}
-.lane .now span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}.lane .now span:last-child{color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lane .now span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}.lane .now span:nth-child(2){margin-left:auto;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
 .axis{display:flex;justify-content:space-between;font-size:12px;color:var(--dim)}.axis .n{color:var(--acc2);font-weight:600}
 .fam{height:22px}.fam .cells{height:12px}.fam .k{display:flex;align-items:center;min-width:0;font-size:12px;color:var(--fg2)}.fam .k.in{padding-left:32px;color:var(--dim)}.fam .k.p{padding-left:16px}
 .fam .k span,.sl .k span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fam .r{font-size:12px;color:var(--fg2);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
+
+/* The Tool calls disclosure spans its entire summary row. */
+#fams>.fam:has(>.k:not(.in)){position:relative;min-height:36px;height:auto;margin:4px 0;border:1px solid var(--line);border-radius:4px;background:var(--card)}
+#fams>.fam:has(>.k.t):hover{background:var(--h1);border-color:var(--mut)}
+#fams>.fam:has(.lane-t:focus-visible){outline:2px solid var(--acc);outline-offset:-2px}
+#fams>.fam>.k.t{padding-left:16px}
+#fams .lane-t{font-size:inherit}
+#fams .lane-t::after{content:"";position:absolute;inset:0}
+#fams .lane-t:focus-visible{outline:none}
+#fams .lane-t>.chev{position:absolute;right:8px;top:calc(50% - 6px);transform:rotate(90deg)}
+#fams .lane-t[aria-expanded=true]>.chev{transform:rotate(-90deg)}
+#fams>.fam:has(>.k.t)>.r{padding-right:28px}
+
 /* live trace */
-/* under the lane of its session, inside the fleet timeline: the frame and its own axis set it apart from the lanes, which show the whole window */
-#focus{flex-direction:row;flex-wrap:wrap;gap:16px 32px;align-items:flex-start;padding:16px;margin:2px 0 10px}
+/* The selected lane and live trace share an outer border. */
+#focus{flex-direction:row;flex-wrap:wrap;gap:16px 32px;align-items:flex-start;padding:16px;margin:0 0 10px;border-top:0;border-radius:0 0 4px 4px}
 #focus h3{margin:0;font-size:18px;font-weight:600;color:var(--fgh);overflow-wrap:anywhere}
-.lane.on{border-radius:4px 4px 0 0}
+.lane.on>button{border-radius:4px 4px 0 0;border-bottom-color:var(--line)}
 #f-sum{flex:1 1 250px;min-width:0;display:flex;flex-direction:column;gap:10px}
 #f-sum .state{color:var(--fg2);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}#f-sum .state b{font-weight:600;color:var(--fgh)}
 .gauge{display:block;height:6px;background:var(--line2);border-radius:2px;overflow:hidden}.gauge i{display:block;height:6px;background:var(--tool)}
@@ -223,7 +255,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
     <span class="pill" id="conn" role="status"></span>
     <label class="ctl" id="window">Window<select id="win" autocomplete="off"></select></label>
     <label class="ctl" title="Leave out stretches where nothing happened, on every time axis"><input type="checkbox" id="compact" autocomplete="off">Compact idle time</label>
-    <button class="btn" id="pause" type="button">Pause</button>
+    <button class="btn" id="pause" type="button">Pause Updates</button>
   </div>
 </header>
 <div id="err" hidden><span id="errmsg"></span><button class="btn" id="retry" type="button">Try again</button></div>
@@ -233,7 +265,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
     <h1>Live agent monitor</h1>
     <dl id="stats"></dl>
   </div>
-  <div class="row">
+  <div class="card monitor-panels">
     <section class="card" id="map" aria-labelledby="map-h">
       <div class="between" style="align-items:center"><h2 id="map-h">Activity map</h2>
           <button class="btn sm" id="hide-map" type="button" aria-expanded="true"><svg class="chev back" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Hide map</button></div>
@@ -244,10 +276,11 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
         <span></span><span></span><div class="xt" id="xt" aria-hidden="true"></div>
         <span></span><span></span><span class="xl">Tool calls per minute</span>
       </div>
+      <div class="map-selection" id="map-selection" hidden></div>
       <div class="legend foot" id="states"></div>
     </section>
     <section class="card" id="time" aria-labelledby="time-h">
-      <div class="between">
+      <div class="between fleet-header">
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px"><h2 id="time-h">Fleet timeline</h2>
             <button class="btn sm" id="show-map" type="button" aria-expanded="false" hidden><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Show activity map</button></div>
         <div class="legend">
@@ -258,6 +291,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
       </div>
       <div class="scroll"><div class="tl">
         <div class="g3" style="align-items:end"><span class="sub" style="padding-left:8px" id="hist-label"></span><div id="hist" class="edge" role="img"></div><span class="legend" id="hist-legend"></span></div>
+        <div class="g3"><span></span><div class="axis" id="tl-axis"></div><span></span></div>
         <div id="lanes"></div>
         <!-- the live trace: the page puts it under the lane of the selected session -->
         <section class="card hot" id="focus" aria-labelledby="focus-h" hidden>
@@ -273,7 +307,6 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
         <div class="empty" id="no-lanes" hidden></div>
         <div id="lane-more" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:6px 8px" hidden><span class="sub" id="lane-count" role="status"></span><button class="btn sm" id="lanes-add" type="button"></button><button class="btn sm" id="lanes-less" type="button"></button></div>
         <div class="empty" id="tl-note" hidden></div>
-        <div class="g3"><span></span><div class="axis" id="tl-axis" style="border-top:1px solid var(--line);padding-top:4px"></div><span></span></div>
         <div class="g3" style="margin-top:12px;align-items:start"><span class="lbl" style="padding-left:16px">Calls by kind</span><span></span><span class="sub">Last minute · in the window</span></div>
         <div id="fams"></div>
       </div></div>
