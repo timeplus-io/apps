@@ -40,7 +40,10 @@ button{font-family:var(--ff)}
 .pill .dot{width:8px;height:8px;border-radius:9999px;background:var(--line3)}.pill.live .dot{background:var(--acc)}.pill.bad .dot{background:var(--err)}
 .pill.paused{background:var(--well);border-color:var(--line3);color:var(--fgh);font-weight:600}
 .pill.paused .dot{border-radius:0;background:none;border-inline:2px solid currentColor}
-#pause{min-width:156px;justify-content:center}
+/* a failure while paused still shows: the red dot replaces the pause mark (#178) */
+.pill.paused.bad{border-color:var(--err)}.pill.paused.bad .dot{border-radius:9999px;border-inline:0;background:var(--err)}
+/* Both labels take the same cell, the hidden one keeps its width: the button does not change width when it is pressed (#178). */
+#pause{display:inline-grid;justify-items:center}#pause>span{grid-area:1/1}#pause>span.off{visibility:hidden}
 .btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:4px;border:1px solid var(--line3);background:var(--card);color:var(--fgh);font:600 14px/1 var(--ff);cursor:pointer;white-space:nowrap}
 .btn:hover{border-color:var(--mut);text-decoration:none;color:var(--fgh)}
 .btn.primary{background:var(--acc);border-color:var(--acc);color:var(--acc-fg)}.btn.primary:hover{background:var(--acc2);border-color:var(--acc2);color:var(--acc-fg)}:root[data-theme=dark] .btn.primary:hover{background:#B83280;border-color:#B83280}
@@ -65,7 +68,8 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 .monitor-panels{display:grid;gap:0;padding:0}
 .monitor-panels>.card{border:0;border-radius:0;background:transparent}
 .monitor-panels>#map:not([hidden])+#time{border-top:1px solid var(--line)}
-@media (min-width:1190px){
+/* The map column takes 420px: below 1310px the timeline beside it would be narrower than .tl and scroll sideways (#178). */
+@media (min-width:1310px){
   .monitor-panels:has(>#map:not([hidden])){grid-template-columns:420px minmax(0,1fr)}
   .monitor-panels>#map:not([hidden])+#time{border-top:0;border-left:1px solid var(--line)}
 }
@@ -100,7 +104,10 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 .plot .xt{position:relative;height:16px}.plot .xt span{position:absolute;top:0;transform:translateX(-50%);font-size:11px;color:var(--dim)}
 .plot .xl{font-size:12px;font-weight:600;color:var(--fg2);text-align:center}
 .bub{position:absolute;padding:0;border-radius:9999px;border:2px solid;outline:2px solid transparent;outline-offset:2px;cursor:pointer;transition:left .9s linear,bottom .9s linear,width .9s linear,height .9s linear;transform:translate(-50%,50%)}
-.bub[aria-pressed=true]{outline-color:var(--fgh)}
+.bub[aria-pressed=true]{outline-color:var(--fgh);z-index:1}
+/* the name beside a running or selected bubble, on its left in the right half of the map */
+.bub span{position:absolute;top:50%;transform:translateY(-50%);white-space:nowrap;font:400 11px/1 var(--ff);color:var(--fgh);background:var(--card);padding:2px 4px;border-radius:4px;left:calc(100% + 8px);pointer-events:none}
+.bub.flip span{left:auto;right:calc(100% + 8px)}.bub[aria-pressed=true] span{font-weight:600}.bub.quiet:not([aria-pressed=true]) span{display:none}
 .bub:focus-visible{outline-color:var(--acc)}
 .map-selection{border:1px solid var(--line);border-radius:4px;background:var(--well);color:var(--fg2);padding:8px 12px;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 .foot{border-top:1px solid var(--line2);padding-top:12px}
@@ -115,10 +122,13 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 #hist{display:flex;align-items:flex-end;gap:1px;height:48px;border-bottom:1px solid var(--line)}
 #hist span{flex:1 1 0;height:100%;display:flex;flex-direction:column;justify-content:flex-end}#hist i{display:block}
 #lanes > .lane + .lane{margin-top:4px}
-.lane>button{width:100%;min-height:36px;padding:0;border:1px solid var(--line);border-radius:4px;background:var(--card);cursor:pointer;text-align:left;font:400 14px/1 var(--ff);color:var(--fgh)}
-.lane>button:hover{background:var(--h1);border-color:var(--mut)}
+/* The frame of a lane is an inset shadow, not a border: a border narrows the grid inside it, and the strip would sit
+   1px off the histogram and the axis above (#178). Hover and selection change the frame and use no background of a
+   heat level (--h0…--h5), so every cell stays visible. */
+.lane>button{width:100%;min-height:36px;padding:0;border:0;border-radius:4px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);cursor:pointer;text-align:left;font:400 14px/1 var(--ff);color:var(--fgh)}
+.lane>button:hover{box-shadow:inset 0 0 0 1px var(--mut)}
 .lane>button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
-.lane.on>button{background:var(--well);border-color:var(--acc)}
+.lane.on>button{background:var(--acc-wash);box-shadow:inset 1px 0 var(--acc),inset -1px 0 var(--acc),inset 0 1px var(--acc),inset 0 -1px var(--line)}
 .lane .lane-name{display:flex;align-items:center;gap:8px;min-width:0;padding:0 8px}
 .lane .now > .chev{color:var(--dim);transform:rotate(90deg)}
 .lane.on .now > .chev{transform:rotate(-90deg)}
@@ -138,8 +148,9 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 
 
 /* The Tool calls disclosure spans its entire summary row. */
-#fams>.fam:has(>.k:not(.in)){position:relative;min-height:36px;height:auto;margin:4px 0;border:1px solid var(--line);border-radius:4px;background:var(--card)}
-#fams>.fam:has(>.k.t):hover{background:var(--h1);border-color:var(--mut)}
+/* framed like a lane, with an inset shadow, so its strip lines up with the per-type rows under it (#178) */
+#fams>.fam:has(>.k:not(.in)){position:relative;min-height:36px;height:auto;margin:4px 0;border-radius:4px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line)}
+#fams>.fam:has(>.k.t):hover{box-shadow:inset 0 0 0 1px var(--mut)}
 #fams>.fam:has(.lane-t:focus-visible){outline:2px solid var(--acc);outline-offset:-2px}
 #fams>.fam>.k.t{padding-left:16px}
 #fams .lane-t{font-size:inherit}
@@ -153,7 +164,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
 /* The selected lane and live trace share an outer border. */
 #focus{flex-direction:row;flex-wrap:wrap;gap:16px 32px;align-items:flex-start;padding:16px;margin:0 0 10px;border-top:0;border-radius:0 0 4px 4px}
 #focus h3{margin:0;font-size:18px;font-weight:600;color:var(--fgh);overflow-wrap:anywhere}
-.lane.on>button{border-radius:4px 4px 0 0;border-bottom-color:var(--line)}
+.lane.on>button{border-radius:4px 4px 0 0}
 #f-sum{flex:1 1 250px;min-width:0;display:flex;flex-direction:column;gap:10px}
 #f-sum .state{color:var(--fg2);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}#f-sum .state b{font-weight:600;color:var(--fgh)}
 .gauge{display:block;height:6px;background:var(--line2);border-radius:2px;overflow:hidden}.gauge i{display:block;height:6px;background:var(--tool)}
@@ -255,7 +266,7 @@ h2{margin:0;font-size:14px;font-weight:600;color:var(--fgh)}
     <span class="pill" id="conn" role="status"></span>
     <label class="ctl" id="window">Window<select id="win" autocomplete="off"></select></label>
     <label class="ctl" title="Leave out stretches where nothing happened, on every time axis"><input type="checkbox" id="compact" autocomplete="off">Compact idle time</label>
-    <button class="btn" id="pause" type="button">Pause Updates</button>
+    <button class="btn" id="pause" type="button"><span>Pause live updates</span><span class="off">Resume live updates</span></button>
   </div>
 </header>
 <div id="err" hidden><span id="errmsg"></span><button class="btn" id="retry" type="button">Try again</button></div>
