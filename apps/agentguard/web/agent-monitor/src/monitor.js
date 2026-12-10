@@ -110,16 +110,22 @@ export function createMonitor(ui) {
     $('map').hidden = !ui.mapOpen; $('show-map').hidden = ui.mapOpen;
     let parked = 0;
     keyed($('bubbles'), list, s => s.id, s => {
-      const b = el('<button type="button" class="bub"><span></span></button>'); b.onclick = () => select(s.id); return b;
+      const b = el('<button type="button" class="bub"></button>'); b.onclick = () => select(s.id); return b;
     }, (b, s) => {
       const I = info.get(s.id), run = isActive(I.st), on = s.id === ui.sel, size = Math.round(12 + (I.ctx || 0) * 30);
       const x = run ? 8 + Math.min(20, I.tcm) / 20 * 84 : 8 + (parked++) * 5.5, y = run ? 6 + Math.min(80, I.tpm / 1000) / 80 * 88 : 6;
-      b.className = 'bub ' + ST[I.st.state] + (x > 55 ? ' flip' : '') + (run ? '' : ' quiet');
+      b.className = 'bub ' + ST[I.st.state];
       sty(b, 'left', x + '%'); sty(b, 'bottom', y + '%'); sty(b, 'width', size + 'px'); sty(b, 'height', size + 'px');
       const vals = `${I.tcm} tool calls/min, ${tok(I.tpm)} new tokens/min` + (I.ctx == null ? '' : `, context ${Math.round(I.ctx * 100)}%`);
       attr(b, 'aria-pressed', on); attr(b, 'aria-label', `${s.name} (${s.agent}), ${I.st.state}: ${vals}`); attr(b, 'title', `${s.name} · ${I.st.state} · ${vals}`);
-      txt(b.firstChild, on ? `${s.name} · ${I.tcm} calls · ${tok(I.tpm)} tok` : s.name);
     });
+    const mapSelection = $('map-selection');
+    const selected = list.find(s => s.id === ui.sel);
+    mapSelection.hidden = !selected;
+    if (selected) {
+      const { tcm, tpm } = info.get(selected.id);
+      txt(mapSelection, `${selected.name} · ${tcm} tool calls/min · ${tok(tpm)} new tokens/min`);
+    }
     html($('states'), Object.keys(ST).map(n => `<span><i class="st ${ST[n]}" aria-hidden="true"></i>${n} ${list.filter(s => info.get(s.id).st.state === n).length}</span>`).join('') + '<span>Size = context window used</span>');
 
     // ---- fleet timeline
@@ -140,8 +146,12 @@ export function createMonitor(ui) {
     attr($('hist'), 'aria-label', `Fleet events per ${span(SIZE)} over ${span(WIN)}` + (agents.length ? ', by agent: ' + agents.join(', ') : '') + (cut.length ? `; ${cut.length} idle stretches cut` : ''));
     html($('hist-legend'), agents.map((g, i) => `<span><i class="sw ${AGENT_SW[Math.min(i, 2)]}" aria-hidden="true"></i>${esc(g)}</span>`).join(''));
     keyed($('lanes'), list, s => s.id, s => {
-      const e = el('<div class="g3 lane"><button type="button"><i class="st" aria-hidden="true"></i><span class="nm"></span><span class="ag"></span></button><div class="strip edge"><div class="cells" aria-hidden="true"></div><span class="wait" aria-hidden="true" hidden></span></div><span class="now"><span></span><span></span></span></div>');
-      e._p = { b: e.firstChild, dot: e.querySelector('.st'), nm: e.querySelector('.nm'), ag: e.querySelector('.ag'), cells: e.querySelector('.cells'), wait: e.querySelector('.wait'), now: e.querySelector('.now').firstChild, ctx: e.querySelector('.now').lastChild };
+      const e = el(`<div class="lane"><button class="g3" type="button">
+        <span class="lane-name"><i class="st" aria-hidden="true"></i><span class="nm"></span><span class="ag"></span></span>
+        <span class="strip edge"><span class="cells" aria-hidden="true"></span><span class="wait" aria-hidden="true" hidden></span></span>
+        <span class="now"><span></span><span></span>${CHEV}</span>
+      </button></div>`);
+      e._p = { b: e.firstChild, dot: e.querySelector('.st'), nm: e.querySelector('.nm'), ag: e.querySelector('.ag'), cells: e.querySelector('.cells'), wait: e.querySelector('.wait'), now: e.querySelector('.now > span:first-child'), ctx: e.querySelector('.now > span:nth-child(2)') };
       attr(e._p.b, 'aria-controls', 'focus'); e._p.b.onclick = () => select(s.id, e); return e;
     }, (e, s) => {
       const p = e._p, I = info.get(s.id), st = I.st, on = s.id === ui.sel, mine = B.bySession.get(s.id);
