@@ -110,11 +110,12 @@ export function createMonitor(ui) {
     $('map').hidden = !ui.mapOpen; $('show-map').hidden = ui.mapOpen;
     let parked = 0;
     keyed($('bubbles'), list, s => s.id, s => {
-      const b = el('<button type="button" class="bub"></button>'); b.onclick = () => select(s.id); return b;
+      const b = el('<button type="button" class="bub"><span aria-hidden="true"></span></button>'); b.onclick = () => select(s.id); return b;
     }, (b, s) => {
       const I = info.get(s.id), run = isActive(I.st), on = s.id === ui.sel, size = Math.round(12 + (I.ctx || 0) * 30);
       const x = run ? 8 + Math.min(20, I.tcm) / 20 * 84 : 8 + (parked++) * 5.5, y = run ? 6 + Math.min(80, I.tpm / 1000) / 80 * 88 : 6;
-      b.className = 'bub ' + ST[I.st.state];
+      // running and selected bubbles carry their session's name (#178); the parked ones only when selected
+      b.className = 'bub ' + ST[I.st.state] + (x > 55 ? ' flip' : '') + (run ? '' : ' quiet'); txt(b.firstChild, s.name);
       sty(b, 'left', x + '%'); sty(b, 'bottom', y + '%'); sty(b, 'width', size + 'px'); sty(b, 'height', size + 'px');
       const vals = `${I.tcm} tool calls/min, ${tok(I.tpm)} new tokens/min` + (I.ctx == null ? '' : `, context ${Math.round(I.ctx * 100)}%`);
       attr(b, 'aria-pressed', on); attr(b, 'aria-label', `${s.name} (${s.agent}), ${I.st.state}: ${vals}`); attr(b, 'title', `${s.name} · ${I.st.state} · ${vals}`);
@@ -157,7 +158,8 @@ export function createMonitor(ui) {
       attr(e._p.b, 'aria-controls', 'focus'); e._p.b.onclick = () => select(s.id, e); return e;
     }, (e, s) => {
       const p = e._p, I = info.get(s.id), st = I.st, on = s.id === ui.sel, mine = B.bySession.get(s.id);
-      cls(e, 'on', on); attr(p.b, 'aria-expanded', on); attr(p.b, 'title', s.name + (s.cwd ? ' · ' + s.cwd : ''));
+      // The name is the session and its agent: the running time and the context share inside the button change every second (#178).
+      cls(e, 'on', on); attr(p.b, 'aria-expanded', on); attr(p.b, 'aria-label', `${s.name}, ${s.agent}`); attr(p.b, 'title', s.name + (s.cwd ? ' · ' + s.cwd : ''));
       p.dot.className = 'st ' + ST[st.state]; txt(p.nm, s.name); txt(p.ag, s.agent);
       if (mine) html(p.cells, cells(mine.events, mine.fails, Math.floor(s.firstTs / SIZE) - first));
       const waiting = st.state === 'Waiting on user'; p.wait.hidden = !waiting;

@@ -137,10 +137,11 @@ function drawStatus() {
   const v = [fleetPipe, tracePipe].filter(p => p && !p.stopped).flatMap(p => Object.values(p.status));
   const state = v.includes('signedout') ? 'signedout' : v.includes('error') ? 'error' : v.every(x => x === 'live') ? 'live' : v.includes('retrying') ? 'retrying' : 'connecting';
   const bad = state === 'error' || state === 'signedout', msg = (tracePipe && tracePipe.error) || (fleetPipe && fleetPipe.error) || '';
-  const label = ui.paused ? 'Paused' : { live: ui.session ? 'Following live' : 'Streaming', signedout: 'Signed out', error: 'Query failed', retrying: 'Reconnecting', connecting: 'Connecting' }[state];
-  const pill = $('conn'); pill.className = 'pill num' + (ui.paused ? ' paused' : bad ? ' bad' : state === 'live' ? ' live' : '');
-  html(pill, `<span class="dot" aria-hidden="true"></span>${label}${ui.paused ? ' at ' : ' · '}${clock(now)}`); pill.title = `workspace ${cfg.workspace} · database ${cfg.db}`;
-  txt($('pause'), ui.paused ? 'Resume live updates' : 'Pause Updates');
+  const label = { live: ui.session ? 'Following live' : 'Streaming', signedout: 'Signed out', error: 'Query failed', retrying: 'Reconnecting', connecting: 'Connecting' }[state];
+  // paused, a failure is still said and marked red (#178)
+  const pill = $('conn'); pill.className = 'pill num' + (ui.paused ? ' paused' : '') + (bad ? ' bad' : !ui.paused && state === 'live' ? ' live' : '');
+  html(pill, `<span class="dot" aria-hidden="true"></span>` + (ui.paused ? `Paused at ${clock(now)}` + (bad ? ' · ' + label : '') : `${label} · ${clock(now)}`)); pill.title = `workspace ${cfg.workspace} · database ${cfg.db}`;
+  const [on, off] = $('pause').children; on.className = ui.paused ? 'off' : ''; off.className = ui.paused ? '' : 'off';
   $('err').hidden = !bad; txt($('errmsg'), bad ? (state === 'error' ? 'Query failed: ' : '') + msg : '');
   const w = span(ui.winMs);
   ui.emptyText = bad ? $('errmsg').textContent : !(fleetPipe && fleetPipe.settled) ? `Loading ${w}…` : `No agent sessions in the last ${w}. Waiting for events on ${cfg.db}.agentguard_cim_event.`;
