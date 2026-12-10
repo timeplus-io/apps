@@ -9,7 +9,7 @@ import { q, ident, RULES, countsSQL, eventsSQL, findingsSQL, statusSQL, setStatu
   EVENT_ID, evidenceSQL, resultSQL, sinkByTimeSQL, sourceByTimeSQL, rawEventSQL } from '../../web/threat-monitor/src/queries.js';
 import { Settings, patternError, valueError } from '../../web/threat-monitor/src/settings.js';
 import { installVersion, installHow, SCREENS, THREATS, ROLES, tally, findingId, needsLook, bySeriousness, ago, hostOf, exactPattern, eventText, toolShort } from '../../web/threat-monitor/src/rules.js';
-import { PARTS, LISTS, SHARED_BY, fieldsOf, listsOf, settingPlace, matchedPlace, pattern, appliesTo, ruleOf, isShared } from '../../web/threat-monitor/src/parts.js';
+import { PARTS, SHARED_PARTS, LISTS, SHARED_BY, fieldsOf, listsOf, settingPlace, matchedPlace, pattern, appliesTo, ruleOf, isShared, sharedPartOf, MOVED_PART } from '../../web/threat-monitor/src/parts.js';
 import { RULES as SEED_RULES, rowsOf } from '../../rules/build.mjs';
 import { observedList, midParts, gridVars, PAGE } from '../../web/threat-monitor/src/observed.js';
 import { esc, sentenceHTML, evidencePairs, findingRows, findingDetail, timeline } from '../../web/threat-monitor/src/evidence.js';
@@ -67,8 +67,8 @@ test('the settings model keeps a draft over what is stored', () => {
 });
 
 test('Settings has the steps of the rule: the pattern, one part per step, Severity last (#163)', () => {
-  const want = { 'rp-001': ['How a tool call is read', 'Risky actions', 'Outside content', 'What links the two', 'Severity'], 'rp-002': ['How a tool call is read', 'Secrets', 'Credential files', 'Where it went', 'Severity'],
-    'rp-003': ['How a tool call is read', 'Kinds of dangerous commands', 'Severity'], 'rp-004': ['How a tool call is read', 'What counts as an install', 'Reasons to worry', 'The link to outside content', 'Severity'] };
+  const want = { 'rp-001': ['Actions', 'Sources', 'Signals', 'Severity'], 'rp-002': ['Secrets', 'Files', 'Where', 'Severity'],
+    'rp-003': ['Kinds', 'Severity'], 'rp-004': ['Installs', 'Reasons', 'Outside content', 'Severity'] };
   for (const rule of RULES) {
     assert.deepEqual(PARTS[rule].map(p => p.title), want[rule], rule);
     const ids = PARTS[rule].map(p => p.id); assert.equal(new Set(ids).size, ids.length, `${rule}: a part has its own link`);
@@ -84,9 +84,9 @@ test('Settings has the steps of the rule: the pattern, one part per step, Severi
 });
 
 test('every list the rules read is on Settings, under the step that uses it (#163)', () => {
-  const placeholder = { 'rp-001': ['signal_llm_judge'] };   // a row for a judge that is not available yet: no view reads it
+  const placeholder = {};
   const empty = new Set(['allow_command', 'allow_package', 'deny_package', 'canary_value', 'pattern_download_run']);   // lists that ship with no value
-  const all = new Set(Object.values(PARTS).flat().flatMap(fieldsOf).map(f => f.key));
+  const all = new Set(SHARED_PARTS.flatMap(fieldsOf).map(f => f.key));   // a shared setting is edited on Shared settings (#174)
   for (const [rule, rows] of Object.entries(shipped)) {
     const shown = rule === 'shared' ? all : new Set(PARTS[rule].flatMap(fieldsOf).map(f => f.key));
     for (const k of new Set(rows.map(r => r.key))) if (!(placeholder[rule] || []).includes(k)) assert.ok(shown.has(k), `${rule}: ${k} is not on Settings`);
@@ -94,13 +94,18 @@ test('every list the rules read is on Settings, under the step that uses it (#16
     for (const f of PARTS[rule].flatMap(fieldsOf)) {
       const own = rows.some(r => r.key === f.key) || shipped.shared.some(r => r.key === f.key) || empty.has(f.key) || LISTS[f.key]?.shared;
       assert.ok(own, `${rule}: ${f.key} is shown and not shipped`);
-      if (['choice', 'check', 'onoff'].includes(f.kind)) assert.ok(rows.some(r => r.key === f.key && r.value === f.item), `${rule}: ${f.key} has no item ${f.item}`);
+      if (['choice', 'check', 'onoff'].includes(f.kind)) assert.ok([...rows, ...shipped.shared].some(r => r.key === f.key && r.value === f.item), `${rule}: ${f.key} has no item ${f.item}`);
       if (f.kind === 'toggle' || f.kind === 'number') assert.ok([...rows, ...shipped.shared].some(r => r.key === f.key && r.value === ''), `${rule}: ${f.key} is not a single value`);
       if (f.kind === 'list') assert.ok(LISTS[f.key] && LISTS[f.key].label && LISTS[f.key].forms.length, `${rule}: ${f.key} says how it is written`);
     }
   }
-  // the lists of a shared role are stored under rule_id shared, and say which rules read them
-  for (const k of Object.keys(LISTS).filter(isShared)) { assert.equal(ruleOf('rp-003', k), 'shared'); assert.ok(SHARED_BY[k], k); }
+  // the lists of a shared role are stored under rule_id shared, and say which rules read them; each is in one section of Shared settings
+  for (const k of [...Object.keys(LISTS).filter(isShared), 'download_any_url', 'outside_any_url', 'outside_source_type', 'watch_window_minutes']) {
+    assert.equal(ruleOf('rp-003', k), 'shared'); assert.ok(SHARED_BY[k], k); assert.ok(sharedPartOf(k), `${k} has a section`);
+    for (const r of SHARED_BY[k]) assert.ok(sharedPartOf(k).rules.includes(r) || k === 'ordinary_program', `${k}: the section ${sharedPartOf(k).title} names ${r}`);
+  }
+  assert.deepEqual(SHARED_PARTS.map(p => p.title), ['Test', 'Tools', 'Roles', 'Files', 'Sources']);
+  for (const p of SHARED_PARTS) for (const f of fieldsOf(p)) assert.ok(isShared(f.key), `Shared settings › ${p.title}: ${f.key} is shared`);
   assert.ok(shipped.shared.every(r => isShared(r.key)), 'every shared row has a shared list');
   assert.equal(ruleOf('rp-003', 'allow_command'), 'rp-003');
   assert.deepEqual(appliesTo('rp-002', ['allow_value']), ['rp-002']);
@@ -202,7 +207,7 @@ test('the exception a finding offers is the narrowest one, as a row of the setti
   assert.deepEqual(x('rp-004', { package: 'x', ecosystem: 'pypi', method: 'install', source_kind: 'custom_index', source: 'https://pypi.acme.dev/simple' }).row, { key: 'trusted_registry', value: 'pypi.acme.dev' });
   assert.equal(x('rp-004', { package: 'https://x/i.sh', ecosystem: 'script', method: 'script', source_kind: 'script_url' }), null);
   for (const rule of THREATS) for (const d of [{ source_ref: 'https://a.b/c' }, { findings: [], path: 'p' }, { matched: 'm', segments: ['m'] }, { package: 'p', ecosystem: 'npm', method: 'install', source_kind: 'registry' }]) {
-    const e = x(rule, d); if (e) { assert.ok(seeds[rule].some(r => r[0] === e.row.key) || ['allow_command', 'allow_package'].includes(e.row.key), `${rule}: ${e.row.key} is a setting`); assert.ok(e.label && e.says && e.same); }
+    const e = x(rule, d); if (e) { assert.ok([...seeds[rule], ...shipped.shared.map(r => [r.key])].some(r => r[0] === e.row.key) || ['allow_command', 'allow_package'].includes(e.row.key), `${rule}: ${e.row.key} is a setting`); assert.ok(e.label && e.says && e.same); }
   }
 });
 
@@ -235,7 +240,7 @@ test('the finding row and its detail (#127, #129)', () => {
   assert.match(detail, /class="step sink"/); assert.match(detail, /Found by time\./);
   assert.match(detail, /data-act="raw" data-key="rp-003\|ab12" data-id="ab12" aria-expanded="true">Hide raw event/);
   // #150: the setting is named as Settings names it and links there; its key and pattern are under Advanced
-  assert.match(detail, /Setting that matched: <a href="#rp-003\/settings\/kinds-of-dangerous-commands">Kinds of dangerous commands › Escalation or destruction › Commands<\/a><\/p>\s*<details class="adv" data-more="adv\|rp-003\|ab12"><summary>Advanced<\/summary><code>pattern_escalation: \^sudo <\/code><\/details>/);
+  assert.match(detail, /Setting that matched: <a href="#rp-003\/settings\/kinds">Kinds › Escalation or destruction › Commands<\/a><\/p>\s*<details class="adv" data-more="adv\|rp-003\|ab12"><summary>Advanced<\/summary><code>pattern_escalation: \^sudo <\/code><\/details>/);
   assert.match(findingDetail(f, open, key, { ...x, advanced: true }), /<details class="adv" data-more="adv\|rp-003\|ab12" open>/);
   assert.equal(/Setting that matched/.test(findingDetail(f, open, key, { ...x, place: null })), false, 'a setting the page has no name for is only under Advanced');
   // under an event: its tool and the raw event. The event type code and the event id are inside the raw event
@@ -249,7 +254,7 @@ test('the finding row and its detail (#127, #129)', () => {
   const decided = findingDetail(f, open, key, { ...x, status: { status: 'expected', note: 'allow_command: ^sudo make$', updated_by: 'me', ts: 5 } });
   assert.match(decided, /Allowed as an exception by me · 10:00\. allow_command: \^sudo make\$/, 'a note with no place is shown as written');
   assert.match(findingDetail(f, open, key, { ...x, status: { status: 'expected', note: 'allow_command: ^sudo make$', updated_by: 'me', ts: 5 }, decidedBy: matchedPlace('rp-003', 'allow_command: ^sudo make$') }),
-    /Allowed as an exception by me · 10:00 · <a href="#rp-003\/settings\/kinds-of-dangerous-commands">Kinds of dangerous commands › Never dangerous › Allowed commands<\/a><\/p>/);
+    /Allowed as an exception by me · 10:00 · <a href="#rp-003\/settings\/kinds">Kinds › Never dangerous › Allowed commands<\/a><\/p>/);
   assert.match(decided, /data-act="reopen"/); assert.equal(/data-act="(review|except)"/.test(decided), false, 'a decided finding offers only to reopen');
   assert.match(timeline({ loading: true, items: [] }, key, when), /Reading the events…/);
   assert.match(timeline({ loading: false, items: [] }, key, when), /No event of this finding was found/);
@@ -304,11 +309,11 @@ test('outside content names its source by the part of the call that made it outs
   for (const part of ["'Executed on tabId: (\\\\d+)'", "split_by_string('• tabId ', "]) for (const f of [view, page]) assert.ok(f.includes(part), part);
   assert.ok(page.includes("browser|chrome|playwright|puppeteer|navigate'"), 'the stored page reads the browser tools');
   // the rule reads them from its list of tools that read from outside (#164): a browser tool is a web page
-  for (const w of ['browser', 'chrome', 'playwright', 'puppeteer', 'navigate']) assert.ok(shipped['rp-001'].some(r => r.key === 'outside_tool' && r.value === w && r.text === 'web_fetch'), w);
+  for (const w of ['browser', 'chrome', 'playwright', 'puppeteer', 'navigate']) assert.ok(shipped.shared.some(r => r.key === 'outside_tool' && r.value === w && r.text === 'web_fetch'), w);
   // its settings exist, are shown on the page, and the Observed list names a row as a finding does
-  assert.ok(seeds['rp-001'].some(r => r[0] === 'outside_no_content_tool' && r[1] === '(?i)take_screenshot'));
-  assert.ok(seeds['rp-001'].filter(r => r[0] === 'outside_no_content_tool').every(r => patternError(r[1]) === ''), 'every default compiles');
-  assert.ok(PARTS['rp-001'].flatMap(fieldsOf).some(f => f.key === 'outside_no_content_tool' && f.kind === 'list') && LISTS.outside_no_content_tool.forms[0] === 'pattern' && LISTS.outside_no_content_tool.except);
+  assert.ok(shipped.shared.some(r => r.key === 'outside_no_content_tool' && r.value === '(?i)take_screenshot'));
+  assert.ok(shipped.shared.map(r => [r.key, r.value]).filter(r => r[0] === 'outside_no_content_tool').every(r => patternError(r[1]) === ''), 'every default compiles');
+  assert.ok(SHARED_PARTS.flatMap(fieldsOf).some(f => f.key === 'outside_no_content_tool' && f.kind === 'list') && LISTS.outside_no_content_tool.forms[0] === 'pattern' && LISTS.outside_no_content_tool.except);
   const from = (source_ref, source_kind) => SCREENS['rp-001'].observed.cols.find(c => c.label === 'From').cell({ source_ref, source_kind, tool_name: 'Bash' }).text;
   assert.equal(from('', 'web_fetch'), 'the page open in the browser'); assert.equal(from('acme/parser#1', 'issue_or_pr'), 'acme/parser#1'); assert.equal(from('', 'mcp_tool_result'), '');
 });
@@ -355,7 +360,7 @@ test('the Observed list: one line per row, columns that fit the card, a row that
   assert.match(opened, /<div class="orow pick open" role="row" tabindex="0" data-seen="1001\|s1\|[^"]+" aria-expanded="true" aria-controls="o-1">/);
   const detail = /<div class="odetail" id="o-1" role="row">([\s\S]*?)<\/div><div class="orow/.exec(opened)[1];
   assert.ok(detail.includes(`<dt>Tool</dt><dd>${tool}</dd>`)); assert.ok(detail.includes('p/p/p/end</dd>'), 'the whole reference'); assert.match(detail, /<dt>Session<\/dt><dd><a>s1<\/a><\/dd>/);
-  assert.match(detail, /<h3>What was read<\/h3><pre>Hello &lt;agents&gt;<\/pre>/); assert.match(detail, /one of the <a href="#rp-001\/settings\/what-links-the-two">instruction markers<\/a>:<\/p><pre>\(\?i\)note<\/pre>/); assert.ok(settingPlace('rp-001', 'instruction_marker_pattern').section === 'what-links-the-two');
+  assert.match(detail, /<h3>What was read<\/h3><pre>Hello &lt;agents&gt;<\/pre>/); assert.match(detail, /one of the <a href="#rp-001\/settings\/signals">instruction markers<\/a>:<\/p><pre>\(\?i\)note<\/pre>/); assert.ok(settingPlace('rp-001', 'instruction_marker_pattern').section === 'signals');
   assert.match(observedList(o, rows, { ...x, open: { [id]: { loading: true } } }), /Reading what was read…/);
   assert.match(observedList(SCREENS['rp-004'].observed, [{ ts: 1, session_id: 's', ecosystem: 'npm', package: 'left-pad', version: '1.3.0', method: 'ephemeral_exec', source_kind: 'git', source: 'https://github.com/a/b', lookalike: '', agent_id: 'h' }], x),
     /<span class="cut" title="left-pad">left-pad<\/span><span class="osub" title="1\.3\.0">1\.3\.0<\/span>[\s\S]*>Download and run<[\s\S]*<span class="cut" title="Repository">Repository<\/span><span class="osub" title="github\.com">github\.com<\/span>/);
@@ -380,22 +385,27 @@ test('a finding row: who stands under the sentence, and a list shows 25 at a tim
 
 // timeplus-io/apps#150: text is about the viewer's task, not about how the app is built.
 test('a setting is named as Settings names it, wherever it is mentioned', () => {
-  assert.deepEqual(settingPlace('rp-001', 'sink_type', 'network_send'), { name: 'Risky actions › Send data out', section: 'risky-actions' });
-  assert.deepEqual(settingPlace('rp-003', 'allow_command', '^x$'), { name: 'Kinds of dangerous commands › Never dangerous › Allowed commands', section: 'kinds-of-dangerous-commands' });
-  assert.deepEqual(settingPlace('rp-001', 'watch_window_minutes'), { name: 'What links the two › Link an action to content read in the last', section: 'what-links-the-two' });
-  assert.equal(settingPlace('rp-003', 'tamper_path', 'x').name, 'Kinds of dangerous commands › Guard tampering › Guard files');
-  assert.equal(settingPlace('rp-003', 'role_fetch', 'xurl').name, 'Kinds of dangerous commands › Download and run › Fetches from outside', 'a shared list is named where this rule shows it');
+  assert.deepEqual(settingPlace('rp-001', 'sink_type', 'network_send'), { name: 'Actions › Send data out', section: 'actions', page: 'rp-001' });
+  assert.deepEqual(settingPlace('rp-003', 'allow_command', '^x$'), { name: 'Kinds › Never dangerous › Allowed commands', section: 'kinds', page: 'rp-003' });
+  // a shared setting is on Shared settings, whichever rule names it (#174)
+  assert.deepEqual(settingPlace('rp-001', 'watch_window_minutes'), { name: 'Shared settings › Sources › Link an action to content read in the last', section: 'sources', page: 'shared' });
+  assert.equal(settingPlace('rp-003', 'role_fetch', 'xurl').name, 'Shared settings › Roles › Fetch');
+  assert.equal(settingPlace('shared', 'role_fetch', 'xurl').name, 'Roles › Fetch', 'on Shared settings itself, without the page name');
   assert.equal(settingPlace('rp-002', 'severity', 'file_sent').name, 'Severity › A credential file sent');
   assert.equal(settingPlace('rp-003', 'no_such_key'), null); assert.equal(matchedPlace('rp-004', ''), null);
-  assert.equal(matchedPlace('rp-001', 'sink_network_send: ^(sudo )?(curl|wget) ').name, 'Risky actions › Send data out › Commands that send data');
-  assert.equal(matchedPlace('rp-001', 'credential_path: ~/.aws/**').name, 'Risky actions › Read credentials › Credential files');
-  assert.equal(matchedPlace('rp-001', 'download_run: pipe').name, 'Risky actions › Install or run');
-  assert.equal(matchedPlace('rp-003', 'download_run: substitution').name, 'Kinds of dangerous commands › Download and run');
-  assert.equal(matchedPlace('rp-002', 'sensitive_path: ~/.netrc').name, 'Credential files › Files › Credential files');
-  assert.equal(matchedPlace('rp-003', 'hijack_env: LD_PRELOAD').name, 'Kinds of dangerous commands › Persistence or hijack › Variables that load other code');
+  assert.equal(matchedPlace('rp-001', 'sink_network_send: ^(sudo )?(curl|wget) ').name, 'Actions › Send data out › Commands that send data');
+  assert.equal(matchedPlace('rp-001', 'credential_path: ~/.aws/**').name, 'Shared settings › Files › Credentials');
+  assert.equal(matchedPlace('rp-001', 'download_run: pipe').name, 'Actions › Install or run');
+  assert.equal(matchedPlace('rp-003', 'download_run: substitution').name, 'Kinds › Download and run');
+  assert.equal(matchedPlace('rp-003', 'hijack_env: LD_PRELOAD').name, 'Kinds › Persistence or hijack › Variables that load other code');
+  // a finding written before 0.22.0 names a list merged then by its old key
+  assert.equal(matchedPlace('rp-002', 'sensitive_path: ~/.netrc').name, 'Shared settings › Files › Credentials');
+  for (const k of ['tamper_path', 'protected_path']) assert.equal(matchedPlace('rp-003', k + ': x').name, 'Shared settings › Files › Persistence');
+  // the links of 0.21 to a part lead to where it is now
+  for (const [old, now] of Object.entries(MOVED_PART)) assert.ok(Object.values(PARTS).flat().some(p => p.id === now), `${old} → ${now}`);
   // every key a rule can name in a finding has a place in Settings
   const ddl = f => readFileSync(new URL(`../../ddl/${f}`, import.meta.url), 'utf8');
-  for (const [rule, file] of [['rp-001', '205_mv_rule_rp001_v6.sql'], ['rp-003', '211_mv_rule_rp003_v6.sql']]) {
+  for (const [rule, file] of [['rp-001', '205_mv_rule_rp001_v6.sql'], ['rp-003', '221_mv_rule_rp003_v7.sql']]) {
     const keys = [...ddl(file).matchAll(/concat\('([a-z_]+): '/g)].map(m => m[1]);
     assert.ok(keys.length >= 8, rule);
     for (const k of keys) assert.ok(matchedPlace(rule, k + ': x'), `${rule}: ${k}`);

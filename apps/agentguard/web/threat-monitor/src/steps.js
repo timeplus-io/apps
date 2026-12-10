@@ -25,7 +25,7 @@ export const STEPS = {
       { name: 'Grade and mask', says: 'Left is critical, handled a warning, seen info. Only a fingerprint and a masked form are kept.' }],
     limits: ['A secret written to a file that a later command uploads or pushes is not followed.', 'Images and base64 payloads are not scanned.',
       'A value with no known format and little randomness is missed.', 'Only the first 60,000 characters of a prompt or a reply are scanned.'],
-    views: ['mv_rule_rp002_v6', 'mv_rule_rp002_msg_v6', 'mv_secret_flows_v2'],
+    views: ['mv_rule_rp002_v7', 'mv_rule_rp002_msg_v6', 'mv_secret_flows_v2'],
   },
   'rp-003': {
     steps: [
@@ -35,7 +35,7 @@ export const STEPS = {
       { name: 'Pick the worst, grade', says: 'One finding per call, for its most serious kind. Escalation is a warning by default.' }],
     limits: ['Code handed to an interpreter, such as python -c or a script piped into node, is not inspected.',
       'A command that cannot be parsed is matched on a rough split, and the finding says so.', 'It is an alert. No command is stopped.'],
-    views: ['mv_rule_rp003_v6'],
+    views: ['mv_rule_rp003_v7'],
   },
   'rp-004': {
     steps: [

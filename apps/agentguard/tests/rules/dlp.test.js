@@ -15,7 +15,7 @@ const sendOf = form => shared.rows.filter(r => r[0] === 'role_send' && r[6] === 
 const EGRESS = agEgress(sendOf('name'), sendOf('pattern'));
 const { agExtract } = load('ag_tool_extract.js', 'agExtract');
 const { ag_glob_find } = load('ag_match.js', 'ag_glob_find');
-const of = key => rows.filter(r => r[0] === key && r[5] !== false).map(r => r[1]);
+const of = key => [...rows, ...shared.rows].filter(r => r[0] === key && r[5] !== false).map(r => r[1]);   // the credential files are shared lists since 0.22.0 (#174)
 const P = rows.filter(r => r[0] === 'secret_pattern');
 const scan = (texts, names, segments = [], packs = PACKS_ON, egress = EGRESS, sendTool = false) =>
   agDlpScan(texts, names, segments, P.map(r => r[1]), P.map(r => r[3]), packs, of('allow_value'), [], egress, of('local_target'), 3.5, sendTool);
@@ -47,8 +47,8 @@ test('every case gives its flow, as the rule view computes it', () => {
       const x = agExtract('Tool', JSON.stringify([input]), a.result ?? '');
       up(scan([x.command, x.content, x.tool_args_flat, x.urls.join(' ')], ['command', 'content', 'args', 'url'], [...x.cmd_lines, ...x.cmd_pipelines])[0]);
       if (a.result !== undefined) up(scan([x.result_text], ['result'])[0]);
-      const [path] = ag_glob_find([x.file_paths], [of('sensitive_path')])[0];
-      const sends = agSends([...x.cmd_lines, ...x.cmd_pipelines], EGRESS, shared.rows.filter(r => r[0] === 'local_target').map(r => r[1]));
+      const [path] = ag_glob_find([x.file_paths], [of('credential_path')])[0];
+      const sends = agSends([...x.cmd_lines, ...x.cmd_pipelines], EGRESS, of('local_target'));
       if (path && !ag_glob_find([[path]], [of('sensitive_path_ignore')])[0][0]) up(sentIn(path, sends) ? 'leaves' : x.write_paths.includes(path) ? 'handled' : 'seen');
     }
     assert.equal(top || null, c.flow, c.id);

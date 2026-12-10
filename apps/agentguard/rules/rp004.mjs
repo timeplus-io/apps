@@ -16,7 +16,6 @@ export const rows = [
   // allow_package and deny_package start empty: entries are 'ecosystem:name', for example 'npm:left-pad'.
   ...list('reputation_check', 'Reputation checks that are on', ['malicious', 'typosquat']),
   ['escalate_after_outside_content', '', 1, '', 'An install that outside content named and the user did not is critical (uses the content rp-001 records)'],
-  ['watch_window_minutes', '', 10, '', 'How long after outside content an install is linked to it (at most 60)'],
   // each reason on or off (value_text), and how serious it is (#167)
   ...SWITCHED.map(r => ['reason', r, 1, 'on', 'A reason that is off raises nothing']),
   ...REASONS.map(r => ['severity', r, 1, CRITICAL.includes(r) ? 'critical' : 'warning', 'How serious a finding for this reason is']),

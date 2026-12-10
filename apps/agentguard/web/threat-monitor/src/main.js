@@ -4,13 +4,13 @@
 // console's origin; it queries with the viewer's session and loads nothing from another host.
 import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context.js';
 import { runQuery } from '../../agent-rooms/src/timeplus.js';
-import { RANGES, findingsSQL, statusSQL, setStatusSQL, sameCountSQL, contextSQL, agentsSQL, baselineSQL, detailSQL, configSQL, defaultsSQL, inForceSQL, viewsSQL, installedSQL, stoppedSQL, stoppedLocalSQL, saveSQL,
+import { RANGES, findingsSQL, statusSQL, setStatusSQL, sameCountSQL, contextSQL, agentsSQL, baselineSQL, detailSQL, configSQL, rulesConfigSQL, defaultsSQL, inForceSQL, viewsSQL, installedSQL, stoppedSQL, stoppedLocalSQL, saveSQL,
   evidenceSQL, resultSQL, sinkByTimeSQL, sourceByTimeSQL, rawEventSQL, outsideMoreSQL, recentCallsSQL, unknownProgramsSQL, notOutsideToolsSQL, nothingReadSQL } from './queries.js';
 import { WHICH, knownPrograms, internalTools, drawUnrecognised, rowOf } from './unrecognised.js';
 import { SCREENS, THREATS, tally, findingId, needsLook, bySeriousness } from './rules.js';
-import { PARTS, LISTS, matchedPlace, ruleOf } from './parts.js';
+import { PARTS, LISTS, matchedPlace, ruleOf, isShared, partsOf, appliesTo, settingPlace, MOVED_PART } from './parts.js';
 import { drawSettings, listId } from './settingsview.js';
-import { parseCall, testSQL, explain, readOf } from './testbox.js';
+import { parseCall, testSQL, explain, readOf, stepsOf, downloadAnswer, roleless, perRule } from './testbox.js';
 import { esc, evidencePairs, findingRows, findingDetail } from './evidence.js';
 import { observedList, PAGE } from './observed.js';
 import { Settings, valueError } from './settings.js';
@@ -30,7 +30,7 @@ const TABS = [['findings', 'Findings'], ['observed', 'Observed'], ['settings', '
 
 const state = {
   page: 'attention', tab: 'findings', want: '',          // the start page or a rule id; its tab; a finding to open (deep link)
-  focus: '', focused: false,                              // the section of the settings a link named (#rp-001/settings/risky-actions), and whether it was scrolled to
+  focus: '', focused: false,                              // the section of the settings a link named (#rp-001/settings/actions), and whether it was scrolled to
   hours: 24, agent: '', findings: [], statuses: new Map(), agents: [], context: {}, base: {}, observed: [],
   settings: null, note: '', saving: false,
   editing: '', confirm: '', tests: {}, newSeen: 0, newSeenFor: '',         // Settings: the value edited in place, the list whose Reset is asked, the test box of each part, the upgrade whose new values were seen
@@ -57,14 +57,23 @@ function stale() { $('conn').className = 'pill bad'; $('conn-t').textContent = r
 function fail(e) { $('err').hidden = false; $('errmsg').textContent = e.message || String(e); }
 function failRead(e) { fail(e); stale(); }
 
-// ---- routing: #attention, #rp-003/findings, #rp-003/findings/<finding id> ----
+// ---- routing: #attention, #rp-003/findings, #rp-003/findings/<finding id>, #shared/settings/<part> ----
 function readHash() {
+  // the part every rule had in 0.21, "How a tool call is read", is the Tools section of Shared settings (#174)
+  if (/^#rp-00[1-4]\/settings\/how-a-tool-call-is-read$/.test(location.hash)) history.replaceState(null, '', '#shared/settings/tools');
+  const sh = /^#shared(?:\/settings)?(?:\/(.+))?$/.exec(location.hash);
+  if (sh) {
+    state.page = 'shared'; state.tab = 'settings'; state.want = '';
+    const focus = sh[1] ? decodeURIComponent(sh[1]) : '';
+    if (focus !== state.focus) { state.focus = focus; state.focused = false; }
+    return;
+  }
   const m = /^#(rp-00[1-4])(?:\/(findings|observed|settings|how|lineage|overview|activity))?(?:\/(.+))?$/.exec(location.hash);
   if (!m) { state.page = 'attention'; state.tab = 'findings'; state.want = ''; return; }
   // the tabs of the first version lead to the findings; How it works, removed in 0.21.0, to the settings by step
   state.page = m[1]; state.tab = m[2] === 'how' ? 'settings' : ['observed', 'settings', 'lineage'].includes(m[2]) ? m[2] : 'findings';
   if (m[2] === 'how') history.replaceState(null, '', `#${m[1]}/settings`);
-  const rest = m[3] ? decodeURIComponent(m[3]) : '', focus = state.tab === 'settings' ? rest : '';
+  const rest = m[3] ? decodeURIComponent(m[3]) : '', focus = state.tab === 'settings' ? MOVED_PART[rest] || rest : '';   // a part renamed in 0.22.0 keeps its old link
   if (focus !== state.focus) { state.focus = focus; state.focused = false; }
   state.want = state.tab === 'findings' ? rest : '';
 }
@@ -72,7 +81,7 @@ function readHash() {
 // ---- loading ----
 let loadSeq = 0;
 async function load() {
-  const seq = ++loadSeq, f = { hours: state.hours, agent: state.agent }, rule = state.page === 'attention' ? '' : state.page;
+  const seq = ++loadSeq, f = { hours: state.hours, agent: state.agent }, rule = /^rp-/.test(state.page) ? state.page : '';
   try {
     const [findings, statuses, agents, context] = await Promise.all([rows(findingsSQL(cfg.db, f)), rows(statusSQL(cfg.db)), rows(agentsSQL(cfg.db, { hours: state.hours })), rows(contextSQL(cfg.db, f))]);
     const base = rule ? await rows(baselineSQL(cfg.db, rule, f)) : [];
@@ -88,8 +97,9 @@ async function loadSettings() {
   const rule = state.page;
   try {
     // what AgentGuard ships is optional: an install from before 0.21 has none, and offers no Reset
-    const [conf, defaults] = await Promise.all([rows(configSQL(cfg.db, rule)), rows(defaultsSQL(cfg.db, rule)).catch(() => [])]);
+    const [conf, defaults, others] = await Promise.all([rows(configSQL(cfg.db, rule)), rows(defaultsSQL(cfg.db, rule)).catch(() => []), rule === 'shared' ? rows(rulesConfigSQL(cfg.db)) : []]);
     if (rule !== state.page) return;
+    state.others = rule === 'shared' ? new Settings(others) : null;   // the rules' own rows: what each rule makes of a test on Shared settings
     state.settings = new Settings(conf, { defaults, ruleOf: key => ruleOf(rule, key) }); state.note = '';
     // the values an upgrade brought are marked New until the viewer has seen this rule's Settings once after it:
     // the mark is read once per visit (a reload after a save keeps the tags) and written when Settings is drawn
@@ -244,7 +254,8 @@ function drawNav() {
   const total = THREATS.reduce((n, r) => n + tally(state.findings, state.statuses, r).review, 0);
   const count = n => n ? `<span class="count">${num(n)}</span>` : '';
   $('nav').innerHTML = `<a class="nav${state.page === 'attention' ? ' on' : ''}" href="#attention"><span>Needs attention</span>${count(total)}</a><h3>THREATS</h3>` +
-    THREATS.map(r => `<a class="nav${r === state.page ? ' on' : ''}" href="#${r}/findings"><span>${esc(SCREENS[r].nav)}</span>${count(tally(state.findings, state.statuses, r).review)}</a>`).join('');
+    THREATS.map(r => `<a class="nav${r === state.page ? ' on' : ''}" href="#${r}/findings"><span>${esc(SCREENS[r].nav)}</span>${count(tally(state.findings, state.statuses, r).review)}</a>`).join('') +
+    `<h3>SETTINGS</h3><a class="nav${state.page === 'shared' ? ' on' : ''}" href="#shared/settings"><span>Shared settings</span></a>`;
   const sel = $('agent'), opts = '<option value="">All agents</option>' + state.agents.map(a => `<option value="${esc(a.agent_id)}" ${a.agent_id === state.agent ? 'selected' : ''}>${esc(a.agent_id)}${KINDS[a.agent_type] ? ' · ' + esc(KINDS[a.agent_type]) : ''}</option>`).join('');
   if (sel._h !== opts && document.activeElement !== sel) { sel._h = opts; sel.innerHTML = opts; }
 }
@@ -305,13 +316,21 @@ async function addUnrecognised(id, value) {
     await rows(saveSQL(cfg.db, rule, [{ ...row, rule_id: ruleOf(rule, row.key), revision: was ? was.revision : 0 }], 'console'));
     await inForce(rule, started);
     state.settings = null; await loadSettings();
-    loadUnrecognised(`Added ${row.value} to ${LISTS[row.key].label}. The running rules use it.`);
+    const place = settingPlace(rule, row.key, row.value), reach = appliesTo(rule, [row.key]).map(r => SCREENS[r].nav);
+    loadUnrecognised(`Added ${row.value} to ${place ? place.name : LISTS[row.key].label}. Applies to ${reach.length > 1 ? reach.slice(0, -1).join(', ') + ' and ' + reach[reach.length - 1] : reach[0]}.`);
   } catch (e) { fail(e); }
 }
 
 const seenMark = rule => `agentguard.seen-upgrade.${cfg.db}.${rule}`;
 function markSeen() { const s = state.settings; if (s && s.upgradedAt) try { localStorage.setItem(seenMark(state.page), String(s.upgradedAt)); } catch { /* no storage: the tags show again next time */ } }
 const drawSettingsTab = () => (markSeen(), drawSettings(state.settings, { rule: state.page, focus: state.focus, editing: state.editing, confirm: state.confirm, open: state.more, tests: state.tests, note: state.note, saving: state.saving, seen: state.newSeen, when, views: state.views[state.page] && viewState(state.page, state.views[state.page]) }));
+
+// Shared settings (#174): the lists more than one rule reads, edited once for all of them
+function drawShared() {
+  $('head').innerHTML = '<h1>Shared settings</h1><p class="lead">Lists that more than one rule reads. A change here applies to every rule that reads the list.</p>';
+  $('tabs').hidden = true;
+  return drawSettingsTab();
+}
 
 function drawThreat() {
   const sc = SCREENS[state.page], mine = state.findings.filter(e => e.rule_id === state.page), c = tally(state.findings, state.statuses, state.page);
@@ -327,7 +346,7 @@ function drawThreat() {
 
 function render() {
   drawNav();
-  const body = state.page === 'attention' ? drawAttention() : drawThreat();
+  const body = state.page === 'attention' ? drawAttention() : state.page === 'shared' ? drawShared() : drawThreat();
   // an input the viewer is typing in keeps its text and the focus when the page is drawn again
   const el = $('body'), a = document.activeElement, typed = a && el.contains(a) && ['add', 'test', 'edit'].find(k => a.dataset[k] !== undefined);
   const keep = typed ? { sel: `[data-${typed}="${CSS.escape(a.dataset[typed])}"]${typed === 'edit' ? `[data-value="${CSS.escape(a.dataset.value)}"]` : ''}`, v: a.value, at: a.selectionStart } : null;
@@ -360,7 +379,7 @@ function addItem(id) {
   const was = state.settings.get(key, v);
   if (was && was.enabled !== false) { msg.textContent = 'It is in the list already.'; return; }
   // a value added under a kind is of that kind; under a list with kinds, of the kind chosen
-  const field = PARTS[state.page].flatMap(p => p.fields.flatMap(f => f.kind === 'list' ? [f] : f.lists || [])).find(l => listId(l) === id) || {};
+  const field = partsOf(state.page).flatMap(p => p.fields.flatMap(f => f.kind === 'list' ? [f] : f.lists || [])).find(l => listId(l) === id) || {};
   const text = field.text || (kindSel ? kindSel.value : only || '');
   state.settings.set(key, v, { enabled: true, form, value_text: text, note: 'added in the console' });
   input.value = ''; msg.textContent = ''; state.note = ''; render();
@@ -375,7 +394,7 @@ function finishEdit(id, from) {
   state.editing = ''; state.note = ''; render();
 }
 async function runTest(partId) {
-  const part = PARTS[state.page].find(p => p.id === partId), input = $('body').querySelector(`[data-test="${CSS.escape(partId)}"]`), s = state.settings;
+  const part = partsOf(state.page).find(p => p.id === partId), input = $('body').querySelector(`[data-test="${CSS.escape(partId)}"]`), s = state.settings;
   const text = input ? input.value.trim() : '';
   if (!part || !text || !s) return;
   const t = state.tests[partId] = { text, loading: true };
@@ -386,11 +405,16 @@ async function runTest(partId) {
       const call = parseCall(text), [r] = await rows(testSQL(call, s));
       const x = JSON.parse(r.x || '{}'), d = r.d || ['', ''], installs = (r.i || []).map(j => JSON.parse(j));
       if (x.error) throw new Error('The call could not be read: ' + x.error);
-      Object.assign(t, { loading: false, result: { read: readOf(x), hits: explain(part, s, x, call, '', { download: d }), installs } });
+      if (part.test === 'whole') {
+        const st = stepsOf(x, s);
+        Object.assign(t, { loading: false, result: { read: readOf(x), installs, whole: { ...st, download: downloadAnswer(d, st.steps, s), roleless: roleless(st.steps), rules: perRule(PARTS, both(s, state.others), x, call, d) } } });
+      } else Object.assign(t, { loading: false, result: { read: readOf(x), hits: explain(part, s, x, call, '', { download: d }), installs } });
     }
   } catch (e) { Object.assign(t, { loading: false, error: e.message || String(e) }); }
   if (state.tests[partId] === t) render();
 }
+// The settings a rule reads in a test of Shared settings: the shared lists as they are on the page, the rule's own as stored
+const both = (s, o) => !o ? s : { items: (k, only) => (isShared(k) ? s : o).items(k, only), get: (k, v) => (isShared(k) ? s : o).get(k, v), text: (k, v, f) => (isShared(k) ? s : o).text(k, v, f), num: (k, f) => (isShared(k) ? s : o).num(k, f) };
 async function loadRecent(partId) {
   const t = state.tests[partId] = { ...(state.tests[partId] || {}), recent: [] };
   try { t.recent = (await rows(recentCallsSQL(cfg.db))).map(r => r.tool_name === 'Bash' && /^\{"command":/.test(r.input) ? (JSON.parse(r.input).command || r.input) : `${r.tool_name} ${r.input}`); }
@@ -428,6 +452,7 @@ document.addEventListener('click', e => {
   else if (act === 'noreset') { state.confirm = ''; render(); }
   else if (act === 'reset') { s.reset(key, b.dataset.only); state.confirm = ''; state.note = ''; render(); }
   else if (act === 'test') runTest(b.dataset.part);
+  else if (act === 'addrole') { s.set(key, b.dataset.value, { enabled: true, form: 'name', value_text: '', note: 'added in the test' }); state.note = ''; runTest('test'); }
   else if (act === 'nradd') { b.disabled = true; addUnrecognised(b.dataset.id, b.dataset.value); }
   else if (act === 'recent') loadRecent(b.dataset.part);
   else if (act === 'pick') { const t = state.tests[b.dataset.part]; if (t && t.recent) { t.text = t.recent[Number(b.dataset.n)]; t.recent = null; t.result = null; render(); runTest(b.dataset.part); } }
@@ -481,6 +506,7 @@ async function loadLineage() {
 }
 function enter() {
   if (state.page === 'attention') return;
+  if (state.page === 'shared') { if (!state.settings) loadSettings(); return; }
   if (state.tab === 'settings' && !state.settings) loadSettings();
   if (state.tab === 'observed' && !state.nr) loadUnrecognised();
   if (state.tab === 'settings' || !state.views[state.page]) loadViews(state.page);

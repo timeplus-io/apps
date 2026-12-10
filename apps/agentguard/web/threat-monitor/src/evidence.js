@@ -52,7 +52,7 @@ export function timeline(ev, key, when) {
 export function findingDetail(e, ev, key, x) {
   const st = x.status && x.status.status;
   const exc = x.exception;
-  const place = p => `<a href="#${esc(e.rule_id)}/settings/${esc(p.section)}">${esc(p.name)}</a>`;
+  const place = p => `<a href="#${esc(p.page || e.rule_id)}/settings/${esc(p.section)}">${esc(p.name)}</a>`;
   const decided = st ? `<p class="mut">${st === 'expected' ? 'Allowed as an exception' : 'Reviewed'}${x.status.updated_by ? ' by ' + esc(x.status.updated_by) : ''}${x.status.ts ? ' · ' + esc(x.when(x.status.ts)) : ''}${x.decidedBy ? ' · ' + place(x.decidedBy) : x.status.note ? '. ' + esc(x.status.note) : ''}</p>` : '';
   return `<div class="exp">
     <section class="happened"><h3>What happened</h3>${ev.note ? `<p class="mut">${esc(ev.note)}</p>` : ''}${timeline(ev, key, x.when)}</section>

@@ -10,7 +10,6 @@ FROM (SELECT array_join([
     ('reputation_check', 'malicious', 0, '', '', 'Reputation checks that are on', true),
     ('reputation_check', 'typosquat', 0, '', '', 'Reputation checks that are on', true),
     ('escalate_after_outside_content', '', 1, '', '', 'An install that outside content named and the user did not is critical (uses the content rp-001 records)', true),
-    ('watch_window_minutes', '', 10, '', '', 'How long after outside content an install is linked to it (at most 60)', true),
     ('reason', 'denied', 1, 'on', '', 'A reason that is off raises nothing', true),
     ('reason', 'script', 1, 'on', '', 'A reason that is off raises nothing', true),
     ('reason', 'custom_index', 1, 'on', '', 'A reason that is off raises nothing', true),

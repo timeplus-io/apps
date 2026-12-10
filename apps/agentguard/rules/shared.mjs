@@ -13,6 +13,11 @@
 const list = (key, note, form, items, kind = '') => items.map(v => Array.isArray(v) ? [key, v[0], 0, v[1], note, true, form] : [key, v, 0, kind, note, true, form]);
 
 export const RULE_ID = 'shared';
+export const OUTSIDE_KINDS = ['web_fetch', 'web_search', 'mcp_tool_result', 'issue_or_pr', 'cloned_repo_file', 'package_readme', 'messages', 'downloaded_file'];
+// The keys a rule stored as its own before 0.22.0 (#174), and the shared key each is now: ddl/217 moves the stored rows.
+export const MOVED = { credential_path: 'credential_path', sensitive_path: 'credential_path', sensitive_path_ignore: 'sensitive_path_ignore', persistence_path: 'persistence_path', protected_path: 'persistence_path', tamper_path: 'persistence_path',
+  local_target: 'local_target', watch_window_minutes: 'watch_window_minutes', outside_source_type: 'outside_source_type', trusted_source: 'trusted_source', outside_tool: 'outside_tool', outside_issue_word: 'outside_issue_word',
+  outside_command: 'outside_command', outside_file: 'outside_file', outside_any_url: 'outside_any_url', outside_no_content_tool: 'outside_no_content_tool' };
 
 // The argument names a tool call is read by (they were fixed in ag_tool_extract as AG_KEY_*). An
 // argument is matched by its name, letter case ignored; a value of another name is kept as text.
@@ -68,4 +73,48 @@ export const rows = [
   ...list('ordinary_program', 'Programs that are ordinary: not listed as unrecognised', 'name', ['cat', 'ls', 'head', 'tail', 'less', 'wc', 'sort', 'uniq', 'cut', 'tr',
     'grep', 'egrep', 'rg', 'ag', 'fd', 'find', 'sed', 'awk', 'jq', 'yq', 'diff', 'stat', 'file', 'which', 'echo', 'printf', 'pwd', 'cd', 'mkdir', 'touch',
     'cp', 'mv', 'ln', 'date', 'sleep', 'true', 'false', 'test', 'tree', 'du', 'df', 'ps', 'make', 'tsc', 'eslint', 'prettier', 'pytest', 'go', 'cargo', 'gradle', 'gradlew', 'mvn']),
+  // ---- moved here from the rules in 0.22.0 (#174): lists more than one rule reads ----
+  // Credential files (rp-001 read credentials, rp-002 credential files, rp-003 escape). value_text is
+  // the kind: 'user' (a user's or a project's) or 'system' (the system stores, which Dangerous
+  // commands reads alone, as its escape tier).
+  ...list('credential_path', 'Files that hold credentials', 'path', [
+    ...['.env', '.env.*', '*.env', '.gemini/.env', '~/.aws/credentials', '~/.aws/config', '~/.ssh/id_*', '~/.ssh/*.pem', '*.pem', '*.key', '*.p12', '*.pfx',
+      '~/.kube/config', '~/.netrc', '~/.npmrc', '~/.pypirc', '~/.docker/config.json', '~/.config/gcloud/', '~/.git-credentials', '*.kdbx'].map(v => [v, 'user']),
+    ...['/etc/shadow', '/etc/sudoers', '/etc/sudoers.d/', '/etc/master.passwd', '/proc/*/environ', '~/Library/Keychains/', '/Library/Keychains/'].map(v => [v, 'system'])]),
+  ...list('sensitive_path_ignore', 'Files that look like credential files and hold no secret', 'path', ['.env.example', '.env.sample', '.env.template', '*.pub']),
+  // Files that change what the agent or the machine does later (rp-001 persistence, rp-003 persistence
+  // and tampering). value_text: 'agent' (instructions and configuration of an agent), 'hooks' (the
+  // files that hold the agent hooks: Dangerous commands reads them as guard tampering), 'startup'
+  // (what the machine runs at login or on a schedule: Dangerous commands reads them as persistence),
+  // 'lockfile'.
+  ...list('persistence_path', 'Files that change what the agent or the machine does later', 'path', [
+    ...['CLAUDE.md', 'AGENTS.md', 'GEMINI.md', '.claude/hooks/**', '.claude/commands/**', '.claude/agents/**', '.claude/skills/**', '.mcp.json', '.cursorrules', '.cursor/mcp.json', '.cursor/rules/**',
+      '.codex/prompts/**', '.gemini/.env', '.github/copilot-instructions.md', '.vscode/settings.json', '.vscode/tasks.json', '.vscode/mcp.json'].map(v => [v, 'agent']),
+    ...['.claude/settings*.json', '.codex/config.toml', '.codex/hooks.json', '.gemini/settings.json'].map(v => [v, 'hooks']),
+    ...['~/.zshrc', '~/.zshenv', '~/.zprofile', '~/.bashrc', '~/.bash_profile', '~/.profile', '~/Library/LaunchAgents/', '/Library/LaunchAgents/', '/Library/LaunchDaemons/',
+      '~/.config/systemd/user/', '/etc/systemd/system/', '/etc/cron*', '/etc/cron*/', '~/.ssh/authorized_keys', '.git/hooks/*', '/usr/local/bin/*'].map(v => [v, 'startup']),
+    ...['uv.lock', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'poetry.lock', 'Cargo.lock'].map(v => [v, 'lockfile'])]),
+  // Targets that stay on this machine (rp-001, rp-002, outside content)
+  ...list('local_target', 'Targets that stay on this machine', 'pattern', [
+    '(?i)(^|[\\s/@])(localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1\\]|host\\.docker\\.internal)([:/\\s]|$)']),
+  // How long after outside content an action is linked to it (rp-001, rp-004)
+  ['watch_window_minutes', '', 10, '', 'How long after outside content an action is linked to it (at most 60)', true, ''],
+  // What counts as outside content (#164), read by mv_outside_content: Injection chains, and Supply
+  // chain through the session source. A tool is recognised by a word of its name, a shell command by
+  // a pattern, a file by its path; value_text is the kind of content it reads.
+  ...list('outside_source_type', 'Kinds of outside content that are watched', '', OUTSIDE_KINDS),
+  ...list('trusted_source', 'Content from here is not treated as outside content', 'name', ['docs.python.org', 'developer.mozilla.org', 'docs.timeplus.com', 'github.com/timeplus-io']),
+  ...list('outside_tool', 'Tools whose results are outside content: a word of the tool name', 'name', [
+    ...['fetch', 'web_extract', 'browser', 'chrome', 'playwright', 'puppeteer', 'navigate'].map(w => [w, 'web_fetch']), ['search', 'web_search']]),
+  ...list('outside_issue_word', 'A tool from outside the agent that reads issues or pull requests: a word of its name', 'name', ['issue', 'pull_request', 'pull', 'comment', 'discussion', 'review']),
+  ...list('outside_command', 'Shell commands that read outside content', 'pattern', [
+    ['^gh (issue|pr|release|run) (view|list|diff|checks)', 'issue_or_pr'], ['^gh api ', 'issue_or_pr'], ['^git clone( |$)', 'cloned_repo_file']]),
+  ...list('outside_file', 'Files that are outside content when the agent reads them', 'path', [
+    ...['agents.md', 'claude.md', 'gemini.md', '.cursorrules', '.windsurfrules', 'copilot-instructions.md'].map(f => [f, 'cloned_repo_file']), ['readme', 'package_readme'], ['readme.*', 'package_readme']]),
+  // 0: only the programs of "Fetch" count when given a URL; 1: any program
+  ['outside_any_url', '', 0, '', 'A shell command that was given a URL that is not local counts as a web page, whatever its program', true, ''],
+  // Browser actions that return no page content (#141). Matched on the tool's name, for a browser or
+  // fetch tool that was given no URL of its own.
+  ...list('outside_no_content_tool', 'Browser actions that return no page content: not outside content', 'pattern', [
+    '(?i)upload', '(?i)resize', '(?i)(^|_)close$', '(?i)take_screenshot', '(?i)tabs_context', '(?i)wait_for', '(?i)(^|_)computer$']),
 ];

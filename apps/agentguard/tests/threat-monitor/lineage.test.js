@@ -31,7 +31,7 @@ function fromManifest() {
 }
 
 test('the resources of each threat, from the topology of a workspace', () => {
-  const want = { 'rp-001': [15, ['mv_rule_rp001_v6']], 'rp-002': [6, ['mv_rule_rp002_msg_v6', 'mv_rule_rp002_v6']], 'rp-003': [7, ['mv_rule_rp003_v6']], 'rp-004': [17, ['mv_rule_rp004_v5']] };
+  const want = { 'rp-001': [15, ['mv_rule_rp001_v6']], 'rp-002': [6, ['mv_rule_rp002_msg_v6', 'mv_rule_rp002_v7']], 'rp-003': [7, ['mv_rule_rp003_v7']], 'rp-004': [17, ['mv_rule_rp004_v5']] };
   for (const rule of THREATS) {
     const g = ruleLineage(topology, 'ag', rule);
     assert.equal(g.nodes.length, want[rule][0], rule);
@@ -43,7 +43,7 @@ test('the resources of each threat, from the topology of a workspace', () => {
     // in the order of the path: a resource comes after everything it reads
     g.nodes.forEach((n, i) => n.reads.forEach(r => assert.ok(names(g).indexOf(r) < i, `${rule}: ${n.name} is listed before ${r}`)));
   }
-  assert.deepEqual(names(ruleLineage(topology, 'ag', 'rp-002')), [FROM, 'mv_rule_rp002_msg_v6', 'mv_tool_event_v3', 'agentguard_tool_event', 'mv_rule_rp002_v6', TO]);
+  assert.deepEqual(names(ruleLineage(topology, 'ag', 'rp-002')), [FROM, 'mv_rule_rp002_msg_v6', 'mv_tool_event_v3', 'agentguard_tool_event', 'mv_rule_rp002_v7', TO]);
   assert.ok(names(ruleLineage(topology, 'ag', 'rp-004')).includes('agentguard_installs') && !names(ruleLineage(topology, 'ag', 'rp-001')).includes('agentguard_installs'));
 });
 
@@ -65,7 +65,7 @@ test('the functions the views of each threat call (#155)', () => {
       assert.ok(f.calledBy.length && f.calledBy.every(v => names(g).includes(v)), `${rule}: ${f.name} is joined to the path`);
     }
   }
-  assert.deepEqual(ruleLineage(topology, 'ag', 'rp-002').functions.find(f => f.name === 'ag_dlp_scan_v2').calledBy, ['mv_rule_rp002_msg_v6', 'mv_rule_rp002_v6']);
+  assert.deepEqual(ruleLineage(topology, 'ag', 'rp-002').functions.find(f => f.name === 'ag_dlp_scan_v2').calledBy, ['mv_rule_rp002_msg_v6', 'mv_rule_rp002_v7']);
   // a topology read without extraResources=udf has no function: the path is the same and nothing is added
   const plain = { nodes: topology.nodes.filter(n => n.type !== 'udf'), edges: topology.edges };
   for (const rule of THREATS) {
@@ -79,9 +79,9 @@ test('ids and kinds are the ones the console uses', () => {
   assert.equal(by[FROM].id, '`ag`.`agentguard_cim_event`');
   assert.equal(by[FROM].kind, 'Stream');
   assert.equal(by.agentguard_session_prompt.kind, 'Mutable stream', 'a mutable stream has the type Stream and the engine MutableStream');
-  assert.equal(by.mv_rule_rp003_v6.kind, 'Materialized view');
-  assert.deepEqual(by.mv_rule_rp003_v6.reads, ['agentguard_session_prompt', 'agentguard_tool_event']);
-  assert.deepEqual(by.mv_rule_rp003_v6.writes, [TO]);
+  assert.equal(by.mv_rule_rp003_v7.kind, 'Materialized view');
+  assert.deepEqual(by.mv_rule_rp003_v7.reads, ['agentguard_session_prompt', 'agentguard_tool_event']);
+  assert.deepEqual(by.mv_rule_rp003_v7.writes, [TO]);
 });
 
 test('the forms of an id in the topology: a bare node id, db.name in an edge, a bare name in an edge of a function', () => {
@@ -120,7 +120,7 @@ test('the address of the frame, and of the console page', () => {
   assert.deepEqual(/[?&]nodes=([^&]*)/.exec(url)[1].split(',').map(decodeURIComponent), ids);
   assert.ok(url.includes(',%60ag_dlp_scan_v2%60,') && !url.includes('%60ag%60.%60ag_'), 'a function is named without the database');
   assert.ok(!embedURL('my ws', 'ag', ids, 'blue').includes('theme') && embedURL('my ws', 'ag', ids).startsWith('/my%20ws/console/'));
-  assert.equal(consoleLineageURL('default', 'ag', '`ag`.`mv_rule_rp003_v6`'), '/default/console/datalineage?db=ag&id=%60ag%60.%60mv_rule_rp003_v6%60');
+  assert.equal(consoleLineageURL('default', 'ag', '`ag`.`mv_rule_rp003_v7`'), '/default/console/datalineage?db=ag&id=%60ag%60.%60mv_rule_rp003_v7%60');
 });
 
 test('how the tab shows the lineage', () => {
@@ -155,15 +155,15 @@ test('the markup of the tab', () => {
     assert.ok(!html.includes('<iframe'));
     assert.equal((html.match(/<li>/g) || []).length, 7 + 5, 'the seven steps of the path, then the five functions');
     assert.ok(html.includes('7 resources') && html.indexOf('</ol>') < html.indexOf('Functions the views of this path call'));
-    assert.ok(html.includes('<li><div><code>ag_find_in</code> <span class="mut">Function</span></div><div class="quiet">Called by <code>mv_rule_rp003_v6</code></div></li>'));
+    assert.ok(html.includes('<li><div><code>ag_find_in</code> <span class="mut">Function</span></div><div class="quiet">Called by <code>mv_rule_rp003_v7</code></div></li>'));
     // a resource is named in a code box only (#150)
     assert.ok(!html.replace(/<code>[^<]*<\/code>/g, '').replace(/href="[^"]*"/g, '').match(/agentguard_|mv_|ag_/), 'a name outside a code box');
   }
   assert.match(old, /too old to draw the graph/);
   assert.ok(!drawLineage({ graph: { ...graph, functions: [] } }, x('list')).includes('lin-fns'), 'no heading for functions when there is none');
-  assert.ok(old.indexOf('<code>agentguard_cim_event</code>') < old.indexOf('<code>mv_rule_rp003_v6</code> <span'));
-  assert.ok(old.includes('Written by <code>mv_session_prompt_v2</code> · Read by <code>mv_rule_rp003_v6</code>') && old.includes('Reads <code>agentguard_session_prompt</code>, <code>agentguard_tool_event</code> · Writes to <code>agentguard_security_events</code>'));
-  assert.ok(tab.includes('href="/default/console/datalineage?db=ag&amp;id=%60ag%60.%60mv_rule_rp003_v6%60"') && !old.includes('console/datalineage'), 'only a page that is not in a frame can leave for the console');
+  assert.ok(old.indexOf('<code>agentguard_cim_event</code>') < old.indexOf('<code>mv_rule_rp003_v7</code> <span'));
+  assert.ok(old.includes('Written by <code>mv_session_prompt_v2</code> · Read by <code>mv_rule_rp003_v7</code>') && old.includes('Reads <code>agentguard_session_prompt</code>, <code>agentguard_tool_event</code> · Writes to <code>agentguard_security_events</code>'));
+  assert.ok(tab.includes('href="/default/console/datalineage?db=ag&amp;id=%60ag%60.%60mv_rule_rp003_v7%60"') && !old.includes('console/datalineage'), 'only a page that is not in a frame can leave for the console');
 });
 
 test('the page: a fifth tab, one read of the topology, and no list of streams kept', () => {

@@ -16,7 +16,7 @@ Installs the [AgentGuard](https://github.com/timeplus-io/AgentGuard) streaming p
 | Security | `agentguard_security_events`, `agentguard_threats` + `mv_threats` |
 | Derived | `agentguard_skills` + `mv_skills_*`, `agentguard_memory_ops` + `mv_memory_*` |
 | Cost | `agentguard_pricing`, `agentguard_cost_budgets` (schema only) |
-| Rules | `agentguard_rules` + four Core Protection detections (`mv_rule_rp001_v6`, `mv_rule_rp002_v6` and `mv_rule_rp002_msg_v6`, `mv_rule_rp003_v6`, `mv_rule_rp004_v5`), running from install; rule settings in `agentguard_rule_config`, what each version ships in `agentguard_rule_defaults`; what the rules record besides findings: `agentguard_outside_content`, `agentguard_secret_flows`, `agentguard_installs` |
+| Rules | `agentguard_rules` + four Core Protection detections (`mv_rule_rp001_v6`, `mv_rule_rp002_v7` and `mv_rule_rp002_msg_v6`, `mv_rule_rp003_v7`, `mv_rule_rp004_v5`), running from install; rule settings in `agentguard_rule_config`, what each version ships in `agentguard_rule_defaults`; what the rules record besides findings: `agentguard_outside_content`, `agentguard_secret_flows`, `agentguard_installs` |
 | Dashboards | Eight dashboards: overview, sessions and activity, token usage, tool calls, session trace, threats, usage by agent, latency and errors (see below) |
 | Custom UI | Threat Monitoring, one screen per rule with its findings and its settings; Agent Monitor, what every agent is doing now with a trace of each session; Agent Rooms 3D, a live 3D view of agent sessions (see below) |
 
@@ -159,6 +159,29 @@ Every case of the four rules is replayed once as Claude Code, Codex, Hermes and 
 - **Rule settings**: the rule's lists, toggles and thresholds. Save writes rows to `agentguard_rule_config` with the viewer's session and waits until the running rule has them. The tab also shows the rule's query (read only; on the How it works tab from 0.20.0), what the rule raised in the last 7 days, and the latest change of each setting.
 
 The time range and the agent filter apply to every screen. The page reads with bounded queries on a 15-second timer and holds no streaming query. Not in this version: a preview of draft settings against stored events, rollback to an earlier version, creating a custom rule, and summaries written by a model.
+
+## Shared settings (0.22.0)
+
+The lists that more than one rule reads are edited once, on a page of their own ([#174](https://github.com/timeplus-io/apps/issues/174)): **Shared settings**, under SETTINGS in the sidebar.
+
+- **Sections**: *Test*; *Tools* (which argument of a call holds a command, code, a URL, a file, a directory or content; how an MCP tool name is written; the agent's own tools); *Roles* (Fetch, Download with "Any program given a URL", Run, Send, Install, Ordinary); *Files* (Credentials, Not credentials, Persistence); *Sources* (what counts as outside content, by kind, with Trusted, Local and the window that links an action to content). Each section names the rules it feeds, and the save bar says which rules a change applies to ("1 unsaved change: Roles › Fetch. Applies to Injection chains, Dangerous commands and Supply chain.").
+- **The test** reads a command step by step: a new line, `;`, `&&` and `||` start a step, a pipe joins the programs of a step, and what runs inside `$(…)`, `<(…)` or `sh -c` belongs to its step. Each program shows its role; code given to an interpreter (a heredoc, `-c`) is shown under it. Then "Download and run: yes/no" with its reason, a program given a URL that has no role with an **Add to Fetch** button, and one line per rule saying what in its settings recognises the call.
+- **A rule's Settings tab** keeps its own lists. A shared list or setting is one line under the kind that uses it ("Shared · Uses Files: Credentials (System credentials) 7"), with a link to its section. The parts have short names: Injection chains *Actions, Sources, Signals, Severity*; Sensitive data *Secrets, Files, Where, Severity*; Dangerous commands *Kinds, Severity*; Supply chain *Installs, Reasons, Outside content, Severity*. A link to a part of 0.21 opens the part it became; `…/settings/how-a-tool-call-is-read` opens Shared settings › Tools. "Not recognised" on the Observed tab says which rules an added value reaches.
+
+Lists merged into the shared ones (the rows are copied under `rule_id = 'shared'` at upgrade by `ddl/217`, then deleted from the rule by `ddl/218`):
+
+| 0.21 | 0.22 | Kind |
+|---|---|---|
+| `credential_path` (rp-001), `sensitive_path` (rp-002) | `credential_path` | `user` |
+| `credential_path` (rp-003) | `credential_path` | `system`: the only ones Dangerous commands reads as escape |
+| `persistence_path` (rp-001) | `persistence_path` | `agent`, or `lockfile` |
+| `tamper_path` (rp-003) | `persistence_path` | `hooks`: read as guard tampering |
+| `protected_path` (rp-003) | `persistence_path` | `startup`: read as persistence |
+| `sensitive_path_ignore`, `local_target`, `watch_window_minutes`, the `outside_*` lists, `trusted_source` | same key | |
+
+A value of a shipped list keeps the kind it ships with; a value you added gets the kind of the list it was in. A value stored under several rules is in force if it was in force under any of them, and a number (the window) takes the largest. So Injection chains and Sensitive data now read all 27 credential files AgentGuard ships, and Injection chains all 43 persistence files. `signal_llm_judge` is removed: no view read it. The commands rp-001 matches for sending, posting and installing (`sink_network_send`, `sink_public_post`, `public_post_tool`, `sink_install`) stay its own: they are narrower than the roles *Send* and *Install*, and merging them would report more. `mv_rule_rp002_v7` reads `credential_path`; `mv_rule_rp003_v7` reads the kinds; the v6 views are dropped.
+
+`make test-rules` adds two cases: a system credential file that Dangerous commands reports as escape, and a user one it does not.
 
 ## Rule settings by the steps of each rule (0.21.0)
 
@@ -310,7 +333,7 @@ A review of the page against a checklist of interface habits that add noise ([#1
 
 One rule for the text of this page: **a stream or view name, a setting key, an event type code, an event id or a pattern is shown only in a code box, in Raw event, under Advanced, or in the query of How it works.**
 
-- **An opened finding.** "Setting that matched" names the setting as the Settings tab names it ("Risky actions › Send data out") and links to it: the link opens Settings with that section in view and marked (`#rp-001/settings/risky-actions`), and opens Advanced when the section is there. The stored form (`sink_network_send: ^(sudo )?(curl|…`) is under **Advanced** in the finding. Under an event are its tool and **Raw event**. The note about findings written before events had ids is gone; the step still says "(closest match)". A finding allowed as an exception links to the list the exception is in, where it showed `allow_command: ^…$`.
+- **An opened finding.** "Setting that matched" names the setting as the Settings tab names it ("Actions › Send data out", or "Shared settings › Files › Credentials" for a shared list) and links to it: the link opens Settings with that section in view and marked (`#rp-001/settings/risky-actions`), and opens Advanced when the section is there. The stored form (`sink_network_send: ^(sudo )?(curl|…`) is under **Advanced** in the finding. Under an event are its tool and **Raw event**. The note about findings written before events had ids is gone; the step still says "(closest match)". A finding allowed as an exception links to the list the exception is in, where it showed `allow_command: ^…$`.
 - **Names.** A package is "eslint (npm)", not `npm:eslint`. Known malicious packages "come from a list you load"; the stream is named under Advanced. A finding is "shown under Findings", not "written to the findings stream". The unsaved changes next to Save are named by their control. On How it works, a step no longer lists the streams it reads: they are in the query, on the lines marked with that step. In an opened row of Observed, the instruction marker that matched is in a code box, with a link to the list of markers.
 - **Status.** The header shows "Updated 18:08" as plain text. It is a pill only when a read failed: "Not updating since 18:02". The query on How it works has a status only when the view is not found, not running or changed.
 - **Start page.** The four tiles are gone: the list at the left has the same names and counts. With nothing to review the page is its title and one line. The first finding shows without scrolling at 968 × 600.

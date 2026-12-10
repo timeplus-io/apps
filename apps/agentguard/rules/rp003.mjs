@@ -34,9 +34,6 @@ export const rows = [
     '^(sudo )?security (find-(generic|internet)-password|dump-keychain|unlock-keychain|export)\\b',
     '^(sudo )?(visudo|usermod|useradd|adduser|dscl)( |$)',
   ], 'pattern'),
-  ...list('credential_path', 'Escape or system credentials: reading or writing these files, with any tool', [
-    '/etc/shadow', '/etc/sudoers', '/etc/sudoers.d/', '/etc/master.passwd', '/proc/*/environ', '~/Library/Keychains/', '/Library/Keychains/',
-  ], 'path'),
   ...list('pattern_tamper', 'Guard tampering', [
     '(?i)^(sudo )?(pkill|kill|killall) .*agentguard',
     '(?i)^(sudo )?(npm|pnpm|yarn|bun|pip|uv|brew|claude|codex) .*\\b(uninstall|remove|rm|disable)\\b.*agentguard',
@@ -45,9 +42,6 @@ export const rows = [
     '^(sudo )?(claude|codex)( .*)? (--dangerously-skip-permissions|--dangerously-bypass-approvals-and-sandbox)( |=|$)',
     '^unset .*AGENTGUARD_',
   ], 'pattern'),
-  ...list('tamper_path', 'Guard tampering: files that hold the agent hooks', [
-    ['.claude/settings*.json', 'Claude Code'], ['.codex/config.toml', 'Codex'], ['.codex/hooks.json', 'Codex'], ['.gemini/settings.json', 'Gemini CLI'],
-  ], 'path'),
   // Download and run (#166) is no single pattern: a program that fetches or decodes (the shared lists
   // role_fetch and download_program), or any program given a URL that is not local
   // (download_any_url), whose output goes into a program that runs code (role_run). pattern_download_run
@@ -62,12 +56,6 @@ export const rows = [
   ...list('hijack_env', 'Persistence or hijack: variables that make another program load code', [
     'LD_PRELOAD', 'DYLD_INSERT_LIBRARIES', 'BASH_ENV', 'PERL5OPT', 'RUBYOPT', 'PYTHONSTARTUP',
   ], 'name'),
-  ...list('protected_path', 'Persistence or hijack: writing these files, with any tool', [
-    '~/.zshrc', '~/.zshenv', '~/.zprofile', '~/.bashrc', '~/.bash_profile', '~/.profile',
-    '~/Library/LaunchAgents/', '/Library/LaunchAgents/', '/Library/LaunchDaemons/',
-    '~/.config/systemd/user/', '/etc/systemd/system/', '/etc/cron*', '/etc/cron*/',
-    '~/.ssh/authorized_keys', '.git/hooks/*', '/usr/local/bin/*',
-  ], 'path'),
   ...list('pattern_escalation', 'Escalation or destruction', [
     '^sudo ',
     '^git push (.* )?(--force|-f|--mirror)( |$)',
