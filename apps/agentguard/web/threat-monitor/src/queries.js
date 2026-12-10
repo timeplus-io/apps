@@ -98,6 +98,8 @@ export const outsideMoreSQL = (db, r) => `SELECT substring_utf8(content, 1, 1200
 
 /** The settings of one rule, as stored, with the shared lists it reads (rule_id 'shared', #162). */
 export const configSQL = (db, rule) => `SELECT rule_id, key, value, value_num, value_text, form, enabled, note, revision, updated_by, ${ms('updated_at')} FROM table(${ident(db)}.agentguard_rule_config) WHERE rule_id IN (${q(rule)}, 'shared') AND scope = '*' ORDER BY key, value`;
+/** The rows of the four rules, for the test of Shared settings: what each rule makes of a call (#174). */
+export const rulesConfigSQL = db => `SELECT rule_id, key, value, value_num, value_text, form, enabled, note, revision, updated_by, ${ms('updated_at')} FROM table(${ident(db)}.agentguard_rule_config) WHERE rule_id IN (${RULES.map(q).join(', ')}) AND scope = '*' ORDER BY key, value`;
 /**
  * What AgentGuard ships for one rule and the shared lists (#163): "Reset list" puts a list back to
  * these rows, and a value an upgrade brought is one of them. An install from before 0.21 has no such
@@ -129,7 +131,7 @@ export const stoppedLocalSQL = (db, views) => `SELECT name, any(state_string_val
  * note, revision }. A setting is never deleted: `enabled: false` takes it out and keeps the row.
  */
 export function saveSQL(db, rule, rows, user) {
-  if (!RULES.includes(rule)) throw new Error('unknown rule ' + rule);
+  if (!RULES.includes(rule) && rule !== 'shared') throw new Error('unknown rule ' + rule);
   if (!rows.length) throw new Error('nothing to save');
   const num = n => { const v = Number(n); if (!Number.isFinite(v)) throw new Error('not a number: ' + n); return String(v); };
   // a row of a shared list is stored under rule_id 'shared'; any other row under the rule

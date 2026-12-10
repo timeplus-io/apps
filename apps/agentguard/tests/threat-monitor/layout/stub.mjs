@@ -74,11 +74,23 @@ const ddl = Object.fromEntries(readdirSync(new URL('ddl/', ROOT)).filter(f => /_
 // the settings a fresh install has (#162): each rule's own rows, and the shared lists under 'shared'
 const { RULES, rowsOf } = await import(new URL('rules/build.mjs', ROOT));
 const seeds = Object.fromEntries(RULES.map(m => [m.RULE_ID, rowsOf(m)]));
-const settingRows = sql => ['shared', ...(/rule_id IN \('(rp-00\d)'/.exec(sql) || []).slice(1)].flatMap(rule => (seeds[rule] || []).map(r => ({ rule_id: rule, key: r.key, value: r.value, value_num: r.num, value_text: r.text, form: r.form, enabled: r.enabled, note: r.note, revision: 0, updated_by: 'install', ts: now })));
+const settingRows = sql => ['shared', ...[...sql.matchAll(/'(rp-00\d)'/g)].map(m => m[1])].flatMap(rule => (seeds[rule] || []).map(r => ({ rule_id: rule, key: r.key, value: r.value, value_num: r.num, value_text: r.text, form: r.form, enabled: r.enabled, note: r.note, revision: 0, updated_by: 'install', ts: now })));
+
+// The test box (#174): its one query, answered by the functions the rules call, with the lists that ship
+const udf = (file, names) => new Function(readFileSync(new URL('udf/' + file, ROOT), 'utf8') + `; return { ${names} };`)();
+const { agExtract } = udf('ag_tool_extract.js', 'agExtract'), { agDownloadRun } = udf('ag_download_run.js', 'agDownloadRun');
+const shipped = key => seeds.shared.filter(r => r.key === key && r.enabled !== false).map(r => r.value);
+function testRow(sql) {
+  const str = "'((?:[^'\\\\]|\\\\.)*)'", m = new RegExp(`ag_tool_extract_v2\\(${str}, ${str}`).exec(sql), un = t => t.replace(/\\(.)/g, '$1');
+  const x = agExtract(un(m[1]), un(m[2]), '');
+  const d = agDownloadRun(x.cmd_pipelines || [], x.cmd_lines || [], [...shipped('role_fetch'), ...shipped('download_program')], shipped('role_run'), true);
+  return [{ x: JSON.stringify(x), d, i: [] }];
+}
 
 /** The rows the page gets for one of its statements. */
 export function answer(sql) {
   const has = s => sql.includes(s);
+  if (has('ag_tool_extract_v2(')) return testRow(sql);
   if (has('system.tables')) return Object.entries(ddl).filter(([name]) => has(`'${name}'`)).map(([name, sql]) => ({ name, sql }));
   if (has('agentguard_view_installed')) return Object.entries(ddl).filter(([name]) => has(`'${name}'`)).map(([view, sql]) => ({ view, sql, app_version: '0.0.0' }));
   if (has('v_failed_mat_views') || has('local_system_states')) return [];

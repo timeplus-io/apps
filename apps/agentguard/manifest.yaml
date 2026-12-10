@@ -1,7 +1,7 @@
 package_format_version: 1
 id: io.timeplus.agentguard
 name: AgentGuard
-version: 0.21.0
+version: 0.22.0
 author: Timeplus
 icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJiZyIgeDE9IjAiIHkxPSIwIiB4Mj0iNDgiIHkyPSI0OCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiNENTNGOEMiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiM5RjJCQzAiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHJ4PSIxMSIgZmlsbD0idXJsKCNiZykiLz48cGF0aCBkPSJNMjQgMTEgTDM1IDE1LjUgVjI0IEMzNSAzMC41IDMwIDM2IDI0IDM4IEMxOCAzNiAxMyAzMC41IDEzIDI0IFYxNS41IFoiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PHBhdGggZD0iTTIxIDIwIEwxNy41IDI0LjUgTDIxIDI5IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PHBhdGggZD0iTTI3IDIwIEwzMC41IDI0LjUgTDI3IDI5IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PC9zdmc+"
 description: >
@@ -510,9 +510,6 @@ resources:
   - file: ddl/206_drop_mv_rule_rp001_v5.sql
     type: system
     name: drop_mv_rule_rp001_v5
-  - file: ddl/207_mv_rule_rp002_v6.sql
-    type: materialized_view
-    name: mv_rule_rp002_v6
   - file: ddl/208_drop_mv_rule_rp002_v5.sql
     type: system
     name: drop_mv_rule_rp002_v5
@@ -522,9 +519,6 @@ resources:
   - file: ddl/210_drop_mv_rule_rp002_msg_v5.sql
     type: system
     name: drop_mv_rule_rp002_msg_v5
-  - file: ddl/211_mv_rule_rp003_v6.sql
-    type: materialized_view
-    name: mv_rule_rp003_v6
   - file: ddl/212_drop_mv_rule_rp003_v5.sql
     type: system
     name: drop_mv_rule_rp003_v5
@@ -540,6 +534,26 @@ resources:
   - file: ddl/216_drop_mv_rule_rp004_v4.sql
     type: system
     name: drop_mv_rule_rp004_v4
+  # 217 to 222: the lists more than one rule reads are stored once, under 'shared', and edited on the
+  # Shared settings page (#174). The rows a rule stored are moved there, after ddl/188 seeded the shared ones.
+  - file: ddl/217_move_rule_lists_to_shared.sql
+    type: system
+    name: move_rule_lists_to_shared
+  - file: ddl/218_delete_moved_rule_rows.sql
+    type: system
+    name: delete_moved_rule_rows
+  - file: ddl/219_mv_rule_rp002_v7.sql
+    type: materialized_view
+    name: mv_rule_rp002_v7
+  - file: ddl/220_drop_mv_rule_rp002_v6.sql
+    type: system
+    name: drop_mv_rule_rp002_v6
+  - file: ddl/221_mv_rule_rp003_v7.sql
+    type: materialized_view
+    name: mv_rule_rp003_v7
+  - file: ddl/222_drop_mv_rule_rp003_v6.sql
+    type: system
+    name: drop_mv_rule_rp003_v6
   # keep this one last: it records the query of every view created above
   - file: ddl/173_record_view_installed.sql
     type: system

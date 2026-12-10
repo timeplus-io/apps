@@ -15,8 +15,15 @@ const on = (s, key, only = '') => s.items(key, only).filter(r => r.enabled !== f
 
 /** A pasted test: `Tool {json}` is a tool call; anything else a shell command. */
 export function parseCall(text) {
-  const t = String(text || '').trim(), m = /^([A-Za-z_][\w.:-]*)\s*(\{[\s\S]*\})$/.exec(t);
-  if (m) { try { JSON.parse(m[2]); return { tool: m[1], input: m[2], args: Object.keys(JSON.parse(m[2]) || {}) }; } catch { /* a command after all */ } }
+  // Tool {…}, or Tool [{…}] as a transcript writes a call (its input in a list of one)
+  const t = String(text || '').trim(), m = /^([A-Za-z_][\w.:-]*)\s*(\{[\s\S]*\}|\[\s*\{[\s\S]*\}\s*\])$/.exec(t);
+  if (m) {
+    try {
+      let v = JSON.parse(m[2]);
+      if (Array.isArray(v)) v = v.length === 1 ? v[0] : null;
+      if (v && typeof v === 'object' && !Array.isArray(v)) return { tool: m[1], input: m[2][0] === '{' ? m[2] : JSON.stringify(v), args: Object.keys(v) };
+    } catch { /* a command after all */ }
+  }
   return { tool: 'Bash', input: JSON.stringify({ command: t }), args: ['command'] };
 }
 /** The configuration the extraction reads: every shared value in force, as "key\tvalue\ttext". */
@@ -111,10 +118,76 @@ export function explain(part, s, x, call, text = '', more = {}) {
 /** What the read call holds, in a few words, for the head of the result. */
 export function readOf(x) {
   const out = [];
-  if ((x.cmd_seg_program || []).length) out.push(['Programs', x.cmd_seg_program.join(', ')]);
+  // the programs by step: a pipe joins them, a new step starts after ; && || or a new line
+  const steps = [];
+  for (const g of x.cmd_segments || []) if (g.depth > 0 || (g.op_before === '|' && steps.length)) steps[steps.length - 1].push(g.depth > 0 ? `(${g.program})` : g.program); else steps.push([g.program]);
+  if (steps.length) out.push(['Steps', steps.map((st, i) => `${i + 1} ${st.join(' | ').replace(/ \| \(/g, ' (')}`).join(' · ')]);
   if (x.url) out.push(['URL', x.url]);
   const files = [...new Set([...(x.file_paths || []), ...(x.write_paths || [])])];
   if (files.length) out.push(['Files', files.join(', ')]);
   if (x.content) out.push(['Content', String(x.content).slice(0, 120)]);
+  return out;
+}
+
+// ---- the whole call, on Shared settings (#174): its steps, the role of each program, Download and run, and each rule ----
+const ROLE_LISTS = [['role_fetch', 'Fetch'], ['download_program', 'Download'], ['role_run', 'Run'], ['role_send', 'Send'], ['role_install', 'Install'], ['ordinary_program', 'Ordinary']];
+const LOCAL_URL = /:\/\/(localhost|127\.|0\.0\.0\.0|\[::1\]|host\.docker\.internal)/i;
+const givenUrl = args => /[a-z][a-z0-9+.-]*:\/\//i.test(args) && !LOCAL_URL.test(args);
+
+/** The roles of one program of a step, from the lists as they are on the page: [['Run', 'interpreter'], …]. */
+export function rolesOf(s, program, line) {
+  const out = [];
+  for (const [key, name] of ROLE_LISTS) {
+    const cands = key === 'role_install' ? [line] : key === 'role_send' ? [line, program] : [program];
+    const hit = on(s, key).find(r => cands.some(c => matches(key, r, c)));
+    if (hit) out.push([name, key === 'role_run' ? hit.value_text || 'interpreter' : '']);
+  }
+  return out;
+}
+
+/**
+ * A command as the rules read it, step by step. A step is what runs one after the other: a new line,
+ * `;`, `&&` and `||` start one; a pipe joins programs inside it. A program run inside another one
+ * (`$(…)`, `<(…)`, `sh -c '…'`) belongs to the step it is in, marked `inside`. Code a program runs (a
+ * heredoc, `-c`, `-e`) is given to the step of the first program that runs code and takes it.
+ */
+export function stepsOf(x, s) {
+  const segs = x.cmd_segments || [], steps = [];
+  for (const g of segs) {
+    const line = (g.sudo ? 'sudo ' : '') + g.program + (g.args ? ' ' + g.args : '');
+    const prog = { program: g.program, line, inside: g.depth > 0, roles: rolesOf(s, g.program, line), url: givenUrl(g.args || '') };
+    if (g.depth > 0 && steps.length) steps[steps.length - 1].programs.push(prog);
+    else if (g.op_before === '|' && steps.length) { const st = steps[steps.length - 1]; st.programs.push(prog); st.pipe = true; }
+    else steps.push({ op: g.op_before || '', programs: [prog], pipe: false, code: [] });
+  }
+  const code = [...(x.cmd_code || [])];
+  for (const st of steps) {
+    const p = st.programs.find(q => q.roles.some(r => r[0] === 'Run') && /<heredoc>|(^| )-[A-Za-z]*[ce]( |$)/.test(q.line));
+    if (p && code.length) st.code.push(code.shift());
+  }
+  return { steps, code, parsed: x.cmd_parse_ok !== false };
+}
+
+/** The Download and run answer, with its reason in a few words. `d` is [what matched, 'pipe' or 'substitution'] of ag_download_run. */
+export function downloadAnswer(d, steps, s) {
+  if (d && d[0]) return { yes: true, why: d[1] === 'pipe' ? 'A program that fetches pipes into one that runs code.' : 'A program that runs code is given what a fetch returns.', what: d[0] };
+  const progs = steps.flatMap(st => st.programs), any = s.num('download_any_url') > 0;
+  const fetches = progs.some(p => p.roles.some(r => r[0] === 'Fetch' || r[0] === 'Download') || (any && p.url));
+  return { yes: false, why: fetches ? 'A step fetches, but no program that runs code takes what it fetched.' : 'No step fetches anything.' };
+}
+
+/** Programs given a URL that have no role: the page offers to add them to Fetch. */
+export const roleless = steps => [...new Set(steps.flatMap(st => st.programs).filter(p => p.url && !p.roles.length).map(p => p.program))];
+
+/**
+ * What each rule makes of the call: the kinds that recognise it, part by part ("Actions › Install or run"),
+ * and the exceptions that take it out. `parts` are the parts of each rule.
+ */
+export function perRule(parts, s, x, call, d) {
+  const out = {};
+  for (const [rule, list] of Object.entries(parts)) {
+    const hits = list.flatMap(part => explain(part, s, x, call, '', { download: d }).map(h => ({ ...h, part: part.title })));
+    out[rule] = { on: hits.filter(h => h.on && !h.except).map(h => `${h.part} › ${h.label}`), except: hits.filter(h => h.except).map(h => `${h.part} › ${h.label}`), off: hits.filter(h => !h.on && !h.except).map(h => `${h.part} › ${h.label}`) };
+  }
   return out;
 }

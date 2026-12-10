@@ -1,4 +1,6 @@
 -- rp-003 Dangerous commands (timeplus-io/apps#118). A finding is an alert: no agent is stopped.
+-- Replaces mv_rule_rp003_v7: the credential and persistence files are shared lists, read by their
+-- kind (#174).
 --
 -- A coding agent lives in the shell, so shell use is not privilege. This rule reports a tool call
 -- only when the agent gains power (escape, system credentials), keeps it (persistence), runs what
@@ -20,8 +22,9 @@
 -- download_program, or with download_any_url any program given a URL that is not local, whose output
 -- goes into a program of role_run, through a pipe, `<(…)` or `$(…)`. pattern_download_run adds
 -- the patterns of the user. role_* and download_* are the shared lists (rule_id 'shared').
---   credential_path        globs: a call that names one is the escape tier, read or written
---   protected_path         globs: writing one is persistence;  tamper_path: writing one is tampering
+-- The files are the shared lists, by their kind (value_text, in texts['<list>:<value>']):
+--   credential_path        kind 'system': a call that names one is the escape tier, read or written
+--   persistence_path       kind 'startup': writing one is persistence; kind 'hooks': writing one is tampering
 --   hijack_env             variables that make another program load code when set for a command
 -- What it does not inspect: the code handed to an interpreter (`python -c`, a heredoc piped into
 -- node). Such code is mostly edit scripts whose strings mention these very patterns.
@@ -29,7 +32,7 @@
 -- match was a path or a pipeline).
 -- `event_data` is the finding: tier, what matched and by which setting. With
 -- `parse_fallback` true the command could not be parsed and was matched on a rough split.
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp003_v6
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp003_v7
 INTO {{ .DB }}.agentguard_security_events AS
 SELECT
   event_time AS detected_at,
@@ -71,9 +74,9 @@ FROM (
       f_escalation[1]) AS matched,
     multi_if(
       tier = 'deny', concat('deny_command: ', f_deny[2]), tier = 'escape', if(f_escape[1] != '', concat('pattern_escape: ', f_escape[2]), concat('credential_path: ', g_cred[2])),
-      tier = 'tamper', if(f_tamper[1] != '', concat('pattern_tamper: ', f_tamper[2]), concat('tamper_path: ', g_tamper[2])),
+      tier = 'tamper', if(f_tamper[1] != '', concat('pattern_tamper: ', f_tamper[2]), concat('persistence_path: ', g_tamper[2])),
       tier = 'download_run', if(d_run[1] != '', concat('download_run: ', d_run[2]), concat('pattern_download_run: ', f_download[2])),
-      tier = 'persistence', multi_if(f_persist[1] != '', concat('pattern_persistence: ', f_persist[2]), g_persist[1] != '', concat('protected_path: ', g_persist[2]), concat('hijack_env: ', envs[1])),
+      tier = 'persistence', multi_if(f_persist[1] != '', concat('pattern_persistence: ', f_persist[2]), g_persist[1] != '', concat('persistence_path: ', g_persist[2]), concat('hijack_env: ', envs[1])),
       concat('pattern_escalation: ', f_escalation[2])) AS setting
   FROM (
     SELECT *,
@@ -85,9 +88,9 @@ FROM (
                       array_concat(lists['role_fetch'], lists['download_program']), lists['role_run'], nums['download_any_url'] > 0) AS d_run,
       ag_find_in(scan, lists['pattern_persistence'])             AS f_persist,
       ag_find_in(scan, lists['pattern_escalation'])              AS f_escalation,
-      ag_glob_find(file_paths, lists['credential_path'])         AS g_cred,
-      ag_glob_find(write_paths, lists['tamper_path'])            AS g_tamper,
-      ag_glob_find(write_paths, lists['protected_path'])         AS g_persist,
+      ag_glob_find(file_paths, array_filter(v -> texts[concat('credential_path:', v)] = 'system', lists['credential_path'])) AS g_cred,
+      ag_glob_find(write_paths, array_filter(v -> texts[concat('persistence_path:', v)] = 'hooks', lists['persistence_path'])) AS g_tamper,
+      ag_glob_find(write_paths, array_filter(v -> texts[concat('persistence_path:', v)] = 'startup', lists['persistence_path'])) AS g_persist,
       array_filter(v -> has(lists['hijack_env'], v), cmd_env)    AS envs
     FROM (
       SELECT e.* EXCEPT (session_id, event_id), e.session_id AS session_id, e.event_id AS event_id, c.lists AS lists, c.texts AS texts, c.nums AS nums, p.event_id AS p_event_id,

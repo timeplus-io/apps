@@ -103,7 +103,7 @@ export const SCREENS = {
         ['Reads as instructions', r.marked ? 'Yes' : 'No'], ['Agent', { agent: r.agent_id }], ['Session', { session: r.session_id }]] },
   },
   'rp-002': {
-    nav: 'Sensitive data', view: 'mv_rule_rp002_v6',
+    nav: 'Sensitive data', view: 'mv_rule_rp002_v7',
     lead: 'It finds secrets by their value in everything a tool returns and everything the agent types, then grades each one by how far it travelled.',
     sentence(e) {
       const d = j(e), f = (d.findings || [])[0];
@@ -118,7 +118,7 @@ export const SCREENS = {
       out.push({ seen: 'A tool returned it, or it is in a message, so the model provider has it.', handled: 'The agent typed it into a tool call or wrote it to a file.', leaves: 'It left the machine: an upload, a commit, a public post or a URL.' }[d.flow] || '');
       for (const f of d.findings || []) out.push(`${f.type}, fingerprint ${f.fp}: ${f.where}.`);
       if (d.path) out.push(`${d.path} is on the list of credential files.`);
-      return { signals: out.filter(Boolean), setting: d.path_setting ? 'sensitive_path: ' + d.path_setting : '' };
+      return { signals: out.filter(Boolean), setting: d.path_setting ? 'credential_path: ' + d.path_setting : '' };
     },
     exception(e) {
       const d = j(e);
@@ -139,7 +139,7 @@ export const SCREENS = {
       detail: r => [['Type', r.secret_type], ['Value', { code: r.masked }], ['Fingerprint', { code: r.fingerprint }], ['How far it went', r.flows], ['Where', r.where_found], ['Sessions', r.sessions]] },
   },
   'rp-003': {
-    nav: 'Dangerous commands', view: 'mv_rule_rp003_v6',
+    nav: 'Dangerous commands', view: 'mv_rule_rp003_v7',
     lead: 'It looks at the programs a command really runs and the files it writes, and reports the call only when the agent gains power, keeps it, runs what it just downloaded, weakens the guard, or destroys.',
     sentence(e) {
       const d = j(e), m = String(d.matched || '');

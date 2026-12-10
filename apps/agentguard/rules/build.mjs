@@ -50,10 +50,42 @@ export function render({ rule }) {
     `SELECT ${lit(id)}, s.1, s.2, s.3, s.4, s.5, s.6, s.7\nFROM (SELECT array_join([\n${tuples.join(',\n')}\n  ]) AS s)\n`;
 }
 
+// 0.22.0 (#174): the lists that more than one rule reads were moved to rule_id 'shared'. The rows a
+// deployment stored under a rule are moved there: ddl/217 copies them, ddl/218 deletes the old rows.
+// A value stored under several rules is one shared value, in force when it is in force under any of
+// them (a list that drops a value for one rule would otherwise drop it for all). It keeps its time, so
+// the page does not mark it New. Its kind is the kind AgentGuard ships the value with, or for a value
+// a user added, the kind its old list had: rp-003's credential files are system stores, its
+// protected paths startup files and its tamper paths the files of the agent hooks.
+const MOVE_FILES = { copy: '217_move_rule_lists_to_shared.sql', drop: '218_delete_moved_rule_rows.sql' };
+const FALLBACK_KIND = "multi_if(key = 'credential_path' AND rule_id = 'rp-003', 'system', key IN ('credential_path', 'sensitive_path'), 'user', key = 'protected_path', 'startup', key = 'tamper_path', 'hooks', key = 'persistence_path', 'agent', value_text)";
+export function renderMove() {
+  const moved = Object.keys(shared.MOVED), keys = moved.map(lit).join(', ');
+  const kinded = shared.rows.filter(r => ['credential_path', 'persistence_path'].includes(r[0])), kinds = kinded.map(r => lit(r[0] + ':' + r[1])), kindv = kinded.map(r => lit(r[3]));
+  const target = `multi_if(${Object.entries(shared.MOVED).filter(([a, b]) => a !== b).map(([a, b]) => `key = ${lit(a)}, ${lit(b)}`).join(', ')}, key)`;
+  const copy = `-- Generated from rules/shared.mjs by \`make seeds\`. Edit the source, not this file.\n` +
+    `-- 0.22.0 (timeplus-io/apps#174): the lists more than one rule reads are stored once, under rule_id\n` +
+    `-- 'shared', and edited on the Shared settings page. A row a deployment stored under a rule is copied\n` +
+    `-- there: in force when it is in force under any rule, with the time it had (not marked New), and the\n` +
+    `-- kind AgentGuard ships it with or the kind of the list it was in. ddl/218 then deletes the old rows.\n` +
+    `-- After the first upgrade there is no old row, and this copies nothing.\n` +
+    `INSERT INTO {{ .DB }}.agentguard_rule_config (rule_id, key, value, value_num, value_text, form, note, enabled, revision, updated_by, updated_at)\n` +
+    `SELECT 'shared', nk, value, max(value_num), any(kind), any(form), any(note), max(enabled), max(revision), if(count_if(updated_by != 'install') > 0, 'upgrade', 'install'), max(updated_at)\n` +
+    `FROM (\n  WITH map_from_arrays(\n    [${kinds.join(', ')}],\n    [${kindv.join(', ')}]) AS map_kind\n  SELECT ${target} AS nk, value, value_num, form, note, enabled, revision, updated_by, updated_at,\n` +
+    `    if(map_kind[concat(nk, ':', value)] != '', map_kind[concat(nk, ':', value)], ${FALLBACK_KIND}) AS kind\n` +
+    `  FROM table({{ .DB }}.agentguard_rule_config)\n` +
+    `  WHERE rule_id IN ('rp-001', 'rp-002', 'rp-003', 'rp-004') AND scope = '*' AND key IN (${keys})\n)\nGROUP BY nk, value\n`;
+  const drop = `-- Generated from rules/shared.mjs by \`make seeds\`. Edit the source, not this file.\n` +
+    `-- 0.22.0 (timeplus-io/apps#174): the rows ddl/217 copied to rule_id 'shared' are deleted from the rules,\n` +
+    `-- so that a list is stored once. signal_llm_judge, a switch no view ever read, goes with them.\n` +
+    `DELETE FROM {{ .DB }}.agentguard_rule_config WHERE rule_id IN ('rp-001', 'rp-002', 'rp-003', 'rp-004') AND key IN (${keys}, 'signal_llm_judge')\n`;
+  return { [MOVE_FILES.copy]: copy, [MOVE_FILES.drop]: drop };
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   let stale = 0;
-  for (const s of DEFAULTS) {
-    const path = new URL(`../ddl/${s.file}`, here), sql = render(s);
+  for (const s of [...DEFAULTS, ...Object.keys(MOVE_FILES).map(k => ({ file: MOVE_FILES[k], sql: renderMove()[MOVE_FILES[k]] }))]) {
+    const path = new URL(`../ddl/${s.file}`, here), sql = s.sql || render(s);
     if (process.argv.includes('--check')) {
       let have = ''; try { have = readFileSync(path, 'utf8'); } catch {}
       if (have !== sql) { console.error(`ddl/${s.file} is not up to date: run \`make seeds\``); stale++; }

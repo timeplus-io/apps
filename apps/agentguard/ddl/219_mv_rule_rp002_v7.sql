@@ -1,4 +1,5 @@
--- rp-002 Sensitive data (timeplus-io/apps#116). Replaces mv_rule_rp002_v2.
+-- rp-002 Sensitive data (timeplus-io/apps#116). Replaces mv_rule_rp002_v7: the credential files are the
+-- shared list credential_path, which Injection chains and Dangerous commands read too (#174).
 --
 -- What is sensitive is decided by the value, not by a name: provider formats (AKIA…, ghp_…, PEM
 -- with a key body), key = value pairs whose value looks random and is no placeholder, passwords in
@@ -10,7 +11,7 @@
 -- A credential in the login part of a request (`-u`, an Authorization header) goes to the service
 -- it is for: that is handled, not leaves. A value in the arguments of a tool of `send_tool` (a
 -- message, a comment, an upload) leaves: "sent by a tool" (#165).
--- A credential file (sensitive_path) is read (file_read, info), written (file_written, warning) or
+-- A credential file (credential_path, every kind) is read (file_read, info), written (file_written, warning) or
 -- given whole to a command that sends (file_sent, critical). The severity of each outcome is a
 -- setting, severity:<outcome>; a finding is as serious as its most serious outcome.
 --
@@ -19,13 +20,13 @@
 -- row that has a finding, for its highest flow. Messages are read by mv_rule_rp002_msg_v3.
 --
 -- The query is fixed; its lists are rows of agentguard_rule_config (rule_id 'rp-002'): pack,
--- secret_pattern, allow_value, canary_value, sensitive_path, sensitive_path_ignore, send_tool,
--- local_target, min_entropy, severity:<outcome>, and the shared list role_send ("Sends data out",
--- names and patterns), which replaces egress_command.
+-- secret_pattern, allow_value, canary_value, send_tool, min_entropy, severity:<outcome>, and the shared
+-- lists (rule_id 'shared') credential_path, sensitive_path_ignore, local_target and role_send ("Send",
+-- names and patterns).
 -- `event_data` is the finding and never holds a secret: each value is given by its type, the
 -- first 8 hex digits of its SHA-256 (`fp`) and a masked form.
 -- Not in this version: a secret written to a file that a later `git push` sends.
-CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp002_v6
+CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp002_v7
 INTO {{ .DB }}.agentguard_security_events AS
 SELECT
   event_time AS detected_at,
@@ -79,7 +80,7 @@ FROM (
           if(c.nums['min_entropy'] > 0, c.nums['min_entropy'], 3.5),
           e.event_type = 'tool_invoke' AND ag_match_any(e.tool_name, c.lists['send_tool']) != '') AS r,
       if(e.event_type = 'tool_invoke', ag_sends(array_concat(e.cmd_lines, e.cmd_pipelines), c.lists['role_send:name'], c.lists['role_send:pattern'], c.lists['local_target']), []) AS sends,
-      if(e.event_type = 'tool_invoke', ag_glob_find(e.file_paths, c.lists['sensitive_path']), ['', '']) AS p0
+      if(e.event_type = 'tool_invoke', ag_glob_find(e.file_paths, c.lists['credential_path']), ['', '']) AS p0
     FROM (SELECT *, 'rp-002' AS rule_key FROM {{ .DB }}.agentguard_tool_event WHERE event_type IN ('tool_invoke', 'tool_complete')) AS e
     JOIN {{ .DB }}.agentguard_rule_config_current AS c ON e.rule_key = c.rule_id
   )

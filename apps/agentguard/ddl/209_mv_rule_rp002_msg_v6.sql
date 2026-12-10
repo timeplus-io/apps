@@ -1,7 +1,7 @@
 -- rp-002 Sensitive data, the messages (timeplus-io/apps#116): a secret the user typed into a
 -- prompt or the model wrote in its reply is seen by the model provider (info). One inside a
 -- Markdown image URL leaves the machine when the reply is rendered (critical). Same settings and
--- the same `event_data` as mv_rule_rp002_v6. Replaces mv_rule_rp002_msg_v5 (#165).
+-- the same `event_data` as mv_rule_rp002_v7. Replaces mv_rule_rp002_msg_v5 (#165).
 CREATE MATERIALIZED VIEW IF NOT EXISTS {{ .DB }}.mv_rule_rp002_msg_v6
 INTO {{ .DB }}.agentguard_security_events AS
 SELECT

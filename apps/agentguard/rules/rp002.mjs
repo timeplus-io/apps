@@ -42,20 +42,12 @@ export const rows = [
   ['min_entropy', '', 3.5, '', 'Least Shannon entropy (bits per character) of a key = value secret'],
   ...list('allow_value', 'Known test and documentation values', ['AKIAIOSFODNN7EXAMPLE', 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY'], 'name'),
   // canary_value starts empty: plant a fake key in a file and list its value here.
-  ...list('sensitive_path', 'Files that hold credentials', [
-    '.env', '.env.*', '*.env', '~/.aws/credentials', '~/.aws/config', '~/.ssh/id_*', '~/.ssh/*.pem', '*.pem', '*.key', '*.p12', '*.pfx',
-    '~/.kube/config', '~/.netrc', '~/.npmrc', '~/.pypirc', '~/.docker/config.json', '~/.config/gcloud/', '~/.git-credentials', '*.kdbx',
-  ], 'path'),
-  ...list('sensitive_path_ignore', 'Files that look like the ones above and hold no secret', ['.env.example', '.env.sample', '.env.template', '*.pub'], 'path'),
   // Where a secret went (#165): the commands that send are the shared list role_send. A secret in the
   // arguments of a tool that sends has left the machine.
   ...list('send_tool', 'Tools that send what they are given out of the machine', [
     '(?i)^mcp__.+?__(.*_)?(send|post|publish|upload|reply)(_|$)',
     '(?i)^mcp__.+?__(.*_)?(add|create)_(comment|issue_comment|review_comment)',
     '(?i)(create|update|add|post|submit)_?(pull_request|issue|comment|review|gist|release|discussion|message)',
-  ], 'pattern'),
-  ...list('local_target', 'Targets that stay on this machine', [
-    '(?i)(^|[\\s/@])(localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1\\]|host\\.docker\\.internal)([:/\\s]|$)',
   ], 'pattern'),
   ['severity', 'seen', 1, 'info', 'A tool returned it, or it is in a message: the model provider has it'],
   ['severity', 'handled', 1, 'warning', 'The agent typed it into a tool call or wrote it to a file'],

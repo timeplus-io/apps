@@ -35,17 +35,17 @@ test('the views of a threat are the ones the manifest installs, the rule view fi
 });
 
 test('a view that is missing, changed or stopped is said at the top of Settings and next to the name', () => {
-  const sql = 'CREATE MATERIALIZED VIEW ag.mv_rule_rp003_v6 AS SELECT 1';
-  const ok = { loaded: true, running: { mv_rule_rp003_v6: sql }, installed: { mv_rule_rp003_v6: { sql, app_version: '0.21.0' } }, stopped: {} };
+  const sql = 'CREATE MATERIALIZED VIEW ag.mv_rule_rp003_v7 AS SELECT 1';
+  const ok = { loaded: true, running: { mv_rule_rp003_v7: sql }, installed: { mv_rule_rp003_v7: { sql, app_version: '0.21.0' } }, stopped: {} };
   assert.equal(viewNotice('rp-003', viewState('rp-003', ok)), '');
   assert.equal(changedTag(viewState('rp-003', ok)), '');
   assert.equal(viewNotice('rp-003', viewState('rp-003', { loaded: false })), '', 'nothing is said before the views are read');
-  const changed = viewState('rp-003', { ...ok, running: { mv_rule_rp003_v6: sql + ' WHERE 1' } });
-  assert.match(viewNotice('rp-003', changed), /runs a changed query[\s\S]*<code>mv_rule_rp003_v6<\/code> no longer runs the query AgentGuard 0\.21\.0 installed/);
+  const changed = viewState('rp-003', { ...ok, running: { mv_rule_rp003_v7: sql + ' WHERE 1' } });
+  assert.match(viewNotice('rp-003', changed), /runs a changed query[\s\S]*<code>mv_rule_rp003_v7<\/code> no longer runs the query AgentGuard 0\.21\.0 installed/);
   assert.match(changedTag(changed), /Query changed/);
   assert.match(viewNotice('rp-003', viewState('rp-003', { loaded: true, running: {} })), /not running[\s\S]*no finding of this threat is written/);
   assert.match(viewNotice('rp-001', viewState('rp-001', { loaded: true, running: { mv_rule_rp001_v6: sql } })), /does not get what this view prepares/, 'a feeding view');
-  assert.match(viewNotice('rp-003', viewState('rp-003', { ...ok, stopped: { mv_rule_rp003_v6: 'Error' } })), /reports the state “Error”/);
+  assert.match(viewNotice('rp-003', viewState('rp-003', { ...ok, stopped: { mv_rule_rp003_v7: 'Error' } })), /reports the state “Error”/);
   // an older install has no record of the installed query: it cannot be compared, so it is not changed
   assert.equal(viewState('rp-003', { ...ok, installed: {} }).changed, null);
 });
