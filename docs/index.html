@@ -302,6 +302,19 @@
     color: #be3079;
   }
   .ui-badge svg { width: 11px; height: 11px; }
+  .python-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 4px;
+    border: 1px solid #fcd34d;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    background: #fef3c7;
+    color: #b45309;
+  }
   .ui-item-main {
     display: flex;
     align-items: center;
@@ -1032,6 +1045,23 @@ function renderUIBadge(app) {
   return `<span class="ui-badge" title="${escapeHTML(label)}">${CUSTOM_UI_ICON_SVG}Custom UI</span>`;
 }
 
+// An app needs the engine's Python UDF runtime when its manifest declares
+// `requires: [python]` (registry/build.py also derives it from the DDL) or lists
+// `python_packages`; the same rule the app server applies (`requires_python`).
+const PYTHON_UDF_DOCS = "https://docs.timeplus.com/py-udf";
+const PYTHON_REQUIREMENT = "Needs a Timeplus engine with Python UDF support. The linux/arm64 Proton image and some enterprise builds have none; there the app server refuses the install before creating anything.";
+
+function appRequiresPython(app) {
+  const requires = Array.isArray(app.requires) ? app.requires : [];
+  return requires.some((r) => String(r).trim().toLowerCase() === "python")
+    || (Array.isArray(app.python_packages) && app.python_packages.length > 0);
+}
+
+function renderPythonBadge(app) {
+  if (!appRequiresPython(app)) return "";
+  return `<span class="python-badge" title="${escapeHTML(PYTHON_REQUIREMENT)}">Requires Python</span>`;
+}
+
 function renderCustomUIs(app) {
   const uis = appUIs(app);
   return `<div class="resource-list">${uis.map((ui) => `
@@ -1077,6 +1107,7 @@ function renderCard(app) {
         <span class="support-badge">${supportTypeOf(app) === "Timeplus" ? "TIMEPLUS" : "COMMUNITY"}</span>
         <span class="version">v${escapeHTML(app.version || "")}</span>
         ${renderUIBadge(app)}
+        ${renderPythonBadge(app)}
       </div>
       ${appDescription ? `<p class="card-desc">${escapeHTML(appDescription)}</p>` : ""}
       ${cats ? `<p class="card-categories">${escapeHTML(cats)}</p>` : ""}
@@ -1466,6 +1497,7 @@ function renderDetail(app) {
           <div class="card-meta">
             ${categories.map((category) => `<span class="chip">${escapeHTML(category)}</span>`).join("")}
             ${renderUIBadge(app)}
+            ${renderPythonBadge(app)}
           </div>
         </div>
       </div>
@@ -1502,6 +1534,7 @@ function renderDetail(app) {
                 ${COPY_ICON_SVG}
               </button>
             </div>
+            ${appRequiresPython(app) ? `<p class="ui-note">${escapeHTML(PYTHON_REQUIREMENT)} <a href="${PYTHON_UDF_DOCS}" target="_blank" rel="noopener">About Python UDFs</a></p>` : ""}
           </section>
         </section>
         <section class="detail-panel" role="tabpanel" id="resources-panel" aria-labelledby="resources-tab" data-detail-panel="resources" hidden>
@@ -1528,6 +1561,7 @@ function renderDetail(app) {
               { label: "Support", value: supportTypeOf(app) },
               { label: "Version", value: app.version },
               { label: "Custom UI", value: uis.map((ui) => ui.title).join(", ") },
+              { label: "Requires", value: appRequiresPython(app) ? "Python UDF support" : "" },
             ])}
           </div>
         </section>
