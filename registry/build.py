@@ -13,11 +13,17 @@ Two modes:
     Writes index.json with GitHub release download URLs.
     download_url = https://github.com/{GITHUB_REPO}/releases/download/{GITHUB_RELEASE_TAG}/{app}.tpapp
     Does NOT copy .tpapp files (they are uploaded by the CI workflow).
+
+Each entry's `requires` lists `python` when the app needs the engine's Python UDF
+runtime: `python_packages`, `requires: [python]`, or a resource DDL with
+LANGUAGE PYTHON / python_table(. An app whose DDL has a Python UDF but whose
+manifest does not declare `requires: [python]` fails the build.
 """
 
 import json
 import os
 import shutil
+import sys
 
 import yaml
 
@@ -25,9 +31,22 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APPS_DIR = os.path.join(ROOT, "apps")
 OUT_DIR = os.path.dirname(os.path.abspath(__file__))
 
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+from check_tpapp import Invalid, check_requires, python_reasons  # noqa: E402
+
 GITHUB_REPO = os.environ.get("GITHUB_REPO", "").strip()
 GITHUB_RELEASE_TAG = os.environ.get("GITHUB_RELEASE_TAG", "").strip()
 BASE_URL = os.environ.get("BASE_URL", "http://localhost:9090").rstrip("/")
+
+
+def read_from(app_dir):
+    def read(path):
+        full = os.path.join(app_dir, path)
+        if not os.path.isfile(full):
+            return None
+        with open(full, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    return read
 
 
 def github_download_url(repo: str, release_tag: str, app_name: str) -> str:
@@ -35,6 +54,7 @@ def github_download_url(repo: str, release_tag: str, app_name: str) -> str:
 
 
 entries = []
+errors = []
 
 for name in sorted(os.listdir(APPS_DIR)):
     manifest_path = os.path.join(APPS_DIR, name, "manifest.yaml")
@@ -45,6 +65,17 @@ for name in sorted(os.listdir(APPS_DIR)):
 
     with open(manifest_path) as f:
         manifest = yaml.safe_load(f)
+
+    read = read_from(os.path.join(APPS_DIR, name))
+    try:
+        requires = check_requires(manifest, read)
+    except Invalid as e:
+        errors.append(f"{name}: {e}")
+        continue
+    if "python" in requires:
+        print(f"  {name}: requires python ({', '.join(python_reasons(manifest, read))})")
+    if requires:
+        manifest["requires"] = requires
 
     version = manifest.get("version", "0.0.0")
     tpapp_filename = f"{name}.tpapp"
@@ -61,6 +92,11 @@ for name in sorted(os.listdir(APPS_DIR)):
         print(f"  {name} v{version} → {manifest['download_url']}")
 
     entries.append(manifest)
+
+if errors:
+    for e in errors:
+        print(f"error: {e}", file=sys.stderr)
+    sys.exit(1)
 
 index_path = os.path.join(OUT_DIR, "index.json")
 with open(index_path, "w") as f:

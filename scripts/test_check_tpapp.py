@@ -91,6 +91,44 @@ class CheckTpapp(unittest.TestCase):
             _, warnings = c.check_package(self.pkg({"web/live/index.html": "x", "web/live/src/app.js": js}))
             self.assertEqual(warnings, [], js)
 
+    PLAIN = "package_format_version: 1\nid: x\ndb_name: x\n"
+    PY_UDF = "CREATE FUNCTION IF NOT EXISTS {{ .DB }}.f(x string) RETURNS string\nlanguage\n  Python AS $$\ndef f(x):\n    return x\n$$"
+    JS_UDF = "CREATE FUNCTION IF NOT EXISTS {{ .DB }}.f(x string) RETURNS string LANGUAGE JAVASCRIPT AS $$ function f(x) { return x } $$"
+
+    def resources(self, *names):
+        return self.PLAIN + "resources:\n" + "".join(f"  - file: ddl/{n}.sql\n    type: udf\n    name: {n}\n" for n in names)
+
+    def test_python_udf_needs_requires(self):
+        self.bad("f needs Python UDF support", {"ddl/f.sql": self.PY_UDF}, manifest=self.resources("f"))
+        self.bad("a, b need Python UDF support", {"ddl/a.sql": self.PY_UDF, "ddl/b.sql": "SELECT * FROM python_table ( 'x' )"}, manifest=self.resources("a", "b"))
+        # python_packages alone does not stand in for the declaration: the lint is about the DDL.
+        self.bad("add `requires: [python]`", {"ddl/f.sql": self.PY_UDF}, manifest=self.resources("f") + "python_packages:\n  - requests\n")
+
+    def test_python_udf_declared_passes(self):
+        for req in ["requires: [python]\n", "requires:\n  - Python\n  - python\n"]:
+            self.assertEqual(c.check_package(self.pkg({"ddl/f.sql": self.PY_UDF}, manifest=self.resources("f") + req)), ([], []))
+
+    def test_javascript_udf_needs_nothing(self):
+        m = self.resources("f")
+        self.assertEqual(c.check_requires(c.load_manifest(m), {"ddl/f.sql": self.JS_UDF}.get), [])
+        c.check_package(self.pkg({"ddl/f.sql": self.JS_UDF}, manifest=m))
+
+    def test_requires_rules(self):
+        self.bad('unknown value "rust" in requires (known: python)', {}, manifest=self.PLAIN + "requires: [rust]\n")
+        self.bad("requires must be a list", {}, manifest=self.PLAIN + "requires: python\n")
+        self.bad('resource "f": file "ddl/f.sql" not found', {}, manifest=self.resources("f"))
+
+    def test_derived_requires(self):
+        read = {"ddl/f.sql": self.PY_UDF, "ddl/g.sql": self.JS_UDF}.get
+        for manifest, want in [
+            (self.PLAIN, []),
+            (self.resources("g") + "python_packages:\n  - requests\n", ["python"]),
+            (self.resources("f") + "requires: [python]\n", ["python"]),
+        ]:
+            self.assertEqual(c.check_requires(c.load_manifest(manifest), read), want, manifest)
+        m = c.load_manifest(self.resources("f", "g") + "requires: [python]\npython_packages: [requests]\n")
+        self.assertEqual(c.python_reasons(m, read), ["python_packages", "requires: python", "resource f"])
+
     def test_ui_dirs(self):
         self.assertEqual([u["dir"] for u in c.parse_uis(c.load_manifest(MANIFEST))], ["web/live"])
 

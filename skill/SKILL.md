@@ -106,7 +106,10 @@ config:                            # optional — user-supplied parameters
       - tracing
       - alerting
 
-python_packages:                   # optional — installed before any DDL runs
+requires:                          # optional — engine capabilities the app needs; known value: python
+  - python                         # required when a DDL file has LANGUAGE PYTHON or python_table(
+
+python_packages:                   # optional — installed before any DDL runs (implies requires: python)
   - json5>=0.9.6
   - websocket-client>=1.4.0
 
@@ -620,6 +623,11 @@ SELECT window_start AS time, product_id, ...
 
 ### Python packages not available at DDL time
 **Fix:** Declare packages in `python_packages` in the manifest — the installer installs them and waits for completion before running any DDL. Do not use `SYSTEM INSTALL PYTHON PACKAGE` as a DDL resource; it is not needed and has no rollback.
+
+### Install fails half-way, or is refused, on an engine without Python
+**Error:** a syntax error at `LANGUAGE PYTHON` and a rollback (older servers), or `409 app "<id>" needs Python UDF support (<reasons>) but this engine build has none` (app server with timeplus-io/neutron#2391).
+**Cause:** Python UDF support depends on the engine build, not the edition: the linux/arm64 Proton image has none, some enterprise builds turn it off, and `enable_python_udf` can be disabled.
+**Fix:** Declare `requires: [python]` in the manifest of any app whose DDL has `LANGUAGE PYTHON` or `python_table(`. The installer then refuses the package before it creates anything, and the console shows a "Requires Python" badge and disables Install. `python_packages` implies the requirement, so an app that needs Python only for its packages does not have to repeat it. `scripts/check_tpapp.py` (run by `make build` and the release) and `registry/build.py` fail a package whose DDL needs Python without the declaration; the registry entry's `requires` lists `python` for either reason. Unknown `requires` values are a package error. Prefer a JavaScript UDF where it can do the job, so the app installs everywhere.
 
 ### Wrong template delimiter in dashboards
 **Fix:** Use `[[ .DB ]]` in dashboard JSON, not `{{ .DB }}`. The `{{ }}` delimiter is reserved for frontend filter variables like `{{filter_product}}`.
