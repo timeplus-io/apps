@@ -18,6 +18,11 @@ A collection of installable Timeplus apps (`.tpapp` packages). Each app bundles 
 | [game-feature-pipeline](apps/game-feature-pipeline/) | Real-time ML feature pipeline for game analytics — player actions, transactions, social engagement, and spend anomaly detection | ![Downloads](https://img.shields.io/github/downloads/timeplus-io/apps/latest/game-feature-pipeline.tpapp?label=downloads) |
 | [agentguard](apps/agentguard/README.md) | AgentGuard core telemetry pipeline for AI coding agents (Claude Code, OpenClaw, Hermes, OTLP) — OTLP input, CIM normalization, per-call token metrics, threats, and four Core Protection detection rules, plus Agent Rooms 3D, a live 3D view of agent sessions | ![Downloads](https://img.shields.io/github/downloads/timeplus-io/apps/latest/agentguard.tpapp?label=downloads) |
 
+## Requirements
+
+- A Timeplus instance whose app server installs `.tpapp` packages (custom UIs need app server 3.5.2 or later).
+- **Python UDF support in the engine, for some apps.** An app that declares `requires: [python]` or `python_packages` (aws-cost, bluesky, cisco-asa-ddos, game-feature-pipeline, github, hacker-news, market-data, ocsf, taxi-fleet) needs an engine build with Python UDFs. Whether it has them depends on the build and platform, not the edition: the linux/arm64 Proton image ships without them ([timeplus-io/proton#1256](https://github.com/timeplus-io/proton/issues/1256)); on Apple silicon run the linux/amd64 image under Rosetta until that is fixed (`make run_timeplus` does). Some enterprise builds turn Python off, and `enable_python_udf` can disable it. The app server refuses such an app up front on an engine without Python, and the catalog marks it "Requires Python".
+
 ## Build & Install
 
 ```bash

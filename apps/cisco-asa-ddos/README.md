@@ -8,6 +8,8 @@ Random streams produce background syslog traffic and attacker traffic at configu
 
 ## Build & install
 
+**Requires an engine with Python UDF support.** The webhook alert (`send_ddos_alert`, `ddl/023_udf_send_alert.sql`) is a Python UDF, so the manifest declares `requires: [python]`. On an engine build without Python (the linux/arm64 Proton image, some enterprise builds, or `enable_python_udf` off) the installer refuses the package before it creates anything, and the console marks it "Requires Python". See [Requirements](../../readme.md#requirements).
+
 ```bash
 make build
 make install

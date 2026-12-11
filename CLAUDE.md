@@ -19,7 +19,7 @@ apps/
 │       ├── ddl/
 │       └── dashboards/
 ├── skill/                 # Claude Code skill for creating Timeplus apps (assets/tp-context.js: custom UI helper; assets/tp-brief.js: hand-off to Tabby)
-├── scripts/               # check_tpapp.py — package check for custom UIs
+├── scripts/               # check_tpapp.py — package check (custom UIs, requires: [python])
 ├── Makefile               # root delegate — use APP=<name> to target an app
 └── CLAUDE.md
 ```
@@ -77,6 +77,7 @@ The built `.tpapp` file is output to the app's own directory (`apps/my-app/my-ap
 - `resources` — list of DDL files with `file`, `type`, and `name`; executed in listed order
 - `config` — optional user-supplied parameters with `key`, `type`, `required`, `default`
 - `uis` — optional custom web pages with `name`, `title`, `dir`, `entry`, `icon` (see "Custom App UI")
+- `requires` — optional engine capabilities; the one known value is `python`. **Declare `requires: [python]` when any DDL file has `LANGUAGE PYTHON` or `python_table(`**: Python UDF support depends on the engine build (none on the linux/arm64 Proton image), and with the declaration the app server (timeplus-io/neutron#2391) refuses the package before creating anything and the console shows "Requires Python". `python_packages` implies it. `scripts/check_tpapp.py` and `registry/build.py` fail a package whose DDL needs Python without it; `registry/build.py` writes the derived `requires` into each `index.json` entry (#177).
 
 Resource types: `stream`, `external_stream`, `mutable_stream`, `materialized_view`, `view`, `external_table`, `udf`, `task`, `system`.
 
@@ -173,5 +174,7 @@ Alpha signals (all views over `coinbase_1s`, partitioned by `product_id`): momen
 | `Column window_start is reserved` | Using `window_start` as a stream column | Rename to `time`; alias in MV |
 | `No module named 'X'` | Python package not yet installed | Wait for `status = 'installed'` in `system.python_packages` |
 | `provision <name>: ...` | DDL failed for named resource | The prefix identifies which file failed |
+| `app "<id>" needs Python UDF support (…) but this engine build has none` (409) | The engine build has no Python UDFs (e.g. linux/arm64 Proton image) | Install on an engine with Python (on Apple silicon, the linux/amd64 image under Rosetta), or replace the Python UDF with a JavaScript one |
+| `<name> needs Python UDF support (LANGUAGE PYTHON or python_table); add …` (package check) | A DDL file has `LANGUAGE PYTHON` or `python_table(` and the manifest does not declare it | Add `requires: [python]` to `manifest.yaml` |
 | `ui "<name>": entry file "index.html" not found in <dir>` | UI directory missing from the zip, or wrong `entry` | Zip every `uis[].dir`; run `scripts/check_tpapp.py` on the package |
 | `ui "<name>": file "…" has characters outside …` | Space or non-ASCII character in a bundle file name | Rename the file |

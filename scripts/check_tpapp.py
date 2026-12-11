@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Check the custom UIs of a Timeplus app package before it is installed.
+Check a Timeplus app package before it is installed: its custom UIs, and that a
+package with a Python UDF in its DDL declares `requires: [python]`.
 
   check_tpapp.py <app>.tpapp           validate a built package
   check_tpapp.py --ui-dirs <manifest>  print the `dir` of every UI in a manifest,
@@ -38,6 +39,12 @@ INLINE_HANDLER = re.compile(rb"<[a-z][^>]*\son[a-z]+\s*=", re.I)
 # part of the page contract: theme and language come from the URL and the context message.
 CONSOLE_STORAGE = re.compile(rb"""localStorage\s*(?:\.\s*(?:theme|i18nextLng)\b|\[\s*["'`](?:theme|i18nextLng)["'`]\s*\]|\.\s*getItem\(\s*["'`](?:theme|i18nextLng)["'`])""")
 EXTERNAL_REF = re.compile(rb"<(?:script|link|img|iframe|source)\b[^>]*\b(?:src|href)\s*=\s*[\"']?(?:https?:)?//", re.I)
+
+
+# A resource that needs the engine's Python UDF runtime. Same pattern as the installer's
+# pre-flight (neutron, internal/app/installer/python.go, pythonDDLRe).
+PYTHON_DDL = re.compile(r"\bLANGUAGE\s+PYTHON\b|\bpython_table\s*\(", re.I)
+KNOWN_REQUIRES = ("python",)
 
 
 class Invalid(Exception):
@@ -95,6 +102,61 @@ def parse_uis(manifest):
     return out
 
 
+def parse_requires(manifest):
+    """Validate `requires:`. Returns the values, lower-cased, each once, in order."""
+    req = manifest.get("requires") or []
+    if not isinstance(req, list) or not all(isinstance(v, str) for v in req):
+        raise Invalid("requires must be a list of strings, e.g. requires: [python]")
+    out = []
+    for v in req:
+        v = v.strip().lower()
+        if v not in KNOWN_REQUIRES:
+            raise Invalid(f'unknown value "{v}" in requires (known: {", ".join(KNOWN_REQUIRES)})')
+        if v not in out:
+            out.append(v)
+    return out
+
+
+def python_resources(manifest, read):
+    """Names of the resources whose DDL needs Python UDF support. `read(path)` returns the
+    file's text, or None when the package does not hold it."""
+    found = []
+    for r in manifest.get("resources") or []:
+        if not isinstance(r, dict) or not isinstance(r.get("file"), str):
+            continue
+        name = r.get("name") or r["file"]
+        text = read(r["file"])
+        if text is None:
+            raise Invalid(f'resource "{name}": file "{r["file"]}" not found in the package')
+        if PYTHON_DDL.search(text) and name not in found:
+            found.append(name)
+    return found
+
+
+def python_reasons(manifest, read):
+    """Why the package needs Python UDF support, in the installer's order; empty if it does not."""
+    reasons = ["python_packages"] if manifest.get("python_packages") else []
+    if "python" in parse_requires(manifest):
+        reasons.append("requires: python")
+    return reasons + [f"resource {n}" for n in python_resources(manifest, read)]
+
+
+def check_requires(manifest, read):
+    """Validate `requires:` and that a package with a Python UDF in its DDL declares it.
+    Returns the requirements the registry should list: the declared ones plus `python` when
+    `python_packages` or a resource needs it."""
+    requires = parse_requires(manifest)
+    found = python_resources(manifest, read)
+    if found and "python" not in requires:
+        raise Invalid(
+            f'{", ".join(found)} {"needs" if len(found) == 1 else "need"} Python UDF support '
+            "(LANGUAGE PYTHON or python_table); add `requires: [python]` to manifest.yaml so the "
+            "installer and the console refuse the package up front on an engine without Python")
+    if (found or manifest.get("python_packages")) and "python" not in requires:
+        requires.append("python")
+    return requires
+
+
 def load_manifest(text):
     m = yaml.safe_load(text)
     if not isinstance(m, dict):
@@ -121,6 +183,8 @@ def check_package(path):
             raise Invalid("manifest.yaml not found at the root of the package") from None
 
         files = [i for i in infos if not i.is_dir()]
+        names = {i.filename for i in files}
+        check_requires(manifest, lambda p: z.read(p).decode("utf-8", "replace") if p in names else None)
         uis, warnings = parse_uis(manifest), []
         for ui in uis:
             name, prefix = ui["name"], ui["dir"] + "/"
