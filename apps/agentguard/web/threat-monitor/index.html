@@ -162,6 +162,16 @@ table.flist{table-layout:fixed}.flist td{vertical-align:top}.flist .say{overflow
 .nrlist li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 16px;padding:6px 0;border-bottom:1px solid var(--line2)}.nrname{min-width:0;overflow-wrap:anywhere}
 @media (max-width:860px){.klists{margin-left:0}.vals .acts{margin-left:0}}
 /* A view of the threat that is missing, changed or stopped: the tag next to its name, and the notice on Settings. */
+button.tab{background:none;border:0;border-bottom:2px solid transparent;font:inherit;font-weight:600;cursor:pointer}
+.fwrule{width:100%;table-layout:fixed}.fwrule th:nth-child(1){width:24%}.fwrule th:nth-child(2){width:22%}.fwrule td{vertical-align:top}.fwrule .sev{display:flex;gap:4px;align-items:center}.fwrule .sev select{min-width:0;flex:1}
+.fwsentence{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}.fwsentence input{width:100%;box-sizing:border-box}
+.fwgraph{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 0 28px}
+.fwbody{display:flex;flex-direction:column;gap:10px;padding:8px 0 4px 12px;min-width:0}.part.hit{padding-left:10px}
+.fwsteps th:first-child{width:auto}.fwsteps .tag{white-space:normal;overflow-wrap:anywhere}.fwsteps td{overflow-wrap:anywhere}
+.fwcalls th:nth-child(1){width:44px}.fwcalls th:nth-child(2){width:32%}.fwcalls th:nth-child(3){width:20%}.fwcalls th:last-child{width:auto}
+.fwpats th:nth-child(1){width:30%}.fwpats th:last-child{width:auto}.fwfinds th:nth-child(1){width:26%}.fwfinds th:nth-child(2){width:110px}.fwfinds th:last-child{width:auto}
+.fwrule th:last-child{width:190px}
+.fwhead{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;background:none;border:0;padding:4px 0;font:inherit;color:inherit;cursor:pointer}.fwhead:focus-visible{outline:2px solid var(--acc);outline-offset:2px}.fwhead b{color:var(--fgh)}
 .badge.changed{border-color:var(--err);color:var(--err-fg);vertical-align:middle;margin-left:8px}
 .facts{display:grid;grid-template-columns:132px minmax(0,1fr);gap:12px 16px;margin:0}.facts dt{font:600 12px/1.5 var(--ff);color:var(--dim);padding-top:2px}.facts dd{margin:0;min-width:0;color:var(--fgh);overflow-wrap:anywhere}
 .hw-notice{flex-direction:row;gap:14px;align-items:flex-start;border-color:var(--err)}.hw-notice>div{display:flex;flex-direction:column;gap:10px;min-width:0}.hw-notice h2{font-size:16px}.hw-notice p{max-width:780px;color:var(--fg2)}

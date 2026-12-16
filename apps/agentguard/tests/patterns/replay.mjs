@@ -12,6 +12,7 @@
 import assert from 'node:assert/strict';
 import { AGENTS, hookRows, client, cleanup, FAKE } from '../lib/agents.mjs';
 import { rows as shipped } from '../../rules/patterns.mjs';
+const sq = s => "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
 
 const api = client();
 const { post, rows, db, insert, insertHooks } = api;
@@ -43,7 +44,8 @@ const matches = async (session, wait) => {
 let failure;
 try {
 // ---- 1. the shipped patterns ----
-const [c] = await rows(`SELECT count() AS n FROM table(${db}.agentguard_pattern) WHERE updated_by = 'install' AND enabled`);
+// what the rows hold, not who wrote them: a row saved again from the Patterns page is still the shipped one
+const [c] = await rows(`SELECT count() AS n FROM table(${db}.agentguard_pattern) WHERE enabled AND (then_action, pattern) IN (${shipped.map(r => `(${sq(r[0])}, ${sq(r[1])})`).join(', ')})`);
 assert.equal(Number(c.n), shipped.length, 'every shipped pattern row is in agentguard_pattern');
 
 // ---- 2. the cases of the design ----

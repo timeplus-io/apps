@@ -9,7 +9,7 @@
 // (and STUB_PROXY_USER, STUB_PROXY_PASSWORD, STUB_PROXY_DB when its database is not `ag`). The page's SELECT
 // statements are then sent there; anything else is refused, so nothing can be written through it. Every GET
 // the stand-in does not serve itself (the topology, the console's lineage route and what that loads) is read
-// from there too.
+// from there too. STUB_PROXY_WRITE=1 lets INSERT through as well, for a throwaway workspace only.
 //
 // The Lineage tab (timeplus-io/apps#153) needs a console around the page: FRAME is a host page that puts the
 // page in the frame the console gives it and answers its context request, with `?caps=lineage-embed` or none.
@@ -87,10 +87,33 @@ function testRow(sql) {
   return [{ x: JSON.stringify(x), d, i: [] }];
 }
 
+// The Settings pages of the rule framework (#198): the rows AgentGuard ships, and the Test page's query
+// answered by ag_tool_extract and ag_actions with the shipped names
+const A = await import(new URL('rules/actions.mjs', ROOT)), P = await import(new URL('rules/patterns.mjs', ROOT)), R = await import(new URL('rules/rules.mjs', ROOT));
+// ag_actions is built from several files (udf/build.mjs): run them as one, as the function is created
+const { UDFS } = await import(new URL('udf/build.mjs', ROOT));
+const { agActions } = new Function(UDFS.find(u => u.name === 'ag_actions').sources.map(f => readFileSync(new URL(`udf/${f}.js`, ROOT), 'utf8')).join('\n') + '; return { agActions };')();
+const FW = {
+  vocab: A.rows.map(([key, value, form, value_text, note, enabled]) => ({ key, value, form, value_text, note, enabled })),
+  pattern: P.rows.map(([then_action, pattern, label, first_action, first_where, then_where, window_s, link, note]) => ({ then_action, pattern, label, first_action, first_where, then_where, window_s, link, note, enabled: true })),
+  rule: R.RULES.map(r => ({ rule_id: r.id, name: r.name, sentence: r.sentence, enabled: true })),
+  rule_row: R.rows.map(([subject, rule_id, row_id, label, b_actions, link, named_by_content, b_where, severity]) => ({ subject, rule_id, row_id, label, b_actions, link, named_by_content, b_where, severity })),
+};
+const vocabConf = FW.vocab.filter(r => r.enabled).map(r => [r.key, r.value, r.form, r.value_text].join('\t'));
+function fwTest(sql) {
+  const str = "'((?:[^'\\\\]|\\\\.)*)'", un = t => t.replace(/\\(.)/g, '$1');
+  return [...sql.matchAll(new RegExp(`\\((\\d+), ${str}, ${str}, ${str}\\)`, 'g'))].map(m => {
+    const [n, type, tool, input] = [Number(m[1]), un(m[2]), un(m[3]), un(m[4])];
+    return { n, type, tool, y: JSON.stringify(agActions(type, tool, JSON.stringify(agExtract(tool, input, '')), '', true, '', vocabConf)) };
+  });
+}
+
 /** The rows the page gets for one of its statements. */
 export function answer(sql) {
   const has = s => sql.includes(s);
+  if (has('ag_actions(')) return fwTest(sql);
   if (has('ag_tool_extract_v2(')) return testRow(sql);
+  for (const t of ['vocab_current', 'rule_row', 'pattern', 'vocab', 'rule']) if (has(`agentguard_${t})`) || has(`agentguard_${t} `)) return t === 'vocab_current' ? [{ ts: Date.now() }] : FW[t];
   if (has('system.tables')) return Object.entries(ddl).filter(([name]) => has(`'${name}'`)).map(([name, sql]) => ({ name, sql }));
   if (has('agentguard_view_installed')) return Object.entries(ddl).filter(([name]) => has(`'${name}'`)).map(([view, sql]) => ({ view, sql, app_version: '0.0.0' }));
   if (has('v_failed_mat_views') || has('local_system_states')) return [];
@@ -119,7 +142,8 @@ function sse(rows) {
 // ---- a real workspace behind the page, read only ----
 const PROXY = (process.env.STUB_PROXY || '').replace(/\/$/, '');
 async function forward(sql, res) {
-  if (!/^\s*SELECT\b/i.test(sql)) { res.writeHead(400, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ message: 'the stand-in only reads' })); return; }
+  // STUB_PROXY_WRITE=1 also lets INSERT through: for a throwaway workspace, to check what the Settings pages save
+  if (!/^\s*SELECT\b/i.test(sql) && !(process.env.STUB_PROXY_WRITE === '1' && /^\s*INSERT INTO\b/i.test(sql))) { res.writeHead(400, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ message: 'the stand-in only reads' })); return; }
   const db = process.env.STUB_PROXY_DB || 'ag', auth = 'Basic ' + Buffer.from(`${process.env.STUB_PROXY_USER || ''}:${process.env.STUB_PROXY_PASSWORD || ''}`).toString('base64');
   const r = await fetch(`${PROXY}/default/api/v1beta2/queries`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', Authorization: auth },
     body: JSON.stringify({ sql: db === 'ag' ? sql : sql.replace(/\bag\./g, db + '.').replace(/database = 'ag'/g, `database = '${db}'`) }) });

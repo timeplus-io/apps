@@ -16,6 +16,7 @@ import { observedList, PAGE } from './observed.js';
 import { Settings, valueError } from './settings.js';
 import { viewsOf, viewState, changedTag } from './steps.js';
 import { ruleLineage, lineageMode, drawLineage } from './lineage.js';
+import { createController } from './fw/controller.js';
 
 const cfg = getContext({ db: 'ag', theme: 'light' });
 // The helper keeps <html data-theme> current. The Lineage tab also depends on what the console can do
@@ -45,6 +46,8 @@ const state = {
 };
 
 async function rows(sql) { const out = []; await runQuery(cfg, sql, { onRows: r => out.push(...r) }); return out; }
+// The Settings pages of the rule framework (#198): Test, Actions, Patterns, Rules, at #settings/<page>
+const fw = createController({ rows, db: cfg.db, render: () => render() });
 function when(ts) {
   const d = new Date(Number(ts)), now = new Date(), p = n => String(n).padStart(2, '0'), t = p(d.getHours()) + ':' + p(d.getMinutes());
   return d.toDateString() === now.toDateString() ? t : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + t;
@@ -59,6 +62,8 @@ function failRead(e) { fail(e); stale(); }
 
 // ---- routing: #attention, #rp-003/findings, #rp-003/findings/<finding id>, #shared/settings/<part> ----
 function readHash() {
+  const fp = /^#settings(?:\/(test|actions|patterns|rules))?$/.exec(location.hash);
+  if (fp) { state.page = 'fw'; state.fwPage = fp[1] || 'test'; state.tab = 'settings'; state.want = ''; state.focus = ''; return; }
   // the part every rule had in 0.21, "How a tool call is read", is the Tools section of Shared settings (#174)
   if (/^#rp-00[1-4]\/settings\/how-a-tool-call-is-read$/.test(location.hash)) history.replaceState(null, '', '#shared/settings/tools');
   const sh = /^#shared(?:\/settings)?(?:\/(.+))?$/.exec(location.hash);
@@ -255,7 +260,8 @@ function drawNav() {
   const count = n => n ? `<span class="count">${num(n)}</span>` : '';
   $('nav').innerHTML = `<a class="nav${state.page === 'attention' ? ' on' : ''}" href="#attention"><span>Needs attention</span>${count(total)}</a><h3>THREATS</h3>` +
     THREATS.map(r => `<a class="nav${r === state.page ? ' on' : ''}" href="#${r}/findings"><span>${esc(SCREENS[r].nav)}</span>${count(tally(state.findings, state.statuses, r).review)}</a>`).join('') +
-    `<h3>SETTINGS</h3><a class="nav${state.page === 'shared' ? ' on' : ''}" href="#shared/settings"><span>Shared settings</span></a>`;
+    `<h3>SETTINGS</h3>` + fw.pages.map(([id, name]) => `<a class="nav${state.page === 'fw' && state.fwPage === id ? ' on' : ''}" href="#settings/${id}"><span>${esc(name)}</span></a>`).join('') +
+    `<a class="nav${state.page === 'shared' ? ' on' : ''}" href="#shared/settings"><span>Shared settings</span></a>`;
   const sel = $('agent'), opts = '<option value="">All agents</option>' + state.agents.map(a => `<option value="${esc(a.agent_id)}" ${a.agent_id === state.agent ? 'selected' : ''}>${esc(a.agent_id)}${KINDS[a.agent_type] ? ' · ' + esc(KINDS[a.agent_type]) : ''}</option>`).join('');
   if (sel._h !== opts && document.activeElement !== sel) { sel._h = opts; sel.innerHTML = opts; }
 }
@@ -346,9 +352,10 @@ function drawThreat() {
 
 function render() {
   drawNav();
-  const body = state.page === 'attention' ? drawAttention() : state.page === 'shared' ? drawShared() : drawThreat();
+  if (state.page === 'fw') $('head').innerHTML = fw.head(state.fwPage);
+  const body = state.page === 'attention' ? drawAttention() : state.page === 'fw' ? fw.draw(state.fwPage) : state.page === 'shared' ? drawShared() : drawThreat();
   // an input the viewer is typing in keeps its text and the focus when the page is drawn again
-  const el = $('body'), a = document.activeElement, typed = a && el.contains(a) && ['add', 'test', 'edit'].find(k => a.dataset[k] !== undefined);
+  const el = $('body'), a = document.activeElement, typed = a && el.contains(a) && ['add', 'test', 'edit', 'fwin'].find(k => a.dataset[k] !== undefined);
   const keep = typed ? { sel: `[data-${typed}="${CSS.escape(a.dataset[typed])}"]${typed === 'edit' ? `[data-value="${CSS.escape(a.dataset.value)}"]` : ''}`, v: a.value, at: a.selectionStart } : null;
   if (el._h !== body) {
     // a list keeps its place when a finding opens or the page reads again
@@ -362,7 +369,8 @@ function render() {
   }
   // a link to one setting (from a finding): its section is brought into view once, and stays marked
   if (state.focus && !state.focused && state.tab === 'settings') { const n = el.querySelector(`[data-sec="${CSS.escape(state.focus)}"]`); if (n) { state.focused = true; window.scrollTo(0, Math.max(0, n.getBoundingClientRect().top + window.scrollY - 96)); } }
-  if (keep) { const n = el.querySelector(keep.sel); if (n) { n.value = keep.v; n.focus(); try { n.setSelectionRange(keep.at, keep.at); } catch { /* not a text input */ } } }
+  // a box of the framework's pages takes its text from the page's state (it is emptied after an Add)
+  if (keep) { const n = el.querySelector(keep.sel); if (n) { if (typed !== 'fwin') n.value = keep.v; n.focus(); try { n.setSelectionRange(keep.at, keep.at); } catch { /* not a text input */ } } }
 }
 
 // ---- events ----
@@ -423,6 +431,9 @@ async function loadRecent(partId) {
 }
 const findingOf = key => state.findings.find(x => findingId(x) === key);
 document.addEventListener('click', e => {
+  // the framework's pages: buttons and switches; a select or a text box acts on change
+  const f = e.target.closest('[data-fw]');
+  if (f && (f.tagName === 'BUTTON' || f.type === 'checkbox')) { fw.click(f); return; }
   const b = e.target.closest('[data-act]');
   if (!b) {
     // a click on a finding's row opens or closes it; one inside its detail, or on a link, does not
@@ -461,14 +472,18 @@ document.addEventListener('toggle', e => { if (e.target.dataset && e.target.data
 document.addEventListener('keydown', e => {
   const d = e.target.dataset || {};
   if (e.key === 'Enter' && d.add) { e.preventDefault(); addItem(d.add); }
+  // Enter in a box of the framework's pages presses the button beside it
+  if (e.key === 'Enter' && d.fwin && e.target.tagName === 'INPUT') { e.preventDefault(); fw.input(e.target); const n = e.target.closest('.add, .tbox, .card'); const btn = n && n.querySelector('button[data-fw]:not([data-fw="cancel"])'); if (btn) fw.click(btn); }
   if (e.key === 'Enter' && d.test) { e.preventDefault(); runTest(d.test); }
   if (e.key === 'Enter' && d.edit) { e.preventDefault(); finishEdit(d.edit, d.value); }
   if (e.key === 'Escape' && d.edit) { e.preventDefault(); state.editing = ''; render(); }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('tr[data-find]')) { e.preventDefault(); const f = findingOf(e.target.dataset.find); if (f) openFinding(f); }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-seen]')) { e.preventDefault(); openSeen(e.target.dataset.seen); }
 });
+document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.fwin) fw.input(e.target); });
 document.addEventListener('change', e => {
   const t = e.target, s = state.settings;
+  if (t.dataset && (t.dataset.fwin || (t.dataset.fw && t.tagName === 'SELECT'))) { fw.change(t); return; }
   if (t.id === 'range') { state.hours = Number(t.value); load(); if (state.tab === 'observed' && state.page !== 'attention') loadUnrecognised(); return; }
   if (t.id === 'agent') { state.agent = t.value; load(); if (state.tab === 'observed' && state.page !== 'attention') loadUnrecognised(); return; }
   if (!t.dataset || !t.dataset.field || !s) return;
@@ -486,7 +501,7 @@ window.addEventListener('hashchange', () => {
   enter();
   render(); load();
 });
-window.addEventListener('beforeunload', e => { if (state.settings && state.settings.dirty) e.preventDefault(); });
+window.addEventListener('beforeunload', e => { if ((state.settings && state.settings.dirty) || fw.dirty) e.preventDefault(); });
 
 $('range').innerHTML = RANGES.map(r => `<option value="${r[0]}" ${r[0] === state.hours ? 'selected' : ''}>${r[1]}</option>`).join('');
 $('monitor').href = '../agent-monitor/' + location.search;
@@ -506,6 +521,7 @@ async function loadLineage() {
 }
 function enter() {
   if (state.page === 'attention') return;
+  if (state.page === 'fw') { if (!fw.st.fw) fw.load(); return; }
   if (state.page === 'shared') { if (!state.settings) loadSettings(); return; }
   if (state.tab === 'settings' && !state.settings) loadSettings();
   if (state.tab === 'observed' && !state.nr) loadUnrecognised();

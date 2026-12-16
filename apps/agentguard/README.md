@@ -160,6 +160,19 @@ Every case of the four rules is replayed once as Claude Code, Codex, Hermes and 
 
 The time range and the agent filter apply to every screen. The page reads with bounded queries on a 15-second timer and holds no streaming query. Not in this version: a preview of draft settings against stored events, rollback to an earlier version, creating a custom rule, and summaries written by a model.
 
+## Rule framework: actions, patterns and rules (0.23.0)
+
+A new way to describe threats ([#198](https://github.com/timeplus-io/apps/issues/198)): each call or message is read as **actions** with **facts** (Fetch with `target`, `kind`, `saved`; Install with `registry`, `lookalike`, …); a **pattern** is one action and then another in the same session (Download then run, After outside content, After instructions, Secret file sent); a **rule** is one sentence and its rows, each row an action or a pattern, narrowed by facts, with a severity. Findings of the framework are written to `agentguard_finding`, beside the four rules of 0.22, which run unchanged until the framework has been compared with them on real sessions.
+
+Four pages under SETTINGS edit it, each a list of rows, saved with one bar at the bottom of the page (a change kept as a draft until Save, across the four pages):
+
+- **Test**: calls typed one per line, read as one session with a few seconds between them, with the settings as stored: 1 the actions and facts of each call, 2 the patterns that matched and why, 3 each rule's finding or None.
+- **Actions**: what recognises each action (programs, commands, tool words, paths, patterns, exceptions), and the facts set with it; facts every call has are under **Call**. New action; Add a fact (a fact takes its value from the first of its values that fits).
+- **Patterns**: switched on and off, and edited: the first action and the facts it must have, the actions that follow, within how many minutes (at most 30), and the link (same call, same file).
+- **Rules**: a tab per rule, its sentence and rows; Severity Critical, Warning or Info; × switches a row off. Add a row; New rule.
+
+Nothing is deleted: a value, a pattern's action and a rule row are switched off, so that an upgrade does not bring them back and a running view does not keep them. Names reach the views within 5 seconds of a save, patterns and rules at once.
+
 ## Shared settings (0.22.0)
 
 The lists that more than one rule reads are edited once, on a page of their own ([#174](https://github.com/timeplus-io/apps/issues/174)): **Shared settings**, under SETTINGS in the sidebar.
