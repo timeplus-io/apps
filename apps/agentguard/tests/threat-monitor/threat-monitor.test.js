@@ -273,7 +273,7 @@ test('an event id is one expression, the same in every view and in the page (#12
     assert.equal(hashes, same, `${f}: an id computed another way`);
     uses += same;
   }
-  assert.equal(uses, 3);
+  assert.equal(uses, 4);   // mv_tool_event_v4, mv_session_prompt_v2, mv_rule_rp002_msg_v6, mv_action_message (#198)
   const ts = 1796264671000;
   assert.match(evidenceSQL('ag', "s'1", ['abc123', 'ABC', "x'); DROP", '0f'], ts), /session_id = 's\\'1' AND event_time >= to_datetime64\(1796178271, 3\)[\s\S]*IN \('abc123', '0f'\) ORDER BY event_time LIMIT 20$/);
   for (const q2 of [resultSQL('ag', 's', "c'1", ts), sinkByTimeSQL('ag', 's', "T'x", ts), sourceByTimeSQL('ag', 's', ts)]) assert.match(q2, /table\(ag\.agentguard_cim_event\) WHERE session_id = 's' AND event_time >= [\s\S]*LIMIT 1$/);

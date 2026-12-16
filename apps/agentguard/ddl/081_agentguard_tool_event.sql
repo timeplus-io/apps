@@ -16,7 +16,9 @@
 -- `cmd_lines` holds the same segments as text (`sudo chmod 777 /etc/passwd`) for pattern lists,
 -- `cmd_pipelines` each pipeline of two or more as text (`curl -s https://x | sh`),
 -- `cmd_programs` equals `cmd_seg_program`, and `cmd_pipes` has every ordered pair of programs of
--- one pipeline. With `cmd_parse_ok` false the command could not be parsed (a program built from
+-- one pipeline. `actions` and `facts` are step 1 of the rule framework (timeplus-io/apps#198): what the
+-- event did and what is known about it, set by ag_actions (agentguard_action has one row per action).
+-- With `cmd_parse_ok` false the command could not be parsed (a program built from
 -- variables, an escaped name, broken quoting): rules fall back to `command` and say so.
 CREATE STREAM IF NOT EXISTS {{ .DB }}.agentguard_tool_event
 (
@@ -61,5 +63,7 @@ CREATE STREAM IF NOT EXISTS {{ .DB }}.agentguard_tool_event
   block_reason     string,
   raw_hook_name    low_cardinality(string),
   event_id         string,
-  tool_call_id     string
+  tool_call_id     string,
+  actions          array(tuple(action string, segment uint8, fed_by array(string), target string, matched_by string, keys array(string), facts map(string, array(string)), detail string)),
+  facts            map(string, array(string))
 )

@@ -1,7 +1,7 @@
 package_format_version: 1
 id: io.timeplus.agentguard
 name: AgentGuard
-version: 0.22.1
+version: 0.23.0
 author: Timeplus
 icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJiZyIgeDE9IjAiIHkxPSIwIiB4Mj0iNDgiIHkyPSI0OCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiNENTNGOEMiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiM5RjJCQzAiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHJ4PSIxMSIgZmlsbD0idXJsKCNiZykiLz48cGF0aCBkPSJNMjQgMTEgTDM1IDE1LjUgVjI0IEMzNSAzMC41IDMwIDM2IDI0IDM4IEMxOCAzNiAxMyAzMC41IDEzIDI0IFYxNS41IFoiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PHBhdGggZD0iTTIxIDIwIEwxNy41IDI0LjUgTDIxIDI5IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PHBhdGggZD0iTTI3IDIwIEwzMC41IDI0LjUgTDI3IDI5IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PC9zdmc+"
 description: >
@@ -476,9 +476,6 @@ resources:
   - file: ddl/195_ag_tool_extract_v2.sql
     type: udf
     name: ag_tool_extract_v2
-  - file: ddl/196_mv_tool_event_v3.sql
-    type: materialized_view
-    name: mv_tool_event_v3
   - file: ddl/197_drop_mv_tool_event_v2.sql
     type: system
     name: drop_mv_tool_event_v2
@@ -555,6 +552,45 @@ resources:
     type: system
     name: drop_mv_rule_rp003_v6
   # keep this one last: it records the query of every view created above
+  - file: ddl/223_agentguard_vocab.sql
+    type: mutable_stream
+    name: agentguard_vocab
+  - file: ddl/224_seed_vocab.sql
+    type: system
+    name: seed_vocab
+  - file: ddl/225_ag_actions.sql
+    type: udf
+    name: ag_actions
+  - file: ddl/226_agentguard_vocab_current.sql
+    type: mutable_stream
+    name: agentguard_vocab_current
+  - file: ddl/227_task_vocab_current.sql
+    type: task
+    name: task_vocab_current
+  - file: ddl/228_vocab_current_now.sql
+    type: system
+    name: vocab_current_now
+  - file: ddl/229_alter_tool_event_actions.sql
+    type: system
+    name: alter_tool_event_actions
+  - file: ddl/230_alter_tool_event_facts.sql
+    type: system
+    name: alter_tool_event_facts
+  - file: ddl/232_mv_tool_event_v4.sql
+    type: materialized_view
+    name: mv_tool_event_v4
+  - file: ddl/233_drop_mv_tool_event_v3.sql
+    type: system
+    name: drop_mv_tool_event_v3
+  - file: ddl/234_agentguard_action.sql
+    type: stream
+    name: agentguard_action
+  - file: ddl/235_mv_action_call.sql
+    type: materialized_view
+    name: mv_action_call
+  - file: ddl/236_mv_action_message.sql
+    type: materialized_view
+    name: mv_action_message
   - file: ddl/173_record_view_installed.sql
     type: system
     name: record_view_installed

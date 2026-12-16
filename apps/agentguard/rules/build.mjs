@@ -13,6 +13,7 @@ import * as rp001 from './rp001.mjs';
 import * as rp002 from './rp002.mjs';
 import * as rp003 from './rp003.mjs';
 import * as rp004 from './rp004.mjs';
+import * as actions from './actions.mjs';
 
 const here = new URL('.', import.meta.url);
 export const RULES = [shared, rp001, rp002, rp003, rp004];
@@ -82,9 +83,30 @@ export function renderMove() {
   return { [MOVE_FILES.copy]: copy, [MOVE_FILES.drop]: drop };
 }
 
+// The names the rule framework ships with (#198, rules/actions.mjs). Added to agentguard_vocab when a
+// deployment does not have the row yet: an edited or switched-off row is left as it is.
+export const VOCAB_FILE = '224_seed_vocab.sql';
+export function renderVocab() {
+  const seen = new Set();
+  for (const [key, value, form, text, note] of actions.rows) {
+    const k = [key, value, form].join('\u0000');
+    if (seen.has(k)) throw new Error(`vocab: ${key} / ${value} / ${form} is listed twice`);
+    seen.add(k);
+    if (String(value + text + note).includes('{{')) throw new Error(`vocab: {{ is read as a template by the installer`);
+    if (!/^(action|fact):[a-z][a-z0-9_]*$/.test(key)) throw new Error(`vocab: ${key} is not action:<name> or fact:<name>`);
+  }
+  const tuples = actions.rows.map(([key, value, form, text, note, enabled = true]) => `    (${lit(key)}, ${lit(value)}, ${lit(form)}, ${lit(text)}, ${lit(note)}, ${enabled})`);
+  return `-- Generated from rules/actions.mjs by \`make seeds\`. Edit the source, not this file.\n` +
+    `-- The names the rule framework ships with (timeplus-io/apps#198). A row a deployment has is left alone: an\n` +
+    `-- edited value keeps the edit, and a row the user switched off stays off. A row a new version brings is added.\n` +
+    `INSERT INTO {{ .DB }}.agentguard_vocab (key, value, form, value_text, note, enabled, updated_by)\n` +
+    `SELECT s.1, s.2, s.3, s.4, s.5, s.6, 'install'\nFROM (SELECT array_join([\n${tuples.join(',\n')}\n  ]) AS s)\n` +
+    `WHERE (s.1, s.2, s.3) NOT IN (SELECT key, value, form FROM table({{ .DB }}.agentguard_vocab))\n`;
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   let stale = 0;
-  for (const s of [...DEFAULTS, ...Object.keys(MOVE_FILES).map(k => ({ file: MOVE_FILES[k], sql: renderMove()[MOVE_FILES[k]] }))]) {
+  for (const s of [...DEFAULTS, ...Object.keys(MOVE_FILES).map(k => ({ file: MOVE_FILES[k], sql: renderMove()[MOVE_FILES[k]] })), { file: VOCAB_FILE, sql: renderVocab() }]) {
     const path = new URL(`../ddl/${s.file}`, here), sql = s.sql || render(s);
     if (process.argv.includes('--check')) {
       let have = ''; try { have = readFileSync(path, 'utf8'); } catch {}

@@ -15,6 +15,8 @@ export const UDFS = [
   { name: 'ag_without_matches', source: 'ag_match', file: '091_ag_without_matches.sql', args: 'texts array(string), patterns array(string)', returns: 'array(string)' },
   { name: 'ag_dlp_scan', source: 'ag_dlp', file: '096_ag_dlp_scan.sql', args: 'texts array(string), names array(string), segments array(string), patterns array(string), labels array(string), packs array(string), allow array(string), canary array(string), egress array(string), local array(string), min_entropy float64', returns: 'array(string)' },
   { name: 'ag_installs', file: '114_ag_installs.sql', args: 'lines array(string), pipelines array(string), write_paths array(string), content string, popular array(string)', returns: 'array(string)' },
+  // step 1 of the rule framework (#198): the actions and facts of an event
+  { name: 'ag_actions', sources: ['ag_match', 'ag_download_run', 'ag_installs', 'ag_dlp', 'ag_actions'], file: '225_ag_actions.sql', args: 'event_type string, tool_name string, call string, prompt string, tool_success bool, hook_decision string, conf array(string)', returns: 'string' },
   { name: 'ag_glob_find', source: 'ag_match', file: '088_ag_glob_find.sql', args: 'paths array(string), globs array(string)', returns: 'array(string)' },
 ];
 

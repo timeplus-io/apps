@@ -608,6 +608,11 @@ SETTINGS type='python', mode='streaming', read_function_name='poll',
 **Cause:** App upgrades re-run every DDL file. A `CREATE STREAM …` (no guard) succeeds on first install and fails on every upgrade with `Code: 57 ... already exists`.
 **Fix:** Use `CREATE … IF NOT EXISTS` on every resource type except `udf`. For UDFs, use `CREATE OR REPLACE FUNCTION` (the body is what typically changes on upgrade). For views specifically: **never use `CREATE OR REPLACE VIEW`** — drop+recreate breaks dependents (downstream MVs, dashboards, other views). See [Idempotency](#idempotency-every-create-must-be-re-runnable).
 
+### An array of named tuples written whole by a materialized view
+**Symptom:** the view installs and runs, the column stays empty, and the server log says `Column 'actions' in select output is not found in target table '…', will be skipped`.
+**Cause:** a stream column `actions array(tuple(action string, keys array(string)))` is stored as parallel arrays `actions.action`, `actions.keys` (see `system.columns`).
+**Fix:** write each part in the view: `` array_map(t -> t.1, acts) AS `actions.action`, array_map(t -> t.2, acts) AS `actions.keys` ``. Reading works on the whole column (`ARRAY JOIN actions AS a … a.action`).
+
 ### Multi-statement SQL files
 **Error:** `Syntax error: Multi-statements are not allowed`  
 **Fix:** One SQL statement per file.
