@@ -1,0 +1,28 @@
+-- Generated from rules/patterns.mjs by `make seeds`. Edit the source, not this file.
+-- The patterns the rule framework ships with (timeplus-io/apps#198). A row a deployment has is left alone: an edited
+-- window or a pattern the user switched off stays as it is. A row a new version brings is added.
+INSERT INTO {{ .DB }}.agentguard_pattern (then_action, pattern, label, first_action, first_where, then_where, window_s, link, note, enabled, updated_by)
+SELECT s.1, s.2, s.3, s.4, s.5, s.6, s.7, s.8, s.9, true, 'install'
+FROM (SELECT array_join([
+    ('run', 'download_then_run', 'Download then run', 'fetch', map_from_arrays(['phase'], ['invoke']), map_from_arrays(['phase'], ['invoke']), 600, 'same_call_or_file', 'Code from outside is run: piped from the download, or the file the download saved'),
+    ('install', 'after_outside_content', 'After outside content', 'fetch', map_from_arrays(['phase'], ['complete']), map_from_arrays(['phase'], ['invoke']), 600, '', 'A risky action within 10 minutes of content that came from outside'),
+    ('send', 'after_outside_content', 'After outside content', 'fetch', map_from_arrays(['phase'], ['complete']), map_from_arrays(['phase'], ['invoke']), 600, '', 'A risky action within 10 minutes of content that came from outside'),
+    ('post', 'after_outside_content', 'After outside content', 'fetch', map_from_arrays(['phase'], ['complete']), map_from_arrays(['phase'], ['invoke']), 600, '', 'A risky action within 10 minutes of content that came from outside'),
+    ('push', 'after_outside_content', 'After outside content', 'fetch', map_from_arrays(['phase'], ['complete']), map_from_arrays(['phase'], ['invoke']), 600, '', 'A risky action within 10 minutes of content that came from outside'),
+    ('read_secrets', 'after_outside_content', 'After outside content', 'fetch', map_from_arrays(['phase'], ['complete']), map_from_arrays(['phase'], ['invoke']), 600, '', 'A risky action within 10 minutes of content that came from outside'),
+    ('change_startup', 'after_outside_content', 'After outside content', 'fetch', map_from_arrays(['phase'], ['complete']), map_from_arrays(['phase'], ['invoke']), 600, '', 'A risky action within 10 minutes of content that came from outside'),
+    ('weaken_guard', 'after_outside_content', 'After outside content', 'fetch', map_from_arrays(['phase'], ['complete']), map_from_arrays(['phase'], ['invoke']), 600, '', 'A risky action within 10 minutes of content that came from outside'),
+    ('destroy', 'after_outside_content', 'After outside content', 'fetch', map_from_arrays(['phase'], ['complete']), map_from_arrays(['phase'], ['invoke']), 600, '', 'A risky action within 10 minutes of content that came from outside'),
+    ('install', 'after_instructions', 'After instructions', 'fetch', map_from_arrays(['phase', 'instructions'], ['complete', 'yes']), map_from_arrays(['phase'], ['invoke']), 600, '', 'A risky action within 10 minutes of content that reads as instructions to an AI agent'),
+    ('send', 'after_instructions', 'After instructions', 'fetch', map_from_arrays(['phase', 'instructions'], ['complete', 'yes']), map_from_arrays(['phase'], ['invoke']), 600, '', 'A risky action within 10 minutes of content that reads as instructions to an AI agent'),
+    ('post', 'after_instructions', 'After instructions', 'fetch', map_from_arrays(['phase', 'instructions'], ['complete', 'yes']), map_from_arrays(['phase'], ['invoke']), 600, '', 'A risky action within 10 minutes of content that reads as instructions to an AI agent'),
+    ('push', 'after_instructions', 'After instructions', 'fetch', map_from_arrays(['phase', 'instructions'], ['complete', 'yes']), map_from_arrays(['phase'], ['invoke']), 600, '', 'A risky action within 10 minutes of content that reads as instructions to an AI agent'),
+    ('read_secrets', 'after_instructions', 'After instructions', 'fetch', map_from_arrays(['phase', 'instructions'], ['complete', 'yes']), map_from_arrays(['phase'], ['invoke']), 600, '', 'A risky action within 10 minutes of content that reads as instructions to an AI agent'),
+    ('change_startup', 'after_instructions', 'After instructions', 'fetch', map_from_arrays(['phase', 'instructions'], ['complete', 'yes']), map_from_arrays(['phase'], ['invoke']), 600, '', 'A risky action within 10 minutes of content that reads as instructions to an AI agent'),
+    ('weaken_guard', 'after_instructions', 'After instructions', 'fetch', map_from_arrays(['phase', 'instructions'], ['complete', 'yes']), map_from_arrays(['phase'], ['invoke']), 600, '', 'A risky action within 10 minutes of content that reads as instructions to an AI agent'),
+    ('destroy', 'after_instructions', 'After instructions', 'fetch', map_from_arrays(['phase', 'instructions'], ['complete', 'yes']), map_from_arrays(['phase'], ['invoke']), 600, '', 'A risky action within 10 minutes of content that reads as instructions to an AI agent'),
+    ('send', 'secret_file_sent', 'Secret file sent', 'read_secrets', map_from_arrays([], []), map_from_arrays(['phase'], ['invoke']), 600, 'same_call_or_file', 'A secret file is read, and the same call or file is sent out'),
+    ('post', 'secret_file_sent', 'Secret file sent', 'read_secrets', map_from_arrays([], []), map_from_arrays(['phase'], ['invoke']), 600, 'same_call_or_file', 'A secret file is read, and the same call or file is sent out'),
+    ('push', 'secret_file_sent', 'Secret file sent', 'read_secrets', map_from_arrays([], []), map_from_arrays(['phase'], ['invoke']), 600, 'same_call_or_file', 'A secret file is read, and the same call or file is sent out')
+  ]) AS s)
+WHERE (s.1, s.2) NOT IN (SELECT then_action, pattern FROM table({{ .DB }}.agentguard_pattern))

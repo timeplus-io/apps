@@ -8,7 +8,7 @@ CHECK         := python3 ../../scripts/check_tpapp.py
 THREE_VERSION ?= 0.184.0
 THREE_DIR     := web/agent-rooms/vendor
 
-.PHONY: build install udf seeds test test-actions test-layout test-monitor-ui test-brief test-lineage test-codex-hooks test-hook-events test-rules test-tool-extract vendor vendor-context simulate simulate-check record library
+.PHONY: build install udf seeds test test-actions test-patterns test-layout test-monitor-ui test-brief test-lineage test-codex-hooks test-hook-events test-rules test-tool-extract vendor vendor-context simulate simulate-check record library
 
 # The custom UI directories come from the manifest (`uis[].dir`). The package is built
 # under a temporary name and only becomes $(OUT) once it passes the check, so a bad
@@ -55,6 +55,10 @@ test-tool-extract:
 # the server's ag_actions is the one in Node, every agent's session gives the same actions, a name a user adds is used at once.
 test-actions:
 	node tests/actions/replay.mjs
+
+# Live check of step 2 (#198, same settings): the matcher on the cases of the design, on every agent's session, and a pattern a user adds.
+test-patterns:
+	node tests/patterns/replay.mjs
 
 # Live check of the detection rules (same settings): the server compiles every regex of every rule,
 # and the cases of tests/rules/cases.json raise the rules they should and no other.

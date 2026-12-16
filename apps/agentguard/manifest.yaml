@@ -591,6 +591,18 @@ resources:
   - file: ddl/236_mv_action_message.sql
     type: materialized_view
     name: mv_action_message
+  - file: ddl/237_agentguard_pattern.sql
+    type: mutable_stream
+    name: agentguard_pattern
+  - file: ddl/238_seed_patterns.sql
+    type: system
+    name: seed_patterns
+  - file: ddl/239_agentguard_pattern_match.sql
+    type: stream
+    name: agentguard_pattern_match
+  - file: ddl/240_mv_pattern_match.sql
+    type: materialized_view
+    name: mv_pattern_match
   - file: ddl/173_record_view_installed.sql
     type: system
     name: record_view_installed

@@ -613,6 +613,15 @@ SETTINGS type='python', mode='streaming', read_function_name='poll',
 **Cause:** a stream column `actions array(tuple(action string, keys array(string)))` is stored as parallel arrays `actions.action`, `actions.keys` (see `system.columns`).
 **Fix:** write each part in the view: `` array_map(t -> t.1, acts) AS `actions.action`, array_map(t -> t.2, acts) AS `actions.keys` ``. Reading works on the whole column (`ARRAY JOIN actions AS a … a.action`).
 
+### A settings row deleted, and still applied
+**Symptom:** a row deleted from a mutable stream keeps taking effect in a materialized view that joins the stream.
+**Fix:** a running view keeps the row it last saw. Give settings rows an `enabled` column and switch a row off instead of deleting it.
+
+### A range join that misses backfilled or late rows
+**Symptom:** a view with `date_diff_within(…)` in its JOIN pairs live rows, but rows written with older timestamps (a backfill, a test that writes the past, an agent that sends late) give nothing.
+**Cause:** the join drops a row that arrives behind its watermark. On 3.5.1-rc.4, 5 minutes late was joined and 8 minutes late was not; two live rows 9 minutes apart were joined (the look-back is `max_join_range`).
+**Fix:** write test rows within the last few minutes, and do not expect history to be paired.
+
 ### Multi-statement SQL files
 **Error:** `Syntax error: Multi-statements are not allowed`  
 **Fix:** One SQL statement per file.

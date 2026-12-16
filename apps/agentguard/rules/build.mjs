@@ -14,6 +14,7 @@ import * as rp002 from './rp002.mjs';
 import * as rp003 from './rp003.mjs';
 import * as rp004 from './rp004.mjs';
 import * as actions from './actions.mjs';
+import * as patterns from './patterns.mjs';
 
 const here = new URL('.', import.meta.url);
 export const RULES = [shared, rp001, rp002, rp003, rp004];
@@ -104,9 +105,33 @@ export function renderVocab() {
     `WHERE (s.1, s.2, s.3) NOT IN (SELECT key, value, form FROM table({{ .DB }}.agentguard_vocab))\n`;
 }
 
+// The patterns the rule framework ships with (#198, rules/patterns.mjs), added to agentguard_pattern when a
+// deployment does not have the row yet.
+export const PATTERN_FILE = '238_seed_patterns.sql';
+const mapLit = m => `map_from_arrays([${Object.keys(m).map(lit).join(', ')}], [${Object.values(m).map(lit).join(', ')}])`;
+export function renderPatterns() {
+  const known = new Set(actions.ACTIONS.map(a => a[0])), facts = new Set(actions.FACTS.map(f => f[0])), seen = new Set();
+  for (const [b, name, , a, aw, bw, win, link] of patterns.rows) {
+    if (seen.has(b + '|' + name)) throw new Error(`pattern ${name}: ${b} is listed twice`);
+    seen.add(b + '|' + name);
+    for (const x of [a, b]) if (!known.has(x)) throw new Error(`pattern ${name}: ${x} is not an action`);
+    for (const f of [...Object.keys(aw), ...Object.keys(bw)]) if (!facts.has(f)) throw new Error(`pattern ${name}: ${f} is not a fact`);
+    if (!(win > 0 && win <= 1800)) throw new Error(`pattern ${name}: window ${win} is not 1..1800 seconds`);
+    if (!patterns.LINKS.includes(link)) throw new Error(`pattern ${name}: link ${link}`);
+  }
+  const tuples = patterns.rows.map(([b, name, label, a, aw, bw, win, link, note]) =>
+    `    (${lit(b)}, ${lit(name)}, ${lit(label)}, ${lit(a)}, ${mapLit(aw)}, ${mapLit(bw)}, ${win}, ${lit(link)}, ${lit(note)})`);
+  return `-- Generated from rules/patterns.mjs by \`make seeds\`. Edit the source, not this file.\n` +
+    `-- The patterns the rule framework ships with (timeplus-io/apps#198). A row a deployment has is left alone: an edited\n` +
+    `-- window or a pattern the user switched off stays as it is. A row a new version brings is added.\n` +
+    `INSERT INTO {{ .DB }}.agentguard_pattern (then_action, pattern, label, first_action, first_where, then_where, window_s, link, note, enabled, updated_by)\n` +
+    `SELECT s.1, s.2, s.3, s.4, s.5, s.6, s.7, s.8, s.9, true, 'install'\nFROM (SELECT array_join([\n${tuples.join(',\n')}\n  ]) AS s)\n` +
+    `WHERE (s.1, s.2) NOT IN (SELECT then_action, pattern FROM table({{ .DB }}.agentguard_pattern))\n`;
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   let stale = 0;
-  for (const s of [...DEFAULTS, ...Object.keys(MOVE_FILES).map(k => ({ file: MOVE_FILES[k], sql: renderMove()[MOVE_FILES[k]] })), { file: VOCAB_FILE, sql: renderVocab() }]) {
+  for (const s of [...DEFAULTS, ...Object.keys(MOVE_FILES).map(k => ({ file: MOVE_FILES[k], sql: renderMove()[MOVE_FILES[k]] })), { file: VOCAB_FILE, sql: renderVocab() }, { file: PATTERN_FILE, sql: renderPatterns() }]) {
     const path = new URL(`../ddl/${s.file}`, here), sql = s.sql || render(s);
     if (process.argv.includes('--check')) {
       let have = ''; try { have = readFileSync(path, 'utf8'); } catch {}
