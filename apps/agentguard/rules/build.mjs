@@ -15,6 +15,7 @@ import * as rp003 from './rp003.mjs';
 import * as rp004 from './rp004.mjs';
 import * as actions from './actions.mjs';
 import * as patterns from './patterns.mjs';
+import * as fwrules from './rules.mjs';
 
 const here = new URL('.', import.meta.url);
 export const RULES = [shared, rp001, rp002, rp003, rp004];
@@ -129,9 +130,42 @@ export function renderPatterns() {
     `WHERE (s.1, s.2) NOT IN (SELECT then_action, pattern FROM table({{ .DB }}.agentguard_pattern))\n`;
 }
 
+// The rules of the framework and their rows (#198, rules/rules.mjs), added when a deployment does not have them.
+export const RULE_FILE = '243_seed_rules.sql', RULE_ROW_FILE = '244_seed_rule_rows.sql';
+const arrLit = a => `cast([${a.map(lit).join(', ')}], 'array(string)')`;
+export function renderRules() {
+  const acts = new Set(actions.ACTIONS.map(a => a[0])), facts = new Set(actions.FACTS.map(f => f[0]));
+  const pats = new Map(), seen = new Set();
+  for (const [b, name] of patterns.rows) pats.set(name, [...(pats.get(name) || []), b]);
+  for (const [s, rule, row, , bActs, link, named, where, sev] of fwrules.rows) {
+    const id = `${rule} ${row} ${s}`;
+    if (seen.has(id)) throw new Error(`rule row ${id} is listed twice`);
+    seen.add(id);
+    if (!acts.has(s) && !pats.has(s)) throw new Error(`${id}: ${s} is neither an action nor a pattern`);
+    if (!fwrules.SEVERITIES.includes(sev)) throw new Error(`${id}: severity ${sev}`);
+    for (const f of Object.keys(where)) if (!facts.has(f)) throw new Error(`${id}: ${f} is not a fact`);
+    if ((bActs.length || link || named) && !pats.has(s)) throw new Error(`${id}: B actions, a link or named by content need a pattern`);
+    for (const b of bActs) if (!pats.get(s).includes(b)) throw new Error(`${id}: ${b} is not a B of ${s}`);
+    if (!patterns.LINKS.includes(link)) throw new Error(`${id}: link ${link}`);
+  }
+  const head = `-- Generated from rules/rules.mjs by \`make seeds\`. Edit the source, not this file.\n` +
+    `-- A row a deployment has is left alone: a changed severity, or a row set to off, stays. A row a new version brings is added.\n`;
+  const rules = fwrules.RULES.map(r => `    (${lit(r.id)}, ${lit(r.name)}, ${lit(r.sentence)})`);
+  const rows = fwrules.rows.map(([s, rule, row, label, bActs, link, named, where, sev]) =>
+    `    (${lit(s)}, ${lit(rule)}, ${lit(row)}, ${lit(label)}, ${arrLit(bActs)}, ${lit(link)}, ${named}, ${mapLit(where)}, ${lit(sev)})`);
+  return {
+    [RULE_FILE]: head + `INSERT INTO {{ .DB }}.agentguard_rule (rule_id, name, sentence, enabled, updated_by)\n` +
+      `SELECT s.1, s.2, s.3, true, 'install'\nFROM (SELECT array_join([\n${rules.join(',\n')}\n  ]) AS s)\n` +
+      `WHERE s.1 NOT IN (SELECT rule_id FROM table({{ .DB }}.agentguard_rule))\n`,
+    [RULE_ROW_FILE]: head + `INSERT INTO {{ .DB }}.agentguard_rule_row (subject, rule_id, row_id, label, b_actions, link, named_by_content, b_where, severity, updated_by)\n` +
+      `SELECT s.1, s.2, s.3, s.4, s.5, s.6, s.7, s.8, s.9, 'install'\nFROM (SELECT array_join([\n${rows.join(',\n')}\n  ]) AS s)\n` +
+      `WHERE (s.1, s.2, s.3) NOT IN (SELECT subject, rule_id, row_id FROM table({{ .DB }}.agentguard_rule_row))\n`,
+  };
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   let stale = 0;
-  for (const s of [...DEFAULTS, ...Object.keys(MOVE_FILES).map(k => ({ file: MOVE_FILES[k], sql: renderMove()[MOVE_FILES[k]] })), { file: VOCAB_FILE, sql: renderVocab() }, { file: PATTERN_FILE, sql: renderPatterns() }]) {
+  for (const s of [...DEFAULTS, ...Object.keys(MOVE_FILES).map(k => ({ file: MOVE_FILES[k], sql: renderMove()[MOVE_FILES[k]] })), { file: VOCAB_FILE, sql: renderVocab() }, { file: PATTERN_FILE, sql: renderPatterns() }, ...Object.entries(renderRules()).map(([file, sql]) => ({ file, sql }))]) {
     const path = new URL(`../ddl/${s.file}`, here), sql = s.sql || render(s);
     if (process.argv.includes('--check')) {
       let have = ''; try { have = readFileSync(path, 'utf8'); } catch {}

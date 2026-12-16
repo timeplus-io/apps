@@ -148,6 +148,7 @@ make -C apps/agentguard udf seeds                        # write the ddl of the 
 make -C apps/agentguard test-tool-extract test-rules     # live: tool parameters and rp-003, replayed once per agent format
 make -C apps/agentguard test-actions                     # live: the actions and facts of the rule framework (#198), per agent format
 make -C apps/agentguard test-patterns                    # live: the pattern matcher of the rule framework (#198)
+make -C apps/agentguard test-findings                    # live: every rule row of the framework, fitting and not (#198)
 make -C apps/agentguard simulate SIM="--preset demo"     # simulated Claude Code and Codex sessions (apps/agentguard/tests/simulator/README.md)
 ```
 

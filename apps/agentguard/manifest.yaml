@@ -603,6 +603,27 @@ resources:
   - file: ddl/240_mv_pattern_match.sql
     type: materialized_view
     name: mv_pattern_match
+  - file: ddl/241_agentguard_rule.sql
+    type: mutable_stream
+    name: agentguard_rule
+  - file: ddl/242_agentguard_rule_row.sql
+    type: mutable_stream
+    name: agentguard_rule_row
+  - file: ddl/243_seed_rules.sql
+    type: system
+    name: seed_rules
+  - file: ddl/244_seed_rule_rows.sql
+    type: system
+    name: seed_rule_rows
+  - file: ddl/245_agentguard_finding.sql
+    type: stream
+    name: agentguard_finding
+  - file: ddl/246_mv_finding_action.sql
+    type: materialized_view
+    name: mv_finding_action
+  - file: ddl/247_mv_finding_pattern.sql
+    type: materialized_view
+    name: mv_finding_pattern
   - file: ddl/173_record_view_installed.sql
     type: system
     name: record_view_installed

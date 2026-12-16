@@ -111,6 +111,8 @@ test('Install: registry, lookalike, denied, kind', () => {
   assert.deepEqual(one(sh('pip install reqeusts'), 'install').facts.lookalike, ['yes']);
   assert.deepEqual(one(sh('pip install requests'), 'install').facts.lookalike, ['no']);
   assert.deepEqual(one(sh('npx cowsay hi'), 'install').facts.kind, ['run_now']);
+  assert.deepEqual(one(sh('TZ=UTC npx vitest run'), 'install').facts.registry, ['trusted'], 'npx takes the package from the registry');
+  assert.deepEqual(one(sh('pip install --extra-index-url https://pypi.mirror.example/simple x'), 'install').facts.registry, ['other']);
   assert.deepEqual(one(sh('claude mcp add fs -- npx -y @mcp/fs'), 'install').facts.kind, ['plugin']);
   const denied = CONF.concat(['fact:denied\tnpm:left-pad\tpackage\t']);
   assert.deepEqual(one(actions({ input: { command: 'npm install left-pad' }, conf: denied }), 'install').facts.denied, ['yes']);

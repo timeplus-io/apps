@@ -348,7 +348,8 @@ function agActions(eventType, toolName, call, prompt, success, decision, conf) {
       var ins = agaInstalls(segs, p, a, popular);
       for (var q = 0; q < ins.length; q++) {
         var o = ins[q].o, eco = o.ecosystem || '', pkg = o.package || '', sh = agaHostOf(o.source);
-        var registry = (o.source_kind || 'registry') === 'registry' ? 'trusted' : 'other';
+        // a package from the registry, `npx` (local or the registry) or a local path is not from outside the registries
+        var registry = /^(registry|local_or_registry|local)$/.test(o.source_kind || 'registry') ? 'trusted' : 'other';
         for (var tr = 0; tr < trusted.length && registry === 'other'; tr++) if (sh && agaHostIs(sh, trusted[tr].v)) registry = 'trusted';
         add('install', ins[q].seg, pkg, sh, ['package:' + eco + ':' + agaLower(pkg)], ins[q].row.kind === 'package' ? (AGA_KIND[o.method] || 'package') : ins[q].row.kind,
           ins[q].row.prefix, { ecosystem: [eco], registry: [registry], lookalike: [o.lookalike ? 'yes' : 'no'],
