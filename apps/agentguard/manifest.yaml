@@ -39,6 +39,9 @@ config:
     description: Bind address for the OTLP/HTTP input.
 
 resources:
+  - file: ddl/001_clean_install_only.sql
+    type: system
+    name: clean_install_only
   - file: ddl/005_otel_traces.sql
     type: stream
     name: otel_traces
@@ -216,8 +219,6 @@ resources:
   - file: ddl/300_agentguard_finding_status.sql
     type: mutable_stream
     name: agentguard_finding_status
-  # 174 to 177 (#141) come before 173 on purpose: the list order is the install order
-  # 180 to 193: settings as lists, shared between the rules (#162)
   - file: ddl/305_agentguard_rule_defaults.sql
     type: mutable_stream
     name: agentguard_rule_defaults
@@ -230,15 +231,9 @@ resources:
   - file: ddl/320_task_rule_config_current.sql
     type: task
     name: task_rule_config_current
-  - file: ddl/325_rule_config_current_now.sql
-    type: system
-    name: rule_config_current_now
   - file: ddl/330_ag_tool_extract.sql
     type: udf
     name: ag_tool_extract
-  # 198 to 216: the rules read their lists and severity from the settings (#163 to #167)
-  # 217 to 222: the lists more than one rule reads are stored once, under 'shared', and edited on the
-  # Shared settings page (#174). The rows a rule stored are moved there, after ddl/188 seeded the shared ones.
   - file: ddl/335_agentguard_vocab.sql
     type: mutable_stream
     name: agentguard_vocab
@@ -257,6 +252,9 @@ resources:
   - file: ddl/360_vocab_current_now.sql
     type: system
     name: vocab_current_now
+  - file: ddl/362_rule_config_current_now.sql
+    type: system
+    name: rule_config_current_now
   - file: ddl/365_mv_tool_event.sql
     type: materialized_view
     name: mv_tool_event
@@ -302,7 +300,6 @@ resources:
   - file: ddl/435_mv_threats.sql
     type: materialized_view
     name: mv_threats
-  # keep this one last: it records the query of every view created above
 
 dashboards:
   - file: dashboards/main.json

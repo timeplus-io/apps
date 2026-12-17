@@ -8,6 +8,8 @@ Installs the [AgentGuard](https://github.com/timeplus-io/AgentGuard) streaming p
 
 Until AgentGuard is officially released, every version is a clean install: uninstall the app (its streams and the data in them go with it), then install the new package. There is no upgrade path, and the files in `ddl/` create the current resources only ([#202](https://github.com/timeplus-io/apps/issues/202)). Upgrades will be supported from the official release on.
 
+An upgrade over an installed version is refused by the first file, `ddl/001_clean_install_only.sql`, before anything changes (`provision clean_install_only: AgentGuard has no upgrade path …`). The installed version keeps running; the app server then shows its status as failed until the app is uninstalled and installed again.
+
 ## What gets installed
 
 | Layer | Resources |

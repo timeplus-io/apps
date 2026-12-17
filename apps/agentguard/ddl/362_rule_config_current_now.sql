@@ -1,6 +1,7 @@
 -- Writes the roll-up of ddl/320 once, at install, so that the row of rule_id 'shared' is there
 -- before mv_tool_event joins it: the task first runs up to 5 seconds later, and a tool call in
 -- between would find no settings and be left out. The query is the task's (a unit test compares them).
+-- It runs several files after the seed (ddl/315): an insert is not readable at once by the next file.
 INSERT INTO {{ .DB }}.agentguard_rule_config_current (rule_id, lists, nums, texts, updated_at)
 SELECT
   rule_id,

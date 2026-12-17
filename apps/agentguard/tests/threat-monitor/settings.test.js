@@ -107,7 +107,7 @@ test('a pasted test call: a tool call or a shell command', () => {
 test('the defaults of Shared settings, and the roll-up task and the first roll-up at install run the same query (#162)', () => {
   assert.match(defaultsSQL('ag', 'shared'), /FROM table\(ag\.agentguard_rule_defaults\) WHERE rule_id IN \('shared', 'shared'\)/);
   const body = f => read(f).split('\n').filter(l => !l.startsWith('--')).join('\n');
-  const task = body('ddl/320_task_rule_config_current.sql'), now = body('ddl/325_rule_config_current_now.sql');
+  const task = body('ddl/320_task_rule_config_current.sql'), now = body('ddl/362_rule_config_current_now.sql');
   const sel = s => s.slice(s.search(/\bSELECT\b/)).trim();
   assert.equal(sel(now), sel(task.replace(/^[\s\S]*?\bAS SELECT\b/, 'SELECT')));
 });

@@ -16,7 +16,10 @@ test('every ddl file is in the manifest, once, in the order of its number', () =
 
 test('no file drops, alters or deletes: a new version is a clean install (#202)', () => {
   for (const f of files) assert.doesNotMatch(body(f.file), /^(DROP|ALTER|DELETE)\b/i, f.file);
-  for (const f of files.filter(f => f.type === 'system')) assert.match(body(f.file), /^INSERT INTO /, `${f.file}: a system file seeds rows`);
+  // the first file refuses an upgrade; every other system file seeds rows
+  assert.equal(files[0].file, 'ddl/001_clean_install_only.sql');
+  assert.match(body(files[0].file), /^SELECT throw_if\(count\(\) > 0, [^\n]+\nFROM system\.tables WHERE database = '\{\{ \.DB \}\}'$/);
+  for (const f of files.slice(1).filter(f => f.type === 'system')) assert.match(body(f.file), /^INSERT INTO /, `${f.file}: a system file seeds rows`);
 });
 
 test('no resource has a version in its name (#202)', () => {
