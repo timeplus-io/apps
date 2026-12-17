@@ -39,10 +39,11 @@ export function saveBar(fw, ui) {
   return `<div class="savebar"><span>${says}</span><span class="row gap">${btn('Discard', 'discard', {}, 'btn')}<button class="btn pri" type="button" data-fw="save" ${fw.dirty && !ui.saving ? '' : 'disabled'}>${ui.saving ? 'Saving…' : 'Save'}</button></span></div>`;
 }
 
-export function draw(page, fw, ui) {
+/** A page; `only` draws the Rules page for that one rule, without the tabs of the others (a rule's Settings tab). */
+export function draw(page, fw, ui, only = '') {
   V = ui.values || {};
   if (!fw) return `<section class="card"><p class="empty">${ui.error ? esc(ui.error) : 'Reading the settings…'}</p></section>`;
-  const body = page === 'actions' ? drawActions(fw, ui) : page === 'patterns' ? drawPatterns(fw, ui) : page === 'rules' ? drawRules(fw, ui) : drawTest(fw, ui);
+  const body = page === 'actions' ? drawActions(fw, ui) : page === 'patterns' ? drawPatterns(fw, ui) : page === 'rules' ? drawRules(fw, ui, only) : drawTest(fw, ui);
   return body + (page === 'test' ? '' : saveBar(fw, ui));
 }
 
@@ -54,7 +55,7 @@ const shown = f => Object.entries(f || {}).filter(([k, v]) => k !== 'target' && 
 const factPills = f => shown(f).map(([k, v]) => pill(`${k} = ${v.join(', ')}`)).join(' ');
 function drawTest(fw, ui) {
   const t = ui.test || {}, labels = Object.fromEntries(fw.actions().map(a => [a.name, a.label]));
-  const form = `<section class="card"><h2>Calls</h2><p class="mut">One per line, in order, as one session: a shell command, or <code>Tool {"input": …}</code></p>
+  const form = `<section class="card"><h2>Calls</h2><p class="mut">One per line, in order, as one session: a shell command, or <code>Tool {"input": …}</code>. Calls only: with no prompt and no content read, a row that needs a target named by content or by you does not fit here; a real session shows it.</p>
     <textarea data-fwin="test-calls" rows="${Math.max(4, String(V['test-calls'] ?? '').split('\n').length + 1)}" spellcheck="false" aria-label="Calls" style="width:100%;box-sizing:border-box;font-family:var(--mono);font-size:12px;resize:vertical;overflow:hidden">${esc(V['test-calls'] ?? t.text ?? '')}</textarea>
     <div class="row gap" style="margin-top:8px"><label class="mut">Seconds apart ${input('test-gap', 65, '', 'Seconds apart', 'number')}</label>${btn(t.loading ? 'Checking…' : 'Check', 'test', {}, 'btn pri')}</div>${err(ui, 'test')}</section>`;
   if (!t.result) return form;
@@ -160,10 +161,10 @@ function newPattern(fw, ui) {
 }
 
 // ---- Rules ----
-function drawRules(fw, ui) {
-  const rules = fw.ruleList(), tab = rules.find(r => r.id === ui.tab) || rules[0];
+function drawRules(fw, ui, only = '') {
+  const rules = fw.ruleList(), tab = rules.find(r => r.id === (only || ui.tab)) || (only ? null : rules[0]);
   if (!tab) return `<section class="card"><p class="empty">No rule.</p></section>${ui.form === 'new-rule' ? newRule(ui) : ''}`;
-  const tabs = `<div class="tabs" role="tablist">${rules.map(r => `<button role="tab" type="button" class="tab${r.id === tab.id ? ' on' : ''}" aria-selected="${r.id === tab.id}" data-fw="tab" data-id="${esc(r.id)}">${esc(r.name)} <span class="mut">${r.rows.length}</span></button>`).join('')}</div>`;
+  const tabs = only ? '' : `<div class="tabs" role="tablist">${rules.map(r => `<button role="tab" type="button" class="tab${r.id === tab.id ? ' on' : ''}" aria-selected="${r.id === tab.id}" data-fw="tab" data-id="${esc(r.id)}">${esc(r.name)} <span class="mut">${r.rows.length}</span></button>`).join('')}</div>`;
   const names = Object.fromEntries([...fw.actions().map(a => [a.name, a.label]), ...fw.patternList().map(p => [p.pattern, p.label])]);
   const link = Object.fromEntries(LINKS);
   const rank = { critical: 0, warning: 1, info: 2 };
@@ -174,7 +175,7 @@ function drawRules(fw, ui) {
   }).join('');
   return `${tabs}<section class="card"><label class="fwsentence"><b>Sentence</b>${input(`sentence|${tab.id}`, tab.sentence, '', 'Sentence')}</label>
     <table class="steps fwsteps fwrule"><thead><tr><th>Row</th><th>Action or pattern</th><th>Only when</th><th>Severity</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="empty">No row.</td></tr>'}</tbody></table>
-    ${ui.form === 'new-row' ? newRow(fw, ui, tab, names) : btn('Add a row', 'new-row', {}, 'btn')}</section>${ui.form === 'new-rule' ? newRule(ui) : ''}`;
+    ${ui.form === 'new-row' ? newRow(fw, ui, tab, names) : btn('Add a row', 'new-row', {}, 'btn')}</section>${ui.form === 'new-rule' && !only ? newRule(ui) : ''}`;
 }
 function newRow(fw, ui, tab, names) {
   const subjects = [...fw.patternList().filter(p => p.enabled).map(p => [p.pattern, 'Pattern: ' + p.label]), ...fw.actions().map(a => [a.name, a.label])];

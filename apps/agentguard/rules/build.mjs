@@ -9,22 +9,14 @@
 // enabled = false) does not come back.
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as shared from './shared.mjs';
-import * as rp001 from './rp001.mjs';
-import * as rp002 from './rp002.mjs';
-import * as rp003 from './rp003.mjs';
-import * as rp004 from './rp004.mjs';
 import * as actions from './actions.mjs';
 import * as patterns from './patterns.mjs';
 import * as fwrules from './rules.mjs';
 
 const here = new URL('.', import.meta.url);
-export const RULES = [shared, rp001, rp002, rp003, rp004];
+export const RULES = [shared];   // the settings of the rules of 0.22 went with them (#198, ddl/270)
 export const DEFAULTS = [
   { rule: shared, file: '183_rule_defaults_shared.sql' },
-  { rule: rp001, file: '184_rule_defaults_rp001.sql' },
-  { rule: rp002, file: '185_rule_defaults_rp002.sql' },
-  { rule: rp003, file: '186_rule_defaults_rp003.sql' },
-  { rule: rp004, file: '187_rule_defaults_rp004.sql' },
 ];
 export const FORMS = ['', 'name', 'path', 'pattern'];
 
@@ -51,6 +43,22 @@ export function render({ rule }) {
     `-- The settings ${id} ships with, as this version has them (ddl/182 cleared the ones of the version before).\n` +
     `INSERT INTO {{ .DB }}.agentguard_rule_defaults (rule_id, key, value, value_num, value_text, form, note, enabled)\n` +
     `SELECT ${lit(id)}, s.1, s.2, s.3, s.4, s.5, s.6, s.7\nFROM (SELECT array_join([\n${tuples.join(',\n')}\n  ]) AS s)\n`;
+}
+
+// The shipped settings a deployment does not have yet, added to agentguard_rule_config (#162). From the same rows
+// as the defaults, not read back from agentguard_rule_defaults: ddl/183 has only just written those, and a
+// read right after an insert can miss it. Until 0.23.0 the seeds of four more rules ran in between (#198).
+export const SEED_FILE = '188_seed_rule_config.sql';
+export function renderSeed() {
+  const tuples = rowsOf(shared).map(r => `    (${lit(r.key)}, ${lit(r.value)}, ${r.num}, ${lit(r.text)}, ${lit(r.form)}, ${lit(r.note)}, ${r.enabled})`);
+  return `-- Generated from rules/shared.mjs by \`make seeds\`. Edit the source, not this file.\n` +
+    `-- Adds the shipped settings a deployment does not have yet (timeplus-io/apps#162). A row that is there is\n` +
+    `-- left alone: an edited value keeps the edit, and a value the user deleted (kept with enabled = false) does\n` +
+    `-- not come back. A value a new version brings is added, and the page marks it as new once. The rows are the\n` +
+    `-- ones ddl/183 writes to agentguard_rule_defaults, written out again: that insert may not be readable yet.\n` +
+    `INSERT INTO {{ .DB }}.agentguard_rule_config (rule_id, key, value, value_num, value_text, form, note, enabled, updated_by)\n` +
+    `SELECT 'shared', s.1, s.2, s.3, s.4, s.5, s.6, s.7, 'install'\nFROM (SELECT array_join([\n${tuples.join(',\n')}\n  ]) AS s)\n` +
+    `WHERE ('shared', s.1, s.2) NOT IN (SELECT rule_id, key, value FROM table({{ .DB }}.agentguard_rule_config) WHERE scope = '*')\n`;
 }
 
 // 0.22.0 (#174): the lists that more than one rule reads were moved to rule_id 'shared'. The rows a
@@ -165,7 +173,7 @@ export function renderRules() {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   let stale = 0;
-  for (const s of [...DEFAULTS, ...Object.keys(MOVE_FILES).map(k => ({ file: MOVE_FILES[k], sql: renderMove()[MOVE_FILES[k]] })), { file: VOCAB_FILE, sql: renderVocab() }, { file: PATTERN_FILE, sql: renderPatterns() }, ...Object.entries(renderRules()).map(([file, sql]) => ({ file, sql }))]) {
+  for (const s of [...DEFAULTS, ...Object.keys(MOVE_FILES).map(k => ({ file: MOVE_FILES[k], sql: renderMove()[MOVE_FILES[k]] })), { file: VOCAB_FILE, sql: renderVocab() }, { file: SEED_FILE, sql: renderSeed() }, { file: PATTERN_FILE, sql: renderPatterns() }, ...Object.entries(renderRules()).map(([file, sql]) => ({ file, sql }))]) {
     const path = new URL(`../ddl/${s.file}`, here), sql = s.sql || render(s);
     if (process.argv.includes('--check')) {
       let have = ''; try { have = readFileSync(path, 'utf8'); } catch {}

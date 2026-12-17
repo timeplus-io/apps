@@ -617,6 +617,16 @@ SETTINGS type='python', mode='streaming', read_function_name='poll',
 **Symptom:** a row deleted from a mutable stream keeps taking effect in a materialized view that joins the stream.
 **Fix:** a running view keeps the row it last saw. Give settings rows an `enabled` column and switch a row off instead of deleting it.
 
+### Deleted rows that come back in a new view
+**Symptom:** an upgrade deletes old rows (`DELETE FROM t WHERE …`), then creates a view over `t` with `seek_to = 'earliest'`, and the view writes rows made from the deleted ones.
+**Cause:** `DELETE` clears the stream's stored rows; its log keeps them, and a view that starts at the earliest reads the log.
+**Fix:** give the view a `WHERE` that leaves the old rows out (a column only new rows fill). Example: `apps/agentguard/ddl/269_mv_threats_v2.sql`.
+
+### A seed that reads what the previous file wrote, and finds nothing
+**Symptom:** on a fresh install an `INSERT … SELECT … FROM table(defaults)` adds no row, although the file before it filled `defaults`; an upgrade, where the rows were already there, works.
+**Cause:** the installer runs the next file at once, and the insert of the previous file is not readable yet.
+**Fix:** write the rows out again from their source (generate both files from it) instead of reading them back. Example: `apps/agentguard/ddl/188_seed_rule_config.sql`.
+
 ### A range join that misses backfilled or late rows
 **Symptom:** a view with `date_diff_within(…)` in its JOIN pairs live rows, but rows written with older timestamps (a backfill, a test that writes the past, an agent that sends late) give nothing.
 **Cause:** the join drops a row that arrives behind its watermark. On 3.5.1-rc.4, 5 minutes late was joined and 8 minutes late was not; two live rows 9 minutes apart were joined (the look-back is `max_join_range`).

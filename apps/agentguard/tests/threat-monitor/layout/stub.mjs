@@ -45,47 +45,40 @@ export const LONG = {
 const AGENTS = [[LONG.agent, 'claudecode'], ['Gangs-MacBook-Pro.local', 'claudecode'], ['codex-box', 'codex']];
 const now = Date.now(), at = i => now - i * 7 * 60000;
 const sid = i => `${(0x5e55 + i * 7919).toString(16).padStart(8, '0')}-0000-4000-8000-00000000${String(i).padStart(4, '0')}`;
-const finding = (i, rule, severity, tool, data) => ({ rule_id: rule, ts: at(i), severity, agent_id: AGENTS[i % 3][0], session_id: sid(i), tool_name: tool, message: 'A finding', event_data: JSON.stringify(data), event_id: (0xabc000 + i).toString(16), evidence: [] });
+// The findings of the rule framework (#198): one per rule and event, with the row that fitted, the labels of every row
+// that did, and the data the finding views write (a pattern: the two actions; an action: its target and facts)
+const ACT = (action, target, facts = {}) => ({ action, target, facts });
+const finding = (i, rule, severity, row_label, subject, data) => ({ rule_id: rule, event_id: (0xabc000 + i).toString(16), ts: at(i), severity, row_id: row_label.toLowerCase().replace(/\W+/g, '_'), row_label, subject,
+  agent_id: AGENTS[i % 3][0], session_id: sid(i), tool_name: i % 2 ? 'Bash' : LONG.tool, message: row_label + ': ' + LONG.command, event_data: JSON.stringify({ subject, ...data }),
+  evidence: data.a ? [['first', 'e1'], ['then', 'e2']] : [['action', 'e2']], labels: i % 3 ? [row_label] : [row_label, 'Another row of this rule with a long label'], fitted: i % 3 ? 1 : 2 });
 const FINDINGS = [];
 for (let i = 0; i < 40; i++) {
   const sev = i % 5 === 4 ? 'info' : i % 2 ? 'warning' : 'critical';
+  const fetched = ACT('fetch', LONG.url, { instructions: [i % 2 ? 'yes' : 'no'], phase: ['complete'] });
   FINDINGS.push(
-    finding(i * 4, 'rp-001', sev, 'Bash', { level: i % 2 ? 'L1' : 'L2+L3', sink_kind: i % 3 ? 'install' : 'credential_read', sink: i % 3 ? LONG.command : 'read ~/.npmrc', sink_setting: 'sink_install: x', source_tool: LONG.tool,
-      source_kind: i % 4 ? 'web_fetch' : 'issue_or_pr', source_ref: i % 4 ? LONG.url : 'timeplus-io/apps#141', seconds_after: 15 + i, echo: ['get.example.invalid'], user_asked: 'Fix the build' }),
-    finding(i * 4 + 1, 'rp-002', sev, 'Bash', { flow: 'leaves', findings: [{ type: 'AWS access key', masked: 'AKIA••••••••••••2F', where: 'sent by a command', fp: 'ab12cd34' }] }),
-    finding(i * 4 + 2, 'rp-003', sev, 'Bash', { tier: 'download_run', matched: LONG.command, setting: 'pattern_download_run: ^curl', command: LONG.command, matched_segment: 2, segments: ['cd /w', LONG.command] }),
-    finding(i * 4 + 3, 'rp-004', sev, 'Bash', { package: '@example-corp/' + 'very-long-package-name-'.repeat(3) + 'kit', version: '12.4.1-beta.20261204', ecosystem: 'npm', method: 'install', source_kind: 'git', source: LONG.url, reasons: ['git_or_url', 'after_outside_content'], outside_tool: LONG.tool, outside_ref: LONG.url }));
+    finding(i * 4, 'rp-001', sev, 'Steered by a name', 'after_outside_content', { a: fetched, b: ACT('install', '@example-corp/' + 'very-long-package-name-'.repeat(3) + 'kit', { named_by_user: ['no'], registry: ['other'] }), seconds_after: 15 + i, named_by_content: !!(i % 2) }),
+    finding(i * 4 + 1, 'rp-002', sev, 'Secret handled', 'call', { target: LONG.tool, facts: { secret: ['input'], secret_type: ['AWS access key'], phase: ['invoke'] } }),
+    finding(i * 4 + 2, 'rp-003', sev, 'Download then run', 'download_then_run', { a: ACT('fetch', LONG.url), b: ACT('run', LONG.command, { kind: ['shell'] }), link: i % 2 ? 'same_call' : 'same_file', seconds_after: 0 }),
+    finding(i * 4 + 3, 'rp-004', sev, 'Outside the registries', 'install', { target: '@example-corp/' + 'very-long-package-name-'.repeat(3) + 'kit', facts: { registry: ['other'], ecosystem: ['npm'], lookalike: ['no'] } }));
 }
-const KINDS = ['web_fetch', 'issue_or_pr', 'package_readme', 'cloned_repo_file', 'web_search', 'mcp_tool_result'];
-const REFS = [LONG.url, 'timeplus-io/apps#141', 'apps/agentguard/README.md', '../../CLAUDE.md', 'a search for ' + 'long words '.repeat(20), 'github · get_issue · acme/parser#12', '', 'gh issue view 140 --json title,body,comments,labels -q ' + '.title, .body, '.repeat(8)];
-const OUTSIDE = Array.from({ length: 70 }, (_, i) => ({ ts: at(i), source_kind: KINDS[i % 6], tool_name: i % 3 ? LONG.tool : 'Bash', source_ref: REFS[i % 8].slice(0, 300), marked: i % 7 === 0, agent_id: AGENTS[i % 3][0], session_id: sid(i) }));
-const INSTALLS = Array.from({ length: 40 }, (_, i) => ({ ts: at(i), ecosystem: ['npm', 'pypi', 'mcp', 'script'][i % 4], package: i % 2 ? '@example-corp/' + 'very-long-package-name-'.repeat(3) + 'kit' : 'requests', version: i % 8 === 0 ? '' : i % 8 === 5 ? '>=7.0.1,<9' : i % 2 ? '12.4.1-beta.20261204' : '2.31.0',   // none named ("not pinned"), a range, a version
-  method: ['install', 'ephemeral_exec', 'mcp_add', 'script', 'install', 'npx_run', 'manifest_install', 'script'][i % 8], source_kind: ['registry', 'git', 'url', 'custom_index', 'registry', 'local_or_registry', 'registry', 'script_url'][i % 8], source: i % 4 ? LONG.url : '', lookalike: i % 5 ? '' : 'a-well-known-package-name', agent_id: AGENTS[i % 3][0], session_id: sid(i) }));
-const SECRETS = Array.from({ length: 30 }, (_, i) => ({ ts: at(i), secret_type: i % 2 ? 'Generic credential in a connection string of a database' : 'AWS access key', fingerprint: (0xab12cd34 + i).toString(16), masked: 'AKIA••••••••••••••••••••2F', flows: 'seen, handled, leaves', where_found: 'result, sent by a command, written to a file', sessions: 3 + i }));
-const PROGRAMS = ['git', 'npm', 'node', 'curl', 'a-program-with-a-very-long-name-' + 'x'.repeat(40), 'make'].map((program, i) => ({ program, n: 900 - i * 120 }));
+// What a rule is about, for its Observed tab: actions of agentguard_action, with long targets and many facts
+const ACTIONS = Array.from({ length: 70 }, (_, i) => ({ ts: at(i), event_id: (0xdef000 + i).toString(16), action: ['fetch', 'install', 'run', 'send', 'call', 'read_secrets'][i % 6], target: [LONG.url, LONG.command, '~/.aws/credentials', 'timeplus-io/apps#141', ''][i % 5].slice(0, 300),
+  tool_name: i % 3 ? LONG.tool : 'Bash', matched_by: i % 2 ? 'program' : 'tool', facts: JSON.stringify({ phase: ['invoke'], secret: [i % 4 ? 'none' : 'input'], instructions: [i % 7 ? 'no' : 'yes'], registry: ['other'], kind: ['web_fetch', 'shell'] }), agent_id: AGENTS[i % 3][0], session_id: sid(i) }));
 const EVENTS = i => [{ ts: at(i) - 20000, event_id: 'e1', event_type: 'user_input', tool_name: '', raw_hook_name: 'user_prompt_submit', user_message: 'Fix the build. ' + 'x'.repeat(300), assistant_message: '', tool_input: '', tool_result: '', tool_call_id: '' },
   { ts: at(i), event_id: 'e2', event_type: 'tool_invoke', tool_name: LONG.tool, raw_hook_name: 'before_tool_call', user_message: '', assistant_message: '', tool_input: JSON.stringify({ command: LONG.command }), tool_result: '', tool_call_id: 'c1' }];
 
-// ---- the views of "How it works": every view runs the query its ddl file holds ----
+// ---- the views that run the rules: every view runs the query its ddl file holds ----
 const ddl = Object.fromEntries(readdirSync(new URL('ddl/', ROOT)).filter(f => /_mv_/.test(f)).map(f => {
   const sql = readFileSync(new URL('ddl/' + f, ROOT), 'utf8').replaceAll('{{ .DB }}', 'ag');
   return [(/CREATE MATERIALIZED VIEW IF NOT EXISTS ag\.(\w+)/.exec(sql) || [])[1], sql.split('\n').filter(l => !l.startsWith('--')).join('\n')];
 }));
-// the settings a fresh install has (#162): each rule's own rows, and the shared lists under 'shared'
+// the settings a fresh install has (#162): the shared lists, the only rows of agentguard_rule_config the page shows since #198
 const { RULES, rowsOf } = await import(new URL('rules/build.mjs', ROOT));
 const seeds = Object.fromEntries(RULES.map(m => [m.RULE_ID, rowsOf(m)]));
-const settingRows = sql => ['shared', ...[...sql.matchAll(/'(rp-00\d)'/g)].map(m => m[1])].flatMap(rule => (seeds[rule] || []).map(r => ({ rule_id: rule, key: r.key, value: r.value, value_num: r.num, value_text: r.text, form: r.form, enabled: r.enabled, note: r.note, revision: 0, updated_by: 'install', ts: now })));
+const settingRows = () => seeds.shared.map(r => ({ rule_id: 'shared', key: r.key, value: r.value, value_num: r.num, value_text: r.text, form: r.form, enabled: r.enabled, note: r.note, revision: 0, updated_by: 'install', ts: now }));
 
-// The test box (#174): its one query, answered by the functions the rules call, with the lists that ship
 const udf = (file, names) => new Function(readFileSync(new URL('udf/' + file, ROOT), 'utf8') + `; return { ${names} };`)();
-const { agExtract } = udf('ag_tool_extract.js', 'agExtract'), { agDownloadRun } = udf('ag_download_run.js', 'agDownloadRun');
-const shipped = key => seeds.shared.filter(r => r.key === key && r.enabled !== false).map(r => r.value);
-function testRow(sql) {
-  const str = "'((?:[^'\\\\]|\\\\.)*)'", m = new RegExp(`ag_tool_extract_v2\\(${str}, ${str}`).exec(sql), un = t => t.replace(/\\(.)/g, '$1');
-  const x = agExtract(un(m[1]), un(m[2]), '');
-  const d = agDownloadRun(x.cmd_pipelines || [], x.cmd_lines || [], [...shipped('role_fetch'), ...shipped('download_program')], shipped('role_run'), true);
-  return [{ x: JSON.stringify(x), d, i: [] }];
-}
+const { agExtract } = udf('ag_tool_extract.js', 'agExtract');
 
 // The Settings pages of the rule framework (#198): the rows AgentGuard ships, and the Test page's query
 // answered by ag_tool_extract and ag_actions with the shipped names
@@ -112,22 +105,18 @@ function fwTest(sql) {
 export function answer(sql) {
   const has = s => sql.includes(s);
   if (has('ag_actions(')) return fwTest(sql);
-  if (has('ag_tool_extract_v2(')) return testRow(sql);
   for (const t of ['vocab_current', 'rule_row', 'pattern', 'vocab', 'rule']) if (has(`agentguard_${t})`) || has(`agentguard_${t} `)) return t === 'vocab_current' ? [{ ts: Date.now() }] : FW[t];
   if (has('system.tables')) return Object.entries(ddl).filter(([name]) => has(`'${name}'`)).map(([name, sql]) => ({ name, sql }));
   if (has('agentguard_view_installed')) return Object.entries(ddl).filter(([name]) => has(`'${name}'`)).map(([view, sql]) => ({ view, sql, app_version: '0.0.0' }));
   if (has('v_failed_mat_views') || has('local_system_states')) return [];
   if (has('agentguard_finding_status')) return [];
-  if (has('agentguard_security_events')) return has('count() AS n') ? [{ n: 4 }] : FINDINGS;
+  if (has('agentguard_security_events')) return FINDINGS;
   if (has('agentguard_cim_event')) return EVENTS(1);
-  if (has('AS excerpt')) return [{ excerpt: 'The first lines of what was read.\n' + LONG.url + '\n' + 'A long line without a space: ' + 'y'.repeat(400), marker: '(?i)note for ai agents' }];
-  if (has('agentguard_outside_content')) return has('AS sources') ? [{ sources: 326, marked: 12, sessions: 9 }] : OUTSIDE;
-  if (has('agentguard_secret_flows')) return has('AS secrets') ? [{ secrets: 30, handled: 7, leaves: 2, sessions: 9 }] : SECRETS;
-  if (has('agentguard_installs')) return has('AS installs') ? [{ installs: 40, from_registry: 10, extensions: 10, sessions: 9 }] : INSTALLS;
+  if (has('AS excerpt')) return [{ excerpt: 'The first lines of what was read.\n' + LONG.url + '\n' + 'A long line without a space: ' + 'y'.repeat(400), marked: true }];
+  if (has('count() AS actions')) return [{ actions: 1234, sessions: 9 }];
+  if (has('agentguard_action)')) return ACTIONS;
   if (has('agentguard_rule_config_current')) return [{ ts: Date.now() }];
-  if (has('agentguard_rule_config') || has('agentguard_rule_defaults')) return settingRows(sql);
-  if (has('array_join(cmd_programs)')) return PROGRAMS;
-  if (has('AS shell_calls')) return [{ shell_calls: 3664, chained: 900, long_chains: 40, not_parsed: 3 }];
+  if (has('agentguard_rule_config') || has('agentguard_rule_defaults')) return settingRows();
   if (has('GROUP BY agent_id')) return AGENTS.map(([agent_id, agent_type], i) => ({ agent_id, agent_type, n: 100 - i }));
   if (has('count_distinct(session_id) AS sessions')) return [{ sessions: 9, agents: 3 }];
   return [];

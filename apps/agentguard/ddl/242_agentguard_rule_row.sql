@@ -1,5 +1,5 @@
 -- The rows of the rules (timeplus-io/apps#198, step 3). A row names an action or a pattern (`subject`), can
--- narrow it, and gives a severity; each row that fits an event makes a finding in agentguard_finding.
+-- narrow it, and gives a severity; each row that fits an event makes a finding in agentguard_security_events.
 --   b_actions         for a pattern: the B actions the row is about ([] = any)
 --   link              for a pattern: a link that must have held ('' = any)
 --   named_by_content  for a pattern: B's target must be named by A's content, and not by the user

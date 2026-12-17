@@ -30,7 +30,8 @@ var AGA_REMOTE = /^([\w.-]+@)?[\w.-]+:(?!\/\/)[\w~\/.-]*$|^(s3|gs|az|r2|b2|sftp|
 var AGA_SCRIPT = /^\.{1,2}\/|^\/tmp\/|^\/[^ ]*\.(sh|bash|zsh|py|pl|rb|js|mjs|cjs|ts|php)$/;
 
 function agaConfigure(conf) {
-  var key = conf.length + ':' + conf.join('\n').length + ':' + (conf[0] || '') + ':' + (conf[conf.length - 1] || '');
+  // the whole text is the key: a save that keeps the count and the length still changes it
+  var key = conf.join('\n');
   if (key === AGA_CONF_KEY && AGA) return AGA;
   var v = { order: [], actions: {}, facts: {}, factOrder: [] };
   for (var i = 0; i < conf.length; i++) {
@@ -335,8 +336,17 @@ function agActions(eventType, toolName, call, prompt, success, decision, conf) {
   var writes = (p.write_paths || []).slice(0, 50).map(bare), reads = (p.file_paths || []).filter(function (x) { return (p.write_paths || []).indexOf(x) < 0; }).slice(0, 50).map(bare);
   facts.reads = reads; facts.writes = writes;
   var lprompt = agaLower(prompt);
-  var seen = {};
+  var seen = {}, cwd = agNormPath(String(p.cmd_cwd || '')).replace(/\/+$/, '');
+  // A file is keyed the same however the command wrote it: `-o install.sh`, `./install.sh` and
+  // `$PWD/install.sh` are one file (a relative path is taken from the working directory when known).
+  function fileKey(k) {
+    if (String(k).slice(0, 5) !== 'file:') return k;
+    var f = agNormPath(String(k).slice(5)).replace(/^(\.\/)+/, '');
+    if (cwd && !/^[\/~$]/.test(f)) f = cwd + '/' + f;
+    return 'file:' + f;
+  }
   function add(name, seg, target, host, keys, kind, matchedBy, extra, detail) {
+    keys = (keys || []).map(fileKey);
     var a = v.actions[name];
     if (agaExcepted(a, toolName, target, host)) return;
     var line = ''; for (var li = 0; li < segs.length; li++) if (segs[li].i === seg) line = segs[li].line;

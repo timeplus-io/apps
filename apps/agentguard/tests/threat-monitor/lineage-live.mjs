@@ -4,7 +4,8 @@
 // Reads only. Fails when a threat has no path from the events of the agents to the findings, or when no function
 // is joined to it (every threat reads the tool events, which a function fills).
 import { FROM, TO, ruleLineage } from '../../web/threat-monitor/src/lineage.js';
-import { THREATS } from '../../web/threat-monitor/src/rules.js';
+import { RULES } from '../../rules/rules.mjs';
+const THREATS = RULES.map(r => r.id);   // the rules the framework ships (#198)
 
 const env = process.env, url = (env.TIMEPLUS_APP_URL || env.AGENTGUARD_TIMEPLUS_URL || 'http://localhost:8000').replace(/\/$/, ''), ws = env.TIMEPLUS_WORKSPACE || 'default', db = env.AGENTGUARD_DB || env.AGENTGUARD_DATABASE || 'ag';
 const user = env.TIMEPLUS_USER || env.AGENTGUARD_USERNAME, pass = env.TIMEPLUS_PASSWORD || env.AGENTGUARD_PASSWORD;

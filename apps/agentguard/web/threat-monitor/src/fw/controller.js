@@ -82,6 +82,7 @@ export function createController({ rows, db, render, user = 'console' }) {
         edit(d.id, p => ({ ...p, firstWhere: { ...p.firstWhere, [f]: v } })); ui.values['pwv|' + d.id] = ''; break; }
       case 'set-link': edit(d.id, p => ({ ...p, link: d.link })); break;
       case 'add-pattern': { const label = String(val('np-label')).trim(), first = val('np-first') || 'fetch', then = val('np-then') || b.closest('section').querySelector('[data-fwin="np-then"]').value;
+        if (label && fw.patternList().some(p => p.pattern === slug(label))) { set('new-pattern', 'A pattern with this name already exists'); break; }
         const e = fw.setPattern({ pattern: slug(label), label, first, firstWhere: {}, thenWhere: { phase: 'invoke' }, then: [then], window: Math.round(Number(val('np-window') || 10) * 60), link: val('np-link') || '', enabled: true });
         set('new-pattern', fw.patternList().some(p => p.pattern === slug(label)) && e === '' ? '' : e); if (!e) { ui.form = ''; ui.open = 'pattern:' + slug(label); } break; }
       // rules
@@ -119,7 +120,7 @@ export function createController({ rows, db, render, user = 'console' }) {
     st, load, click, change,
     input(el) { if (el.dataset.fwin) st.ui.values[el.dataset.fwin] = el.type === 'checkbox' ? el.checked : el.value; },
     head: page => head(page),
-    draw: page => draw(page, st.fw, st.ui),
+    draw: (page, only) => draw(page, st.fw, st.ui, only),
     pages: PAGES,
     get dirty() { return !!(st.fw && st.fw.dirty); },
   };

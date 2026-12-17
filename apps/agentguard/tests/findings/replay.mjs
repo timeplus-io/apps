@@ -28,7 +28,7 @@ const act = (session, s, event, phase, action, { segment = 1, fed = [], target =
   [at(s), `${TAG}-${session}`, 'claudecode', `${TAG}-${session}-${event}`, phase, 'Bash', action, segment, fed, target, keys, { phase: [phase], ...facts }, content];
 
 const findings = async (session, want) => {
-  const q = () => rows(`SELECT rule_id, row_id FROM table(${db}.agentguard_finding) WHERE session_id = '${TAG}-${session}'`);
+  const q = () => rows(`SELECT rule_id, row_id FROM table(${db}.agentguard_security_events) WHERE row_id != '' AND session_id = '${TAG}-${session}'`);
   let got = [];
   for (let i = 0; i < 40; i++) { got = await q(); if (got.length >= want) break; await sleep(1000); }
   return got.map(f => `${f.rule_id} ${f.row_id}`).sort();

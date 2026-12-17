@@ -113,7 +113,7 @@
       "nextY": 5
     },
     "viz_type": "chart",
-    "viz_content": "SELECT *, concat(to_string(time), ' ', to_string(rule_name)) AS k FROM (SELECT to_datetime(int_div(to_unix_timestamp(detected_at), greatest(60, int_div(date_diff('second', now() - {{filter_time_range}}, now()), 60))) * greatest(60, int_div(date_diff('second', now() - {{filter_time_range}}, now()), 60))) AS time, rule_name, count() AS detections FROM table([[ .DB ]].agentguard_security_events) WHERE detected_at > now() - {{filter_time_range}} AND ('{{filter_deployment}}' = 'all' OR deployment_id = '{{filter_deployment}}') GROUP BY time, rule_name ORDER BY time) ORDER BY time",
+    "viz_content": "SELECT *, concat(to_string(time), ' ', to_string(rule_name)) AS k FROM (SELECT to_datetime(int_div(to_unix_timestamp(detected_at), greatest(60, int_div(date_diff('second', now() - {{filter_time_range}}, now()), 60))) * greatest(60, int_div(date_diff('second', now() - {{filter_time_range}}, now()), 60))) AS time, rule_name, uniq(rule_id, event_id) AS detections FROM table([[ .DB ]].agentguard_security_events) WHERE detected_at > now() - {{filter_time_range}} AND severity IN ('critical', 'warning') AND ('{{filter_deployment}}' = 'all' OR deployment_id = '{{filter_deployment}}') GROUP BY time, rule_name ORDER BY time) ORDER BY time",
     "viz_config": {
       "chartType": "column",
       "config": {
@@ -168,7 +168,7 @@
       "nextY": 10
     },
     "viz_type": "chart",
-    "viz_content": "SELECT rule_id, rule_name, severity, tool_name, count() AS detections, uniq(session_id) AS sessions, max(detected_at) AS last_seen FROM table([[ .DB ]].agentguard_security_events) WHERE detected_at > now() - {{filter_time_range}} AND ('{{filter_deployment}}' = 'all' OR deployment_id = '{{filter_deployment}}') GROUP BY rule_id, rule_name, severity, tool_name ORDER BY detections DESC LIMIT 8",
+    "viz_content": "SELECT rule_id, rule_name, severity, tool_name, uniq(rule_id, event_id) AS detections, uniq(session_id) AS sessions, max(detected_at) AS last_seen FROM table([[ .DB ]].agentguard_security_events) WHERE detected_at > now() - {{filter_time_range}} AND severity IN ('critical', 'warning') AND ('{{filter_deployment}}' = 'all' OR deployment_id = '{{filter_deployment}}') GROUP BY rule_id, rule_name, severity, tool_name ORDER BY detections DESC LIMIT 8",
     "viz_config": {
       "chartType": "table",
       "config": {
@@ -192,7 +192,7 @@
       "nextY": 10
     },
     "viz_type": "chart",
-    "viz_content": "SELECT session_id, any(agent_id) AS agent_id, count() AS detections, count_if(severity = 'critical') AS critical, uniq(rule_id) AS rules, max(detected_at) AS last_seen FROM table([[ .DB ]].agentguard_security_events) WHERE detected_at > now() - {{filter_time_range}} AND ('{{filter_deployment}}' = 'all' OR deployment_id = '{{filter_deployment}}') GROUP BY session_id ORDER BY critical DESC, detections DESC LIMIT 8",
+    "viz_content": "SELECT session_id, any(agent_id) AS agent_id, uniq(rule_id, event_id) AS detections, uniq_if(rule_id, event_id, severity = 'critical') AS critical, uniq(rule_id) AS rules, max(detected_at) AS last_seen FROM table([[ .DB ]].agentguard_security_events) WHERE detected_at > now() - {{filter_time_range}} AND severity IN ('critical', 'warning') AND ('{{filter_deployment}}' = 'all' OR deployment_id = '{{filter_deployment}}') GROUP BY session_id ORDER BY critical DESC, detections DESC LIMIT 8",
     "viz_config": {
       "chartType": "table",
       "config": {

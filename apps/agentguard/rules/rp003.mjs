@@ -1,3 +1,5 @@
+// Since 0.23.0 (#198) the rule of these rows is gone: rules/actions.mjs takes the framework's shipped names
+// from them (its markers, secret patterns, commands). They are no longer seeded into agentguard_rule_config.
 // The settings rp-003 (Dangerous commands) ships with (timeplus-io/apps#118): rows of
 // agentguard_rule_config, written at install by ddl/093_seed_rule_config_rp003.sql (`make seeds`).
 // A pattern is a JavaScript regular expression matched against one command segment as

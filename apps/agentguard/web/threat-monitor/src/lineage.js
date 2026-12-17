@@ -4,9 +4,10 @@
 // (timeplus-io/axion#4509); this page draws no graph.
 //
 // Which resources belong to a threat is worked out from the topology the app server returns, not
-// kept as a list: everything that is downstream of FROM and upstream of one of the threat's rule
-// views, and TO. The rule views are found too: the views named after the rule that write to TO. A
-// new version of a view, or a new helper view, is therefore picked up with no change here.
+// kept as a list: everything that is downstream of FROM and upstream of one of the views that write
+// findings, and TO. Those are found too: the views named mv_finding_… that write to TO; every rule of the
+// rule framework (#198) has the same path. A new version of a view, or a new helper view, is therefore
+// picked up with no change here.
 //
 // The functions the views of the path call are added (timeplus-io/apps#155): a function has no input, so
 // it is never downstream of FROM, and it is taken by its edge to a resource of the path instead. The
@@ -55,7 +56,7 @@ export function ruleLineage(topology, db, rule) {
     if (fa || fb) { if (fa !== fb) { const [f, k] = fa ? [a, b] : [b, a]; (calls.get(f) || calls.set(f, []).get(f)).push(k); } continue; }
     (down.get(a) || down.set(a, []).get(a)).push(b); (up.get(b) || up.set(b, []).get(b)).push(a);
   }
-  const from = `${db}.${FROM}`, to = `${db}.${TO}`, named = new RegExp(`^mv_rule_${rule.replace('-', '')}(_|$)`);
+  const from = `${db}.${FROM}`, to = `${db}.${TO}`, named = /^mv_finding_/;   // every rule of the framework is written by the finding views (#198)
   const finals = (up.get(to) || []).filter(k => named.test(nodes.get(k).id));
   if (!finals.length || !nodes.has(from)) return { nodes: [], finals: [], functions: [] };
   const after = reach([from], down), before = reach(finals, up);

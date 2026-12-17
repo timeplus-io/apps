@@ -1,3 +1,5 @@
+// Since 0.23.0 (#198) the rule of these rows is gone: rules/actions.mjs takes the framework's shipped names
+// from them (its markers, secret patterns, commands). They are no longer seeded into agentguard_rule_config.
 // The settings rp-001 (Injection chains) ships with (timeplus-io/apps#115): rows of
 // agentguard_rule_config, written at install by ddl/111_seed_rule_config_rp001.sql (`make seeds`).
 // What counts as outside content, the credential and persistence files, the targets on this machine

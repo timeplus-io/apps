@@ -97,8 +97,10 @@ async function windows(speed) {
 
 // ---- 3. the comparison ----
 async function compare() {
-  const old = await dst.rows(`SELECT rule_name, severity, session_id, event_id, message FROM table(${db}.agentguard_security_events) WHERE starts_with(session_id, ${q(PREFIX)}) AND rule_name IN (${Object.keys(RULE_OF).map(q).join(', ')})`);
-  const neu = await dst.rows(`SELECT rule_id, row_id, severity, session_id, event_id, subject, message FROM table(${db}.agentguard_finding) WHERE starts_with(session_id, ${q(PREFIX)})`);
+  // the rules of 0.22 were replaced in 0.23.0: their findings (row_id '') come only from an install before it.
+  // The comparison of step 5 (#198) was made on 0.22 beside the framework; it is in the README.
+  const old = await dst.rows(`SELECT rule_name, severity, session_id, event_id, message FROM table(${db}.agentguard_security_events) WHERE row_id = '' AND starts_with(session_id, ${q(PREFIX)}) AND rule_name IN (${Object.keys(RULE_OF).map(q).join(', ')})`);
+  const neu = await dst.rows(`SELECT rule_id, row_id, severity, session_id, event_id, subject, message FROM table(${db}.agentguard_security_events) WHERE row_id != '' AND starts_with(session_id, ${q(PREFIX)})`);
   const key = (rule, f) => `${rule}|${f.session_id}|${f.event_id}`;
   const o = new Map(), n = new Map();
   for (const f of old) (o.get(key(RULE_OF[f.rule_name], f)) || o.set(key(RULE_OF[f.rule_name], f), []).get(key(RULE_OF[f.rule_name], f))).push(f);
@@ -159,7 +161,7 @@ async function fast(events) {
   for (let i = 0; i < 180 && still < 6; i++) {
     await sleep(5000);
     const [a] = await dst.rows(`SELECT count() AS n FROM table(${db}.agentguard_action) WHERE starts_with(session_id, ${q(PREFIX)})`);
-    const [f] = await dst.rows(`SELECT count() AS n FROM table(${db}.agentguard_finding) WHERE starts_with(session_id, ${q(PREFIX)})`);
+    const [f] = await dst.rows(`SELECT count() AS n FROM table(${db}.agentguard_security_events) WHERE row_id != '' AND starts_with(session_id, ${q(PREFIX)})`);
     const now = a.n + '/' + f.n; still = now === prev ? still + 1 : 0; prev = now;
     console.error(`views: ${a.n} actions, ${f.n} findings`);
   }
