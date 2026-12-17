@@ -222,7 +222,7 @@ Things to decide for a materialized view:
 - Keep the earlier drop resources in the manifest, so an install that skips a version still gets rid of its old views.
 - Update whatever names the view: other DDL comments, the README, tests.
 
-Working example: `apps/agentguard` (`ddl/057`–`070`, and "Upgrading to 0.6.1" in its README).
+Working example: `apps/agentguard` up to 0.23.0, in the git history (`ddl/057`–`070`, and "Upgrading to 0.6.1" in its README). From 0.24.0 AgentGuard is installed clean until its official release (#202) and has no upgrade files.
 
 **Forms that do NOT accept `IF NOT EXISTS`:**
 
@@ -620,12 +620,12 @@ SETTINGS type='python', mode='streaming', read_function_name='poll',
 ### Deleted rows that come back in a new view
 **Symptom:** an upgrade deletes old rows (`DELETE FROM t WHERE …`), then creates a view over `t` with `seek_to = 'earliest'`, and the view writes rows made from the deleted ones.
 **Cause:** `DELETE` clears the stream's stored rows; its log keeps them, and a view that starts at the earliest reads the log.
-**Fix:** give the view a `WHERE` that leaves the old rows out (a column only new rows fill). Example: `apps/agentguard/ddl/269_mv_threats_v2.sql`.
+**Fix:** give the view a `WHERE` that leaves the old rows out (a column only new rows fill).
 
 ### A seed that reads what the previous file wrote, and finds nothing
 **Symptom:** on a fresh install an `INSERT … SELECT … FROM table(defaults)` adds no row, although the file before it filled `defaults`; an upgrade, where the rows were already there, works.
 **Cause:** the installer runs the next file at once, and the insert of the previous file is not readable yet.
-**Fix:** write the rows out again from their source (generate both files from it) instead of reading them back. Example: `apps/agentguard/ddl/188_seed_rule_config.sql`.
+**Fix:** write the rows out again from their source (generate both files from it) instead of reading them back. Example: `apps/agentguard/ddl/315_seed_rule_config.sql`.
 
 ### A range join that misses backfilled or late rows
 **Symptom:** a view with `date_diff_within(…)` in its JOIN pairs live rows, but rows written with older timestamps (a backfill, a test that writes the past, an agent that sends late) give nothing.
@@ -699,7 +699,7 @@ SELECT window_start AS time, product_id, ...
 - One backslash. `'\b'` in a SQL string is the backspace character, so `match(x, '\bword\b')` is valid SQL that never matches. `\s`, `\d`, `\w` and `\.` reach the regex unchanged, which hides the problem.
 - An escape the regex engine (RE2) does not have: `\uXXXX`, a backreference (`\1`), lookahead or lookbehind. The pattern is compiled when the first row reaches it. The view then stops and cannot get past that row, so every condition of the view is off.
 
-**Fix:** Write every regex backslash twice (`'\\bword\\b'`), and a code point as `'\\x{200b}'`. Before packaging, run each pattern on the server once (`SELECT match('', '<pattern>')`) and test it with one text that must match and one that must not. `apps/agentguard/tests/rules/` does both for a set of rule views (`make test`, `make test-rules`).
+**Fix:** Write every regex backslash twice (`'\\bword\\b'`), and a code point as `'\\x{200b}'`. Before packaging, run each pattern on the server once (`SELECT match('', '<pattern>')`) and test it with one text that must match and one that must not.
 
 ### `extract()` returns the rest of the text, not the rest of the line
 **Cause:** In `match`, `extract` and `extract_all`, `.` also matches a line break (`SELECT match('a\nb', '^a.b$')` is true), unlike the default of most regex engines. `extract(args, '(?m)^owner=(.+)$')` on `owner=acme\nrepo=parser` returns `acme\nrepo=parser`.
@@ -709,7 +709,7 @@ SELECT window_start AS time, product_id, ...
 ### A join fails at install with `Missing columns: 'x' while processing query`
 **Cause:** `SELECT e.*, … FROM a AS e JOIN b AS p …` where both sides have a column `x`. The expanded column is named `e.x`, and an outer query that reads `x` does not find it.
 
-**Fix:** Name the shared columns once: `SELECT e.* EXCEPT (session_id, tool_name), e.session_id AS session_id, e.tool_name AS tool_name, …`. A side that only adds new names (`c.lists AS lists`) needs nothing. Example: `apps/agentguard/ddl/176_mv_outside_content_v3.sql`.
+**Fix:** Name the shared columns once: `SELECT e.* EXCEPT (session_id, tool_name), e.session_id AS session_id, e.tool_name AS tool_name, …`. A side that only adds new names (`c.lists AS lists`) needs nothing. Example: `apps/agentguard/ddl/365_mv_tool_event.sql`.
 
 ### An edited view does not change on upgrade
 **Cause:** The upgrade re-runs the file with `IF NOT EXISTS` and keeps the installed view. A view taken out of the manifest is not removed either.
@@ -744,7 +744,7 @@ A materialized view cannot be edited in place, and recreating it loses its state
 - `match(text, pattern)` needs a constant pattern when the text is constant, and a pattern RE2 rejects stops the view. For patterns that are data, match in a JavaScript UDF that catches a bad pattern and returns no match. Such a pattern is then a JavaScript regular expression, not RE2: lookahead works, and `(?i)` must be taken off the front and passed as the `i` flag. Because the UDF skips a bad pattern without a word, check a pattern where it is entered (the page that saves it) with the same `new RegExp`, and test that every pattern you ship compiles.
 - A dictionary over the stream is not an option in an app: its source needs a user and a password.
 - Seed the defaults with a `type: system` insert that adds only missing rows, because an upgrade runs it again and a plain insert would overwrite what the user changed: `INSERT INTO t (…) SELECT s.1, s.2 FROM (SELECT array_join([('a', 'b'), …]) AS s) WHERE (s.1) NOT IN (SELECT key FROM table(t))`. `NOT IN (SELECT …)` works there because the outer rows come from an array. With `system.tables` as the outer source the install fails with `Not-ready Set is passed as the second argument for function 'not_in'` (Timeplus 3.5.1); read the existing keys as one array instead: `WHERE NOT has((SELECT group_array(key) FROM table(t)), name)`.
-- To move setting rows on upgrade (a list that becomes shared, a key renamed), run two `type: system` files after the seed: an `INSERT … SELECT` that writes the new rows from the old ones, keeping their `updated_at` so the page does not show them as new, and a `DELETE FROM t WHERE …` of the old rows. A mutable stream with the right primary key overwrites the row the seed just added. After the first upgrade the old rows are gone and both statements do nothing. A view that reads the renamed key is a new view (`_v2`). Example: `apps/agentguard/ddl/217_move_rule_lists_to_shared.sql`, `218_delete_moved_rule_rows.sql`.
+- To move setting rows on upgrade (a list that becomes shared, a key renamed), run two `type: system` files after the seed: an `INSERT … SELECT` that writes the new rows from the old ones, keeping their `updated_at` so the page does not show them as new, and a `DELETE FROM t WHERE …` of the old rows. A mutable stream with the right primary key overwrites the row the seed just added. After the first upgrade the old rows are gone and both statements do nothing. A view that reads the renamed key is a new view (`_v2`).
 - **Timeplus has no `map(k1, v1, k2, v2, …)` function** (`Unknown function map`, 3.5.1). Build a lookup with `map_from_arrays(['k1', 'k2'], ['v1', 'v2'])['k1']`.
 
 ## Resource Type Reference

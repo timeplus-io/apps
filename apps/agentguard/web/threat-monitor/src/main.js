@@ -6,14 +6,14 @@
 import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context.js';
 import { runQuery } from '../../agent-rooms/src/timeplus.js';
 import { RANGES, findingsSQL, statusSQL, setStatusSQL, contextSQL, agentsSQL, baselineSQL, observedSQL, actionContentSQL, configSQL, defaultsSQL, inForceSQL,
-  viewsSQL, installedSQL, stoppedSQL, stoppedLocalSQL, saveSQL, evidenceSQL, resultSQL, rawEventSQL } from './queries.js';
+  viewsSQL, stoppedSQL, stoppedLocalSQL, saveSQL, evidenceSQL, resultSQL, rawEventSQL } from './queries.js';
 import { sentence, why, observedOf, observedSpec } from './finding.js';
 import { LISTS, partsOf } from './parts.js';
 import { drawSettings, listId } from './settingsview.js';
 import { esc, evidencePairs, findingRows, findingDetail } from './evidence.js';
 import { observedList, PAGE } from './observed.js';
 import { Settings, valueError } from './settings.js';
-import { viewsOf, viewState, viewNotice, changedTag } from './steps.js';
+import { viewsOf, viewState, viewNotice } from './steps.js';
 import { ruleLineage, lineageMode, drawLineage } from './lineage.js';
 import { createController } from './fw/controller.js';
 
@@ -33,9 +33,9 @@ const state = {
   page: 'attention', tab: 'findings', want: '',          // the start page, 'fw', 'shared' or a rule id; its tab; a finding to open (deep link)
   focus: '', focused: false,                              // the section of Shared settings a link named, and whether it was scrolled to
   hours: 24, agent: '', findings: [], statuses: new Map(), agents: [], context: {}, base: {}, observed: [],
-  settings: null, note: '', saving: false, editing: '', confirm: '', newSeen: 0,   // Shared settings
+  settings: null, note: '', saving: false, editing: '', confirm: '',   // Shared settings
   lineage: null,   // the Lineage tab: { loading, error, topology } of the database, read when the tab opens
-  views: null,     // what is known about the views that run the rules: { loaded, running, installed, stopped }
+  views: null,     // what is known about the views that run the rules: { loaded, running, stopped }
   open: {},   // the findings that are open, by finding id: { loading, items, note, raw, finding }
   more: {},   // the quiet lists shown in full: { recorded, reviewed }
   seen: {},   // the rows of the Observed list that are open, by row id: { loading, excerpt, marked, note }
@@ -73,8 +73,6 @@ function failRead(e) { fail(e); stale(); }
 function readHash() {
   const fp = /^#settings(?:\/(test|actions|patterns|rules))?$/.exec(location.hash);
   if (fp) { state.page = 'fw'; state.fwPage = fp[1] || 'test'; state.tab = 'settings'; state.want = ''; state.focus = ''; return; }
-  // the part every rule had in 0.21, "How a tool call is read", is the Tools section of Shared settings (#174)
-  if (/^#rp-00[1-4]\/settings\/how-a-tool-call-is-read$/.test(location.hash)) history.replaceState(null, '', '#shared/settings/tools');
   const sh = /^#shared(?:\/settings)?(?:\/(.+))?$/.exec(location.hash);
   if (sh) {
     state.page = 'shared'; state.tab = 'settings'; state.want = '';
@@ -82,11 +80,9 @@ function readHash() {
     if (focus !== state.focus) { state.focus = focus; state.focused = false; }
     return;
   }
-  const m = /^#([a-z][a-z0-9-]{0,31})(?:\/(findings|observed|settings|how|lineage|overview|activity))?(?:\/(.+))?$/.exec(location.hash);
+  const m = /^#([a-z][a-z0-9-]{0,31})(?:\/(findings|observed|settings|lineage))?(?:\/(.+))?$/.exec(location.hash);
   if (!m || m[1] === 'attention') { state.page = 'attention'; state.tab = 'findings'; state.want = ''; return; }
-  // the tabs of the first version lead to the findings; How it works, removed in 0.21.0, to the settings
-  state.page = m[1]; state.tab = m[2] === 'how' ? 'settings' : ['observed', 'settings', 'lineage'].includes(m[2]) ? m[2] : 'findings';
-  if (m[2] === 'how' || (m[2] === 'settings' && m[3])) history.replaceState(null, '', `#${m[1]}/settings`);   // the parts of the rules of 0.22 are gone
+  state.page = m[1]; state.tab = m[2] || 'findings';
   state.want = state.tab === 'findings' && m[3] ? decodeURIComponent(m[3]) : '';
 }
 
@@ -109,22 +105,18 @@ async function load() {
 // Shared settings: the lists of rule_id 'shared' that say how a tool call is read
 async function loadSettings() {
   try {
-    // what AgentGuard ships is optional: an install from before 0.21 has none, and offers no Reset
-    const [conf, defaults] = await Promise.all([rows(configSQL(cfg.db, 'shared')), rows(defaultsSQL(cfg.db, 'shared')).catch(() => [])]);
+    const [conf, defaults] = await Promise.all([rows(configSQL(cfg.db, 'shared')), rows(defaultsSQL(cfg.db, 'shared'))]);
     state.settings = new Settings(conf, { defaults, ruleOf: () => 'shared' }); state.note = '';
-    // the values an upgrade brought are marked New until the viewer has seen the page once after it
-    try { state.newSeen = Number(localStorage.getItem(seenMark())) || 0; } catch { state.newSeen = 0; }
     render();
   } catch (e) { failRead(e); }
 }
-// The views that run the rules (#136): the query each one runs, the query AgentGuard recorded when it installed
-// it, and whether it is stopped. The last two are optional: an app upgraded from before 0.20 has no record
-// until its first upgrade, and a server may have neither of the two places a stopped view shows in.
+// The views that run the rules (#136): whether each one exists, and whether it is stopped. The second is
+// optional: a server may have neither of the two places a stopped view shows in.
 async function loadViews() {
   const list = viewsOf(), soft = sql => rows(sql).catch(() => []);
   try {
-    const [running, installed, stopped] = await Promise.all([rows(viewsSQL(cfg.db, list)), soft(installedSQL(cfg.db, list)), rows(stoppedSQL(cfg.db, list)).catch(() => soft(stoppedLocalSQL(cfg.db, list)))]);
-    state.views = { loaded: true, running: Object.fromEntries(running.map(r => [r.name, r.sql])), installed: Object.fromEntries(installed.map(r => [r.view, r])), stopped: Object.fromEntries(stopped.map(r => [r.name, r.state])) };
+    const [running, stopped] = await Promise.all([rows(viewsSQL(cfg.db, list)), rows(stoppedSQL(cfg.db, list)).catch(() => soft(stoppedLocalSQL(cfg.db, list)))]);
+    state.views = { loaded: true, running: Object.fromEntries(running.map(r => [r.name, r.sql])), stopped: Object.fromEntries(stopped.map(r => [r.name, r.state])) };
     render();
   } catch (e) { failRead(e); }
 }
@@ -281,20 +273,17 @@ function drawRuleSettings() {
     <p class="mut">What a call does and the facts known about it are set on <a href="#settings/actions">Actions</a>, two actions in a row on <a href="#settings/patterns">Patterns</a>. <a href="#settings/test">Test</a> shows what the rules make of a call.</p>`;
 }
 
-const seenMark = () => `agentguard.seen-upgrade.${cfg.db}.shared`;
-function markSeen() { const s = state.settings; if (s && s.upgradedAt) try { localStorage.setItem(seenMark(), String(s.upgradedAt)); } catch { /* no storage: the tags show again next time */ } }
 // Shared settings (#174): how a tool call is read, for every rule
 function drawShared() {
   $('head').innerHTML = '<h1>Shared settings</h1><p class="lead">How a tool call is read: which argument holds what. Every rule reads calls this way.</p>';
-  markSeen();
-  return drawSettings(state.settings, { focus: state.focus, editing: state.editing, confirm: state.confirm, open: state.more, note: state.note, saving: state.saving, seen: state.newSeen, when });
+  return drawSettings(state.settings, { focus: state.focus, editing: state.editing, confirm: state.confirm, open: state.more, note: state.note, saving: state.saving, when });
 }
 
 function drawRule() {
-  const r = ruleOf(state.page), mine = state.findings.filter(e => e.rule_id === state.page), c = tally(state.page), views = state.views && viewState(state.page, state.views);
+  const r = ruleOf(state.page), mine = state.findings.filter(e => e.rule_id === state.page), c = tally(state.page);
   const steps = [[state.base.actions, 'actions of its kind'], [c.total, 'became findings'], [c.review, 'need a look']];
   const funnel = steps.map(([n, words], i, a) => `<div class="fstep${i === a.length - 1 && Number(n) ? ' last' : ''}"><b class="num">${num(n)}</b><span>${esc(words)}</span></div>`).join('<span class="arrow" aria-hidden="true">→</span>');
-  $('head').innerHTML = `<h1>${esc(r.name)}${changedTag(views)}</h1>${r.sentence ? `<p class="lead">${esc(r.sentence)}</p>` : ''}<div class="funnel" aria-label="How the findings narrow down">${funnel}${state.loaded ? `<span class="mut">in ${esc(sessions())}</span>` : ''}</div>`;
+  $('head').innerHTML = `<h1>${esc(r.name)}</h1>${r.sentence ? `<p class="lead">${esc(r.sentence)}</p>` : ''}<div class="funnel" aria-label="How the findings narrow down">${funnel}${state.loaded ? `<span class="mut">in ${esc(sessions())}</span>` : ''}</div>`;
   $('tabs').hidden = false;
   $('tabs').innerHTML = TABS.map(t => `<a role="tab" aria-selected="${t[0] === state.tab}" class="tab${t[0] === state.tab ? ' on' : ''}" href="#${esc(state.page)}/${t[0]}">${t[1]}${t[0] === 'findings' && c.review ? ` <span class="count">${num(c.review)}</span>` : ''}</a>`).join('');
   if (state.tab === 'lineage') { const x = getContext(), l = state.lineage;
@@ -434,12 +423,12 @@ async function loadLineage() {
   } catch (e) { state.lineage = { error: e.message || String(e) }; }
   render();
 }
-// What a screen reads once when it is opened: Shared settings, and for a rule the views that run it (for the
-// "Query changed" tag on every tab, and the notice on Settings, read again whenever Settings is opened).
+// What a screen reads once when it is opened: Shared settings, and for a rule the views that run it (the notice
+// on Settings, read again whenever Settings is opened).
 function enter() {
   if (state.page === 'attention' || state.page === 'fw') return;
   if (state.page === 'shared') { if (!state.settings) loadSettings(); return; }
-  if (state.tab === 'settings' || !state.views) loadViews();
+  if (state.tab === 'settings') loadViews();
   if (state.tab === 'lineage' && !(state.lineage && (state.lineage.topology || state.lineage.loading))) loadLineage();
 }
 // the rules, their rows and the names of actions and patterns come with the framework's settings: read them

@@ -11,7 +11,7 @@
 //   chain (`cd x && … | …`), so rules match on segments and pipes, never on the first word.
 // - `result_text`: the tool result with images and other base64 payloads taken out.
 //
-// This file is the source of ddl/080_ag_tool_extract.sql (`make udf` writes it; a unit test fails
+// This file is the source of ddl/330_ag_tool_extract.sql (`make udf` writes it; a unit test fails
 // when the two drift). It runs in Timeplus's V8 and in Node for the tests, so it uses no imports,
 // no exports, and never the two-dollar sequence that ends the SQL function body.
 
@@ -481,7 +481,7 @@ function agParseShell(command) {
 // Tool parameters, by shape
 // ---------------------------------------------------------------------------------------------
 
-// The argument names a tool call is read by. These are the defaults; ag_tool_extract_v2 takes the
+// The argument names a tool call is read by. These are the defaults; ag_tool_extract takes the
 // lists from the settings (rule_id 'shared', keys arg_*; timeplus-io/apps#162).
 var AG_ARGS_DEFAULT = {
   arg_command: ['command', 'cmd', 'commands', 'shell_command', 'bash_command'],
@@ -744,18 +744,11 @@ function agExtract(toolName, toolInput, toolResult) {
   return out;
 }
 
-function ag_tool_extract(names, inputs, results) {
-  agConfigure(null);
+// The function of the server: each row with the shared settings of the row (rows "key<TAB>value<TAB>text",
+// #162); an empty `conf` reads with the settings AgentGuard ships.
+function ag_tool_extract(names, inputs, results, confs) {
   return names.map(function (name, i) {
-    try { return JSON.stringify(agExtract(name, inputs[i], results[i])); }
-    catch (e) { return JSON.stringify({ cmd_parse_ok: false, error: String(e && e.message || e) }); }
-  });
-}
-
-// The same, with the shared settings of each row (rows "key<TAB>value<TAB>text", #162).
-function ag_tool_extract_v2(names, inputs, results, confs) {
-  return names.map(function (name, i) {
-    try { agConfigure(confs[i]); return JSON.stringify(agExtract(name, inputs[i], results[i])); }
+    try { agConfigure(confs && confs[i] && confs[i].length ? confs[i] : null); return JSON.stringify(agExtract(name, inputs[i], results[i])); }
     catch (e) { return JSON.stringify({ cmd_parse_ok: false, error: String(e && e.message || e) }); }
   });
 }

@@ -1,8 +1,7 @@
 // Shared settings (timeplus-io/apps#162, #174): the lists stored under rule_id 'shared' that the rule framework
-// (#198) still reads. They say how a tool call is read (ag_tool_extract_v2): which argument holds what, how an
+// (#198) still reads. They say how a tool call is read (ag_tool_extract): which argument holds what, how an
 // MCP tool name is written, which tools belong to the agent, and which programs run code. What a call does,
-// its facts, the patterns and the rules are set on the framework's own Settings pages (fw/). The lists the
-// rules of 0.22 read keep their rows but are no longer shown: nothing reads them.
+// its facts, the patterns and the rules are set on the framework's own Settings pages (fw/).
 //
 // A field is one control; here every field is a list: { kind: 'list', key, ... }, or { kind: 'except',
 // label, lists } for lists whose values never count. Pure data and pure functions; main.js draws and edits.

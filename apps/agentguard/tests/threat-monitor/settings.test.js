@@ -73,14 +73,6 @@ test('a list: values with Edit and Delete, Undo, a fold, Reset only when changed
   assert.equal(listId({ key: 'role_run' }), 'role_run|');
 });
 
-test('New marks the values an upgrade brought, once', () => {
-  const T = 1_900_000_000_000, rows = shipped.map(r => ({ ...r, ts: r.key === 'arg_url' && r.value === 'webhook_url' ? T : T - 864e5 }));
-  const s = new Settings(rows, { defaults: rows });
-  assert.match(drawList({ kind: 'list', key: 'arg_url' }, s, ui()), /<span class="tag new">1 new<\/span>/, 'closed, the list says it');
-  assert.match(drawList({ kind: 'list', key: 'arg_url' }, s, ui({ open: { 'edit|arg_url|': true, 'list|arg_url|': true } })), /<code class="">webhook_url<\/code><span class="tag new">New<\/span>/);
-  assert.equal(/tag new/.test(drawList({ kind: 'list', key: 'arg_url' }, s, ui({ seen: T }))), false);
-});
-
 test('the save bar names what changed, for every rule', () => {
   const s = settings();
   s.set('arg_command', 'cmdline', { enabled: true, form: 'name' });
@@ -112,10 +104,10 @@ test('a pasted test call: a tool call or a shell command', () => {
   assert.equal(parseCall('echo {not json}').tool, 'Bash');
 });
 
-test('the defaults of Shared settings, and the roll-up task and the first roll-up at upgrade run the same query (#162)', () => {
+test('the defaults of Shared settings, and the roll-up task and the first roll-up at install run the same query (#162)', () => {
   assert.match(defaultsSQL('ag', 'shared'), /FROM table\(ag\.agentguard_rule_defaults\) WHERE rule_id IN \('shared', 'shared'\)/);
   const body = f => read(f).split('\n').filter(l => !l.startsWith('--')).join('\n');
-  const task = body('ddl/193_task_rule_config_current_v2.sql'), now = body('ddl/194_rule_config_current_now.sql');
+  const task = body('ddl/320_task_rule_config_current.sql'), now = body('ddl/325_rule_config_current_now.sql');
   const sel = s => s.slice(s.search(/\bSELECT\b/)).trim();
   assert.equal(sel(now), sel(task.replace(/^[\s\S]*?\bAS SELECT\b/, 'SELECT')));
 });

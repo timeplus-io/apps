@@ -44,16 +44,16 @@ test('values are quoted, names are checked, reads are bounded', () => {
   assert.throws(() => viewsSQL('ag', ['x y']), /bad name/);
 });
 
-test('the findings: one per rule and event, the most serious row first, only the rows of the framework (#198)', () => {
+test('the findings: one per rule and event, the most serious row first (#198)', () => {
   const sql = findingsSQL('ag', { hours: 24 });
-  assert.match(sql, /FROM table\(ag\.agentguard_security_events\) WHERE row_id != '' AND detected_at > add_hours\(now\(\), -24\)\) AS x/, 'the findings of the rules of 0.22, with no row, are left out');
+  assert.match(sql, /FROM table\(ag\.agentguard_security_events\) WHERE detected_at > add_hours\(now\(\), -24\)\) AS x/);
   assert.match(sql, /GROUP BY x\.rule_id, x\.event_id ORDER BY ts DESC LIMIT 1000$/);
   assert.match(sql, /multi_if\(severity = 'critical', 3, severity = 'warning', 2, 1\) \* 10000000000000 \+ to_unix_timestamp64_milli\(detected_at\) AS r/);
   for (const c of ['severity', 'row_id', 'row_label', 'subject', 'event_data', 'evidence']) assert.ok(sql.includes(`arg_max(x.${c}, x.r) AS ${c}`), c);
   assert.match(sql, /group_uniq_array\(x\.row_label\) AS labels, count\(\) AS fitted/);
   assert.match(findingsSQL('ag', { hours: 24 }, 99999), /LIMIT 2000$/);
-  // the columns it reads are added by the upgrade, and written by the finding views
-  for (const c of ['agent_type', 'row_id', 'row_label', 'subject']) assert.match(readFileSync(new URL('../../ddl/028_agentguard_security_events.sql', import.meta.url), 'utf8'), new RegExp(`\\b${c}\\b`), c);
+  // the columns it reads are written by the finding views
+  for (const c of ['agent_type', 'row_id', 'row_label', 'subject']) assert.match(readFileSync(new URL('../../ddl/115_agentguard_security_events.sql', import.meta.url), 'utf8'), new RegExp(`\\b${c}\\b`), c);
 });
 
 test('the actions a rule is about: what the Observed tab lists and the funnel counts (#198)', () => {
@@ -103,15 +103,12 @@ test('the settings model keeps a draft over what is stored', () => {
   assert.notEqual(patternError('bad('), '');
 });
 
-test('a list is one list of values: add, edit, delete with Undo, Reset to what ships, New after an upgrade (#163)', () => {
+test('a list is one list of values: add, edit, delete with Undo, Reset to what ships (#163)', () => {
   const T = 1_800_000_000_000, inst = (value, ts) => ({ rule_id: 'shared', key: 'arg_url', value, value_num: 0, value_text: '', form: 'name', enabled: true, revision: 1, updated_by: 'install', ts });
   const defaults = ['url', 'href', 'uri'].map(v => ({ rule_id: 'shared', key: 'arg_url', value: v, value_num: 0, value_text: '', form: 'name', enabled: true }));
   const stored = [inst('url', T - 86_400_000), { ...inst('href', T - 86_400_000), enabled: false, updated_by: 'me' }, { ...inst('link', T - 3_600_000), updated_by: 'me' }, inst('uri', T)];
   const s = new Settings(stored, { defaults, ruleOf: () => 'shared' });
   assert.deepEqual(s.items('arg_url').filter(r => r.enabled !== false).map(r => r.value), ['link', 'uri', 'url'], 'a value deleted and saved is out');
-  assert.equal(s.isNew(s.get('arg_url', 'uri')), true, 'a value the latest upgrade brought is New');
-  assert.equal(s.isNew(s.get('arg_url', 'url')), false); assert.equal(s.isNew(s.get('arg_url', 'uri'), T), false, 'once seen, it is not New again');
-  assert.equal(new Settings([inst('url', T), inst('href', T)], { defaults }).upgradedAt, 0, 'a first install brings nothing new');
   s.set('arg_url', 'url', { enabled: false }); assert.equal(s.state('arg_url', 'url'), 'deleted'); s.undo('arg_url', 'url'); assert.equal(s.dirty, false);
   s.set('arg_url', 'xurl', { enabled: true, form: 'name' }); assert.equal(s.state('arg_url', 'xurl'), 'added'); assert.equal(s.changes()[0].rule_id, 'shared');
   s.rename('arg_url', 'link', 'lnk'); assert.deepEqual(s.changes().map(r => `${r.value}:${r.enabled}:${r.form}`).sort(), ['link:false:name', 'lnk:true:name', 'xurl:true:name']);
@@ -210,8 +207,8 @@ test('the finding row and its detail (#127, #129)', () => {
 
 test('the finding views name the events of a finding with the roles the page knows', () => {
   const ddl = f => readFileSync(new URL(`../../ddl/${f}`, import.meta.url), 'utf8');
-  assert.match(ddl('246_mv_finding_action.sql'), /\[\('action', x\.event_id\)\] AS evidence/);
-  assert.match(ddl('247_mv_finding_pattern.sql'), /\[\('first', m\.a_event_id\), \('then', m\.b_event_id\)\] AS evidence/);
+  assert.match(ddl('425_mv_finding_action.sql'), /\[\('action', x\.event_id\)\] AS evidence/);
+  assert.match(ddl('430_mv_finding_pattern.sql'), /\[\('first', m\.a_event_id\), \('then', m\.b_event_id\)\] AS evidence/);
 });
 
 test('an event id is one expression, the same in every view and in the page (#124)', () => {
@@ -223,7 +220,7 @@ test('an event id is one expression, the same in every view and in the page (#12
     assert.equal(hashes, same, `${f}: an id computed another way`);
     uses += same;
   }
-  assert.equal(uses, 3);   // mv_tool_event_v4, mv_session_prompt_v2, mv_action_message (#198)
+  assert.equal(uses, 3);   // mv_tool_event, mv_session_prompt, mv_action_message (#198)
   const ts = 1796264671000;
   assert.match(evidenceSQL('ag', "s'1", ['abc123', 'ABC', "x'); DROP", '0f'], ts), /session_id = 's\\'1' AND event_time >= to_datetime64\(1796178271, 3\)[\s\S]*IN \('abc123', '0f'\) ORDER BY event_time LIMIT 20$/);
   assert.match(resultSQL('ag', 's', "c'1", ts), /table\(ag\.agentguard_cim_event\) WHERE session_id = 's' AND event_time >= [\s\S]*= 'c\\'1' ORDER BY event_time LIMIT 1$/);
@@ -247,12 +244,11 @@ test('the page: no script from elsewhere, no response it cannot carry out, no ru
   assert.doesNotMatch(main, /exception|unrecognised|sinkByTime|SCREENS/i);
 });
 
-test('the routes: a rule by any id, the pages of the framework, Shared settings, and the links of earlier versions', () => {
+test('the routes: a rule by any id, the pages of the framework, Shared settings', () => {
   const main = src('src/main.js');
   assert.match(main, /\^#settings\(\?:\\\/\(test\|actions\|patterns\|rules\)\)\?\$/);
-  assert.match(main, /\^#\(\[a-z\]\[a-z0-9-\]\{0,31\}\)\(\?:\\\/\(findings\|observed\|settings\|how\|lineage\|overview\|activity\)\)\?/, 'a rule a deployment adds has a screen');
-  assert.match(main, /history\.replaceState\(null, '', '#shared\/settings\/tools'\)/, 'How a tool call is read of 0.21');
-  assert.match(main, /m\[2\] === 'settings' && m\[3\]/, 'a part of the settings of 0.22 leads to the rule\'s Settings tab');
+  assert.match(main, /\^#\(\[a-z\]\[a-z0-9-\]\{0,31\}\)\(\?:\\\/\(findings\|observed\|settings\|lineage\)\)\?/, 'a rule a deployment adds has a screen');
+  assert.ok(!main.includes('replaceState'), 'no route of an earlier version is kept (#202)');
   // a rule's Settings tab is the framework's rules editor for that rule
   assert.match(main, /fw\.draw\('rules', state\.page\)/);
   assert.match(main, /if \(!isRule\(\)\) \$\('tabs'\)\.hidden = true;/, 'the pages of the framework show no tabs of a rule');

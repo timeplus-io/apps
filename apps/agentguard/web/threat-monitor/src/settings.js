@@ -4,12 +4,11 @@
 // A draft holds the rows the viewer changed; nothing is stored until the page saves.
 //
 // A list is one list of values (decision of 2026-12-09): the page does not say who added a value.
-// Deleting a value keeps its row with enabled = false, so that an upgrade does not bring a shipped
-// value back. "Reset list" puts a list back to the values AgentGuard ships (`defaults`).
+// Deleting a value keeps its row with enabled = false: a row deleted from a mutable stream stays in the
+// join of a running view. "Reset list" puts a list back to the values AgentGuard ships (`defaults`).
 
 const id = (key, value) => key + '\u0000' + value;
 const SAME = ['value_num', 'value_text', 'enabled', 'form'];
-const NEW_MS = 60000;   // the rows one install or upgrade wrote are this close in time
 
 export class Settings {
   /**
@@ -21,11 +20,6 @@ export class Settings {
     this.defaults = new Map(defaults.map(r => [id(r.key, r.value), r]));
     this.ruleOf = ruleOf;
     this.draft = new Map();
-    // The values the latest upgrade brought: rows it seeded, written with the latest install and
-    // later than an earlier one (a first install brings nothing "new").
-    const inst = rows.filter(r => r.updated_by === 'install').map(r => Number(r.ts) || 0);
-    const last = inst.length ? Math.max(...inst) : 0, first = inst.length ? Math.min(...inst) : 0;
-    this.upgradedAt = last - first > NEW_MS ? last : 0;
   }
   /** The row as it would be after a save: the draft over what is stored. */
   get(key, value = '') { return this.draft.get(id(key, value)) || this.stored.get(id(key, value)); }
@@ -46,10 +40,6 @@ export class Settings {
     const was = this.stored.get(k);
     if (!was || was.enabled === false) return d.enabled === false ? '' : 'added';
     return d.enabled === false ? 'deleted' : 'changed';
-  }
-  /** A value an upgrade brought, shown as "New" until the viewer has seen it (`seen` is the upgrade the viewer saw). */
-  isNew(r, seen = 0) {
-    return !!this.upgradedAt && this.upgradedAt > seen && r.updated_by === 'install' && r.enabled !== false && Number(r.ts) >= this.upgradedAt - NEW_MS && this.defaults.has(id(r.key, r.value));
   }
   /** Change one row. A change back to the stored state leaves the draft. */
   set(key, value, patch) {

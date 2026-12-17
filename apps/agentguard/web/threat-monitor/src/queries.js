@@ -9,9 +9,6 @@ export const ident = s => { if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(String(s))) thr
 export const RANGES = [[1, 'Last hour'], [24, 'Last 24 hours'], [168, 'Last 7 days'], [720, 'Last 30 days']];
 const hours = h => Math.min(720, Math.max(1, Math.round(Number(h)) || 24));
 const where = (col, f) => `${col} > add_hours(now(), -${hours(f.hours)})` + (f.agent ? ` AND agent_id = ${q(f.agent)}` : '');
-// The findings of the rule framework (#198) carry the rule row that fitted. The rows the rules of 0.22 wrote,
-// with none, are deleted on upgrade (ddl/261); a row left over is not shown.
-const current = "row_id != ''";
 const ms = col => `to_unix_timestamp64_milli(${col}) AS ts`;
 
 /**
@@ -52,7 +49,7 @@ export const findingsSQL = (db, f, limit = 1000) => `SELECT x.rule_id AS rule_id
   arg_max(x.row_label, x.r) AS row_label, arg_max(x.subject, x.r) AS subject, any(x.agent_id) AS agent_id, any(x.session_id) AS session_id, arg_max(x.tool_name, x.r) AS tool_name,
   arg_max(x.message, x.r) AS message, arg_max(x.event_data, x.r) AS event_data, arg_max(x.evidence, x.r) AS evidence, group_uniq_array(x.row_label) AS labels, count() AS fitted
 FROM (SELECT *, multi_if(severity = 'critical', 3, severity = 'warning', 2, 1) * 10000000000000 + to_unix_timestamp64_milli(detected_at) AS r
-  FROM table(${ident(db)}.agentguard_security_events) WHERE ${current} AND ${where('detected_at', f)}) AS x
+  FROM table(${ident(db)}.agentguard_security_events) WHERE ${where('detected_at', f)}) AS x
 GROUP BY x.rule_id, x.event_id ORDER BY ts DESC LIMIT ${Math.min(2000, limit | 0)}`;
 /** What people decided about findings. */
 export const statusSQL = db => `SELECT finding_id, status, note, updated_by, ${ms('updated_at')} FROM table(${ident(db)}.agentguard_finding_status) LIMIT 5000`;
@@ -76,22 +73,13 @@ export const actionContentSQL = (db, r) => `SELECT substring_utf8(content, 1, 12
 
 /** The settings of one rule, as stored, with the shared lists it reads (rule_id 'shared', #162). */
 export const configSQL = (db, rule) => `SELECT rule_id, key, value, value_num, value_text, form, enabled, note, revision, updated_by, ${ms('updated_at')} FROM table(${ident(db)}.agentguard_rule_config) WHERE rule_id IN (${q(rule)}, 'shared') AND scope = '*' ORDER BY key, value`;
-/**
- * What AgentGuard ships for one rule and the shared lists (#163): "Reset list" puts a list back to
- * these rows, and a value an upgrade brought is one of them. An install from before 0.21 has no such
- * stream; the page then offers no Reset.
- */
+/** What AgentGuard ships for the shared lists (#163): "Reset list" puts a list back to these rows. */
 export const defaultsSQL = (db, rule) => `SELECT rule_id, key, value, value_num, value_text, form, enabled, note FROM table(${ident(db)}.agentguard_rule_defaults) WHERE rule_id IN (${q(rule)}, 'shared')`;
 /** Whether the saved settings have reached the running rule. One row with the roll-up time. */
 export const inForceSQL = (db, rule) => `SELECT ${ms('updated_at')} FROM table(${ident(db)}.agentguard_rule_config_current) WHERE rule_id = ${q(rule)}`;
 const names = list => list.map(n => q(ident(n))).join(', ');
 /** The queries of running views, as the server holds them: one row per view that exists. */
 export const viewsSQL = (db, views) => `SELECT name, create_table_query AS sql FROM system.tables WHERE database = ${q(ident(db))} AND name IN (${names(views)})`;
-/**
- * The query each view had when AgentGuard recorded it, with the app version that did (timeplus-io/apps#136).
- * The earliest row of a view counts: a later row cannot replace what was installed.
- */
-export const installedSQL = (db, views) => `SELECT view, arg_min(query, installed_at) AS sql, arg_min(app_version, installed_at) AS app_version FROM table(${ident(db)}.agentguard_view_installed) WHERE view IN (${names(views)}) GROUP BY view`;
 /**
  * The views that are not running, with the state they report. No row for a view that runs. A cluster
  * has `system.v_failed_mat_views` (no node reported Executing in the last five minutes). A single

@@ -107,7 +107,7 @@ test('three or more calls to the same tool in a row fold, LLM calls in between a
   assert.deepEqual(open.map(r => r.group ? 'G' : (r.member ? '+' : '') + r.span.id), ['u0', 'l1', 'G', '+t2', '+l3', '+t4', '+t5', 'l6', 't7', 't8']);
 });
 
-// One model request as mv_cim_claudecode_v4 writes it: an llm_response row at the time of the response.
+// One model request as mv_cim_claudecode writes it: an llm_response row at the time of the response.
 const callRow = (dt, asked = [], more = {}) => ev(dt, 'llm_response', { raw_hook_name: 'llm_call', assistant_message: '', asked: asked.length ? JSON.stringify(asked) : '', side: 'false', ...more });
 
 test('an llm_response row of one model request is not the end of a turn', () => {

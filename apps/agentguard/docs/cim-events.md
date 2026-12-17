@@ -17,9 +17,9 @@ OpenClaw and Hermes write to the same stream through `mv_cim_openclaw` and `mv_c
 ## From an agent to the stream
 
 ```
-Claude Code ── hook ──▶ plugin ──▶ agentguard_hook_events ──▶ mv_cim_claudecode_v4 ──┐
+Claude Code ── hook ──▶ plugin ──▶ agentguard_hook_events ──▶ mv_cim_claudecode ──┐
                                                                                      │
-Codex ── hook ──▶ plugin ─┬─ hooks path ─▶ agentguard_hook_events ─▶ mv_cim_codex_v2 ─┼─▶ agentguard_cim_event
+Codex ── hook ──▶ plugin ─┬─ hooks path ─▶ agentguard_hook_events ─▶ mv_cim_codex ─┼─▶ agentguard_cim_event
                           │                                                          │
                           └─ OTel path ──▶ otel_traces ─▶ mv_cim_openinference ───────┤
                                                         ─▶ mv_cim_openinference_hooks ┘
@@ -146,7 +146,7 @@ Notes:
 - The row carries no prompt text: `user_message` is empty.
 - Requests made by a sub-agent are included. Their payload has `agent_id` and `agent_type` (Codex), or `is_sidechain: true`, `subagent_id` and `subagent_type` (Claude Code).
 - Requests that Claude Code does not write to its transcript (compaction, small background requests) have no row. A turn that ends without `Stop` (interrupted, or an API error) has its requests sent with the next `Stop`.
-- Needs the Claude Code plugin 0.7.0 or later, and app 0.13.0: before that the `llm_call` rows gave token metrics only ([#80](https://github.com/timeplus-io/apps/issues/80)).
+- Needs the Claude Code plugin 0.7.0 or later ([#80](https://github.com/timeplus-io/apps/issues/80)).
 
 ### `llm_response`
 
@@ -246,7 +246,7 @@ Notes:
 
 - A Codex shell command that exits with an error is still a success here. The hook reports the output and exit code as data, and the mapping does not read the exit code.
 - On the Codex OTel path `tool_success` is always `true`.
-- `mv_cim_metrics_claudecode_tools_v2` and `mv_cim_metrics_codex_tools` count `tool.call` and `tool.success` from these rows.
+- `mv_cim_metrics_claudecode_tools` and `mv_cim_metrics_codex_tools` count `tool.call` and `tool.success` from these rows.
 
 ### `permission_request`
 
@@ -365,13 +365,10 @@ Differences 10 and 11 come from the agents themselves. The others are choices of
 
 | Consumer | Event types |
 |---|---|
-| `mv_tool_event_v2` (fills `agentguard_tool_event`, which the rules read) | `tool_invoke`, `tool_complete`, `permission_request` |
-| `mv_rule_rp001_v5` Injection Chains | `tool_complete` (outside content) and `tool_invoke` (risky action) through `agentguard_tool_event`; `user_input` |
-| `mv_rule_rp002_v5` Sensitive Data | `tool_invoke`, `tool_complete` through `agentguard_tool_event` |
-| `mv_rule_rp002_msg_v5` Sensitive Data | `user_input`, `llm_response` |
-| `mv_rule_rp003_v5` Dangerous Commands | `tool_invoke` through `agentguard_tool_event` |
-| `mv_rule_rp004_v4` Supply Chain | `tool_invoke` through `agentguard_tool_event` |
-| `mv_cim_metrics_*_tools*` | `tool_complete` |
+| `mv_tool_event` (fills `agentguard_tool_event`, which the rules read) | `tool_invoke`, `tool_complete`, `permission_request` |
+| `mv_action_call` (the actions of a call, for the rules) | `tool_invoke`, `tool_complete` through `agentguard_tool_event` |
+| `mv_action_message` (the actions of a message, for the rules) | `user_input`, `llm_response` (the reply, `assistant_message != ''`) |
+| `mv_cim_metrics_*_tools` | `tool_complete` |
 | Dashboards | `user_input`, `llm_request`, `llm_response`, `tool_invoke`, `tool_complete`, `session_end`, `permission_request`, `permission_denied`, `notification` |
 | Agent Rooms | `session_start`, `session_end`, `user_input`, `llm_response` (not the rows of Claude Code model requests), `tool_invoke`, `tool_complete` |
 | Agent Monitor | The same, plus `permission_request`, `notification` |
@@ -380,11 +377,11 @@ Differences 10 and 11 come from the agents themselves. The others are choices of
 
 | File | What |
 |---|---|
-| `ddl/010_agentguard_cim_event.sql` | The stream |
-| `ddl/073_mv_cim_claudecode_v4.sql` | Claude Code mapping |
-| `ddl/070_mv_cim_codex_v2.sql` | Codex mapping, hooks path |
-| `ddl/014_mv_cim_openinference.sql`, `ddl/050_mv_cim_openinference_hooks.sql` | Codex mapping, OTel path (and any OpenInference exporter) |
-| `ddl/009_agentguard_hook_events.sql` | The stream the plugins write to |
+| `ddl/050_agentguard_cim_event.sql` | The stream |
+| `ddl/255_mv_cim_claudecode.sql` | Claude Code mapping |
+| `ddl/245_mv_cim_codex.sql` | Codex mapping, hooks path |
+| `ddl/065_mv_cim_openinference.sql`, `ddl/195_mv_cim_openinference_hooks.sql` | Codex mapping, OTel path (and any OpenInference exporter) |
+| `ddl/045_agentguard_hook_events.sql` | The stream the plugins write to |
 | `tests/codex-hooks/hook-rows.json` | One Codex session as the plugin writes it |
 | `tests/simulator/` | Simulated Claude Code and Codex sessions in the plugins' row shape |
 

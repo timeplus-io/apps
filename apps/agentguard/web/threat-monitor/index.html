@@ -141,7 +141,7 @@ table.flist{table-layout:fixed}.flist td{vertical-align:top}.flist .say{overflow
 .vlist{display:flex;flex-direction:column;gap:6px;min-width:0}.vlist p{margin:0}.vlist .sum{display:flex;flex-wrap:wrap;gap:6px;align-items:center;overflow-wrap:anywhere}.vlist .sum code.pat{background:var(--line2);border-radius:4px;padding:1px 6px}
 .lhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.lhead b{font-weight:600}.lhead .link{margin-left:auto}
 .tag{display:inline-block;font-size:11px;line-height:16px;padding:0 6px;border:1px solid var(--line);border-radius:4px;color:var(--fg2);white-space:nowrap}
-.tag.new{border-color:var(--acc);color:var(--acc)}.tag.shared{border-style:dashed}
+.tag.shared{border-style:dashed}
 .vals{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
 .vals li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:3px 0;min-width:0}.vals code{overflow-wrap:anywhere;min-width:0}
 .vals code.pat{background:var(--line2);border-radius:4px;padding:1px 6px}.vals li.del code{text-decoration:line-through;color:var(--mut)}
@@ -161,7 +161,7 @@ table.flist{table-layout:fixed}.flist td{vertical-align:top}.flist .say{overflow
 .nr h3{font-size:13px;margin:8px 0 0}.nr p{margin:0}.nrlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .nrlist li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 16px;padding:6px 0;border-bottom:1px solid var(--line2)}.nrname{min-width:0;overflow-wrap:anywhere}
 @media (max-width:860px){.klists{margin-left:0}.vals .acts{margin-left:0}}
-/* A view of the threat that is missing, changed or stopped: the tag next to its name, and the notice on Settings. */
+/* A view of the rules that is missing or stopped: the notice on Settings. */
 button.tab{background:none;border:0;border-bottom:2px solid transparent;font:inherit;font-weight:600;cursor:pointer}
 .fwrule{width:100%;table-layout:fixed}.fwrule th:nth-child(1){width:24%}.fwrule th:nth-child(2){width:22%}.fwrule td{vertical-align:top}.fwrule .sev{display:flex;gap:4px;align-items:center}.fwrule .sev select{min-width:0;flex:1}
 .fwsentence{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}.fwsentence input{width:100%;box-sizing:border-box}
@@ -172,7 +172,6 @@ button.tab{background:none;border:0;border-bottom:2px solid transparent;font:inh
 .fwpats th:nth-child(1){width:30%}.fwpats th:last-child{width:auto}.fwfinds th:nth-child(1){width:26%}.fwfinds th:nth-child(2){width:110px}.fwfinds th:last-child{width:auto}
 .fwrule th:last-child{width:190px}
 .fwhead{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;background:none;border:0;padding:4px 0;font:inherit;color:inherit;cursor:pointer}.fwhead:focus-visible{outline:2px solid var(--acc);outline-offset:2px}.fwhead b{color:var(--fgh)}
-.badge.changed{border-color:var(--err);color:var(--err-fg);vertical-align:middle;margin-left:8px}
 .facts{display:grid;grid-template-columns:132px minmax(0,1fr);gap:12px 16px;margin:0}.facts dt{font:600 12px/1.5 var(--ff);color:var(--dim);padding-top:2px}.facts dd{margin:0;min-width:0;color:var(--fgh);overflow-wrap:anywhere}
 .hw-notice{flex-direction:row;gap:14px;align-items:flex-start;border-color:var(--err)}.hw-notice>div{display:flex;flex-direction:column;gap:10px;min-width:0}.hw-notice h2{font-size:16px}.hw-notice p{max-width:780px;color:var(--fg2)}
 @media (max-width:760px){.facts{grid-template-columns:minmax(0,1fr);gap:2px 0}.facts dd{padding-bottom:10px}}

@@ -1,7 +1,7 @@
 // The rules of the rule framework (timeplus-io/apps#198, step 3). A rule is one sentence and a table of
 // rows. A row names an action or a pattern (its subject), can narrow it, and gives a severity: info,
 // warning, critical or off. Each row that fits an event makes a finding, so one event can give several;
-// reducing them is a later, separate step. `make seeds` writes ddl/243 and ddl/244 from this file.
+// reducing them is a later, separate step. `make seeds` writes ddl/415 and ddl/420 from this file.
 //   actions  for a pattern: the B actions the row is about ([] = any B of the pattern)
 //   link     for a pattern: a link that must have held ('' = any)
 //   named    for a pattern: B's target must be named by A's content (and not by the user)

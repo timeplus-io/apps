@@ -107,7 +107,6 @@ export function answer(sql) {
   if (has('ag_actions(')) return fwTest(sql);
   for (const t of ['vocab_current', 'rule_row', 'pattern', 'vocab', 'rule']) if (has(`agentguard_${t})`) || has(`agentguard_${t} `)) return t === 'vocab_current' ? [{ ts: Date.now() }] : FW[t];
   if (has('system.tables')) return Object.entries(ddl).filter(([name]) => has(`'${name}'`)).map(([name, sql]) => ({ name, sql }));
-  if (has('agentguard_view_installed')) return Object.entries(ddl).filter(([name]) => has(`'${name}'`)).map(([view, sql]) => ({ view, sql, app_version: '0.0.0' }));
   if (has('v_failed_mat_views') || has('local_system_states')) return [];
   if (has('agentguard_finding_status')) return [];
   if (has('agentguard_security_events')) return FINDINGS;

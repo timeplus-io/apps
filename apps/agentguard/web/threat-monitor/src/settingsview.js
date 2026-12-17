@@ -12,7 +12,7 @@ const FORM_NAME = { name: 'Name', path: 'Path', pattern: 'Pattern' };
 /** The id of a list on the page: its key and its kind. */
 export const listId = l => l.key + '|' + (l.only || '');
 
-/** The page. `ui`: { focus, editing, confirm, open, note, saving, seen, when }; `seen` is the upgrade whose "New" values were seen. */
+/** The page. `ui`: { focus, editing, confirm, open, note, saving, when }. */
 export function drawSettings(s, ui) {
   if (!s) return '<section class="card"><p class="empty">Reading the settings…</p></section>';
   return `<div class="settings2">${SHARED_PARTS.map(part => drawPart(part, s, ui)).join('')}${foot(s, ui)}${saveBar(s, ui)}</div>`;
@@ -58,7 +58,7 @@ export function drawList(l, s, ui) {
     const st = s.state(r.key, r.value), form = r.form || L.forms[0], editing = ui.editing === id + '\u0000' + r.value;
     const val = editing ? `<input type="text" class="edit" data-edit="${esc(id)}" data-value="${esc(r.value)}" value="${esc(r.value)}" autocomplete="off" spellcheck="false" aria-label="Edit ${esc(r.value)}">`
       : `<code class="${form === 'pattern' ? 'pat' : ''}">${esc(r.value)}</code>`;
-    const tags = [kinds && kindName(r.value_text) ? `<span class="tag">${esc(kindName(r.value_text))}</span>` : '', s.isNew(r, ui.seen) ? '<span class="tag new">New</span>' : '',
+    const tags = [kinds && kindName(r.value_text) ? `<span class="tag">${esc(kindName(r.value_text))}</span>` : '',
       st === 'added' ? '<span class="tag">Added</span>' : st === 'changed' ? '<span class="tag">Changed</span>' : ''].join('');
     const acts = st === 'deleted' ? `<button type="button" class="link" data-act="undo" data-key="${esc(r.key)}" data-value="${esc(r.value)}">Undo</button>`
       : editing ? `<button type="button" class="link" data-act="editok" data-list="${esc(id)}" data-value="${esc(r.value)}">Done</button><button type="button" class="link" data-act="editno">Cancel</button>`
@@ -72,8 +72,7 @@ export function drawList(l, s, ui) {
   const reset = !hasDefaults || s.isShipped(l.key, l.only) ? '' : ui.confirm === id
     ? `<span class="confirm">Put back the values AgentGuard ships? Values added here are deleted. <button class="btn sm" type="button" data-act="reset" data-key="${esc(l.key)}" data-only="${esc(l.only || '')}">Reset list</button><button class="link" type="button" data-act="noreset">Cancel</button></span>`
     : `<button class="link" type="button" data-act="askreset" data-list="${esc(id)}">Reset list</button>`;
-  const fresh = editing ? 0 : rows.filter(r => s.isNew(r, ui.seen)).length;   // closed, a list says how many values an upgrade brought
-  const n = rows.filter(r => r.enabled !== false).length, head = `<div class="lhead"><b>${esc(L.label)}</b>${L.except ? '<span class="tag">Never counts</span>' : ''}<span class="mut">${n}</span>${fresh ? `<span class="tag new">${fresh} new</span>` : ''}${editing ? reset : ''}</div>
+  const n = rows.filter(r => r.enabled !== false).length, head = `<div class="lhead"><b>${esc(L.label)}</b>${L.except ? '<span class="tag">Never counts</span>' : ''}<span class="mut">${n}</span>${editing ? reset : ''}</div>
     ${L.says ? `<p class="mut">${esc(L.says)}</p>` : ''}`;
   if (!editing) {
     const first = rows.slice(0, 4).map(r => `<code${(r.form || L.forms[0]) === 'pattern' ? ' class="pat"' : ''}>${esc(r.value)}</code>`).join(' ');

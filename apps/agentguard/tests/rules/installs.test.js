@@ -115,7 +115,7 @@ test('a wheel or sdist file names its package and version; a range is not an exa
   assert.deepEqual(v('npm install react@^18 lodash@4.17.21 left-pad'), ['^18', '4.17.21', '']);
 });
 
-// ---- ag_installs_v2: the installers are a list (#167) ----
+// ---- agInstallsV2: the installers are a list (#167) ----
 const v2 = load('ag_download_run.js', 'agDownloadRun');
 const { agInstallsV2, AG_INS_BUILTIN } = new Function(readFileSync(new URL('../../udf/ag_download_run.js', import.meta.url), 'utf8') + '\n' +
   readFileSync(new URL('../../udf/ag_installs.js', import.meta.url), 'utf8') + '; return { agInstallsV2, AG_INS_BUILTIN };')();

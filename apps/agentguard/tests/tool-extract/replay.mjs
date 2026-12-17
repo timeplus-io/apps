@@ -23,7 +23,7 @@ try {
 // ---- 1. golden commands through the installed function ----
 const { commands } = JSON.parse(readFileSync(new URL('./golden.json', import.meta.url), 'utf8'));
 for (const g of commands) {
-  const [r] = await rows(`SELECT ag_tool_extract('Bash', ${lit(JSON.stringify([{ command: g.c }]))}, '') AS x`);
+  const [r] = await rows(`SELECT ag_tool_extract('Bash', ${lit(JSON.stringify([{ command: g.c }]))}, '', []) AS x`);
   const o = JSON.parse(r.x);
   assert.equal(o.cmd_parse_ok, g.ok ?? true, `cmd_parse_ok of ${JSON.stringify(g.c)}`);
   if (g.programs) assert.deepEqual(o.cmd_programs, g.programs, `programs of ${JSON.stringify(g.c)}`);
