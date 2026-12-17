@@ -12,7 +12,7 @@ vm.runInContext(readFileSync(new URL('ag_tool_extract.js', here), 'utf8'), ctx);
 /** The rows of agentguard_vocab that are in force, as the task hands them over. */
 export const CONF = rows.filter(r => r[5] !== false).map(([key, value, form, text]) => [key, value, form, text].join('\t'));
 
-/** The parsed call of a tool event, as ag_tool_extract_v2 gives it. */
+/** The parsed call of a tool event, as ag_tool_extract gives it. */
 export const parse = (tool, input, result = '') => JSON.stringify(ctx.agExtract(tool, typeof input === 'string' ? input : JSON.stringify(input), result));
 
 /** ag_actions for one event. */

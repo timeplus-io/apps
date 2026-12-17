@@ -24,12 +24,12 @@ test('the seeds are what rules/rules.mjs gives', () => {
 });
 
 test('the finding views: settings joined directly, off rows and rules skipped, written where the page reads (#198)', () => {
-  for (const f of ['246_mv_finding_action.sql', '247_mv_finding_pattern.sql']) {
+  for (const f of ['425_mv_finding_action.sql', '430_mv_finding_pattern.sql']) {
     const sql = ddl(f).replace(/^--.*\n/gm, '');
     assert.match(sql, /INTO \{\{ \.DB \}\}\.agentguard_security_events\b/, f);
     assert.match(sql, /JOIN \{\{ \.DB \}\}\.agentguard_rule_row AS r ON/, f);
     assert.match(sql, /r\.severity != 'off' AND rl\.enabled/, f);
     for (const c of ['row_id', 'row_label', 'subject', 'agent_type']) assert.match(sql, new RegExp(`AS ${c}\\b`), `${f}: ${c}`);
   }
-  assert.match(ddl('242_agentguard_rule_row.sql'), /PRIMARY KEY \(subject, rule_id, row_id\)/);
+  assert.match(ddl('410_agentguard_rule_row.sql'), /PRIMARY KEY \(subject, rule_id, row_id\)/);
 });

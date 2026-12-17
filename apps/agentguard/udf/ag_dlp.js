@@ -1,7 +1,8 @@
-// ag_dlp_scan: finds secrets in the texts of one event and says where each one goes
-// (timeplus-io/apps#116). Source of ddl/096_ag_dlp_scan.sql (`make udf`).
+// agDlpScan: finds secrets in the texts of one event and says where each one goes
+// (timeplus-io/apps#116). Part of ag_actions: `make udf` bundles it into
+// ddl/345_ag_actions.sql.
 //
-//   ag_dlp_scan(texts, names, segments, patterns, labels, packs, allow, canary, egress, local, min_entropy)
+//   agDlpScan(texts, names, segments, patterns, labels, packs, allow, canary, egress, local, min_entropy)
 //     texts, names   the fields of the event and what each is: 'result' (a tool returned it),
 //                    'message' (the user or the model wrote it), 'command', 'content' (written to
 //                    a file), 'args', 'url'
@@ -190,26 +191,3 @@ function agDlpScan(texts, names, segments, patterns, labels, packs, allow, canar
   return [top].concat(list);
 }
 
-function ag_dlp_scan(texts, names, segments, patterns, labels, packs, allow, canary, egress, local, minEntropy) {
-  return texts.map(function (x, i) {
-    try { return agDlpScan(x, names[i], segments[i], patterns[i], labels[i], packs[i], allow[i], canary[i], egress[i], local[i], minEntropy[i]); }
-    catch (err) { return ['']; }
-  });
-}
-
-// rp-002 from 0.21.0 (#165): the commands that send are the shared list "Sends data out" (names and
-// patterns), and `send_tool` says the tool sends what it is given (a secret in its arguments leaves).
-function ag_dlp_scan_v2(texts, names, segments, patterns, labels, packs, allow, canary, sendNames, sendPatterns, local, minEntropy, sendTool) {
-  return texts.map(function (x, i) {
-    try { return agDlpScan(x, names[i], segments[i], patterns[i], labels[i], packs[i], allow[i], canary[i], agEgress(sendNames[i], sendPatterns[i]), local[i], minEntropy[i], !!sendTool[i]); }
-    catch (err) { return ['']; }
-  });
-}
-
-// The segments of a command that send data out of the machine: rp-002 reads a credential file given
-// to one as sent (#165).
-function ag_sends(segments, sendNames, sendPatterns, local) {
-  return segments.map(function (x, i) {
-    try { return agSends(x, agEgress(sendNames[i], sendPatterns[i]), local[i]); } catch (err) { return []; }
-  });
-}

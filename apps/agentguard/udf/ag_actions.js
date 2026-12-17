@@ -4,7 +4,7 @@
 // actions, each with its facts, and the facts of the event. Judged on that event alone.
 //
 //   event_type     tool_invoke, tool_complete, or a message type (user_input, llm_response)
-//   call           a tool event: the parsed call, the JSON ag_tool_extract_v2 returns; a message: its text
+//   call           a tool event: the parsed call, the JSON ag_tool_extract returns; a message: its text
 //   prompt         the session's last prompt (the fact named_by_user)
 //   conf           the rows of agentguard_vocab in force, "key<TAB>value<TAB>form<TAB>text"
 //   -> {"actions": [{action, segment, fed_by, target, matched_by, keys, facts, detail}], "facts": {…}}
@@ -21,7 +21,7 @@
 //
 // Uses agInsFromLine, agInsPrefixAt, agInsGeneral, agInstalls, agInsLookalike (ag_installs.js),
 // agDrReadsInput (ag_download_run.js), agDlpScan (ag_dlp.js) and agGlob, agNormPath, agRegex
-// (ag_match.js): `make udf` puts their sources first. Source of ddl/225_ag_actions.sql.
+// (ag_match.js): `make udf` puts their sources first. Source of ddl/345_ag_actions.sql.
 
 var AGA_CONF_KEY = null, AGA = null;
 var AGA_URL = /\b(?:https?|ftp|wss?):\/\/(?:[^@\/\s'"]*@)?(\[[^\]]+\]|[^\/:?#\s'"]+)[^\s'"|)]*/gi;

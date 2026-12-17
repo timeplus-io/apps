@@ -1,5 +1,6 @@
-// Step 5 of the rule framework (timeplus-io/apps#198): replay real sessions into a workspace where both the
-// rules of 0.22 and the framework run, and compare what each finds.
+// Replay real sessions into a throwaway workspace and report what the rule framework finds (timeplus-io/apps#198):
+// per rule, the findings, their severities and the rows that fitted. Step 5 of #198 compared it with the rules
+// of 0.22 (README); those rules are gone.
 //
 //   node tests/findings/week.mjs [--days 7] [--speed 10 | --fast] [--sessions N] [--cache file] [--compare-only --run wk-…] [--clean]
 //
@@ -16,7 +17,7 @@
 //  - a gap longer than every window the rules use (10 minutes) is cut to 10 minutes 10 seconds, which
 //    leaves every "within 10 minutes" the same, and
 //  - time runs `speed` times faster, with every window made `speed` times shorter for the run
-//    (watch_window_minutes of the rules of 0.22, window_s of the patterns) and set back at the end.
+//    (watch_window_minutes, window_s of the patterns) and set back at the end.
 // Each event is written on its own, in order, when it falls due, so the views that join what a session
 // did before (outside content, the last prompt) see it as they would live; the pattern matcher's range
 // join drops a row that comes more than a few minutes late, so rows are written as their time comes.
@@ -25,7 +26,7 @@
 // range and drop late rows by the event time they join on, not by when a row was written, so in order is
 // enough, as long as the calls keep up with the messages (each minute waits for its calls); the target's streams must hold nothing newer than the first replayed event (a fresh install,
 // before any live check), or the views drop the replay as late. A week takes minutes instead of 80.
-// The report (counts, and the findings that only one side made) goes to stdout; with --cache the
+// The report (counts per rule) goes to stdout; with --cache the
 // downloaded events are kept in that file (they hold real content: keep it out of the repository).
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { client, cleanup } from '../lib/agents.mjs';
@@ -46,7 +47,6 @@ if (host(process.env.AGENTGUARD_TIMEPLUS_URL) === host(process.env.TIMEPLUS_URL)
 const read = sql => { if (!/^\s*SELECT\b/i.test(sql)) throw new Error('the source is only read'); return src.rows(sql); };
 
 const COLS = ['hook_name', 'event_time', 'session_id', 'run_id', 'agent_id', 'deployment_id', 'deployment_name', 'session_key', 'tool_name', 'provider', 'model', 'hook_decision', 'block_reason', 'event_data', 'agent_type'];
-const RULE_OF = { 'Injection Chains': 'rp-001', 'Sensitive Data': 'rp-002', 'Dangerous Commands': 'rp-003', 'Supply Chain': 'rp-004' };
 
 // ---- 1. the events ----
 async function download() {
@@ -95,31 +95,20 @@ async function windows(speed) {
   return async () => { await setW(was); await setP(s => s); };
 }
 
-// ---- 3. the comparison ----
+// ---- 3. the report ----
 async function compare() {
-  // the rules of 0.22 were replaced in 0.23.0: their findings (row_id '') come only from an install before it.
-  // The comparison of step 5 (#198) was made on 0.22 beside the framework; it is in the README.
-  const old = await dst.rows(`SELECT rule_name, severity, session_id, event_id, message FROM table(${db}.agentguard_security_events) WHERE row_id = '' AND starts_with(session_id, ${q(PREFIX)}) AND rule_name IN (${Object.keys(RULE_OF).map(q).join(', ')})`);
-  const neu = await dst.rows(`SELECT rule_id, row_id, severity, session_id, event_id, subject, message FROM table(${db}.agentguard_security_events) WHERE row_id != '' AND starts_with(session_id, ${q(PREFIX)})`);
+  const neu = await dst.rows(`SELECT rule_id, row_id, severity, session_id, event_id, subject, message FROM table(${db}.agentguard_security_events) WHERE starts_with(session_id, ${q(PREFIX)})`);
   const key = (rule, f) => `${rule}|${f.session_id}|${f.event_id}`;
-  const o = new Map(), n = new Map();
-  for (const f of old) (o.get(key(RULE_OF[f.rule_name], f)) || o.set(key(RULE_OF[f.rule_name], f), []).get(key(RULE_OF[f.rule_name], f))).push(f);
+  const n = new Map();
   for (const f of neu) (n.get(key(f.rule_id, f)) || n.set(key(f.rule_id, f), []).get(key(f.rule_id, f))).push(f);
   // the pattern matcher kept up: a streaming join that passes its memory limit stops matching, without a word
   const [kept] = await dst.rows(`SELECT (SELECT max(event_time) FROM table(${db}.agentguard_action) WHERE starts_with(session_id, ${q(PREFIX)}) AND action NOT IN ('call', 'message')) AS last_action, (SELECT max(event_time) FROM table(${db}.agentguard_pattern_match) WHERE starts_with(session_id, ${q(PREFIX)})) AS last_match`);
-  const report = { sessions: new Set([...old, ...neu].map(f => f.session_id)).size, matcher: kept, rules: {} };
+  const report = { sessions: new Set(neu.map(f => f.session_id)).size, matcher: kept, rules: {} };
   if (kept && Date.parse(kept.last_action) - Date.parse(kept.last_match) > 10 * 60 * 1000) console.error(`the pattern matcher stopped: last match ${kept.last_match}, last action ${kept.last_action}`);
-  for (const rule of Object.values(RULE_OF)) {
-    const ok = [...o.keys()].filter(k => k.startsWith(rule + '|')), nk = [...n.keys()].filter(k => k.startsWith(rule + '|'));
-    const sev = list => list.reduce((m, f) => (m[f.severity] = (m[f.severity] || 0) + 1, m), {});
-    const rows = nk.flatMap(k => n.get(k)).reduce((m, f) => (m[f.row_id] = (m[f.row_id] || 0) + 1, m), {});
-    report.rules[rule] = {
-      old: { findings: ok.reduce((s, k) => s + o.get(k).length, 0), events: ok.length, severity: sev(ok.flatMap(k => o.get(k))) },
-      framework: { findings: nk.reduce((s, k) => s + n.get(k).length, 0), events: nk.length, severity: sev(nk.flatMap(k => n.get(k))), rows },
-      both: ok.filter(k => n.has(k)).length,
-      onlyOld: ok.filter(k => !n.has(k)).map(k => o.get(k)[0]).map(f => ({ severity: f.severity, session_id: f.session_id, event_id: f.event_id, message: f.message })),
-      onlyFramework: nk.filter(k => !o.has(k)).map(k => n.get(k)[0]).map(f => ({ row: f.row_id, severity: f.severity, session_id: f.session_id, event_id: f.event_id, message: f.message })),
-    };
+  const sev = list => list.reduce((m, f) => (m[f.severity] = (m[f.severity] || 0) + 1, m), {});
+  for (const rule of [...new Set(neu.map(f => f.rule_id))].sort()) {
+    const nk = [...n.keys()].filter(k => k.startsWith(rule + '|')), all = nk.flatMap(k => n.get(k));
+    report.rules[rule] = { findings: all.length, events: nk.length, severity: sev(all), rows: all.reduce((m, f) => (m[f.row_id] = (m[f.row_id] || 0) + 1, m), {}) };
   }
   return report;
 }

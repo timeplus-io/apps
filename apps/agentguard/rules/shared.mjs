@@ -1,9 +1,9 @@
 // The vocabulary the rules share (timeplus-io/apps#162): rows of agentguard_rule_config with rule_id
-// 'shared', written at install by ddl/183_seed_rule_config_shared.sql (`make seeds`).
+// 'shared', written at install by ddl/315_seed_rule_config.sql (`make seeds`).
 //
 // A rule is a fixed sequence of steps; the names a step knows are values in lists. A name used by
 // more than one rule (a program that fetches, one that sends, one that installs) is kept once, here,
-// and task_rule_config_current_v2 copies these lists into the settings row of every rule, so a view
+// and task_rule_config_current copies these lists into the settings row of every rule, so a view
 // keeps its single join and a program is added once for all of them.
 //
 // Each row: [key, value, value_num, value_text, note, enabled, form]. `form` is how the value is
@@ -14,11 +14,6 @@ const list = (key, note, form, items, kind = '') => items.map(v => Array.isArray
 
 export const RULE_ID = 'shared';
 export const OUTSIDE_KINDS = ['web_fetch', 'web_search', 'mcp_tool_result', 'issue_or_pr', 'cloned_repo_file', 'package_readme', 'messages', 'downloaded_file'];
-// The keys a rule stored as its own before 0.22.0 (#174), and the shared key each is now: ddl/217 moves the stored rows.
-export const MOVED = { credential_path: 'credential_path', sensitive_path: 'credential_path', sensitive_path_ignore: 'sensitive_path_ignore', persistence_path: 'persistence_path', protected_path: 'persistence_path', tamper_path: 'persistence_path',
-  local_target: 'local_target', watch_window_minutes: 'watch_window_minutes', outside_source_type: 'outside_source_type', trusted_source: 'trusted_source', outside_tool: 'outside_tool', outside_issue_word: 'outside_issue_word',
-  outside_command: 'outside_command', outside_file: 'outside_file', outside_any_url: 'outside_any_url', outside_no_content_tool: 'outside_no_content_tool' };
-
 // The argument names a tool call is read by (they were fixed in ag_tool_extract as AG_KEY_*). An
 // argument is matched by its name, letter case ignored; a value of another name is kept as text.
 export const ARGS = {
@@ -73,7 +68,7 @@ export const rows = [
   ...list('ordinary_program', 'Programs that are ordinary: not listed as unrecognised', 'name', ['cat', 'ls', 'head', 'tail', 'less', 'wc', 'sort', 'uniq', 'cut', 'tr',
     'grep', 'egrep', 'rg', 'ag', 'fd', 'find', 'sed', 'awk', 'jq', 'yq', 'diff', 'stat', 'file', 'which', 'echo', 'printf', 'pwd', 'cd', 'mkdir', 'touch',
     'cp', 'mv', 'ln', 'date', 'sleep', 'true', 'false', 'test', 'tree', 'du', 'df', 'ps', 'make', 'tsc', 'eslint', 'prettier', 'pytest', 'go', 'cargo', 'gradle', 'gradlew', 'mvn']),
-  // ---- moved here from the rules in 0.22.0 (#174): lists more than one rule reads ----
+  // ---- lists more than one rule reads (#174) ----
   // Credential files (rp-001 read credentials, rp-002 credential files, rp-003 escape). value_text is
   // the kind: 'user' (a user's or a project's) or 'system' (the system stores, which Dangerous
   // commands reads alone, as its escape tier).

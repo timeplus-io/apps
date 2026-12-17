@@ -1,7 +1,8 @@
-// ag_installs: every install a tool call makes, read from its parsed command segments and the
-// files it writes (timeplus-io/apps#119). Source of ddl/114_ag_installs.sql (`make udf`).
+// agInstalls: every install a tool call makes, read from its parsed command segments and the
+// files it writes (timeplus-io/apps#119). Part of ag_actions: `make udf` bundles it into
+// ddl/345_ag_actions.sql.
 //
-//   ag_installs(lines, pipelines, write_paths, content, popular) -> array of JSON strings, one per
+//   agInstalls(lines, pipelines, write_paths, content, popular) -> array of JSON strings, one per
 //   installed thing:
 //     ecosystem   npm, pypi, cargo, go, gem, brew, apt, composer, docker, mcp, plugin, vscode, script
 //     package     name without its version; version when one is given (for a docker image its tag,
@@ -258,7 +259,7 @@ function agInstalls(lines, pipelines, writePaths, content, popular) {
 // An installer AgentGuard ships (`builtin`) keeps its own reader, which knows its options; one a
 // user adds is read the general way: the words after the prefix that are not options are packages,
 // and `name@1.2` or `name==1.2` gives the version. An installer that is switched off reads nothing.
-// A script install is "Download and run" as rp-003 reads it (ag_download_run, the same lists).
+// A script install is "Download and run" as rp-003 reads it (agDownloadRun, the same lists).
 // The installers this file has a reader of its own for: the shipped rows of role_install (a unit
 // test keeps the two equal).
 var AG_INS_BUILTIN = [
@@ -330,14 +331,3 @@ function agInstallsV2(lines, pipelines, writePaths, content, popular, installers
   return found.map(function (o) { return JSON.stringify(o); });
 }
 
-function ag_installs_v2(lines, pipelines, writePaths, content, popular, installers, fetch, run, anyUrl) {
-  return lines.map(function (x, i) {
-    try { return agInstallsV2(x, pipelines[i], writePaths[i], content[i] || '', popular[i], installers[i], fetch[i], run[i], !!anyUrl[i]); } catch (e) { return []; }
-  });
-}
-
-function ag_installs(lines, pipelines, writePaths, content, popular) {
-  return lines.map(function (x, i) {
-    try { return agInstalls(x, pipelines[i], writePaths[i], content[i] || '', popular[i]); } catch (e) { return []; }
-  });
-}

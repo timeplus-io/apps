@@ -1,5 +1,5 @@
 // The names the rule framework knows (timeplus-io/apps#198): what each action is recognised by and
-// how each fact is set. Rows of agentguard_vocab, written at install by ddl/224_vocab_defaults.sql
+// how each fact is set. Rows of agentguard_vocab, written at install by ddl/340_seed_vocab.sql
 // (`make seeds`). The rule fixes the process; users extend these lists.
 //
 // Each row: [key, value, form, value_text, note, enabled]. `key` is 'action:<name>' or 'fact:<name>'.

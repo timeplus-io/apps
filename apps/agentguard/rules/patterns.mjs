@@ -1,5 +1,5 @@
 // The patterns of the rule framework (timeplus-io/apps#198, step 2): one action followed by another in
-// the same session, within a window, tied by a link. `make seeds` writes ddl/238_seed_patterns.sql from
+// the same session, within a window, tied by a link. `make seeds` writes ddl/390_seed_patterns.sql from
 // this file; the shipped rows are added to agentguard_pattern when a deployment does not have them.
 //
 // A pattern with several B actions has one row for each. A condition on A belongs to the pattern, never

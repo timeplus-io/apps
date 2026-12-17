@@ -1,204 +1,2643 @@
 {
-"nodes": [
-{"id": "task_rule_config_current_v2", "db": "ag", "name": "task_rule_config_current_v2", "type": "task", "properties": {}},
-{"id": "task_vocab_current", "db": "ag", "name": "task_vocab_current", "type": "task", "properties": {}},
-{"id": "agentguard_otel_input", "db": "ag", "name": "agentguard_otel_input", "type": "input", "properties": {}},
-{"id": "agentguard_action", "db": "ag", "name": "agentguard_action", "type": "Stream", "properties": {"engine": "Stream"}},
-{"id": "agentguard_cim_event", "db": "ag", "name": "agentguard_cim_event", "type": "Stream", "properties": {"engine": "Stream"}},
-{"id": "agentguard_cim_metrics", "db": "ag", "name": "agentguard_cim_metrics", "type": "Stream", "properties": {"engine": "Stream"}},
-{"id": "agentguard_cost_budgets", "db": "ag", "name": "agentguard_cost_budgets", "type": "Stream", "properties": {"engine": "Stream"}},
-{"id": "agentguard_finding_status", "db": "ag", "name": "agentguard_finding_status", "type": "Stream", "properties": {"engine": "MutableStream"}},
-{"id": "agentguard_hook_events", "db": "ag", "name": "agentguard_hook_events", "type": "Stream", "properties": {"engine": "Stream"}},
-{"id": "agentguard_memory_ops", "db": "ag", "name": "agentguard_memory_ops", "type": "Stream", "properties": {"engine": "Stream"}},
-{"id": "agentguard_pkg_malicious", "db": "ag", "name": "agentguard_pkg_malicious", "type": "Stream", "properties": {"engine": "MutableStream"}},
-{"id": "agentguard_pricing", "db": "ag", "name": "agentguard_pricing", "type": "Stream", "properties": {"engine": "MutableStream"}},
-{"id": "agentguard_rule_config", "db": "ag", "name": "agentguard_rule_config", "type": "Stream", "properties": {"engine": "MutableStream"}},
-{"id": "agentguard_rule_config_current", "db": "ag", "name": "agentguard_rule_config_current", "type": "Stream", "properties": {"engine": "MutableStream"}},
-{"id": "agentguard_rule_defaults", "db": "ag", "name": "agentguard_rule_defaults", "type": "Stream", "properties": {"engine": "MutableStream"}},
-{"id": "agentguard_rules", "db": "ag", "name": "agentguard_rules", "type": "Stream", "properties": {"engine": "Stream"}},
-{"id": "agentguard_run_latency", "db": "ag", "name": "agentguard_run_latency", "type": "Stream", "properties": {"engine": "MutableStream"}},
-{"id": "agentguard_security_events", "db": "ag", "name": "agentguard_security_events", "type": "Stream", "properties": {"engine": "Stream"}},
-{"id": "agentguard_session_agents", "db": "ag", "name": "agentguard_session_agents", "type": "Stream", "properties": {"engine": "MutableStream"}},
-{"id": "agentguard_session_prompt", "db": "ag", "name": "agentguard_session_prompt", "type": "Stream", "properties": {"engine": "MutableStream"}},
-{"id": "agentguard_skills", "db": "ag", "name": "agentguard_skills", "type": "Stream", "properties": {"engine": "Stream"}},
-{"id": "agentguard_threats", "db": "ag", "name": "agentguard_threats", "type": "Stream", "properties": {"engine": "MutableStream"}},
-{"id": "agentguard_tool_event", "db": "ag", "name": "agentguard_tool_event", "type": "Stream", "properties": {"engine": "Stream"}},
-{"id": "agentguard_tool_map", "db": "ag", "name": "agentguard_tool_map", "type": "Stream", "properties": {"engine": "MutableStream"}},
-{"id": "agentguard_view_installed", "db": "ag", "name": "agentguard_view_installed", "type": "Stream", "properties": {"engine": "MutableStream"}},
-{"id": "agentguard_vocab", "db": "ag", "name": "agentguard_vocab", "type": "Stream", "properties": {"engine": "MutableStream"}},
-{"id": "agentguard_vocab_current", "db": "ag", "name": "agentguard_vocab_current", "type": "Stream", "properties": {"engine": "MutableStream"}},
-{"id": "otel_logs", "db": "ag", "name": "otel_logs", "type": "Stream", "properties": {"engine": "Stream"}},
-{"id": "otel_metrics_exponential_histogram", "db": "ag", "name": "otel_metrics_exponential_histogram", "type": "Stream", "properties": {"engine": "Stream"}},
-{"id": "otel_metrics_gauge", "db": "ag", "name": "otel_metrics_gauge", "type": "Stream", "properties": {"engine": "Stream"}},
-{"id": "otel_metrics_histogram", "db": "ag", "name": "otel_metrics_histogram", "type": "Stream", "properties": {"engine": "Stream"}},
-{"id": "otel_metrics_sum", "db": "ag", "name": "otel_metrics_sum", "type": "Stream", "properties": {"engine": "Stream"}},
-{"id": "otel_metrics_summary", "db": "ag", "name": "otel_metrics_summary", "type": "Stream", "properties": {"engine": "Stream"}},
-{"id": "otel_traces", "db": "ag", "name": "otel_traces", "type": "Stream", "properties": {"engine": "Stream"}},
-{"id": "v_tool_coverage", "db": "ag", "name": "v_tool_coverage", "type": "View", "properties": {}},
-{"id": "mv_action_call", "db": "ag", "name": "mv_action_call", "type": "MaterializedView", "properties": {}},
-{"id": "mv_action_message", "db": "ag", "name": "mv_action_message", "type": "MaterializedView", "properties": {}},
-{"id": "mv_cim_claudecode_v4", "db": "ag", "name": "mv_cim_claudecode_v4", "type": "MaterializedView", "properties": {}},
-{"id": "mv_cim_codex_v2", "db": "ag", "name": "mv_cim_codex_v2", "type": "MaterializedView", "properties": {}},
-{"id": "mv_cim_hermes", "db": "ag", "name": "mv_cim_hermes", "type": "MaterializedView", "properties": {}},
-{"id": "mv_cim_metrics_claudecode_llm", "db": "ag", "name": "mv_cim_metrics_claudecode_llm", "type": "MaterializedView", "properties": {}},
-{"id": "mv_cim_metrics_claudecode_otel", "db": "ag", "name": "mv_cim_metrics_claudecode_otel", "type": "MaterializedView", "properties": {}},
-{"id": "mv_cim_metrics_claudecode_tools_v2", "db": "ag", "name": "mv_cim_metrics_claudecode_tools_v2", "type": "MaterializedView", "properties": {}},
-{"id": "mv_cim_metrics_codex_llm", "db": "ag", "name": "mv_cim_metrics_codex_llm", "type": "MaterializedView", "properties": {}},
-{"id": "mv_cim_metrics_codex_tools", "db": "ag", "name": "mv_cim_metrics_codex_tools", "type": "MaterializedView", "properties": {}},
-{"id": "mv_cim_metrics_hermes_llm_v2", "db": "ag", "name": "mv_cim_metrics_hermes_llm_v2", "type": "MaterializedView", "properties": {}},
-{"id": "mv_cim_metrics_hermes_tools_v2", "db": "ag", "name": "mv_cim_metrics_hermes_tools_v2", "type": "MaterializedView", "properties": {}},
-{"id": "mv_cim_metrics_openclaw_llm", "db": "ag", "name": "mv_cim_metrics_openclaw_llm", "type": "MaterializedView", "properties": {}},
-{"id": "mv_cim_metrics_openclaw_tools_v2", "db": "ag", "name": "mv_cim_metrics_openclaw_tools_v2", "type": "MaterializedView", "properties": {}},
-{"id": "mv_cim_metrics_openinference_llm", "db": "ag", "name": "mv_cim_metrics_openinference_llm", "type": "MaterializedView", "properties": {}},
-{"id": "mv_cim_openclaw", "db": "ag", "name": "mv_cim_openclaw", "type": "MaterializedView", "properties": {}},
-{"id": "mv_cim_openinference", "db": "ag", "name": "mv_cim_openinference", "type": "MaterializedView", "properties": {}},
-{"id": "mv_cim_openinference_hooks", "db": "ag", "name": "mv_cim_openinference_hooks", "type": "MaterializedView", "properties": {}},
-{"id": "mv_hook_bridge_openinference", "db": "ag", "name": "mv_hook_bridge_openinference", "type": "MaterializedView", "properties": {}},
-{"id": "mv_hook_bridge_openinference_hooks", "db": "ag", "name": "mv_hook_bridge_openinference_hooks", "type": "MaterializedView", "properties": {}},
-{"id": "mv_memory_claudecode_automem", "db": "ag", "name": "mv_memory_claudecode_automem", "type": "MaterializedView", "properties": {}},
-{"id": "mv_memory_claudecode_mcp", "db": "ag", "name": "mv_memory_claudecode_mcp", "type": "MaterializedView", "properties": {}},
-{"id": "mv_memory_hermes", "db": "ag", "name": "mv_memory_hermes", "type": "MaterializedView", "properties": {}},
-{"id": "mv_memory_openclaw_file", "db": "ag", "name": "mv_memory_openclaw_file", "type": "MaterializedView", "properties": {}},
-{"id": "mv_run_latency", "db": "ag", "name": "mv_run_latency", "type": "MaterializedView", "properties": {}},
-{"id": "mv_session_agents", "db": "ag", "name": "mv_session_agents", "type": "MaterializedView", "properties": {}},
-{"id": "mv_session_prompt_v2", "db": "ag", "name": "mv_session_prompt_v2", "type": "MaterializedView", "properties": {}},
-{"id": "mv_skills_invoked_claudecode", "db": "ag", "name": "mv_skills_invoked_claudecode", "type": "MaterializedView", "properties": {}},
-{"id": "mv_skills_invoked_codex", "db": "ag", "name": "mv_skills_invoked_codex", "type": "MaterializedView", "properties": {}},
-{"id": "mv_skills_invoked_codex_hooks", "db": "ag", "name": "mv_skills_invoked_codex_hooks", "type": "MaterializedView", "properties": {}},
-{"id": "mv_skills_invoked_hermes", "db": "ag", "name": "mv_skills_invoked_hermes", "type": "MaterializedView", "properties": {}},
-{"id": "mv_skills_invoked_openclaw", "db": "ag", "name": "mv_skills_invoked_openclaw", "type": "MaterializedView", "properties": {}},
-{"id": "mv_skills_loaded_claudecode", "db": "ag", "name": "mv_skills_loaded_claudecode", "type": "MaterializedView", "properties": {}},
-{"id": "mv_skills_loaded_openclaw", "db": "ag", "name": "mv_skills_loaded_openclaw", "type": "MaterializedView", "properties": {}},
-{"id": "mv_tool_event_v4", "db": "ag", "name": "mv_tool_event_v4", "type": "MaterializedView", "properties": {}},
-{"id": "ag_actions", "db": "", "name": "ag_actions", "type": "udf", "properties": {"type": "javascript"}},
-{"id": "ag_dlp_jwt_check", "db": "", "name": "ag_dlp_jwt_check", "type": "udf", "properties": {"type": "javascript"}},
-{"id": "ag_dlp_scan", "db": "", "name": "ag_dlp_scan", "type": "udf", "properties": {"type": "javascript"}},
-{"id": "ag_dlp_scan_v2", "db": "", "name": "ag_dlp_scan_v2", "type": "udf", "properties": {"type": "javascript"}},
-{"id": "ag_download_run", "db": "", "name": "ag_download_run", "type": "udf", "properties": {"type": "javascript"}},
-{"id": "ag_find_in", "db": "", "name": "ag_find_in", "type": "udf", "properties": {"type": "javascript"}},
-{"id": "ag_glob_find", "db": "", "name": "ag_glob_find", "type": "udf", "properties": {"type": "javascript"}},
-{"id": "ag_installs", "db": "", "name": "ag_installs", "type": "udf", "properties": {"type": "javascript"}},
-{"id": "ag_installs_v2", "db": "", "name": "ag_installs_v2", "type": "udf", "properties": {"type": "javascript"}},
-{"id": "ag_match_any", "db": "", "name": "ag_match_any", "type": "udf", "properties": {"type": "javascript"}},
-{"id": "ag_sends", "db": "", "name": "ag_sends", "type": "udf", "properties": {"type": "javascript"}},
-{"id": "ag_tool_extract", "db": "", "name": "ag_tool_extract", "type": "udf", "properties": {"type": "javascript"}},
-{"id": "ag_tool_extract_v2", "db": "", "name": "ag_tool_extract_v2", "type": "udf", "properties": {"type": "javascript"}},
-{"id": "ag_without_matches", "db": "", "name": "ag_without_matches", "type": "udf", "properties": {"type": "javascript"}},
-{"id": "agentguard_pattern", "db": "ag", "name": "agentguard_pattern", "type": "Stream", "properties": {"engine": "MutableStream"}},
-{"id": "agentguard_pattern_match", "db": "ag", "name": "agentguard_pattern_match", "type": "Stream", "properties": {"engine": "Stream"}},
-{"id": "mv_pattern_match", "db": "ag", "name": "mv_pattern_match", "type": "MaterializedView", "properties": {"engine": ""}},
-{"id": "agentguard_rule", "db": "ag", "name": "agentguard_rule", "type": "Stream", "properties": {"engine": "MutableStream"}},
-{"id": "agentguard_rule_row", "db": "ag", "name": "agentguard_rule_row", "type": "Stream", "properties": {"engine": "MutableStream"}},
-{"id": "mv_finding_action", "db": "ag", "name": "mv_finding_action", "type": "MaterializedView", "properties": {"engine": ""}},
-{"id": "mv_finding_pattern", "db": "ag", "name": "mv_finding_pattern", "type": "MaterializedView", "properties": {"engine": ""}},
-{"id": "mv_threats_v2", "db": "ag", "name": "mv_threats_v2", "type": "MaterializedView", "properties": {"engine": ""}}
-],
-"edges": [
-{"source": "ag_actions", "target": "mv_action_message"},
-{"source": "ag_actions", "target": "mv_tool_event_v4"},
-{"source": "ag_tool_extract_v2", "target": "mv_tool_event_v4"},
-{"source": "ag.agentguard_otel_input", "target": "ag.otel_logs"},
-{"source": "ag.agentguard_otel_input", "target": "ag.otel_metrics_gauge"},
-{"source": "ag.agentguard_otel_input", "target": "ag.otel_metrics_sum"},
-{"source": "ag.agentguard_otel_input", "target": "ag.otel_metrics_histogram"},
-{"source": "ag.agentguard_otel_input", "target": "ag.otel_metrics_exponential_histogram"},
-{"source": "ag.agentguard_otel_input", "target": "ag.otel_metrics_summary"},
-{"source": "ag.agentguard_otel_input", "target": "ag.otel_traces"},
-{"source": "ag.agentguard_tool_event", "target": "ag.mv_action_call"},
-{"source": "ag.agentguard_pkg_malicious", "target": "ag.mv_action_call"},
-{"source": "ag.mv_action_call", "target": "ag.agentguard_action"},
-{"source": "ag.agentguard_cim_event", "target": "ag.mv_action_message"},
-{"source": "ag.agentguard_vocab_current", "target": "ag.mv_action_message"},
-{"source": "ag.mv_action_message", "target": "ag.agentguard_action"},
-{"source": "ag.agentguard_hook_events", "target": "ag.mv_cim_claudecode_v4"},
-{"source": "ag.mv_cim_claudecode_v4", "target": "ag.agentguard_cim_event"},
-{"source": "ag.agentguard_hook_events", "target": "ag.mv_cim_codex_v2"},
-{"source": "ag.mv_cim_codex_v2", "target": "ag.agentguard_cim_event"},
-{"source": "ag.agentguard_hook_events", "target": "ag.mv_cim_hermes"},
-{"source": "ag.mv_cim_hermes", "target": "ag.agentguard_cim_event"},
-{"source": "ag.agentguard_hook_events", "target": "ag.mv_cim_metrics_claudecode_llm"},
-{"source": "ag.mv_cim_metrics_claudecode_llm", "target": "ag.agentguard_cim_metrics"},
-{"source": "ag.otel_logs", "target": "ag.mv_cim_metrics_claudecode_otel"},
-{"source": "ag.agentguard_session_agents", "target": "ag.mv_cim_metrics_claudecode_otel"},
-{"source": "ag.mv_cim_metrics_claudecode_otel", "target": "ag.agentguard_cim_metrics"},
-{"source": "ag.agentguard_cim_event", "target": "ag.mv_cim_metrics_claudecode_tools_v2"},
-{"source": "ag.mv_cim_metrics_claudecode_tools_v2", "target": "ag.agentguard_cim_metrics"},
-{"source": "ag.agentguard_hook_events", "target": "ag.mv_cim_metrics_codex_llm"},
-{"source": "ag.mv_cim_metrics_codex_llm", "target": "ag.agentguard_cim_metrics"},
-{"source": "ag.agentguard_cim_event", "target": "ag.mv_cim_metrics_codex_tools"},
-{"source": "ag.mv_cim_metrics_codex_tools", "target": "ag.agentguard_cim_metrics"},
-{"source": "ag.agentguard_hook_events", "target": "ag.mv_cim_metrics_hermes_llm_v2"},
-{"source": "ag.mv_cim_metrics_hermes_llm_v2", "target": "ag.agentguard_cim_metrics"},
-{"source": "ag.agentguard_cim_event", "target": "ag.mv_cim_metrics_hermes_tools_v2"},
-{"source": "ag.mv_cim_metrics_hermes_tools_v2", "target": "ag.agentguard_cim_metrics"},
-{"source": "ag.agentguard_cim_event", "target": "ag.mv_cim_metrics_openclaw_llm"},
-{"source": "ag.agentguard_run_latency", "target": "ag.mv_cim_metrics_openclaw_llm"},
-{"source": "ag.mv_cim_metrics_openclaw_llm", "target": "ag.agentguard_cim_metrics"},
-{"source": "ag.agentguard_cim_event", "target": "ag.mv_cim_metrics_openclaw_tools_v2"},
-{"source": "ag.mv_cim_metrics_openclaw_tools_v2", "target": "ag.agentguard_cim_metrics"},
-{"source": "ag.otel_traces", "target": "ag.mv_cim_metrics_openinference_llm"},
-{"source": "ag.mv_cim_metrics_openinference_llm", "target": "ag.agentguard_cim_metrics"},
-{"source": "ag.agentguard_hook_events", "target": "ag.mv_cim_openclaw"},
-{"source": "ag.mv_cim_openclaw", "target": "ag.agentguard_cim_event"},
-{"source": "ag.otel_traces", "target": "ag.mv_cim_openinference"},
-{"source": "ag.mv_cim_openinference", "target": "ag.agentguard_cim_event"},
-{"source": "ag.otel_traces", "target": "ag.mv_cim_openinference_hooks"},
-{"source": "ag.mv_cim_openinference_hooks", "target": "ag.agentguard_cim_event"},
-{"source": "ag.otel_traces", "target": "ag.mv_hook_bridge_openinference"},
-{"source": "ag.mv_hook_bridge_openinference", "target": "ag.agentguard_hook_events"},
-{"source": "ag.otel_traces", "target": "ag.mv_hook_bridge_openinference_hooks"},
-{"source": "ag.mv_hook_bridge_openinference_hooks", "target": "ag.agentguard_hook_events"},
-{"source": "ag.agentguard_hook_events", "target": "ag.mv_memory_claudecode_automem"},
-{"source": "ag.mv_memory_claudecode_automem", "target": "ag.agentguard_memory_ops"},
-{"source": "ag.agentguard_hook_events", "target": "ag.mv_memory_claudecode_mcp"},
-{"source": "ag.mv_memory_claudecode_mcp", "target": "ag.agentguard_memory_ops"},
-{"source": "ag.agentguard_hook_events", "target": "ag.mv_memory_hermes"},
-{"source": "ag.mv_memory_hermes", "target": "ag.agentguard_memory_ops"},
-{"source": "ag.agentguard_hook_events", "target": "ag.mv_memory_openclaw_file"},
-{"source": "ag.mv_memory_openclaw_file", "target": "ag.agentguard_memory_ops"},
-{"source": "ag.agentguard_hook_events", "target": "ag.mv_run_latency"},
-{"source": "ag.mv_run_latency", "target": "ag.agentguard_run_latency"},
-{"source": "ag.agentguard_hook_events", "target": "ag.mv_session_agents"},
-{"source": "ag.mv_session_agents", "target": "ag.agentguard_session_agents"},
-{"source": "ag.agentguard_cim_event", "target": "ag.mv_session_prompt_v2"},
-{"source": "ag.mv_session_prompt_v2", "target": "ag.agentguard_session_prompt"},
-{"source": "ag.agentguard_hook_events", "target": "ag.mv_skills_invoked_claudecode"},
-{"source": "ag.mv_skills_invoked_claudecode", "target": "ag.agentguard_skills"},
-{"source": "ag.otel_traces", "target": "ag.mv_skills_invoked_codex"},
-{"source": "ag.mv_skills_invoked_codex", "target": "ag.agentguard_skills"},
-{"source": "ag.agentguard_hook_events", "target": "ag.mv_skills_invoked_codex_hooks"},
-{"source": "ag.mv_skills_invoked_codex_hooks", "target": "ag.agentguard_skills"},
-{"source": "ag.agentguard_hook_events", "target": "ag.mv_skills_invoked_hermes"},
-{"source": "ag.mv_skills_invoked_hermes", "target": "ag.agentguard_skills"},
-{"source": "ag.agentguard_hook_events", "target": "ag.mv_skills_invoked_openclaw"},
-{"source": "ag.mv_skills_invoked_openclaw", "target": "ag.agentguard_skills"},
-{"source": "ag.agentguard_hook_events", "target": "ag.mv_skills_loaded_claudecode"},
-{"source": "ag.mv_skills_loaded_claudecode", "target": "ag.agentguard_skills"},
-{"source": "ag.agentguard_hook_events", "target": "ag.mv_skills_loaded_openclaw"},
-{"source": "ag.mv_skills_loaded_openclaw", "target": "ag.agentguard_skills"},
-{"source": "ag.agentguard_cim_event", "target": "ag.mv_tool_event_v4"},
-{"source": "ag.agentguard_rule_config_current", "target": "ag.mv_tool_event_v4"},
-{"source": "ag.agentguard_vocab_current", "target": "ag.mv_tool_event_v4"},
-{"source": "ag.agentguard_session_prompt", "target": "ag.mv_tool_event_v4"},
-{"source": "ag.mv_tool_event_v4", "target": "ag.agentguard_tool_event"},
-{"source": "ag.agentguard_tool_event", "target": "ag.v_tool_coverage"},
-{"source": "ag.agentguard_tool_map", "target": "ag.v_tool_coverage"},
-{"source": "ag.task_vocab_current", "target": "ag.agentguard_vocab_current"},
-{"source": "ag.agentguard_vocab", "target": "ag.task_vocab_current"},
-{"source": "ag.task_rule_config_current_v2", "target": "ag.agentguard_rule_config_current"},
-{"source": "ag.agentguard_rule_config", "target": "ag.task_rule_config_current_v2"},
-{"source": "ag.agentguard_action", "target": "ag.mv_pattern_match"},
-{"source": "ag.agentguard_pattern", "target": "ag.mv_pattern_match"},
-{"source": "ag.mv_pattern_match", "target": "ag.agentguard_pattern_match"},
-{"source": "ag.agentguard_action", "target": "ag.mv_finding_action"},
-{"source": "ag.agentguard_rule_row", "target": "ag.mv_finding_action"},
-{"source": "ag.agentguard_rule", "target": "ag.mv_finding_action"},
-{"source": "ag.mv_finding_action", "target": "ag.agentguard_security_events"},
-{"source": "ag.agentguard_pattern_match", "target": "ag.mv_finding_pattern"},
-{"source": "ag.agentguard_rule_row", "target": "ag.mv_finding_pattern"},
-{"source": "ag.agentguard_rule", "target": "ag.mv_finding_pattern"},
-{"source": "ag.mv_finding_pattern", "target": "ag.agentguard_security_events"},
-{"source": "ag.agentguard_security_events", "target": "ag.mv_threats_v2"},
-{"source": "ag.mv_threats_v2", "target": "ag.agentguard_threats"}
-]
+ "nodes": [
+  {
+   "id": "task_rule_config_current",
+   "db": "ag",
+   "name": "task_rule_config_current",
+   "type": "task",
+   "ownership": {
+    "name": "",
+    "id": ""
+   },
+   "properties": {}
+  },
+  {
+   "id": "task_vocab_current",
+   "db": "ag",
+   "name": "task_vocab_current",
+   "type": "task",
+   "ownership": {
+    "name": "",
+    "id": ""
+   },
+   "properties": {}
+  },
+  {
+   "id": "agentguard_otel_input",
+   "db": "ag",
+   "name": "agentguard_otel_input",
+   "type": "input",
+   "ownership": {
+    "name": "",
+    "id": ""
+   },
+   "properties": {}
+  },
+  {
+   "id": "agentguard_action",
+   "db": "ag",
+   "name": "agentguard_action",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "Stream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 695.5474030574921,
+     "written_eps": 0,
+     "written_bps": 2065.1871635263124
+    }
+   }
+  },
+  {
+   "id": "agentguard_cim_event",
+   "db": "ag",
+   "name": "agentguard_cim_event",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "Stream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 2462.734635096666,
+     "written_eps": 0,
+     "written_bps": 3155.4830430285897
+    }
+   }
+  },
+  {
+   "id": "agentguard_cim_metrics",
+   "db": "ag",
+   "name": "agentguard_cim_metrics",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "Stream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 0,
+     "written_eps": 0,
+     "written_bps": 4323.41900682401
+    }
+   }
+  },
+  {
+   "id": "agentguard_cost_budgets",
+   "db": "ag",
+   "name": "agentguard_cost_budgets",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "Stream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 0,
+     "written_eps": 0,
+     "written_bps": 0
+    }
+   }
+  },
+  {
+   "id": "agentguard_finding_status",
+   "db": "ag",
+   "name": "agentguard_finding_status",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "MutableStream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 0,
+     "written_eps": 0,
+     "written_bps": 0
+    }
+   }
+  },
+  {
+   "id": "agentguard_hook_events",
+   "db": "ag",
+   "name": "agentguard_hook_events",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "Stream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 4039.2488026151163,
+     "written_eps": 0,
+     "written_bps": 1006.7788030991904
+    }
+   }
+  },
+  {
+   "id": "agentguard_memory_ops",
+   "db": "ag",
+   "name": "agentguard_memory_ops",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "Stream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 0,
+     "written_eps": 0,
+     "written_bps": 1910.4584196055544
+    }
+   }
+  },
+  {
+   "id": "agentguard_pattern",
+   "db": "ag",
+   "name": "agentguard_pattern",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "MutableStream",
+    "stats": {
+     "read_eps": 1.6477179106936894,
+     "read_bps": 265.11781183061464,
+     "written_eps": 1.6477179106936894,
+     "written_bps": 499.5880705223266
+    }
+   }
+  },
+  {
+   "id": "agentguard_pattern_match",
+   "db": "ag",
+   "name": "agentguard_pattern_match",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "Stream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 348.97305720336175,
+     "written_eps": 0,
+     "written_bps": 1061.8892314903248
+    }
+   }
+  },
+  {
+   "id": "agentguard_pkg_malicious",
+   "db": "ag",
+   "name": "agentguard_pkg_malicious",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "MutableStream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 0,
+     "written_eps": 0,
+     "written_bps": 0
+    }
+   }
+  },
+  {
+   "id": "agentguard_pricing",
+   "db": "ag",
+   "name": "agentguard_pricing",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "MutableStream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 0,
+     "written_eps": 0,
+     "written_bps": 0
+    }
+   }
+  },
+  {
+   "id": "agentguard_rule",
+   "db": "ag",
+   "name": "agentguard_rule",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "MutableStream",
+    "stats": {
+     "read_eps": 0.6701851386445505,
+     "read_bps": 26.80740554578202,
+     "written_eps": 0.33509256932227527,
+     "written_bps": 53.94990366088632
+    }
+   }
+  },
+  {
+   "id": "agentguard_rule_config",
+   "db": "ag",
+   "name": "agentguard_rule_config",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "MutableStream",
+    "stats": {
+     "read_eps": 99.88148435166761,
+     "read_bps": 10126.842561535517,
+     "written_eps": 25.407346037006352,
+     "written_bps": 4904.515327257664
+    }
+   }
+  },
+  {
+   "id": "agentguard_rule_config_current",
+   "db": "ag",
+   "name": "agentguard_rule_config_current",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "MutableStream",
+    "stats": {
+     "read_eps": 1.3618369517179596,
+     "read_bps": 44304.641550240376,
+     "written_eps": 1.3618369517179596,
+     "written_bps": 64956.89892304324
+    }
+   }
+  },
+  {
+   "id": "agentguard_rule_defaults",
+   "db": "ag",
+   "name": "agentguard_rule_defaults",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "MutableStream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 0,
+     "written_eps": 26.44818168750898,
+     "written_bps": 4206.195199080063
+    }
+   }
+  },
+  {
+   "id": "agentguard_rule_row",
+   "db": "ag",
+   "name": "agentguard_rule_row",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "MutableStream",
+    "stats": {
+     "read_eps": 4.054738976178409,
+     "read_bps": 542.6592329785436,
+     "written_eps": 2.0273694880892044,
+     "written_bps": 383.0883595201892
+    }
+   }
+  },
+  {
+   "id": "agentguard_run_latency",
+   "db": "ag",
+   "name": "agentguard_run_latency",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "MutableStream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 0,
+     "written_eps": 0,
+     "written_bps": 0
+    }
+   }
+  },
+  {
+   "id": "agentguard_security_events",
+   "db": "ag",
+   "name": "agentguard_security_events",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "Stream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 246.59757618579502,
+     "written_eps": 0,
+     "written_bps": 3308.407303186696
+    }
+   }
+  },
+  {
+   "id": "agentguard_session_agents",
+   "db": "ag",
+   "name": "agentguard_session_agents",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "MutableStream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 0,
+     "written_eps": 0,
+     "written_bps": 0
+    }
+   }
+  },
+  {
+   "id": "agentguard_session_prompt",
+   "db": "ag",
+   "name": "agentguard_session_prompt",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "MutableStream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 0,
+     "written_eps": 0,
+     "written_bps": 0
+    }
+   }
+  },
+  {
+   "id": "agentguard_skills",
+   "db": "ag",
+   "name": "agentguard_skills",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "Stream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 0,
+     "written_eps": 0,
+     "written_bps": 3074.7055571997876
+    }
+   }
+  },
+  {
+   "id": "agentguard_threats",
+   "db": "ag",
+   "name": "agentguard_threats",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "MutableStream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 0,
+     "written_eps": 0,
+     "written_bps": 0
+    }
+   }
+  },
+  {
+   "id": "agentguard_tool_event",
+   "db": "ag",
+   "name": "agentguard_tool_event",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "Stream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 250.84213893006918,
+     "written_eps": 0,
+     "written_bps": 2371.726020005708
+    }
+   }
+  },
+  {
+   "id": "agentguard_tool_map",
+   "db": "ag",
+   "name": "agentguard_tool_map",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "MutableStream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 0,
+     "written_eps": 0,
+     "written_bps": 0
+    }
+   }
+  },
+  {
+   "id": "agentguard_vocab",
+   "db": "ag",
+   "name": "agentguard_vocab",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "MutableStream",
+    "stats": {
+     "read_eps": 158.2614241670097,
+     "read_bps": 12555.783130164122,
+     "written_eps": 41.79728317659352,
+     "written_bps": 5730.258247499627
+    }
+   }
+  },
+  {
+   "id": "agentguard_vocab_current",
+   "db": "ag",
+   "name": "agentguard_vocab_current",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "MutableStream",
+    "stats": {
+     "read_eps": 0.5705263587547104,
+     "read_bps": 17251.57603602493,
+     "written_eps": 0.2852631793773552,
+     "written_bps": 8630.352228882502
+    }
+   }
+  },
+  {
+   "id": "otel_logs",
+   "db": "ag",
+   "name": "otel_logs",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "Stream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 75.23807013458816,
+     "written_eps": 0,
+     "written_bps": 0
+    }
+   }
+  },
+  {
+   "id": "otel_metrics_exponential_histogram",
+   "db": "ag",
+   "name": "otel_metrics_exponential_histogram",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "Stream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 0,
+     "written_eps": 0,
+     "written_bps": 0
+    }
+   }
+  },
+  {
+   "id": "otel_metrics_gauge",
+   "db": "ag",
+   "name": "otel_metrics_gauge",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "Stream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 0,
+     "written_eps": 0,
+     "written_bps": 0
+    }
+   }
+  },
+  {
+   "id": "otel_metrics_histogram",
+   "db": "ag",
+   "name": "otel_metrics_histogram",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "Stream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 0,
+     "written_eps": 0,
+     "written_bps": 0
+    }
+   }
+  },
+  {
+   "id": "otel_metrics_sum",
+   "db": "ag",
+   "name": "otel_metrics_sum",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "Stream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 0,
+     "written_eps": 0,
+     "written_bps": 0
+    }
+   }
+  },
+  {
+   "id": "otel_metrics_summary",
+   "db": "ag",
+   "name": "otel_metrics_summary",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "Stream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 0,
+     "written_eps": 0,
+     "written_bps": 0
+    }
+   }
+  },
+  {
+   "id": "otel_traces",
+   "db": "ag",
+   "name": "otel_traces",
+   "type": "Stream",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "engine": "Stream",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 1445.553659794939,
+     "written_eps": 0,
+     "written_bps": 0
+    }
+   }
+  },
+  {
+   "id": "v_tool_coverage",
+   "db": "ag",
+   "name": "v_tool_coverage",
+   "type": "View",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE VIEW ag.v_tool_coverage\n(\n  `agent_type` low_cardinality(string),\n  `tool_name` string,\n  `tool_category` string,\n  `calls` uint64,\n  `shell_without_command` uint64,\n  `commands_not_parsed` uint64,\n  `first_seen` datetime64(3),\n  `last_seen` datetime64(3)\n) AS\nSELECT\n  e.agent_type AS agent_type, e.tool_name AS tool_name, if(m.tool_category != '', m.tool_category, any(e.tool_category)) AS tool_category, count() AS calls, count_if((e.tool_category = 'shell') AND (e.command = '')) AS shell_without_command, count_if((e.command_kind = 'shell') AND (NOT e.cmd_parse_ok)) AS commands_not_parsed, min(e.event_time) AS first_seen, max(e.event_time) AS last_seen\nFROM\n  table(ag.agentguard_tool_event) AS e\nLEFT JOIN table(ag.agentguard_tool_map) AS m ON (e.agent_type = m.agent_type) AND (e.tool_name = m.tool_name)\nWHERE\n  e.event_type = 'tool_invoke'\nGROUP BY\n  e.agent_type, e.tool_name, m.tool_category"
+   }
+  },
+  {
+   "id": "mv_action_call",
+   "db": "ag",
+   "name": "mv_action_call",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_action_call INTO ag.agentguard_action\n(\n  `event_time` datetime64(3),\n  `session_id` string,\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `run_id` string,\n  `event_id` string,\n  `tool_call_id` string,\n  `phase` string,\n  `tool_name` string,\n  `action` string,\n  `segment` uint8,\n  `fed_by` array(string),\n  `target` string,\n  `matched_by` string,\n  `keys` array(string),\n  `facts` map(string, array(string)),\n  `content` string,\n  `detail` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  x.event_time AS event_time, x.session_id AS session_id, x.agent_type AS agent_type, x.agent_id AS agent_id, x.deployment_id AS deployment_id, x.run_id AS run_id, x.event_id AS event_id, x.tool_call_id AS tool_call_id, x.phase AS phase, x.tool_name AS tool_name, x.action AS action, x.segment AS segment, x.fed_by AS fed_by, x.target AS target, x.matched_by AS matched_by, x.keys AS keys, if(x.action = 'install', map_update(x.facts, map_from_arrays(['malicious'], [[if(m.package != '', 'yes', 'no')]])), x.facts) AS facts, x.content AS content, x.detail AS detail\nFROM\n  (\n    SELECT\n      event_time, session_id, agent_type, agent_id, deployment_id, run_id, event_id, tool_call_id, if(event_type = 'tool_complete', 'complete', 'invoke') AS phase, tool_name, a.action AS action, a.segment AS segment, a.fed_by AS fed_by, a.target AS target, a.matched_by AS matched_by, a.keys AS keys, map_update(e.facts, a.facts) AS facts, if(a.action = 'fetch', substring_utf8(result_text, 1, 20000), '') AS content, a.detail AS detail, if(a.action = 'install', (a.facts['ecosystem'])[1], '') AS ecosystem\n    FROM\n      ag.agentguard_tool_event AS e\n    ARRAY JOIN actions AS a\n    WHERE\n      event_type IN ('tool_invoke', 'tool_complete')\n  ) AS x\nLEFT JOIN ag.agentguard_pkg_malicious AS m ON (x.ecosystem = m.ecosystem) AND (x.target = m.package)",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 264.42001148735653,
+     "written_eps": 0,
+     "written_bps": 710.9880012930975,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366284,
+     "lagging": 0,
+     "memory": 574328,
+     "cpu": 85
+    },
+    "target_stream": "ag.agentguard_action"
+   }
+  },
+  {
+   "id": "mv_action_message",
+   "db": "ag",
+   "name": "mv_action_message",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_action_message INTO ag.agentguard_action\n(\n  `event_time` datetime64(3),\n  `session_id` string,\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `run_id` string,\n  `event_id` string,\n  `tool_call_id` string,\n  `phase` string,\n  `tool_name` string,\n  `action` string,\n  `segment` uint8,\n  `fed_by` array(string),\n  `target` string,\n  `matched_by` string,\n  `keys` array(string),\n  `facts` map(string, array(string)),\n  `content` string,\n  `detail` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, session_id, agent_type, agent_id, deployment_id, run_id, event_id, '' AS tool_call_id, 'message' AS phase, '' AS tool_name, 'message' AS action, to_uint8(0) AS segment, cast([], 'array(string)') AS fed_by, '' AS target, '' AS matched_by, cast([], 'array(string)') AS keys, json_extract(y, 'facts', 'map(string, array(string))') AS facts, '' AS content, '' AS detail\nFROM\n  (\n    SELECT\n      e.* EXCEPT session_id, e.session_id AS session_id, lower(hex(city_hash64(agent_type, session_id, event_type, to_string(event_time), raw_hook_name, tool_name, raw_event_data))) AS event_id, ag_actions(event_type, '', substring_utf8(if(event_type = 'user_input', user_message, assistant_message), 1, 60000), '', false, '', vc.conf) AS y\n    FROM\n      (\n        SELECT\n          *, 'all' AS vocab_key\n        FROM\n          ag.agentguard_cim_event\n        WHERE\n          ((event_type = 'user_input') AND (user_message != '')) OR ((event_type = 'llm_response') AND (assistant_message != ''))\n      ) AS e\n    INNER JOIN ag.agentguard_vocab_current AS vc ON e.vocab_key = vc.id\n  )",
+    "stats": {
+     "read_eps": 0.2972143695216867,
+     "read_bps": 9339.809121632099,
+     "written_eps": 0,
+     "written_bps": 1359.0277667020366,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366285,
+     "lagging": 0,
+     "memory": 1032612,
+     "cpu": 101
+    },
+    "target_stream": "ag.agentguard_action"
+   }
+  },
+  {
+   "id": "mv_cim_claudecode",
+   "db": "ag",
+   "name": "mv_cim_claudecode",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_cim_claudecode INTO ag.agentguard_cim_event\n(\n  `event_time` datetime64(3, 'UTC'),\n  `event_type` string,\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `session_id` string,\n  `run_id` string,\n  `provider` string,\n  `model` string,\n  `tool_name` string,\n  `tool_input` string,\n  `tool_result` string,\n  `tool_success` bool,\n  `tool_duration_ms` int64,\n  `user_message` string,\n  `assistant_message` string,\n  `hook_decision` low_cardinality(string),\n  `block_reason` string,\n  `raw_hook_name` low_cardinality(string),\n  `raw_event_data` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  if(cim_type = 'llm_request', add_milliseconds(h.event_time, -to_int64(to_float64_or_zero(json_value(h.event_data, '$.duration_ms')))), h.event_time) AS event_time, cim_type AS event_type, h.agent_type AS agent_type, h.agent_id AS agent_id, h.deployment_id AS deployment_id, h.session_id AS session_id, h.run_id AS run_id, if(h.provider != '', h.provider, multi_if(position(if(h.model != '', h.model, json_value(h.event_data, '$.model')), '@') > 0, 'vertex', match(if(h.model != '', h.model, json_value(h.event_data, '$.model')), '^(us\\\\.|eu\\\\.|ap\\\\.)?anthropic\\\\.'), 'bedrock', if(h.model != '', h.model, json_value(h.event_data, '$.model')) != '', 'anthropic', '')) AS provider, if(h.model != '', h.model, json_value(h.event_data, '$.model')) AS model, if(h.tool_name != '', h.tool_name, json_value(h.event_data, '$.tool_name')) AS tool_name, json_query(h.event_data, '$.tool_input') AS tool_input, if(h.hook_name = 'tool_call_failure', json_value(h.event_data, '$.error'), json_query(h.event_data, '$.tool_response')) AS tool_result, (h.hook_name != 'tool_call_failure') AND (json_value(h.event_data, '$.tool_response.interrupted') != 'true') AS tool_success, if(h.hook_name IN ('after_tool_call', 'tool_call_failure'), to_int64(to_float64_or_zero(json_value(h.event_data, '$.duration_ms'))), 0) AS tool_duration_ms, json_value(h.event_data, '$.prompt') AS user_message, json_value(h.event_data, '$.last_assistant_message') AS assistant_message, h.hook_decision AS hook_decision, if((h.block_reason = '') AND (h.hook_name = 'permission_denied'), json_value(h.event_data, '$.reason'), h.block_reason) AS block_reason, h.hook_name AS raw_hook_name, h.event_data AS raw_event_data\nFROM\n  ag.agentguard_hook_events AS h\nARRAY JOIN multi_if(h.hook_name IN ('session_start', 'subagent_spawning'), ['session_start'], h.hook_name = 'session_end', ['session_end'], h.hook_name = 'user_prompt_submit', ['user_input'], h.hook_name = 'llm_output', ['llm_response'], h.hook_name = 'llm_call', ['llm_request', 'llm_response'], h.hook_name = 'before_tool_call', ['tool_invoke'], h.hook_name IN ('after_tool_call', 'tool_call_failure'), ['tool_complete'], [h.hook_name]) AS cim_type\nWHERE\n  (h.agent_type = 'claudecode') AND (h.hook_name IN ('session_start', 'subagent_spawning', 'session_end', 'user_prompt_submit', 'before_tool_call', 'after_tool_call', 'tool_call_failure', 'permission_request', 'permission_denied', 'notification', 'llm_output', 'llm_call', 'prompt_context', 'llm_context'))",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 353.89007254420284,
+     "written_eps": 0,
+     "written_bps": 619.307626952355,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366286,
+     "lagging": 0,
+     "memory": 1663892,
+     "cpu": 79
+    },
+    "target_stream": "ag.agentguard_cim_event"
+   }
+  },
+  {
+   "id": "mv_cim_codex",
+   "db": "ag",
+   "name": "mv_cim_codex",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_cim_codex INTO ag.agentguard_cim_event\n(\n  `event_time` datetime64(3, 'UTC'),\n  `event_type` string,\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `session_id` string,\n  `run_id` string,\n  `provider` string,\n  `model` string,\n  `tool_name` string,\n  `tool_input` string,\n  `tool_result` string,\n  `tool_success` bool,\n  `tool_duration_ms` int64,\n  `user_message` string,\n  `assistant_message` string,\n  `hook_decision` low_cardinality(string),\n  `block_reason` string,\n  `raw_hook_name` low_cardinality(string),\n  `raw_event_data` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  if(cim_type = 'llm_request', add_milliseconds(h.event_time, -json_extract_int(h.event_data, 'agentguard.duration_ms')), h.event_time) AS event_time, cim_type AS event_type, h.agent_type AS agent_type, h.agent_id AS agent_id, h.deployment_id AS deployment_id, h.session_id AS session_id, h.run_id AS run_id, h.provider AS provider, split_by_string('/', h.model)[-1] AS model, if(h.hook_name IN ('pre_tool_use', 'post_tool_use', 'permission_request'), h.tool_name, '') AS tool_name, multi_if(h.hook_name NOT IN ('pre_tool_use', 'post_tool_use', 'permission_request'), '', json_type(h.event_data, 'tool_input') = 'String', json_extract_string(h.event_data, 'tool_input'), json_type(h.event_data, 'tool_input') IN ('Object', 'Array'), json_extract_raw(h.event_data, 'tool_input'), '') AS tool_input, multi_if(h.hook_name != 'post_tool_use', '', json_type(h.event_data, 'tool_response') = 'String', json_extract_string(h.event_data, 'tool_response'), json_type(h.event_data, 'tool_response') = 'Null', '', json_extract_raw(h.event_data, 'tool_response')) AS tool_result, NOT ((h.hook_name = 'post_tool_use') AND (json_value(h.event_data, '$.tool_response.isError') = 'true')) AS tool_success, if(h.hook_name = 'post_tool_use', json_extract_int(h.event_data, 'agentguard.duration_ms'), 0) AS tool_duration_ms, if(h.hook_name = 'user_prompt_submit', json_value(h.event_data, '$.prompt'), '') AS user_message, if(h.hook_name = 'stop', json_value(h.event_data, '$.last_assistant_message'), '') AS assistant_message, h.hook_decision AS hook_decision, h.block_reason AS block_reason, h.hook_name AS raw_hook_name, h.event_data AS raw_event_data\nFROM\n  ag.agentguard_hook_events AS h\nARRAY JOIN multi_if(h.hook_name IN ('session_start', 'subagent_start'), ['session_start'], h.hook_name = 'session_end', ['session_end'], h.hook_name = 'user_prompt_submit', ['user_input'], h.hook_name = 'stop', ['llm_response'], h.hook_name = 'pre_tool_use', ['tool_invoke'], h.hook_name = 'post_tool_use', ['tool_complete'], h.hook_name = 'permission_request', ['permission_request'], ['llm_request', 'llm_response']) AS cim_type\nWHERE\n  (h.agent_type = 'codex') AND (json_extract_string(h.event_data, 'agentguard.export') = 'hooks') AND ((h.hook_name IN ('session_start', 'subagent_start', 'session_end', 'pre_tool_use', 'post_tool_use', 'post_model_request', 'permission_request')) OR ((h.hook_name IN ('user_prompt_submit', 'stop')) AND (json_value(h.event_data, '$.agent_id') = '')))",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 355.5690770367758,
+     "written_eps": 0,
+     "written_bps": 622.2458848143576,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366286,
+     "lagging": 0,
+     "memory": 1706480,
+     "cpu": 81
+    },
+    "target_stream": "ag.agentguard_cim_event"
+   }
+  },
+  {
+   "id": "mv_cim_hermes",
+   "db": "ag",
+   "name": "mv_cim_hermes",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_cim_hermes INTO ag.agentguard_cim_event\n(\n  `event_time` datetime64(3, 'UTC'),\n  `event_type` string,\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `session_id` string,\n  `run_id` string,\n  `provider` string,\n  `model` string,\n  `tool_name` string,\n  `tool_input` string,\n  `tool_result` string,\n  `tool_success` bool,\n  `tool_duration_ms` uint8,\n  `user_message` string,\n  `assistant_message` string,\n  `hook_decision` low_cardinality(string),\n  `block_reason` string,\n  `raw_hook_name` low_cardinality(string),\n  `raw_event_data` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, multi_if(hook_name = 'on_session_start', 'session_start', hook_name = 'on_session_end', 'session_end', hook_name = 'on_session_finalize', 'session_end', hook_name = 'on_session_reset', 'session_start', hook_name = 'pre_llm_call', 'user_input', hook_name = 'post_llm_call', 'llm_response', hook_name = 'pre_api_request', 'llm_request', hook_name = 'pre_tool_call', 'tool_invoke', hook_name = 'post_tool_call', 'tool_complete', 'other') AS event_type, agent_type, agent_id, deployment_id, session_id, run_id, if(provider != '', provider, json_value(event_data, '$.provider')) AS provider, model, if(tool_name != '', tool_name, json_value(event_data, '$.tool_name')) AS tool_name, json_query(event_data, '$.args') AS tool_input, json_query(event_data, '$.result') AS tool_result, true AS tool_success, 0 AS tool_duration_ms, json_value(event_data, '$.user_message') AS user_message, json_value(event_data, '$.assistant_response') AS assistant_message, hook_decision, block_reason, hook_name AS raw_hook_name, event_data AS raw_event_data\nFROM\n  ag.agentguard_hook_events\nWHERE\n  (_tp_time > earliest_timestamp()) AND (agent_type = 'hermes') AND (hook_name IN ('on_session_start', 'on_session_end', 'on_session_finalize', 'on_session_reset', 'pre_llm_call', 'post_llm_call', 'pre_api_request', 'pre_tool_call', 'post_tool_call'))",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 334.53664252486135,
+     "written_eps": 0,
+     "written_bps": 585.4391244185074,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366287,
+     "lagging": 0,
+     "memory": 1482508,
+     "cpu": 48
+    },
+    "target_stream": "ag.agentguard_cim_event"
+   }
+  },
+  {
+   "id": "mv_cim_metrics_claudecode_llm",
+   "db": "ag",
+   "name": "mv_cim_metrics_claudecode_llm",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_cim_metrics_claudecode_llm INTO ag.agentguard_cim_metrics\n(\n  `event_time` datetime64(3, 'UTC'),\n  `metric_name` string,\n  `metric_value` float64,\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `session_id` string,\n  `tags` map(string, string),\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, metric_name, metric_value, agent_type, agent_id, deployment_id, session_id, map_cast(['model', 'provider', 'run_id', 'sidechain'], [model, provider, run_id, json_value(event_data, '$.is_sidechain')]) AS tags\nFROM\n  ag.agentguard_hook_events\nARRAY JOIN ['llm.call', 'llm.input_tokens', 'llm.output_tokens', 'llm.total_tokens', 'llm.cache_read_tokens', 'llm.cache_write_tokens', 'llm.latency_ms'] AS metric_name, [to_float64(1), to_float64_or_zero(json_value(event_data, '$.usage.input_tokens')), to_float64_or_zero(json_value(event_data, '$.usage.output_tokens')), to_float64_or_zero(json_value(event_data, '$.usage.total_tokens')), to_float64_or_zero(json_value(event_data, '$.usage.cache_read_input_tokens')), to_float64_or_zero(json_value(event_data, '$.usage.cache_creation_input_tokens')), to_float64_or_zero(json_value(event_data, '$.duration_ms'))] AS metric_value\nWHERE\n  (_tp_time > earliest_timestamp()) AND (agent_type = 'claudecode') AND (hook_name = 'llm_call') AND ((metric_name != 'llm.latency_ms') OR (json_value(event_data, '$.duration_ms') != ''))",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 266.97686101933385,
+     "written_eps": 0,
+     "written_bps": 355.9691480257785,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366287,
+     "lagging": 0,
+     "memory": 1368745,
+     "cpu": 51
+    },
+    "target_stream": "ag.agentguard_cim_metrics"
+   }
+  },
+  {
+   "id": "mv_cim_metrics_claudecode_otel",
+   "db": "ag",
+   "name": "mv_cim_metrics_claudecode_otel",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_cim_metrics_claudecode_otel INTO ag.agentguard_cim_metrics\n(\n  `event_time` datetime64(3, 'UTC'),\n  `metric_name` string,\n  `metric_value` float64,\n  `agent_type` string,\n  `agent_id` string,\n  `deployment_id` string,\n  `session_id` string,\n  `tags` map(string, string),\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  o._tp_time AS event_time, metric_name, metric_value, 'claudecode' AS agent_type, if(s.agent_id != '', s.agent_id, o.log_attributes['user.id']) AS agent_id, s.deployment_id AS deployment_id, o.log_attributes['session.id'] AS session_id, map_cast(['model', 'provider', 'run_id'], [o.log_attributes['model'], multi_if(position(o.log_attributes['model'], '@') > 0, 'vertex', match(o.log_attributes['model'], '^(us\\\\.|eu\\\\.|ap\\\\.)?anthropic\\\\.'), 'bedrock', 'anthropic'), o.log_attributes['session.id']]) AS tags\nFROM\n  ag.otel_logs AS o\nLEFT JOIN ag.agentguard_session_agents AS s ON s.session_id = (o.log_attributes['session.id'])\nARRAY JOIN ['llm.call', 'llm.input_tokens', 'llm.output_tokens', 'llm.total_tokens', 'llm.cache_read_tokens', 'llm.cache_write_tokens', 'llm.latency_ms'] AS metric_name, [to_float64(1), to_float64_or_zero(o.log_attributes['input_tokens']), to_float64_or_zero(o.log_attributes['output_tokens']), to_float64_or_zero(o.log_attributes['input_tokens']) + to_float64_or_zero(o.log_attributes['output_tokens']), to_float64_or_zero(o.log_attributes['cache_read_tokens']), to_float64_or_zero(o.log_attributes['cache_creation_tokens']), to_float64_or_zero(o.log_attributes['duration_ms'])] AS metric_value\nWHERE\n  (o.log_attributes['event.name']) = 'api_request'",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 83.45476663440483,
+     "written_eps": 0,
+     "written_bps": 1122.9989579910405,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366288,
+     "lagging": 0,
+     "memory": 467527,
+     "cpu": 85
+    },
+    "target_stream": "ag.agentguard_cim_metrics"
+   }
+  },
+  {
+   "id": "mv_cim_metrics_claudecode_tools",
+   "db": "ag",
+   "name": "mv_cim_metrics_claudecode_tools",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_cim_metrics_claudecode_tools INTO ag.agentguard_cim_metrics\n(\n  `event_time` datetime64(3),\n  `metric_name` string,\n  `metric_value` float64,\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `session_id` string,\n  `tags` map(string, string),\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, metric_name, metric_value, agent_type, agent_id, deployment_id, session_id, map_cast(['tool_name', 'model', 'provider', 'run_id'], [tool_name, model, provider, run_id]) AS tags\nFROM\n  ag.agentguard_cim_event\nARRAY JOIN ['tool.call', 'tool.success'] AS metric_name, [to_float64(1), if(tool_success, to_float64(1), to_float64(0))] AS metric_value\nWHERE\n  (agent_type = 'claudecode') AND (event_type = 'tool_complete')",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 443.08797373726145,
+     "written_eps": 0,
+     "written_bps": 354.47037898980915,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366288,
+     "lagging": 0,
+     "memory": 1276886,
+     "cpu": 37
+    },
+    "target_stream": "ag.agentguard_cim_metrics"
+   }
+  },
+  {
+   "id": "mv_cim_metrics_codex_llm",
+   "db": "ag",
+   "name": "mv_cim_metrics_codex_llm",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_cim_metrics_codex_llm INTO ag.agentguard_cim_metrics\n(\n  `event_time` datetime64(3, 'UTC'),\n  `metric_name` string,\n  `metric_value` float64,\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `session_id` string,\n  `tags` map(string, string),\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, metric_name, metric_value, agent_type, agent_id, deployment_id, session_id, map_cast(['model', 'provider', 'run_id'], [split_by_string('/', model)[-1], provider, run_id]) AS tags\nFROM\n  ag.agentguard_hook_events\nARRAY JOIN ['llm.call', 'llm.total_tokens', 'llm.input_tokens', 'llm.output_tokens', 'llm.cache_read_tokens', 'llm.cache_write_tokens', 'llm.latency_ms'] AS metric_name, [to_float64(1), to_float64_or_zero(json_value(event_data, '$.token_usage.total_tokens')), to_float64_or_zero(json_value(event_data, '$.token_usage.input_tokens')), to_float64_or_zero(json_value(event_data, '$.token_usage.output_tokens')), to_float64_or_zero(json_value(event_data, '$.token_usage.cached_input_tokens')), to_float64_or_zero(json_value(event_data, '$.token_usage.cache_write_input_tokens')), to_float64(json_extract_int(event_data, 'agentguard.duration_ms'))] AS metric_value\nWHERE\n  (_tp_time > earliest_timestamp()) AND (agent_type = 'codex') AND (hook_name = 'post_model_request') AND (json_extract_string(event_data, 'agentguard.export') = 'hooks') AND ((metric_name != 'llm.latency_ms') OR json_has(event_data, 'agentguard.duration_ms')) AND ((metric_name != 'llm.cache_write_tokens') OR (json_value(event_data, '$.token_usage.cache_write_input_tokens') != ''))",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 266.54468235438685,
+     "written_eps": 0,
+     "written_bps": 355.3929098058491,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366289,
+     "lagging": 0,
+     "memory": 1403425,
+     "cpu": 59
+    },
+    "target_stream": "ag.agentguard_cim_metrics"
+   }
+  },
+  {
+   "id": "mv_cim_metrics_codex_tools",
+   "db": "ag",
+   "name": "mv_cim_metrics_codex_tools",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_cim_metrics_codex_tools INTO ag.agentguard_cim_metrics\n(\n  `event_time` datetime64(3),\n  `metric_name` string,\n  `metric_value` float64,\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `session_id` string,\n  `tags` map(string, string),\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, metric_name, metric_value, agent_type, agent_id, deployment_id, session_id, map_cast(['tool_name', 'model', 'provider', 'run_id'], [tool_name, model, provider, run_id]) AS tags\nFROM\n  ag.agentguard_cim_event\nARRAY JOIN ['tool.call', 'tool.success'] AS metric_name, [to_float64(1), if(tool_success, to_float64(1), to_float64(0))] AS metric_value\nWHERE\n  (_tp_time > earliest_timestamp()) AND (agent_type = 'codex') AND (event_type = 'tool_complete')",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 444.8333962151677,
+     "written_eps": 0,
+     "written_bps": 355.86671697213416,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366289,
+     "lagging": 0,
+     "memory": 1282806,
+     "cpu": 41
+    },
+    "target_stream": "ag.agentguard_cim_metrics"
+   }
+  },
+  {
+   "id": "mv_cim_metrics_hermes_llm",
+   "db": "ag",
+   "name": "mv_cim_metrics_hermes_llm",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_cim_metrics_hermes_llm INTO ag.agentguard_cim_metrics\n(\n  `event_time` datetime64(3, 'UTC'),\n  `metric_name` string,\n  `metric_value` float64,\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `session_id` string,\n  `tags` map(string, string),\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, metric_name, metric_value, agent_type, agent_id, deployment_id, session_id, map_cast(['model', 'provider', 'run_id'], [model, provider, run_id]) AS tags\nFROM\n  ag.agentguard_hook_events\nARRAY JOIN ['llm.call', 'llm.input_tokens', 'llm.output_tokens', 'llm.total_tokens', 'llm.cache_read_tokens', 'llm.cache_write_tokens', 'llm.latency_ms'] AS metric_name, [to_float64(1), to_float64_or_zero(json_extract_string(event_data, 'usage', 'input_tokens')), to_float64_or_zero(json_extract_string(event_data, 'usage', 'output_tokens')), to_float64_or_zero(json_extract_string(event_data, 'usage', 'input_tokens')) + to_float64_or_zero(json_extract_string(event_data, 'usage', 'output_tokens')), to_float64_or_zero(json_extract_string(event_data, 'usage', 'cache_read_input_tokens')), to_float64_or_zero(json_extract_string(event_data, 'usage', 'cache_creation_input_tokens')), to_float64_or_zero(json_extract_string(event_data, 'api_duration')) * 1000] AS metric_value\nWHERE\n  (agent_type = 'hermes') AND (hook_name = 'post_api_request')",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 266.217152196154,
+     "written_eps": 0,
+     "written_bps": 354.95620292820536,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366290,
+     "lagging": 0,
+     "memory": 1334862,
+     "cpu": 52
+    },
+    "target_stream": "ag.agentguard_cim_metrics"
+   }
+  },
+  {
+   "id": "mv_cim_metrics_hermes_tools",
+   "db": "ag",
+   "name": "mv_cim_metrics_hermes_tools",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_cim_metrics_hermes_tools INTO ag.agentguard_cim_metrics\n(\n  `event_time` datetime64(3),\n  `metric_name` string,\n  `metric_value` float64,\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `session_id` string,\n  `tags` map(string, string),\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, metric_name, metric_value, agent_type, agent_id, deployment_id, session_id, map_cast(['tool_name', 'model', 'provider', 'run_id'], [tool_name, model, provider, run_id]) AS tags\nFROM\n  ag.agentguard_cim_event\nARRAY JOIN ['tool.call', 'tool.success'] AS metric_name, [to_float64(1), if(tool_success, to_float64(1), to_float64(0))] AS metric_value\nWHERE\n  (agent_type = 'hermes') AND (event_type = 'tool_complete')",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 443.54297034284235,
+     "written_eps": 0,
+     "written_bps": 354.83437627427384,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366291,
+     "lagging": 0,
+     "memory": 1276854,
+     "cpu": 40
+    },
+    "target_stream": "ag.agentguard_cim_metrics"
+   }
+  },
+  {
+   "id": "mv_cim_metrics_openclaw_llm",
+   "db": "ag",
+   "name": "mv_cim_metrics_openclaw_llm",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_cim_metrics_openclaw_llm INTO ag.agentguard_cim_metrics\n(\n  `event_time` datetime64(3),\n  `metric_name` string,\n  `metric_value` float64,\n  `agent_type` string,\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `session_id` string,\n  `tags` map(string, string),\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, metric_name, metric_value, 'openclaw' AS agent_type, agent_id, deployment_id, session_id, map_cast(['model', 'provider', 'stop_reason', 'run_id'], [model, provider, json_value(raw_event_data, '$.lastAssistant.stopReason'), run_id]) AS tags\nFROM\n  (\n    SELECT\n      e.event_time, e.agent_id, e.deployment_id, e.session_id, e.run_id, e.model, e.provider, e.raw_event_data, if(r.latency_ms > 0, r.latency_ms, to_float64(0)) AS latency_ms\n    FROM\n      ag.agentguard_cim_event AS e\n    LEFT JOIN ag.agentguard_run_latency AS r ON r.run_id = e.run_id\n    WHERE\n      (e.agent_type = 'openclaw') AND (e.event_type = 'llm_response')\n  )\nARRAY JOIN ['llm.call', 'llm.input_tokens', 'llm.output_tokens', 'llm.total_tokens', 'llm.cache_read_tokens', 'llm.cache_write_tokens', 'llm.latency_ms'] AS metric_name, [to_float64(1), to_float64_or_zero(json_extract_string(raw_event_data, 'lastAssistant', 'usage', 'input')), to_float64_or_zero(json_extract_string(raw_event_data, 'lastAssistant', 'usage', 'output')), to_float64_or_zero(json_extract_string(raw_event_data, 'lastAssistant', 'usage', 'totalTokens')), to_float64_or_zero(json_extract_string(raw_event_data, 'lastAssistant', 'usage', 'cacheRead')), to_float64_or_zero(json_extract_string(raw_event_data, 'lastAssistant', 'usage', 'cacheWrite')), latency_ms] AS metric_value",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 414.2280013045497,
+     "written_eps": 0,
+     "written_bps": 1066.1049262076724,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366291,
+     "lagging": 0,
+     "memory": 478862,
+     "cpu": 113
+    },
+    "target_stream": "ag.agentguard_cim_metrics"
+   }
+  },
+  {
+   "id": "mv_cim_metrics_openclaw_tools",
+   "db": "ag",
+   "name": "mv_cim_metrics_openclaw_tools",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_cim_metrics_openclaw_tools INTO ag.agentguard_cim_metrics\n(\n  `event_time` datetime64(3),\n  `metric_name` string,\n  `metric_value` float64,\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `session_id` string,\n  `tags` map(string, string),\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, metric_name, metric_value, agent_type, agent_id, deployment_id, session_id, map_cast(['tool_name', 'model', 'provider', 'run_id'], [tool_name, model, provider, run_id]) AS tags\nFROM\n  ag.agentguard_cim_event\nARRAY JOIN ['tool.call', 'tool.success', 'tool.duration_ms'] AS metric_name, [to_float64(1), if(tool_success, to_float64(1), to_float64(0)), to_float64(tool_duration_ms)] AS metric_value\nWHERE\n  (agent_type = 'openclaw') AND (event_type = 'tool_complete')",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 442.78617774314125,
+     "written_eps": 0,
+     "written_bps": 354.2289421945131,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366292,
+     "lagging": 0,
+     "memory": 1280942,
+     "cpu": 37
+    },
+    "target_stream": "ag.agentguard_cim_metrics"
+   }
+  },
+  {
+   "id": "mv_cim_metrics_openinference_llm",
+   "db": "ag",
+   "name": "mv_cim_metrics_openinference_llm",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_cim_metrics_openinference_llm INTO ag.agentguard_cim_metrics\n(\n  `event_time` datetime64(3, 'UTC'),\n  `metric_name` string,\n  `metric_value` float64,\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` string,\n  `session_id` string,\n  `tags` map(string, string),\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  to_datetime64(end_time_ns / 1000000000, 3, 'UTC') AS event_time, metric_name, metric_value, service_name AS agent_type, resource_attributes['agent.id'] AS agent_id, resource_attributes['deployment.id'] AS deployment_id, span_attributes['session.id'] AS session_id, map_cast(['model', 'provider', 'trace_id'], [split_by_string('/', span_attributes['llm.model_name'])[-1], if(map_contains(span_attributes, 'llm.provider'), span_attributes['llm.provider'], split_by_string('/', span_attributes['llm.model_name'])[1]), trace_id]) AS tags\nFROM\n  ag.otel_traces\nARRAY JOIN ['llm.call', 'llm.total_tokens', 'llm.input_tokens', 'llm.output_tokens', 'llm.cache_read_tokens', 'llm.latency_ms'] AS metric_name, [to_float64(1), to_float64_or_zero(span_attributes['llm.token_count.total']), to_float64_or_zero(span_attributes['llm.token_count.prompt']), to_float64_or_zero(span_attributes['llm.token_count.completion']), to_float64_or_zero(span_attributes['llm.token_count.prompt_details.cache_read']), (end_time_ns - start_time_ns) / 1000000] AS metric_value\nWHERE\n  (_tp_time > earliest_timestamp()) AND ((span_attributes['openinference.span.kind']) = 'LLM')",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 252.7415151594553,
+     "written_eps": 0,
+     "written_bps": 336.9886868792737,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366292,
+     "lagging": 0,
+     "memory": 1380662,
+     "cpu": 51
+    },
+    "target_stream": "ag.agentguard_cim_metrics"
+   }
+  },
+  {
+   "id": "mv_cim_openclaw",
+   "db": "ag",
+   "name": "mv_cim_openclaw",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_cim_openclaw INTO ag.agentguard_cim_event\n(\n  `event_time` datetime64(3, 'UTC'),\n  `event_type` string,\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `session_id` string,\n  `run_id` string,\n  `provider` string,\n  `model` string,\n  `tool_name` string,\n  `tool_input` string,\n  `tool_result` string,\n  `tool_success` bool,\n  `tool_duration_ms` int64,\n  `user_message` string,\n  `assistant_message` string,\n  `hook_decision` low_cardinality(string),\n  `block_reason` string,\n  `raw_hook_name` low_cardinality(string),\n  `raw_event_data` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, multi_if(hook_name = 'session_start', 'session_start', hook_name = 'session_end', 'session_end', hook_name = 'message_received', 'user_input', hook_name = 'llm_input', 'llm_request', hook_name = 'llm_output', 'llm_response', hook_name = 'before_tool_call', 'tool_invoke', hook_name = 'after_tool_call', 'tool_complete', 'other') AS event_type, agent_type, agent_id, deployment_id, session_id, run_id, if(provider != '', provider, json_value(event_data, '$.provider')) AS provider, if(model != '', model, json_value(event_data, '$.model')) AS model, if(tool_name != '', tool_name, json_value(event_data, '$.toolName')) AS tool_name, json_query(event_data, '$.params') AS tool_input, json_query(event_data, '$.result') AS tool_result, json_value(event_data, '$.error') = '' AS tool_success, json_extract_int(event_data, 'durationMs') AS tool_duration_ms, if(hook_name = 'llm_input', json_value(event_data, '$.prompt'), json_value(event_data, '$.content')) AS user_message, json_value(event_data, '$.assistantTexts[0]') AS assistant_message, hook_decision, block_reason, hook_name AS raw_hook_name, event_data AS raw_event_data\nFROM\n  ag.agentguard_hook_events\nWHERE\n  (agent_type = 'openclaw') AND (hook_name IN ('session_start', 'session_end', 'message_received', 'llm_input', 'llm_output', 'before_tool_call', 'after_tool_call'))",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 352.7313868369546,
+     "written_eps": 0,
+     "written_bps": 617.2799269646706,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366292,
+     "lagging": 0,
+     "memory": 1520148,
+     "cpu": 58
+    },
+    "target_stream": "ag.agentguard_cim_event"
+   }
+  },
+  {
+   "id": "mv_cim_openinference",
+   "db": "ag",
+   "name": "mv_cim_openinference",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_cim_openinference INTO ag.agentguard_cim_event\n(\n  `event_time` datetime64(3, 'UTC'),\n  `event_type` string,\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` string,\n  `session_id` string,\n  `run_id` string,\n  `provider` string,\n  `model` string,\n  `tool_name` string,\n  `tool_input` string,\n  `tool_result` string,\n  `tool_success` bool,\n  `tool_duration_ms` int64,\n  `user_message` string,\n  `assistant_message` string,\n  `hook_decision` string,\n  `block_reason` string,\n  `raw_hook_name` low_cardinality(string),\n  `raw_event_data` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  multi_if(idx = 1, to_datetime64(start_time_ns / 1000000000, 3, 'UTC'), to_datetime64(end_time_ns / 1000000000, 3, 'UTC')) AS event_time, multi_if(idx = 1, multi_if((span_attributes['openinference.span.kind']) = 'LLM', 'llm_request', (span_attributes['openinference.span.kind']) = 'TOOL', 'tool_invoke', (span_attributes['agentguard.span.kind']) = 'SESSION', 'session_start', 'other'), multi_if((span_attributes['openinference.span.kind']) = 'LLM', 'llm_response', (span_attributes['openinference.span.kind']) = 'TOOL', 'tool_complete', (span_attributes['agentguard.span.kind']) = 'SESSION', 'session_end', 'other')) AS event_type, service_name AS agent_type, resource_attributes['agent.id'] AS agent_id, resource_attributes['deployment.id'] AS deployment_id, span_attributes['session.id'] AS session_id, '' AS run_id, if(map_contains(span_attributes, 'llm.provider'), span_attributes['llm.provider'], split_by_string('/', span_attributes['llm.model_name'])[1]) AS provider, split_by_string('/', span_attributes['llm.model_name'])[-1] AS model, span_attributes['tool.name'] AS tool_name, span_attributes['tool.parameters'] AS tool_input, if((span_attributes['openinference.span.kind']) = 'TOOL', span_attributes['output.value'], '') AS tool_result, true AS tool_success, if(idx = 2, int_div(end_time_ns - start_time_ns, 1000000), 0) AS tool_duration_ms, json_value(array_filter(m -> (json_value(m, '$.role') = 'user'), json_extract_array(span_attributes['input.value'], 'messages'))[-1], '$.content') AS user_message, span_attributes['llm.output_messages.0.message.content'] AS assistant_message, '' AS hook_decision, '' AS block_reason, span_name AS raw_hook_name, to_json_string(span_attributes) AS raw_event_data\nFROM\n  ag.otel_traces\nARRAY JOIN [1, 2] AS idx\nWHERE\n  (_tp_time > earliest_timestamp()) AND (event_type != 'other')",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 334.7548819649029,
+     "written_eps": 0,
+     "written_bps": 585.82104343858,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366293,
+     "lagging": 0,
+     "memory": 1590739,
+     "cpu": 70
+    },
+    "target_stream": "ag.agentguard_cim_event"
+   }
+  },
+  {
+   "id": "mv_cim_openinference_hooks",
+   "db": "ag",
+   "name": "mv_cim_openinference_hooks",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_cim_openinference_hooks INTO ag.agentguard_cim_event\n(\n  `event_time` datetime64(3, 'UTC'),\n  `event_type` string,\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` string,\n  `session_id` string,\n  `run_id` string,\n  `provider` string,\n  `model` string,\n  `tool_name` string,\n  `tool_input` string,\n  `tool_result` string,\n  `tool_success` bool,\n  `tool_duration_ms` uint8,\n  `user_message` string,\n  `assistant_message` string,\n  `hook_decision` string,\n  `block_reason` string,\n  `raw_hook_name` low_cardinality(string),\n  `raw_event_data` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  to_datetime64(start_time_ns / 1000000000, 3, 'UTC') AS event_time, multi_if((span_attributes['agentguard.hook_name']) = 'user_prompt_submit', 'user_input', (span_attributes['agentguard.hook_name']) = 'stop', 'llm_response', 'session_start') AS event_type, service_name AS agent_type, resource_attributes['agent.id'] AS agent_id, resource_attributes['deployment.id'] AS deployment_id, span_attributes['session.id'] AS session_id, span_attributes['run.id'] AS run_id, if(map_contains(span_attributes, 'llm.provider'), span_attributes['llm.provider'], split_by_string('/', span_attributes['llm.model_name'])[1]) AS provider, split_by_string('/', span_attributes['llm.model_name'])[-1] AS model, '' AS tool_name, '' AS tool_input, '' AS tool_result, true AS tool_success, 0 AS tool_duration_ms, if((span_attributes['agentguard.hook_name']) = 'user_prompt_submit', json_value(array_filter(m -> (json_value(m, '$.role') = 'user'), json_extract_array(span_attributes['input.value'], 'messages'))[-1], '$.content'), '') AS user_message, if((span_attributes['agentguard.hook_name']) = 'stop', span_attributes['output.value'], '') AS assistant_message, '' AS hook_decision, '' AS block_reason, span_name AS raw_hook_name, to_json_string(span_attributes) AS raw_event_data\nFROM\n  ag.otel_traces\nWHERE\n  (_tp_time > earliest_timestamp()) AND (((span_attributes['agentguard.hook_name']) IN ('session_start', 'subagent_start')) OR (((span_attributes['agentguard.hook_name']) IN ('user_prompt_submit', 'stop')) AND (NOT map_contains(span_attributes, 'agentguard.subagent.id'))))",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 266.400451585156,
+     "written_eps": 0,
+     "written_bps": 466.20079027402306,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366293,
+     "lagging": 0,
+     "memory": 1511868,
+     "cpu": 57
+    },
+    "target_stream": "ag.agentguard_cim_event"
+   }
+  },
+  {
+   "id": "mv_finding_action",
+   "db": "ag",
+   "name": "mv_finding_action",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_finding_action INTO ag.agentguard_security_events\n(\n  `detected_at` datetime64(3),\n  `rule_id` string,\n  `rule_name` string,\n  `row_id` string,\n  `row_label` string,\n  `severity` string,\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `session_id` string,\n  `run_id` string,\n  `hook_name` low_cardinality(string),\n  `tool_name` string,\n  `subject` low_cardinality(string),\n  `message` string,\n  `event_id` string,\n  `evidence` array(tuple(string, string)),\n  `event_data` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  x.event_time AS detected_at, r.rule_id AS rule_id, rl.name AS rule_name, r.row_id AS row_id, r.label AS row_label, r.severity AS severity, x.agent_type AS agent_type, x.agent_id AS agent_id, x.deployment_id AS deployment_id, x.session_id AS session_id, x.run_id AS run_id, x.phase AS hook_name, x.tool_name AS tool_name, x.action AS subject, concat(r.label, ': ', if(x.target != '', x.target, if(x.tool_name != '', x.tool_name, x.action))) AS message, x.event_id AS event_id, [('action', x.event_id)] AS evidence, concat('{\"subject\":', to_json_string(x.action), ',\"phase\":', to_json_string(x.phase), ',\"target\":', to_json_string(x.target), ',\"matched_by\":', to_json_string(x.matched_by), ',\"segment\":', to_string(x.segment), ',\"fed_by\":', to_json_string(x.fed_by), ',\"keys\":', to_json_string(x.keys), ',\"facts\":', to_json_string(x.facts), ',\"detail\":', to_json_string(x.detail), '}') AS event_data\nFROM\n  ag.agentguard_action AS x\nINNER JOIN ag.agentguard_rule_row AS r ON x.action = r.subject\nINNER JOIN ag.agentguard_rule AS rl ON r.rule_id = rl.rule_id\nWHERE\n  (r.severity != 'off') AND rl.enabled AND array_all(f -> has(x.facts[f], r.b_where[f]), map_keys(r.b_where))",
+    "stats": {
+     "read_eps": 2.3888746693968095,
+     "read_bps": 610.6805099712327,
+     "written_eps": 0,
+     "written_bps": 2143.5343897874286,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366294,
+     "lagging": 0,
+     "memory": 842620,
+     "cpu": 175
+    },
+    "target_stream": "ag.agentguard_security_events"
+   }
+  },
+  {
+   "id": "mv_finding_pattern",
+   "db": "ag",
+   "name": "mv_finding_pattern",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_finding_pattern INTO ag.agentguard_security_events\n(\n  `detected_at` datetime64(3),\n  `rule_id` string,\n  `rule_name` string,\n  `row_id` string,\n  `row_label` string,\n  `severity` string,\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `session_id` string,\n  `run_id` string,\n  `hook_name` string,\n  `tool_name` string,\n  `subject` low_cardinality(string),\n  `message` string,\n  `event_id` string,\n  `evidence` array(tuple(string, string)),\n  `event_data` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  m.event_time AS detected_at, r.rule_id AS rule_id, rl.name AS rule_name, r.row_id AS row_id, r.label AS row_label, r.severity AS severity, m.agent_type AS agent_type, m.agent_id AS agent_id, m.deployment_id AS deployment_id, m.session_id AS session_id, m.run_id AS run_id, 'pattern' AS hook_name, m.tool_name AS tool_name, m.pattern AS subject, concat(r.label, ': ', m.b_action, if(m.b_target != '', concat(' ', m.b_target), ''), if(m.link = 'same_call', ' in the same call as ', concat(', ', to_string(m.seconds_after), ' s after ')), m.a_action, if(m.a_target != '', concat(' ', m.a_target), '')) AS message, m.b_event_id AS event_id, [('first', m.a_event_id), ('then', m.b_event_id)] AS evidence, concat('{\"subject\":', to_json_string(m.pattern), ',\"link\":', to_json_string(m.link), ',\"named_by_content\":', if(m.named_by_content, 'true', 'false'), ',\"seconds_after\":', to_string(m.seconds_after), ',\"a\":{\"action\":', to_json_string(m.a_action), ',\"target\":', to_json_string(m.a_target), ',\"facts\":', to_json_string(m.a_facts), '}', ',\"b\":{\"action\":', to_json_string(m.b_action), ',\"target\":', to_json_string(m.b_target), ',\"facts\":', to_json_string(m.b_facts), ',\"detail\":', to_json_string(m.b_detail), '}}') AS event_data\nFROM\n  ag.agentguard_pattern_match AS m\nINNER JOIN ag.agentguard_rule_row AS r ON m.pattern = r.subject\nINNER JOIN ag.agentguard_rule AS rl ON r.rule_id = rl.rule_id\nWHERE\n  (r.severity != 'off') AND rl.enabled AND (empty(r.b_actions) OR has(r.b_actions, m.b_action)) AND ((r.link = '') OR (r.link = m.link)) AND ((NOT r.named_by_content) OR m.named_by_content) AND array_all(f -> has(m.b_facts[f], r.b_where[f]), map_keys(r.b_where))",
+    "stats": {
+     "read_eps": 2.399931430530556,
+     "read_bps": 670.5310212444234,
+     "written_eps": 0,
+     "written_bps": 2628.2360655124066,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366295,
+     "lagging": 0,
+     "memory": 986242,
+     "cpu": 224
+    },
+    "target_stream": "ag.agentguard_security_events"
+   }
+  },
+  {
+   "id": "mv_hook_bridge_openinference",
+   "db": "ag",
+   "name": "mv_hook_bridge_openinference",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_hook_bridge_openinference INTO ag.agentguard_hook_events\n(\n  `hook_name` string,\n  `event_time` datetime64(3, 'UTC'),\n  `session_id` string,\n  `run_id` string,\n  `agent_id` string,\n  `deployment_id` string,\n  `deployment_name` string,\n  `session_key` string,\n  `tool_name` string,\n  `provider` string,\n  `model` string,\n  `hook_decision` string,\n  `block_reason` string,\n  `event_data` string,\n  `agent_type` low_cardinality(string),\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  multi_if(idx = 1, multi_if((span_attributes['openinference.span.kind']) = 'LLM', 'llm_input', (span_attributes['openinference.span.kind']) = 'TOOL', 'before_tool_call', (span_attributes['agentguard.span.kind']) = 'SESSION', 'session_start', 'span_start'), multi_if((span_attributes['openinference.span.kind']) = 'LLM', 'llm_output', (span_attributes['openinference.span.kind']) = 'TOOL', 'after_tool_call', (span_attributes['agentguard.span.kind']) = 'SESSION', 'session_end', 'span_end')) AS hook_name, multi_if(idx = 1, to_datetime64(start_time_ns / 1000000000, 3, 'UTC'), to_datetime64(end_time_ns / 1000000000, 3, 'UTC')) AS event_time, coalesce(span_attributes['session.id'], trace_id) AS session_id, coalesce(span_attributes['session.id'], trace_id) AS run_id, resource_attributes['agent.id'] AS agent_id, resource_attributes['deployment.id'] AS deployment_id, resource_attributes['deployment.name'] AS deployment_name, '' AS session_key, span_attributes['tool.name'] AS tool_name, if(map_contains(span_attributes, 'llm.provider'), span_attributes['llm.provider'], split_by_string('/', span_attributes['llm.model_name'])[1]) AS provider, split_by_string('/', span_attributes['llm.model_name'])[-1] AS model, 'observe' AS hook_decision, '' AS block_reason, to_json_string(span_attributes) AS event_data, service_name AS agent_type\nFROM\n  ag.otel_traces\nARRAY JOIN [1, 2] AS idx\nWHERE\n  (_tp_time > earliest_timestamp()) AND (((span_attributes['openinference.span.kind']) = 'LLM') OR ((span_attributes['openinference.span.kind']) = 'TOOL') OR ((span_attributes['agentguard.span.kind']) = 'SESSION'))",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 254.9774504054883,
+     "written_eps": 0,
+     "written_bps": 576.060165730918,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366295,
+     "lagging": 0,
+     "memory": 1493108,
+     "cpu": 70
+    },
+    "target_stream": "ag.agentguard_hook_events"
+   }
+  },
+  {
+   "id": "mv_hook_bridge_openinference_hooks",
+   "db": "ag",
+   "name": "mv_hook_bridge_openinference_hooks",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_hook_bridge_openinference_hooks INTO ag.agentguard_hook_events\n(\n  `hook_name` string,\n  `event_time` datetime64(3, 'UTC'),\n  `session_id` string,\n  `run_id` string,\n  `agent_id` string,\n  `deployment_id` string,\n  `deployment_name` string,\n  `session_key` string,\n  `tool_name` string,\n  `provider` string,\n  `model` string,\n  `hook_decision` string,\n  `block_reason` string,\n  `event_data` string,\n  `agent_type` low_cardinality(string),\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  if((span_attributes['agentguard.hook_name']) = 'subagent_stop', 'subagent_ended', span_attributes['agentguard.hook_name']) AS hook_name, if((span_attributes['agentguard.hook_name']) IN ('subagent_stop', 'post_compact'), to_datetime64(end_time_ns / 1000000000, 3, 'UTC'), to_datetime64(start_time_ns / 1000000000, 3, 'UTC')) AS event_time, span_attributes['session.id'] AS session_id, if((span_attributes['run.id']) != '', span_attributes['run.id'], span_attributes['session.id']) AS run_id, resource_attributes['agent.id'] AS agent_id, resource_attributes['deployment.id'] AS deployment_id, resource_attributes['deployment.name'] AS deployment_name, '' AS session_key, span_attributes['tool.name'] AS tool_name, if(map_contains(span_attributes, 'llm.provider'), span_attributes['llm.provider'], split_by_string('/', span_attributes['llm.model_name'])[1]) AS provider, split_by_string('/', span_attributes['llm.model_name'])[-1] AS model, 'observe' AS hook_decision, '' AS block_reason, to_json_string(map_update(span_attributes, map_cast(['agent_id', 'agent_type', 'trigger'], [span_attributes['agentguard.subagent.id'], span_attributes['agentguard.subagent.type'], span_attributes['codex.compact.trigger']]))) AS event_data, service_name AS agent_type\nFROM\n  ag.otel_traces\nWHERE\n  (_tp_time > earliest_timestamp()) AND ((span_attributes['agentguard.hook_name']) IN ('subagent_stop', 'pre_compact', 'post_compact', 'interrupt', 'permission_request'))",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 199.80033868886704,
+     "written_eps": 0,
+     "written_bps": 451.40076518595885,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366296,
+     "lagging": 0,
+     "memory": 1444137,
+     "cpu": 46
+    },
+    "target_stream": "ag.agentguard_hook_events"
+   }
+  },
+  {
+   "id": "mv_memory_claudecode_automem",
+   "db": "ag",
+   "name": "mv_memory_claudecode_automem",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_memory_claudecode_automem INTO ag.agentguard_memory_ops\n(\n  `event_time` datetime64(3, 'UTC'),\n  `session_id` string,\n  `agent_id` string,\n  `agent_type` low_cardinality(string),\n  `deployment_id` low_cardinality(string),\n  `memory_source` string,\n  `memory_op` string,\n  `tool_name` string,\n  `server_name` string,\n  `memory_path` string,\n  `content_payload` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, session_id, agent_id, agent_type, deployment_id, 'auto_memory' AS memory_source, multi_if(tool_name = 'Write', 'save', tool_name = 'Edit', 'update', tool_name = 'Read', 'read', 'other') AS memory_op, tool_name, '' AS server_name, json_value(event_data, '$.tool_input.file_path') AS memory_path, json_query(event_data, '$.tool_input') AS content_payload\nFROM\n  ag.agentguard_hook_events\nWHERE\n  (_tp_time > earliest_timestamp()) AND (hook_name = 'before_tool_call') AND (agent_type = 'claudecode') AND (tool_name IN ('Write', 'Edit', 'Read')) AND (position(json_value(event_data, '$.tool_input.file_path'), '/.claude/projects/') > 0) AND (position(json_value(event_data, '$.tool_input.file_path'), '/memory/') > 0)",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 202.5025021504055,
+     "written_eps": 0,
+     "written_bps": 487.50602369542065,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366296,
+     "lagging": 0,
+     "memory": 1342596,
+     "cpu": 37
+    },
+    "target_stream": "ag.agentguard_memory_ops"
+   }
+  },
+  {
+   "id": "mv_memory_claudecode_mcp",
+   "db": "ag",
+   "name": "mv_memory_claudecode_mcp",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_memory_claudecode_mcp INTO ag.agentguard_memory_ops\n(\n  `event_time` datetime64(3, 'UTC'),\n  `session_id` string,\n  `agent_id` string,\n  `agent_type` low_cardinality(string),\n  `deployment_id` low_cardinality(string),\n  `memory_source` string,\n  `memory_op` string,\n  `tool_name` string,\n  `server_name` string,\n  `memory_path` string,\n  `content_payload` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, session_id, agent_id, agent_type, deployment_id, 'mcp' AS memory_source, multi_if(match(lower(tool_name), 'save|store|remember|upsert|embed|write'), 'save', match(lower(tool_name), 'search|query|recall|retrieve|find'), 'search', match(lower(tool_name), 'read|load|get|fetch|observation'), 'read', match(lower(tool_name), 'delete|forget|remove'), 'delete', match(lower(tool_name), 'update|edit|patch'), 'update', 'other') AS memory_op, tool_name, split_by_string('__', tool_name)[2] AS server_name, '' AS memory_path, json_query(event_data, '$.tool_input') AS content_payload\nFROM\n  ag.agentguard_hook_events\nWHERE\n  (_tp_time > earliest_timestamp()) AND (hook_name = 'before_tool_call') AND (agent_type = 'claudecode') AND match(tool_name, '^mcp__') AND match(lower(tool_name), 'memory|mem|recall|remember|store|knowledge|forget|embedding')",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 201.15033868886704,
+     "written_eps": 0,
+     "written_bps": 424.65071500983044,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366296,
+     "lagging": 0,
+     "memory": 1351300,
+     "cpu": 36
+    },
+    "target_stream": "ag.agentguard_memory_ops"
+   }
+  },
+  {
+   "id": "mv_memory_hermes",
+   "db": "ag",
+   "name": "mv_memory_hermes",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_memory_hermes INTO ag.agentguard_memory_ops\n(\n  `event_time` datetime64(3, 'UTC'),\n  `session_id` string,\n  `agent_id` string,\n  `agent_type` low_cardinality(string),\n  `deployment_id` low_cardinality(string),\n  `memory_source` string,\n  `memory_op` string,\n  `tool_name` string,\n  `server_name` string,\n  `memory_path` string,\n  `content_payload` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, session_id, agent_id, agent_type, deployment_id, 'hermes_memory' AS memory_source, multi_if(json_value(event_data, '$.args.action') = 'add', 'save', json_value(event_data, '$.args.action') = 'replace', 'update', json_value(event_data, '$.args.action') = 'remove', 'delete', 'other') AS memory_op, tool_name, '' AS server_name, json_value(event_data, '$.args.target') AS memory_path, json_query(event_data, '$.args') AS content_payload\nFROM\n  ag.agentguard_hook_events\nWHERE\n  (_tp_time > earliest_timestamp()) AND (hook_name = 'pre_tool_call') AND (agent_type = 'hermes') AND (tool_name = 'memory')",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 201.15033868886704,
+     "written_eps": 0,
+     "written_bps": 499.1508404501516,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366297,
+     "lagging": 0,
+     "memory": 1326314,
+     "cpu": 35
+    },
+    "target_stream": "ag.agentguard_memory_ops"
+   }
+  },
+  {
+   "id": "mv_memory_openclaw_file",
+   "db": "ag",
+   "name": "mv_memory_openclaw_file",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_memory_openclaw_file INTO ag.agentguard_memory_ops\n(\n  `event_time` datetime64(3, 'UTC'),\n  `session_id` string,\n  `agent_id` string,\n  `agent_type` low_cardinality(string),\n  `deployment_id` low_cardinality(string),\n  `memory_source` string,\n  `memory_op` string,\n  `tool_name` string,\n  `server_name` string,\n  `memory_path` string,\n  `content_payload` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, session_id, agent_id, agent_type, deployment_id, 'openclaw_file' AS memory_source, multi_if(tool_name = 'write', 'save', tool_name = 'read', 'read', 'other') AS memory_op, tool_name, '' AS server_name, json_value(event_data, '$.params.path') AS memory_path, json_query(event_data, '$.params') AS content_payload\nFROM\n  ag.agentguard_hook_events\nWHERE\n  (_tp_time > earliest_timestamp()) AND (hook_name = 'before_tool_call') AND (agent_type = 'openclaw') AND (tool_name IN ('write', 'read')) AND match(json_value(event_data, '$.params.path'), '\\\\.openclaw/workspace/memory/')",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 201.15033868886704,
+     "written_eps": 0,
+     "written_bps": 499.1508404501516,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366297,
+     "lagging": 0,
+     "memory": 1312595,
+     "cpu": 37
+    },
+    "target_stream": "ag.agentguard_memory_ops"
+   }
+  },
+  {
+   "id": "mv_pattern_match",
+   "db": "ag",
+   "name": "mv_pattern_match",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_pattern_match INTO ag.agentguard_pattern_match\n(\n  `event_time` datetime64(3),\n  `session_id` string,\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `run_id` string,\n  `tool_name` string,\n  `pattern` string,\n  `link_held` string,\n  `named_by_content` bool,\n  `seconds_after` int32,\n  `a_event_id` string,\n  `a_action` low_cardinality(string),\n  `a_target` string,\n  `a_facts` map(string, array(string)),\n  `b_event_id` string,\n  `b_action` low_cardinality(string),\n  `b_target` string,\n  `b_facts` map(string, array(string)),\n  `b_detail` string,\n  `link` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  b.event_time AS event_time, b.session_id AS session_id, b.agent_type AS agent_type, b.agent_id AS agent_id, b.deployment_id AS deployment_id, b.run_id AS run_id, b.tool_name AS tool_name, b.pattern AS pattern, multi_if((a.event_id = b.event_id) AND has(b.fed_by, a.action), 'same_call', has_any(array_filter(k -> starts_with(k, 'file:'), a.keys), b.keys), 'same_file', '') AS link_held, (b.target != '') AND has(b.facts['named_by_user'], 'no') AND (position(lower(a.content), lower(b.target)) > 0) AND (position(lower(a.tool_name), lower(b.target)) = 0) AS named_by_content, to_int32(date_diff('second', a.event_time, b.event_time)) AS seconds_after, a.event_id AS a_event_id, a.action AS a_action, a.target AS a_target, a.facts AS a_facts, b.event_id AS b_event_id, b.action AS b_action, b.target AS b_target, b.facts AS b_facts, b.detail AS b_detail, link_held AS link\nFROM\n  (\n    SELECT\n      x._tp_time AS _tp_time, x.event_time AS event_time, x.session_id AS session_id, x.agent_type AS agent_type, x.agent_id AS agent_id, x.deployment_id AS deployment_id, x.run_id AS run_id, x.tool_name AS tool_name, x.event_id AS event_id, x.action AS action, x.segment AS segment, x.fed_by AS fed_by, x.target AS target, x.keys AS keys, x.facts AS facts, x.detail AS detail, p.pattern AS pattern, p.first_action AS first_action, p.first_where AS first_where, p.window_s AS window_s, p.link AS need\n    FROM\n      ag.agentguard_action AS x\n    INNER JOIN ag.agentguard_pattern AS p ON x.action = p.then_action\n    WHERE\n      p.enabled AND array_all(f -> has(x.facts[f], p.then_where[f]), map_keys(p.then_where))\n  ) AS b\nINNER JOIN (\n    SELECT\n      _tp_time, event_time, session_id, event_id, tool_name, action, segment, target, keys, facts, content\n    FROM\n      ag.agentguard_action\n    WHERE\n      action NOT IN ('call', 'message')\n  ) AS a ON (a.session_id = b.session_id) AND (a.action = b.first_action) AND date_diff_within(30m, a.event_time, b.event_time)\nWHERE\n  (b.event_time >= a.event_time) AND (date_diff('second', a.event_time, b.event_time) <= b.window_s) AND ((a.event_id != b.event_id) OR (a.segment < b.segment) OR ((a.segment = b.segment) AND (a.action != b.action)) OR has(b.fed_by, a.action)) AND array_all(f -> has(a.facts[f], b.first_where[f]), map_keys(b.first_where)) AND ((b.need = '') OR (b.need = link_held) OR ((b.need = 'same_call_or_file') AND (link_held != '')))\nSETTINGS\n  max_join_range = 3600",
+    "stats": {
+     "read_eps": 1.670843776106934,
+     "read_bps": 621.3325987718539,
+     "written_eps": 0,
+     "written_bps": 1063.4965431827295,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366298,
+     "lagging": 0,
+     "memory": 855706,
+     "cpu": 175
+    },
+    "target_stream": "ag.agentguard_pattern_match"
+   }
+  },
+  {
+   "id": "mv_run_latency",
+   "db": "ag",
+   "name": "mv_run_latency",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_run_latency INTO ag.agentguard_run_latency\n(\n  `run_id` string,\n  `latency_ms` float64,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  run_id, to_float64_or_zero(json_extract_string(event_data, 'durationMs')) AS latency_ms\nFROM\n  ag.agentguard_hook_events\nWHERE\n  hook_name = 'agent_end'",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 82.89518331882422,
+     "written_eps": 0,
+     "written_bps": 0,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366298,
+     "lagging": 0,
+     "memory": 1136446,
+     "cpu": 20
+    },
+    "target_stream": "ag.agentguard_run_latency"
+   }
+  },
+  {
+   "id": "mv_session_agents",
+   "db": "ag",
+   "name": "mv_session_agents",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_session_agents INTO ag.agentguard_session_agents\n(\n  `session_id` string,\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `first_seen` datetime64(3, 'UTC'),\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  session_id, agent_id, deployment_id, event_time AS first_seen\nFROM\n  ag.agentguard_hook_events",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 82.72955540499981,
+     "written_eps": 0,
+     "written_bps": 0,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366298,
+     "lagging": 0,
+     "memory": 1133983,
+     "cpu": 19
+    },
+    "target_stream": "ag.agentguard_session_agents"
+   }
+  },
+  {
+   "id": "mv_session_prompt",
+   "db": "ag",
+   "name": "mv_session_prompt",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_session_prompt INTO ag.agentguard_session_prompt\n(\n  `session_id` string,\n  `at` datetime64(3),\n  `prompt` string,\n  `event_id` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  session_id, event_time AS at, substring(user_message, 1, 20000) AS prompt, lower(hex(city_hash64(agent_type, session_id, event_type, to_string(event_time), raw_hook_name, tool_name, raw_event_data))) AS event_id\nFROM\n  ag.agentguard_cim_event\nWHERE\n  (event_type = 'user_input') AND (user_message != '') AND (session_id != '')",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 266.76575814358375,
+     "written_eps": 0,
+     "written_bps": 0,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366299,
+     "lagging": 0,
+     "memory": 1170998,
+     "cpu": 23
+    },
+    "target_stream": "ag.agentguard_session_prompt"
+   }
+  },
+  {
+   "id": "mv_skills_invoked_claudecode",
+   "db": "ag",
+   "name": "mv_skills_invoked_claudecode",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_skills_invoked_claudecode INTO ag.agentguard_skills\n(\n  `event_time` datetime64(3, 'UTC'),\n  `agent_id` string,\n  `session_id` string,\n  `deployment_id` low_cardinality(string),\n  `agent_type` low_cardinality(string),\n  `skill_name` string,\n  `skill_action` string,\n  `skill_namespace` string,\n  `skill_source_type` string,\n  `skill_location` string,\n  `skill_description` string,\n  `skill_args` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, agent_id, session_id, deployment_id, agent_type, json_value(event_data, '$.tool_input.skill') AS skill_name, 'invoked' AS skill_action, if(position(json_value(event_data, '$.tool_input.skill'), ':') > 0, split_by_string(':', json_value(event_data, '$.tool_input.skill'))[1], '') AS skill_namespace, if(position(json_value(event_data, '$.tool_input.skill'), ':') > 0, 'plugin', 'user') AS skill_source_type, '' AS skill_location, '' AS skill_description, json_value(event_data, '$.tool_input.args') AS skill_args\nFROM\n  ag.agentguard_hook_events\nWHERE\n  (_tp_time > earliest_timestamp()) AND (hook_name = 'before_tool_call') AND (tool_name = 'Skill') AND (agent_type = 'claudecode') AND (json_value(event_data, '$.tool_input.skill') != '')",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 244.1461327236539,
+     "written_eps": 0,
+     "written_bps": 470.20736672703714,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366299,
+     "lagging": 0,
+     "memory": 1323548,
+     "cpu": 52
+    },
+    "target_stream": "ag.agentguard_skills"
+   }
+  },
+  {
+   "id": "mv_skills_invoked_codex",
+   "db": "ag",
+   "name": "mv_skills_invoked_codex",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_skills_invoked_codex INTO ag.agentguard_skills\n(\n  `event_time` datetime64(3, 'UTC'),\n  `agent_id` string,\n  `session_id` string,\n  `deployment_id` string,\n  `agent_type` low_cardinality(string),\n  `skill_name` string,\n  `skill_action` string,\n  `skill_namespace` string,\n  `skill_source_type` string,\n  `skill_location` string,\n  `skill_description` string,\n  `skill_args` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  to_datetime64(start_time_ns / 1000000000, 3, 'UTC') AS event_time, resource_attributes['agent.id'] AS agent_id, span_attributes['session.id'] AS session_id, resource_attributes['deployment.id'] AS deployment_id, service_name AS agent_type, extract(json_value(span_attributes['tool.parameters'], '$.command'), '([A-Za-z0-9._-]+)/SKILL\\\\.md') AS skill_name, 'invoked' AS skill_action, '' AS skill_namespace, multi_if(position(json_value(span_attributes['tool.parameters'], '$.command'), '/skills/.system/') > 0, 'system', position(json_value(span_attributes['tool.parameters'], '$.command'), '/.codex/') > 0, 'user', 'project') AS skill_source_type, extract(json_value(span_attributes['tool.parameters'], '$.command'), '([^\\\\s\\'\"]+/SKILL\\\\.md)') AS skill_location, '' AS skill_description, '' AS skill_args\nFROM\n  ag.otel_traces\nWHERE\n  (_tp_time > earliest_timestamp()) AND (service_name = 'codex') AND ((span_attributes['openinference.span.kind']) = 'TOOL') AND match(json_value(span_attributes['tool.parameters'], '$.command'), '(^|[\\\\s;&|(])(cat|bat|head|tail|less|more|nl|sed|awk)\\\\s[^;&|]*[A-Za-z0-9._-]+/SKILL\\\\.md')",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 199.80033868886704,
+     "written_eps": 0,
+     "written_bps": 384.80065228966987,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366299,
+     "lagging": 0,
+     "memory": 1370738,
+     "cpu": 51
+    },
+    "target_stream": "ag.agentguard_skills"
+   }
+  },
+  {
+   "id": "mv_skills_invoked_codex_hooks",
+   "db": "ag",
+   "name": "mv_skills_invoked_codex_hooks",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_skills_invoked_codex_hooks INTO ag.agentguard_skills\n(\n  `event_time` datetime64(3, 'UTC'),\n  `agent_id` string,\n  `session_id` string,\n  `deployment_id` low_cardinality(string),\n  `agent_type` low_cardinality(string),\n  `skill_name` string,\n  `skill_action` string,\n  `skill_namespace` string,\n  `skill_source_type` string,\n  `skill_location` string,\n  `skill_description` string,\n  `skill_args` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, agent_id, session_id, deployment_id, agent_type, extract(json_value(event_data, '$.tool_input.command'), '([A-Za-z0-9._-]+)/SKILL\\\\.md') AS skill_name, 'invoked' AS skill_action, '' AS skill_namespace, multi_if(position(json_value(event_data, '$.tool_input.command'), '/skills/.system/') > 0, 'system', position(json_value(event_data, '$.tool_input.command'), '/.codex/') > 0, 'user', 'project') AS skill_source_type, extract(json_value(event_data, '$.tool_input.command'), '([^\\\\s\\'\"]+/SKILL\\\\.md)') AS skill_location, '' AS skill_description, '' AS skill_args\nFROM\n  ag.agentguard_hook_events\nWHERE\n  (_tp_time > earliest_timestamp()) AND (agent_type = 'codex') AND (hook_name = 'pre_tool_use') AND (json_extract_string(event_data, 'agentguard.export') = 'hooks') AND match(json_value(event_data, '$.tool_input.command'), '(^|[\\\\s;&|(])(cat|bat|head|tail|less|more|nl|sed|awk)\\\\s[^;&|]*[A-Za-z0-9._-]+/SKILL\\\\.md')",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 265.4373988898199,
+     "written_eps": 0,
+     "written_bps": 511.2127682322457,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366299,
+     "lagging": 0,
+     "memory": 1341986,
+     "cpu": 44
+    },
+    "target_stream": "ag.agentguard_skills"
+   }
+  },
+  {
+   "id": "mv_skills_invoked_hermes",
+   "db": "ag",
+   "name": "mv_skills_invoked_hermes",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_skills_invoked_hermes INTO ag.agentguard_skills\n(\n  `event_time` datetime64(3, 'UTC'),\n  `agent_id` string,\n  `session_id` string,\n  `deployment_id` low_cardinality(string),\n  `agent_type` low_cardinality(string),\n  `skill_name` string,\n  `skill_action` string,\n  `skill_namespace` string,\n  `skill_source_type` string,\n  `skill_location` string,\n  `skill_description` string,\n  `skill_args` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, agent_id, session_id, deployment_id, agent_type, json_value(event_data, '$.args.name') AS skill_name, 'invoked' AS skill_action, if(position(json_value(event_data, '$.args.name'), ':') > 0, split_by_string(':', json_value(event_data, '$.args.name'))[1], '') AS skill_namespace, if(position(json_value(event_data, '$.args.name'), ':') > 0, 'plugin', 'user') AS skill_source_type, json_value(event_data, '$.args.path') AS skill_location, '' AS skill_description, json_value(event_data, '$.args.args') AS skill_args\nFROM\n  ag.agentguard_hook_events\nWHERE\n  (_tp_time > earliest_timestamp()) AND (hook_name = 'pre_tool_call') AND (tool_name = 'skill_view') AND (agent_type = 'hermes') AND (skill_name != '')",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 249.36678786469122,
+     "written_eps": 0,
+     "written_bps": 480.2619618134794,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366300,
+     "lagging": 0,
+     "memory": 1332804,
+     "cpu": 42
+    },
+    "target_stream": "ag.agentguard_skills"
+   }
+  },
+  {
+   "id": "mv_skills_invoked_openclaw",
+   "db": "ag",
+   "name": "mv_skills_invoked_openclaw",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_skills_invoked_openclaw INTO ag.agentguard_skills\n(\n  `event_time` datetime64(3, 'UTC'),\n  `agent_id` string,\n  `session_id` string,\n  `deployment_id` low_cardinality(string),\n  `agent_type` low_cardinality(string),\n  `skill_name` string,\n  `skill_action` string,\n  `skill_namespace` string,\n  `skill_source_type` string,\n  `skill_location` string,\n  `skill_description` string,\n  `skill_args` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, agent_id, session_id, deployment_id, agent_type, extract(json_value(event_data, '$.params.path'), '/skills/([a-zA-Z][a-zA-Z0-9-]*)/SKILL') AS skill_name, 'invoked' AS skill_action, '' AS skill_namespace, multi_if(position(json_value(event_data, '$.params.path'), '/.openclaw/') > 0, 'managed', position(json_value(event_data, '$.params.path'), '/.config/openclaw/') > 0, 'managed', position(json_value(event_data, '$.params.path'), '/.agents/') > 0, 'personal', position(json_value(event_data, '$.params.path'), 'node_modules') > 0, 'bundled', length(json_value(event_data, '$.params.path')) > 0, 'workspace', 'unknown') AS skill_source_type, json_value(event_data, '$.params.path') AS skill_location, '' AS skill_description, '' AS skill_args\nFROM\n  ag.agentguard_hook_events\nWHERE\n  (_tp_time > earliest_timestamp()) AND (hook_name = 'before_tool_call') AND (tool_name = 'read') AND (agent_type = 'openclaw') AND (position(event_data, 'SKILL.md') > 0) AND (extract(json_value(event_data, '$.params.path'), '/skills/([a-zA-Z][a-zA-Z0-9-]*)/SKILL') != '')",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 244.80033868886701,
+     "written_eps": 0,
+     "written_bps": 471.46731895633656,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366300,
+     "lagging": 0,
+     "memory": 1360058,
+     "cpu": 47
+    },
+    "target_stream": "ag.agentguard_skills"
+   }
+  },
+  {
+   "id": "mv_skills_loaded_claudecode",
+   "db": "ag",
+   "name": "mv_skills_loaded_claudecode",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_skills_loaded_claudecode INTO ag.agentguard_skills\n(\n  `event_time` datetime64(3, 'UTC'),\n  `agent_id` string,\n  `session_id` string,\n  `deployment_id` low_cardinality(string),\n  `agent_type` low_cardinality(string),\n  `skill_name` string,\n  `skill_action` string,\n  `skill_namespace` string,\n  `skill_source_type` string,\n  `skill_location` string,\n  `skill_description` string,\n  `skill_args` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, agent_id, session_id, deployment_id, agent_type, trim_both(sn) AS skill_name, 'loaded' AS skill_action, if(position(trim_both(sn), ':') > 0, split_by_string(':', trim_both(sn))[1], '') AS skill_namespace, if(position(trim_both(sn), ':') > 0, 'plugin', 'user') AS skill_source_type, '' AS skill_location, '' AS skill_description, '' AS skill_args\nFROM\n  ag.agentguard_hook_events\nARRAY JOIN extract_all(event_data, '---..name: ([a-zA-Z][a-zA-Z0-9:-]*)') AS sn\nWHERE\n  (_tp_time > earliest_timestamp()) AND (hook_name = 'prompt_context') AND (agent_type = 'claudecode') AND (length(trim_both(sn)) > 0)",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 250.55221838811514,
+     "written_eps": 0,
+     "written_bps": 473.2653013997731,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366300,
+     "lagging": 0,
+     "memory": 1334992,
+     "cpu": 56
+    },
+    "target_stream": "ag.agentguard_skills"
+   }
+  },
+  {
+   "id": "mv_skills_loaded_openclaw",
+   "db": "ag",
+   "name": "mv_skills_loaded_openclaw",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_skills_loaded_openclaw INTO ag.agentguard_skills\n(\n  `event_time` datetime64(3, 'UTC'),\n  `agent_id` string,\n  `session_id` string,\n  `deployment_id` low_cardinality(string),\n  `agent_type` low_cardinality(string),\n  `skill_name` string,\n  `skill_action` string,\n  `skill_namespace` string,\n  `skill_source_type` string,\n  `skill_location` string,\n  `skill_description` string,\n  `skill_args` string,\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, agent_id, session_id, deployment_id, agent_type, trim_both(skill_tuple.1) AS skill_name, 'loaded' AS skill_action, if(position(trim_both(skill_tuple.1), ':') > 0, split_by_string(':', trim_both(skill_tuple.1))[1], '') AS skill_namespace, multi_if(position(skill_tuple.3, '/.openclaw/') > 0, 'managed', position(skill_tuple.3, '/.config/openclaw/') > 0, 'managed', position(skill_tuple.3, '/.agents/') > 0, 'personal', position(skill_tuple.3, 'node_modules') > 0, 'bundled', length(skill_tuple.3) > 0, 'workspace', 'unknown') AS skill_source_type, trim_both(skill_tuple.3) AS skill_location, trim_both(skill_tuple.2) AS skill_description, '' AS skill_args\nFROM\n  ag.agentguard_hook_events\nARRAY JOIN array_zip(extract_all(event_data, '<name>([a-zA-Z][a-zA-Z0-9-]*)</name>'), array_resize(extract_all(event_data, '<description>([^<]+)</description>'), length(extract_all(event_data, '<name>([a-zA-Z][a-zA-Z0-9-]*)</name>')), ''), array_resize(extract_all(event_data, '<location>([^<]+)</location>'), length(extract_all(event_data, '<name>([a-zA-Z][a-zA-Z0-9-]*)</name>')), '')) AS skill_tuple\nWHERE\n  (_tp_time > earliest_timestamp()) AND (hook_name = 'llm_input') AND (agent_type = 'openclaw') AND (length(trim_both(skill_tuple.1)) > 0)",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 256.05033868886704,
+     "written_eps": 0,
+     "written_bps": 483.65063974563776,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366301,
+     "lagging": 0,
+     "memory": 1413296,
+     "cpu": 71
+    },
+    "target_stream": "ag.agentguard_skills"
+   }
+  },
+  {
+   "id": "mv_threats",
+   "db": "ag",
+   "name": "mv_threats",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_threats INTO ag.agentguard_threats\n(\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `session_id` string,\n  `rule_id` low_cardinality(string),\n  `rule_name` low_cardinality(string),\n  `severity` low_cardinality(string),\n  `last_seen` datetime64(3),\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  agent_id, deployment_id, session_id, rule_id, rule_name, severity, detected_at AS last_seen\nFROM\n  ag.agentguard_security_events\nWHERE\n  severity IN ('critical', 'warning')\nSETTINGS\n  seek_to = 'earliest'",
+    "stats": {
+     "read_eps": 0,
+     "read_bps": 355.2741876025654,
+     "written_eps": 0,
+     "written_bps": 0,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366301,
+     "lagging": 0,
+     "memory": 1197327,
+     "cpu": 25
+    },
+    "target_stream": "ag.agentguard_threats"
+   }
+  },
+  {
+   "id": "mv_tool_event",
+   "db": "ag",
+   "name": "mv_tool_event",
+   "type": "MaterializedView",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "query": "CREATE MATERIALIZED VIEW ag.mv_tool_event INTO ag.agentguard_tool_event\n(\n  `event_time` datetime64(3),\n  `event_type` low_cardinality(string),\n  `agent_type` low_cardinality(string),\n  `agent_id` string,\n  `deployment_id` low_cardinality(string),\n  `session_id` string,\n  `run_id` string,\n  `tool_name` string,\n  `mcp_server` string,\n  `mcp_tool` string,\n  `tool_category` string,\n  `command` string,\n  `command_kind` string,\n  `cmd_programs` array(string),\n  `cmd_lines` array(string),\n  `cmd_seg_program` array(string),\n  `cmd_seg_raw` array(string),\n  `cmd_seg_args` array(string),\n  `cmd_seg_op` array(string),\n  `cmd_seg_depth` array(uint8),\n  `cmd_seg_sudo` array(bool),\n  `cmd_pipelines` array(string),\n  `cmd_pipes` array(tuple(string, string)),\n  `cmd_cwd` string,\n  `cmd_env` array(string),\n  `cmd_code` array(string),\n  `cmd_parse_ok` bool,\n  `url` string,\n  `urls` array(string),\n  `url_hosts` array(string),\n  `file_paths` array(string),\n  `write_paths` array(string),\n  `content` string,\n  `tool_args_flat` string,\n  `result_text` string,\n  `tool_success` bool,\n  `tool_duration_ms` int64,\n  `hook_decision` low_cardinality(string),\n  `block_reason` string,\n  `raw_hook_name` low_cardinality(string),\n  `event_id` string,\n  `tool_call_id` string,\n  `actions.action` array(string),\n  `actions.segment` array(uint8),\n  `actions.fed_by` array(array(string)),\n  `actions.target` array(string),\n  `actions.matched_by` array(string),\n  `actions.keys` array(array(string)),\n  `actions.facts` array(map(string, array(string))),\n  `actions.detail` array(string),\n  `facts` map(string, array(string)),\n  `_tp_time` datetime64(3, 'UTC') DEFAULT now64(3, 'UTC'),\n  `_tp_sn` int64\n) AS\nSELECT\n  event_time, event_type, agent_type, agent_id, deployment_id, session_id, run_id, tool_name, json_extract_string(x, 'mcp_server') AS mcp_server, json_extract_string(x, 'mcp_tool') AS mcp_tool, json_extract_string(x, 'tool_category') AS tool_category, json_extract_string(x, 'command') AS command, json_extract_string(x, 'command_kind') AS command_kind, json_extract(x, 'cmd_programs', 'array(string)') AS cmd_programs, json_extract(x, 'cmd_lines', 'array(string)') AS cmd_lines, json_extract(x, 'cmd_seg_program', 'array(string)') AS cmd_seg_program, json_extract(x, 'cmd_seg_raw', 'array(string)') AS cmd_seg_raw, json_extract(x, 'cmd_seg_args', 'array(string)') AS cmd_seg_args, json_extract(x, 'cmd_seg_op', 'array(string)') AS cmd_seg_op, json_extract(x, 'cmd_seg_depth', 'array(uint8)') AS cmd_seg_depth, json_extract(x, 'cmd_seg_sudo', 'array(bool)') AS cmd_seg_sudo, json_extract(x, 'cmd_pipelines', 'array(string)') AS cmd_pipelines, json_extract(x, 'cmd_pipes', 'array(tuple(string, string))') AS cmd_pipes, json_extract_string(x, 'cmd_cwd') AS cmd_cwd, json_extract(x, 'cmd_env', 'array(string)') AS cmd_env, json_extract(x, 'cmd_code', 'array(string)') AS cmd_code, json_extract_bool(x, 'cmd_parse_ok') AS cmd_parse_ok, json_extract_string(x, 'url') AS url, json_extract(x, 'urls', 'array(string)') AS urls, json_extract(x, 'url_hosts', 'array(string)') AS url_hosts, json_extract(x, 'file_paths', 'array(string)') AS file_paths, json_extract(x, 'write_paths', 'array(string)') AS write_paths, json_extract_string(x, 'content') AS content, json_extract_string(x, 'tool_args_flat') AS tool_args_flat, json_extract_string(x, 'result_text') AS result_text, tool_success, tool_duration_ms, hook_decision, block_reason, raw_hook_name, event_id, tool_call_id, array_map(t -> (t.1), acts) AS `actions.action`, array_map(t -> (t.2), acts) AS `actions.segment`, array_map(t -> (t.3), acts) AS `actions.fed_by`, array_map(t -> (t.4), acts) AS `actions.target`, array_map(t -> (t.5), acts) AS `actions.matched_by`, array_map(t -> (t.6), acts) AS `actions.keys`, array_map(t -> (t.7), acts) AS `actions.facts`, array_map(t -> (t.8), acts) AS `actions.detail`, json_extract(y, 'facts', 'map(string, array(string))') AS facts\nFROM\n  (\n    SELECT\n      *, json_extract(y, 'actions', 'array(tuple(action string, segment uint8, fed_by array(string), target string, matched_by string, keys array(string), facts map(string, array(string)), detail string))') AS acts\n    FROM\n      (\n        SELECT\n          *, ag_actions(event_type, tool_name, x, prompt, tool_success, hook_decision, conf) AS y\n        FROM\n          (\n            SELECT\n              e.* EXCEPT session_id, e.session_id AS session_id, vc.conf AS conf, p.prompt AS prompt, lower(hex(city_hash64(agent_type, session_id, event_type, to_string(event_time), raw_hook_name, tool_name, raw_event_data))) AS event_id, multi_if(json_value(raw_event_data, '$.tool_use_id') != '', json_value(raw_event_data, '$.tool_use_id'), json_value(raw_event_data, '$.call_id') != '', json_value(raw_event_data, '$.call_id'), json_value(raw_event_data, '$.tool_call_id') != '', json_value(raw_event_data, '$.tool_call_id'), json_value(raw_event_data, '$.toolCallId')) AS tool_call_id, ag_tool_extract(tool_name, tool_input, if(event_type = 'tool_complete', tool_result, ''), array_flatten(array_map(k -> if(empty(c.lists[k]), [concat(k, '\\t\\t')], array_map(v -> concat(k, '\\t', v, '\\t', c.texts[concat(k, ':', v)]), c.lists[k])), array_filter(k -> (position(k, ':') = 0), map_keys(c.lists))))) AS x\n            FROM\n              (\n                SELECT\n                  *, 'shared' AS rule_key, 'all' AS vocab_key\n                FROM\n                  ag.agentguard_cim_event\n                WHERE\n                  event_type IN ('tool_invoke', 'tool_complete', 'permission_request')\n              ) AS e\n            INNER JOIN ag.agentguard_rule_config_current AS c ON e.rule_key = c.rule_id\n            INNER JOIN ag.agentguard_vocab_current AS vc ON e.vocab_key = vc.id\n            LEFT JOIN ag.agentguard_session_prompt AS p ON e.session_id = p.session_id\n          )\n      )\n  )",
+    "stats": {
+     "read_eps": 1.736989632919743,
+     "read_bps": 56276.62927587298,
+     "written_eps": 0,
+     "written_bps": 2468.6205339201483,
+     "status": "Executing",
+     "last_error_message": "",
+     "is_elastic": false,
+     "leader_node": 1,
+     "status_ts": 1797529366302,
+     "lagging": 0,
+     "memory": 3103697,
+     "cpu": 478
+    },
+    "target_stream": "ag.agentguard_tool_event"
+   }
+  },
+  {
+   "id": "ag_actions",
+   "db": "",
+   "name": "ag_actions",
+   "type": "udf",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "type": "javascript"
+   }
+  },
+  {
+   "id": "ag_tool_extract",
+   "db": "",
+   "name": "ag_tool_extract",
+   "type": "udf",
+   "ownership": {
+    "name": "proton",
+    "id": "proton"
+   },
+   "properties": {
+    "type": "javascript"
+   }
+  }
+ ],
+ "edges": [
+  {
+   "source": "ag_actions",
+   "target": "mv_action_message"
+  },
+  {
+   "source": "ag_actions",
+   "target": "mv_tool_event"
+  },
+  {
+   "source": "ag_tool_extract",
+   "target": "mv_tool_event"
+  },
+  {
+   "source": "ag.agentguard_otel_input",
+   "target": "ag.otel_logs"
+  },
+  {
+   "source": "ag.agentguard_otel_input",
+   "target": "ag.otel_metrics_gauge"
+  },
+  {
+   "source": "ag.agentguard_otel_input",
+   "target": "ag.otel_metrics_sum"
+  },
+  {
+   "source": "ag.agentguard_otel_input",
+   "target": "ag.otel_metrics_histogram"
+  },
+  {
+   "source": "ag.agentguard_otel_input",
+   "target": "ag.otel_metrics_exponential_histogram"
+  },
+  {
+   "source": "ag.agentguard_otel_input",
+   "target": "ag.otel_metrics_summary"
+  },
+  {
+   "source": "ag.agentguard_otel_input",
+   "target": "ag.otel_traces"
+  },
+  {
+   "source": "ag.agentguard_tool_event",
+   "target": "ag.mv_action_call"
+  },
+  {
+   "source": "ag.agentguard_pkg_malicious",
+   "target": "ag.mv_action_call"
+  },
+  {
+   "source": "ag.mv_action_call",
+   "target": "ag.agentguard_action"
+  },
+  {
+   "source": "ag.agentguard_cim_event",
+   "target": "ag.mv_action_message"
+  },
+  {
+   "source": "ag.agentguard_vocab_current",
+   "target": "ag.mv_action_message"
+  },
+  {
+   "source": "ag.mv_action_message",
+   "target": "ag.agentguard_action"
+  },
+  {
+   "source": "ag.agentguard_hook_events",
+   "target": "ag.mv_cim_claudecode"
+  },
+  {
+   "source": "ag.mv_cim_claudecode",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.agentguard_hook_events",
+   "target": "ag.mv_cim_codex"
+  },
+  {
+   "source": "ag.mv_cim_codex",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.agentguard_hook_events",
+   "target": "ag.mv_cim_hermes"
+  },
+  {
+   "source": "ag.mv_cim_hermes",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.agentguard_hook_events",
+   "target": "ag.mv_cim_metrics_claudecode_llm"
+  },
+  {
+   "source": "ag.mv_cim_metrics_claudecode_llm",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.otel_logs",
+   "target": "ag.mv_cim_metrics_claudecode_otel"
+  },
+  {
+   "source": "ag.agentguard_session_agents",
+   "target": "ag.mv_cim_metrics_claudecode_otel"
+  },
+  {
+   "source": "ag.mv_cim_metrics_claudecode_otel",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.agentguard_cim_event",
+   "target": "ag.mv_cim_metrics_claudecode_tools"
+  },
+  {
+   "source": "ag.mv_cim_metrics_claudecode_tools",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.agentguard_hook_events",
+   "target": "ag.mv_cim_metrics_codex_llm"
+  },
+  {
+   "source": "ag.mv_cim_metrics_codex_llm",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.agentguard_cim_event",
+   "target": "ag.mv_cim_metrics_codex_tools"
+  },
+  {
+   "source": "ag.mv_cim_metrics_codex_tools",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.agentguard_hook_events",
+   "target": "ag.mv_cim_metrics_hermes_llm"
+  },
+  {
+   "source": "ag.mv_cim_metrics_hermes_llm",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.agentguard_cim_event",
+   "target": "ag.mv_cim_metrics_hermes_tools"
+  },
+  {
+   "source": "ag.mv_cim_metrics_hermes_tools",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.agentguard_cim_event",
+   "target": "ag.mv_cim_metrics_openclaw_llm"
+  },
+  {
+   "source": "ag.agentguard_run_latency",
+   "target": "ag.mv_cim_metrics_openclaw_llm"
+  },
+  {
+   "source": "ag.mv_cim_metrics_openclaw_llm",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.agentguard_cim_event",
+   "target": "ag.mv_cim_metrics_openclaw_tools"
+  },
+  {
+   "source": "ag.mv_cim_metrics_openclaw_tools",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.otel_traces",
+   "target": "ag.mv_cim_metrics_openinference_llm"
+  },
+  {
+   "source": "ag.mv_cim_metrics_openinference_llm",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.agentguard_hook_events",
+   "target": "ag.mv_cim_openclaw"
+  },
+  {
+   "source": "ag.mv_cim_openclaw",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.otel_traces",
+   "target": "ag.mv_cim_openinference"
+  },
+  {
+   "source": "ag.mv_cim_openinference",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.otel_traces",
+   "target": "ag.mv_cim_openinference_hooks"
+  },
+  {
+   "source": "ag.mv_cim_openinference_hooks",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.agentguard_action",
+   "target": "ag.mv_finding_action"
+  },
+  {
+   "source": "ag.agentguard_rule_row",
+   "target": "ag.mv_finding_action"
+  },
+  {
+   "source": "ag.agentguard_rule",
+   "target": "ag.mv_finding_action"
+  },
+  {
+   "source": "ag.mv_finding_action",
+   "target": "ag.agentguard_security_events"
+  },
+  {
+   "source": "ag.agentguard_pattern_match",
+   "target": "ag.mv_finding_pattern"
+  },
+  {
+   "source": "ag.agentguard_rule_row",
+   "target": "ag.mv_finding_pattern"
+  },
+  {
+   "source": "ag.agentguard_rule",
+   "target": "ag.mv_finding_pattern"
+  },
+  {
+   "source": "ag.mv_finding_pattern",
+   "target": "ag.agentguard_security_events"
+  },
+  {
+   "source": "ag.otel_traces",
+   "target": "ag.mv_hook_bridge_openinference"
+  },
+  {
+   "source": "ag.mv_hook_bridge_openinference",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.otel_traces",
+   "target": "ag.mv_hook_bridge_openinference_hooks"
+  },
+  {
+   "source": "ag.mv_hook_bridge_openinference_hooks",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.agentguard_hook_events",
+   "target": "ag.mv_memory_claudecode_automem"
+  },
+  {
+   "source": "ag.mv_memory_claudecode_automem",
+   "target": "ag.agentguard_memory_ops"
+  },
+  {
+   "source": "ag.agentguard_hook_events",
+   "target": "ag.mv_memory_claudecode_mcp"
+  },
+  {
+   "source": "ag.mv_memory_claudecode_mcp",
+   "target": "ag.agentguard_memory_ops"
+  },
+  {
+   "source": "ag.agentguard_hook_events",
+   "target": "ag.mv_memory_hermes"
+  },
+  {
+   "source": "ag.mv_memory_hermes",
+   "target": "ag.agentguard_memory_ops"
+  },
+  {
+   "source": "ag.agentguard_hook_events",
+   "target": "ag.mv_memory_openclaw_file"
+  },
+  {
+   "source": "ag.mv_memory_openclaw_file",
+   "target": "ag.agentguard_memory_ops"
+  },
+  {
+   "source": "ag.agentguard_action",
+   "target": "ag.mv_pattern_match"
+  },
+  {
+   "source": "ag.agentguard_pattern",
+   "target": "ag.mv_pattern_match"
+  },
+  {
+   "source": "ag.agentguard_action",
+   "target": "ag.mv_pattern_match"
+  },
+  {
+   "source": "ag.mv_pattern_match",
+   "target": "ag.agentguard_pattern_match"
+  },
+  {
+   "source": "ag.agentguard_hook_events",
+   "target": "ag.mv_run_latency"
+  },
+  {
+   "source": "ag.mv_run_latency",
+   "target": "ag.agentguard_run_latency"
+  },
+  {
+   "source": "ag.agentguard_hook_events",
+   "target": "ag.mv_session_agents"
+  },
+  {
+   "source": "ag.mv_session_agents",
+   "target": "ag.agentguard_session_agents"
+  },
+  {
+   "source": "ag.agentguard_cim_event",
+   "target": "ag.mv_session_prompt"
+  },
+  {
+   "source": "ag.mv_session_prompt",
+   "target": "ag.agentguard_session_prompt"
+  },
+  {
+   "source": "ag.agentguard_hook_events",
+   "target": "ag.mv_skills_invoked_claudecode"
+  },
+  {
+   "source": "ag.mv_skills_invoked_claudecode",
+   "target": "ag.agentguard_skills"
+  },
+  {
+   "source": "ag.otel_traces",
+   "target": "ag.mv_skills_invoked_codex"
+  },
+  {
+   "source": "ag.mv_skills_invoked_codex",
+   "target": "ag.agentguard_skills"
+  },
+  {
+   "source": "ag.agentguard_hook_events",
+   "target": "ag.mv_skills_invoked_codex_hooks"
+  },
+  {
+   "source": "ag.mv_skills_invoked_codex_hooks",
+   "target": "ag.agentguard_skills"
+  },
+  {
+   "source": "ag.agentguard_hook_events",
+   "target": "ag.mv_skills_invoked_hermes"
+  },
+  {
+   "source": "ag.mv_skills_invoked_hermes",
+   "target": "ag.agentguard_skills"
+  },
+  {
+   "source": "ag.agentguard_hook_events",
+   "target": "ag.mv_skills_invoked_openclaw"
+  },
+  {
+   "source": "ag.mv_skills_invoked_openclaw",
+   "target": "ag.agentguard_skills"
+  },
+  {
+   "source": "ag.agentguard_hook_events",
+   "target": "ag.mv_skills_loaded_claudecode"
+  },
+  {
+   "source": "ag.mv_skills_loaded_claudecode",
+   "target": "ag.agentguard_skills"
+  },
+  {
+   "source": "ag.agentguard_hook_events",
+   "target": "ag.mv_skills_loaded_openclaw"
+  },
+  {
+   "source": "ag.mv_skills_loaded_openclaw",
+   "target": "ag.agentguard_skills"
+  },
+  {
+   "source": "ag.agentguard_security_events",
+   "target": "ag.mv_threats"
+  },
+  {
+   "source": "ag.mv_threats",
+   "target": "ag.agentguard_threats"
+  },
+  {
+   "source": "ag.agentguard_cim_event",
+   "target": "ag.mv_tool_event"
+  },
+  {
+   "source": "ag.agentguard_rule_config_current",
+   "target": "ag.mv_tool_event"
+  },
+  {
+   "source": "ag.agentguard_vocab_current",
+   "target": "ag.mv_tool_event"
+  },
+  {
+   "source": "ag.agentguard_session_prompt",
+   "target": "ag.mv_tool_event"
+  },
+  {
+   "source": "ag.mv_tool_event",
+   "target": "ag.agentguard_tool_event"
+  },
+  {
+   "source": "ag.agentguard_tool_event",
+   "target": "ag.v_tool_coverage"
+  },
+  {
+   "source": "ag.agentguard_tool_map",
+   "target": "ag.v_tool_coverage"
+  },
+  {
+   "source": "ag.task_vocab_current",
+   "target": "ag.agentguard_vocab_current"
+  },
+  {
+   "source": "ag.agentguard_vocab",
+   "target": "ag.task_vocab_current"
+  },
+  {
+   "source": "ag.task_rule_config_current",
+   "target": "ag.agentguard_rule_config_current"
+  },
+  {
+   "source": "ag.agentguard_rule_config",
+   "target": "ag.task_rule_config_current"
+  }
+ ],
+ "dependencies": [
+  {
+   "source": "ag.agentguard_otel_input",
+   "target": "ag.otel_logs"
+  },
+  {
+   "source": "ag.agentguard_otel_input",
+   "target": "ag.otel_metrics_gauge"
+  },
+  {
+   "source": "ag.agentguard_otel_input",
+   "target": "ag.otel_metrics_sum"
+  },
+  {
+   "source": "ag.agentguard_otel_input",
+   "target": "ag.otel_metrics_histogram"
+  },
+  {
+   "source": "ag.agentguard_otel_input",
+   "target": "ag.otel_metrics_exponential_histogram"
+  },
+  {
+   "source": "ag.agentguard_otel_input",
+   "target": "ag.otel_metrics_summary"
+  },
+  {
+   "source": "ag.agentguard_otel_input",
+   "target": "ag.otel_traces"
+  },
+  {
+   "source": "ag.mv_action_call",
+   "target": "ag.agentguard_tool_event"
+  },
+  {
+   "source": "ag.mv_action_call",
+   "target": "ag.agentguard_pkg_malicious"
+  },
+  {
+   "source": "ag.mv_action_call",
+   "target": "ag.agentguard_action"
+  },
+  {
+   "source": "ag.mv_action_message",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.mv_action_message",
+   "target": "ag.agentguard_vocab_current"
+  },
+  {
+   "source": "ag.mv_action_message",
+   "target": "ag.agentguard_action"
+  },
+  {
+   "source": "ag.mv_cim_claudecode",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_cim_claudecode",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.mv_cim_codex",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_cim_codex",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.mv_cim_hermes",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_cim_hermes",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.mv_cim_metrics_claudecode_llm",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_cim_metrics_claudecode_llm",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.mv_cim_metrics_claudecode_otel",
+   "target": "ag.otel_logs"
+  },
+  {
+   "source": "ag.mv_cim_metrics_claudecode_otel",
+   "target": "ag.agentguard_session_agents"
+  },
+  {
+   "source": "ag.mv_cim_metrics_claudecode_otel",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.mv_cim_metrics_claudecode_tools",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.mv_cim_metrics_claudecode_tools",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.mv_cim_metrics_codex_llm",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_cim_metrics_codex_llm",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.mv_cim_metrics_codex_tools",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.mv_cim_metrics_codex_tools",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.mv_cim_metrics_hermes_llm",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_cim_metrics_hermes_llm",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.mv_cim_metrics_hermes_tools",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.mv_cim_metrics_hermes_tools",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.mv_cim_metrics_openclaw_llm",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.mv_cim_metrics_openclaw_llm",
+   "target": "ag.agentguard_run_latency"
+  },
+  {
+   "source": "ag.mv_cim_metrics_openclaw_llm",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.mv_cim_metrics_openclaw_tools",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.mv_cim_metrics_openclaw_tools",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.mv_cim_metrics_openinference_llm",
+   "target": "ag.otel_traces"
+  },
+  {
+   "source": "ag.mv_cim_metrics_openinference_llm",
+   "target": "ag.agentguard_cim_metrics"
+  },
+  {
+   "source": "ag.mv_cim_openclaw",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_cim_openclaw",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.mv_cim_openinference",
+   "target": "ag.otel_traces"
+  },
+  {
+   "source": "ag.mv_cim_openinference",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.mv_cim_openinference_hooks",
+   "target": "ag.otel_traces"
+  },
+  {
+   "source": "ag.mv_cim_openinference_hooks",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.mv_finding_action",
+   "target": "ag.agentguard_action"
+  },
+  {
+   "source": "ag.mv_finding_action",
+   "target": "ag.agentguard_rule_row"
+  },
+  {
+   "source": "ag.mv_finding_action",
+   "target": "ag.agentguard_rule"
+  },
+  {
+   "source": "ag.mv_finding_action",
+   "target": "ag.agentguard_security_events"
+  },
+  {
+   "source": "ag.mv_finding_pattern",
+   "target": "ag.agentguard_pattern_match"
+  },
+  {
+   "source": "ag.mv_finding_pattern",
+   "target": "ag.agentguard_rule_row"
+  },
+  {
+   "source": "ag.mv_finding_pattern",
+   "target": "ag.agentguard_rule"
+  },
+  {
+   "source": "ag.mv_finding_pattern",
+   "target": "ag.agentguard_security_events"
+  },
+  {
+   "source": "ag.mv_hook_bridge_openinference",
+   "target": "ag.otel_traces"
+  },
+  {
+   "source": "ag.mv_hook_bridge_openinference",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_hook_bridge_openinference_hooks",
+   "target": "ag.otel_traces"
+  },
+  {
+   "source": "ag.mv_hook_bridge_openinference_hooks",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_memory_claudecode_automem",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_memory_claudecode_automem",
+   "target": "ag.agentguard_memory_ops"
+  },
+  {
+   "source": "ag.mv_memory_claudecode_mcp",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_memory_claudecode_mcp",
+   "target": "ag.agentguard_memory_ops"
+  },
+  {
+   "source": "ag.mv_memory_hermes",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_memory_hermes",
+   "target": "ag.agentguard_memory_ops"
+  },
+  {
+   "source": "ag.mv_memory_openclaw_file",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_memory_openclaw_file",
+   "target": "ag.agentguard_memory_ops"
+  },
+  {
+   "source": "ag.mv_pattern_match",
+   "target": "ag.agentguard_action"
+  },
+  {
+   "source": "ag.mv_pattern_match",
+   "target": "ag.agentguard_pattern"
+  },
+  {
+   "source": "ag.mv_pattern_match",
+   "target": "ag.agentguard_action"
+  },
+  {
+   "source": "ag.mv_pattern_match",
+   "target": "ag.agentguard_pattern_match"
+  },
+  {
+   "source": "ag.mv_run_latency",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_run_latency",
+   "target": "ag.agentguard_run_latency"
+  },
+  {
+   "source": "ag.mv_session_agents",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_session_agents",
+   "target": "ag.agentguard_session_agents"
+  },
+  {
+   "source": "ag.mv_session_prompt",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.mv_session_prompt",
+   "target": "ag.agentguard_session_prompt"
+  },
+  {
+   "source": "ag.mv_skills_invoked_claudecode",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_skills_invoked_claudecode",
+   "target": "ag.agentguard_skills"
+  },
+  {
+   "source": "ag.mv_skills_invoked_codex",
+   "target": "ag.otel_traces"
+  },
+  {
+   "source": "ag.mv_skills_invoked_codex",
+   "target": "ag.agentguard_skills"
+  },
+  {
+   "source": "ag.mv_skills_invoked_codex_hooks",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_skills_invoked_codex_hooks",
+   "target": "ag.agentguard_skills"
+  },
+  {
+   "source": "ag.mv_skills_invoked_hermes",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_skills_invoked_hermes",
+   "target": "ag.agentguard_skills"
+  },
+  {
+   "source": "ag.mv_skills_invoked_openclaw",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_skills_invoked_openclaw",
+   "target": "ag.agentguard_skills"
+  },
+  {
+   "source": "ag.mv_skills_loaded_claudecode",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_skills_loaded_claudecode",
+   "target": "ag.agentguard_skills"
+  },
+  {
+   "source": "ag.mv_skills_loaded_openclaw",
+   "target": "ag.agentguard_hook_events"
+  },
+  {
+   "source": "ag.mv_skills_loaded_openclaw",
+   "target": "ag.agentguard_skills"
+  },
+  {
+   "source": "ag.mv_threats",
+   "target": "ag.agentguard_security_events"
+  },
+  {
+   "source": "ag.mv_threats",
+   "target": "ag.agentguard_threats"
+  },
+  {
+   "source": "ag.mv_tool_event",
+   "target": "ag.agentguard_cim_event"
+  },
+  {
+   "source": "ag.mv_tool_event",
+   "target": "ag.agentguard_rule_config_current"
+  },
+  {
+   "source": "ag.mv_tool_event",
+   "target": "ag.agentguard_vocab_current"
+  },
+  {
+   "source": "ag.mv_tool_event",
+   "target": "ag.agentguard_session_prompt"
+  },
+  {
+   "source": "ag.mv_tool_event",
+   "target": "ag.agentguard_tool_event"
+  },
+  {
+   "source": "ag.v_tool_coverage",
+   "target": "ag.agentguard_tool_event"
+  },
+  {
+   "source": "ag.v_tool_coverage",
+   "target": "ag.agentguard_tool_map"
+  },
+  {
+   "source": "ag.task_vocab_current",
+   "target": "ag.agentguard_vocab_current"
+  },
+  {
+   "source": "ag.task_vocab_current",
+   "target": "ag.agentguard_vocab"
+  },
+  {
+   "source": "ag.task_rule_config_current",
+   "target": "ag.agentguard_rule_config_current"
+  },
+  {
+   "source": "ag.task_rule_config_current",
+   "target": "ag.agentguard_rule_config"
+  }
+ ]
 }

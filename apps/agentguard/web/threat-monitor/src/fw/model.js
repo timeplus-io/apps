@@ -230,7 +230,7 @@ export function patternError(p, actions) {
   if (!NAME.test(p.pattern)) return 'A pattern name is lower-case letters, digits and _';
   if (!String(p.label || '').trim()) return 'A pattern needs a title';
   if (!actions.includes(p.first)) return 'Choose the first action';
-  // every call and message has Call or Message: the matcher does not keep them (ddl/240_mv_pattern_match.sql)
+  // every call and message has Call or Message: the matcher does not keep them (ddl/400_mv_pattern_match.sql)
   if (p.first === 'call' || p.first === 'message') return 'A pattern cannot start with Call or Message';
   if (!p.then.length) return 'Add at least one action that follows';
   for (const b of p.then) if (!actions.includes(b)) return `${b} is not an action`;
@@ -255,7 +255,7 @@ export function rowError(e, { acts, pats, facts, rows }) {
 
 // ---- the Test page ----
 /**
- * One query: each call read as mv_tool_event_v4 reads it (ag_tool_extract_v2 with the shared lists in
+ * One query: each call read as mv_tool_event reads it (ag_tool_extract with the shared lists in
  * force, then ag_actions with the names in force), once as it starts and once as it completes (with no
  * result), as a real call is. `calls` are { tool, input } from parseCall.
  */
@@ -264,6 +264,6 @@ export function testActionsSQL(db, calls, prompt = '') {
   const list = calls.flatMap((c, i) => ['tool_invoke', 'tool_complete'].map(t => `(${i + 1}, ${q(t)}, ${q(c.tool)}, ${q(c.input)})`)).join(', ');
   const shared = `(SELECT array_flatten(array_map(k -> if(empty(c.lists[k]), [concat(k, '\\t\\t')], array_map(v -> concat(k, '\\t', v, '\\t', c.texts[concat(k, ':', v)]), c.lists[k])), array_filter(k -> position(k, ':') = 0, map_keys(c.lists)))) FROM table(${d}.agentguard_rule_config_current) AS c WHERE c.rule_id = 'shared' LIMIT 1)`;
   const conf = `(SELECT conf FROM table(${d}.agentguard_vocab_current) WHERE id = 'all' LIMIT 1)`;
-  return `SELECT n, type, tool, ag_actions(type, tool, ag_tool_extract_v2(tool, input, '', ${shared}), ${q(prompt)}, true, '', ${conf}) AS y
+  return `SELECT n, type, tool, ag_actions(type, tool, ag_tool_extract(tool, input, '', ${shared}), ${q(prompt)}, true, '', ${conf}) AS y
 FROM (SELECT t.1 AS n, t.2 AS type, t.3 AS tool, t.4 AS input FROM (SELECT array_join([${list}]) AS t)) ORDER BY n, type DESC`;
 }

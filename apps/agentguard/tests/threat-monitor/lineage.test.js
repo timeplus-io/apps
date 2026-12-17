@@ -3,8 +3,8 @@
 // the console's lineage frame; and the markup of the tab in its states. Since the rule framework (#198) every
 // rule has the same path, through the finding views.
 //
-// The fixture was read from a workspace with an early 0.23.0 and brought to the cutover of #198 by a script: the
-// resources the upgrade drops were taken out, and those it adds put in with the edges their ddl gives.
+// The fixture is the topology of a fresh install (GET …/topology?db=ag&extraResources=udf), read again whenever
+// the resources change.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,8 +12,8 @@ import { FROM, TO, CAPABILITY, ruleLineage, embedURL, consoleLineageURL, lineage
 const THREATS = ['rp-001', 'rp-002', 'rp-003', 'rp-004'];
 
 const read = f => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
-// GET …/topology?db=ag&extraResources=udf of a workspace with AgentGuard 0.23.0, cut down to what the page reads (id, db,
-// name, type, engine) and to the app's own functions: the response has every function of the workspace, used or not.
+// GET …/topology?db=ag&extraResources=udf of a fresh install of AgentGuard 0.24.0, on a workspace with no other
+// function (the response has every function of the workspace, used or not).
 const topology = JSON.parse(read('tests/threat-monitor/fixtures/topology.json'));
 const names = g => g.nodes.map(n => n.name), fns = g => g.functions.map(f => f.name);
 
@@ -34,7 +34,7 @@ function fromManifest() {
   return { nodes, edges, views: res.filter(r => r.type === 'materialized_view').map(r => r.name) };
 }
 
-const PATH = [FROM, 'mv_action_message', 'mv_session_prompt_v2', 'agentguard_session_prompt', 'mv_tool_event_v4', 'agentguard_tool_event', 'mv_action_call', 'agentguard_action',
+const PATH = [FROM, 'mv_action_message', 'mv_session_prompt', 'agentguard_session_prompt', 'mv_tool_event', 'agentguard_tool_event', 'mv_action_call', 'agentguard_action',
   'mv_finding_action', 'mv_pattern_match', 'agentguard_pattern_match', 'mv_finding_pattern', TO];
 
 test('the resources of each rule, from the topology of a workspace: the same path for every rule (#198)', () => {
@@ -51,10 +51,11 @@ test('the resources of each rule, from the topology of a workspace: the same pat
 });
 
 test('the functions the views of each rule call (#155)', () => {
-  assert.ok(topology.nodes.some(n => n.id === 'ag_dlp_jwt_check' && n.type === 'udf'), 'the fixture has a function that nothing uses');
+  // a function of the workspace that nothing calls is left out
+  const idle = { ...topology, nodes: [...topology.nodes, { id: 'ag_idle', db: '', name: 'ag_idle', type: 'udf' }] };
   for (const rule of THREATS) {
-    const g = ruleLineage(topology, 'ag', rule);
-    assert.deepEqual(fns(g), ['ag_actions', 'ag_tool_extract_v2'], rule);
+    const g = ruleLineage(idle, 'ag', rule);
+    assert.deepEqual(fns(g), ['ag_actions', 'ag_tool_extract'], rule);
     assert.ok(names(g).every(n => !/^ag_/.test(n)) && g.nodes.every(n => n.kind !== 'Function'), `${rule}: a function is not a step of the path`);
     for (const f of g.functions) {
       assert.equal(f.id, '`' + f.name + '`', 'a function belongs to the workspace: its id has no database part');
@@ -62,7 +63,7 @@ test('the functions the views of each rule call (#155)', () => {
       assert.ok(f.calledBy.length && f.calledBy.every(v => names(g).includes(v)), `${rule}: ${f.name} is joined to the path`);
     }
   }
-  assert.deepEqual(ruleLineage(topology, 'ag', 'rp-002').functions.find(f => f.name === 'ag_actions').calledBy, ['mv_action_message', 'mv_tool_event_v4']);
+  assert.deepEqual(ruleLineage(topology, 'ag', 'rp-002').functions.find(f => f.name === 'ag_actions').calledBy, ['mv_action_message', 'mv_tool_event']);
   // a topology read without extraResources=udf has no function: the path is the same and nothing is added
   const plain = { nodes: topology.nodes.filter(n => n.type !== 'udf'), edges: topology.edges };
   for (const rule of THREATS) {
@@ -141,7 +142,7 @@ test('the markup of the tab', () => {
   const framed = drawLineage({ graph }, x('graph'));
   assert.equal((framed.match(/<iframe /g) || []).length, 1);
   assert.ok(framed.includes('src="/default/console/embed/datalineage?db=ag&amp;nodes=%60ag%60.%60agentguard_cim_event%60,') && framed.includes('&amp;theme=light"'));
-  assert.ok(framed.includes(',%60ag%60.%60agentguard_security_events%60,%60ag_actions%60,%60ag_tool_extract_v2%60&amp;theme'), 'the functions follow the path in the frame address');
+  assert.ok(framed.includes(',%60ag%60.%60agentguard_security_events%60,%60ag_actions%60,%60ag_tool_extract%60&amp;theme'), 'the functions follow the path in the frame address');
   assert.ok(!/function/i.test(framed.replace(/src="[^"]*"/, '')), 'an older console draws no function, so the text around the frame does not speak of them');
   assert.ok(framed.includes('title="Data lineage of Dangerous commands"') && framed.includes('13 resources') && framed.includes('href="#rp-003/settings"'));
   assert.ok(!framed.includes('lin-list') && !framed.includes('<code>'), 'the graph names the resources; the page does not repeat them');
@@ -152,7 +153,7 @@ test('the markup of the tab', () => {
     assert.ok(!html.includes('<iframe'));
     assert.equal((html.match(/<li>/g) || []).length, 13 + 2, 'the 13 steps of the path, then the two functions');
     assert.ok(html.includes('13 resources') && html.indexOf('</ol>') < html.indexOf('Functions the views of this path call'));
-    assert.ok(html.includes('<li><div><code>ag_tool_extract_v2</code> <span class="mut">Function</span></div><div class="quiet">Called by <code>mv_tool_event_v4</code></div></li>'));
+    assert.ok(html.includes('<li><div><code>ag_tool_extract</code> <span class="mut">Function</span></div><div class="quiet">Called by <code>mv_tool_event</code></div></li>'));
     // a resource is named in a code box only (#150)
     assert.ok(!html.replace(/<code>[^<]*<\/code>/g, '').replace(/href="[^"]*"/g, '').match(/agentguard_|mv_|ag_/), 'a name outside a code box');
   }
@@ -165,7 +166,7 @@ test('the markup of the tab', () => {
 
 test('the page: a fifth tab, one read of the topology, and no list of streams kept', () => {
   const main = read('web/threat-monitor/src/main.js'), lineage = read('web/threat-monitor/src/lineage.js');
-  assert.ok(main.includes("['lineage', 'Lineage']") && /\(findings\|observed\|settings\|how\|lineage\|/.test(main));
+  assert.ok(main.includes("['lineage', 'Lineage']") && /\(findings\|observed\|settings\|lineage\)/.test(main));
   assert.equal((main.match(/api\/v1beta2\/topology/g) || []).length, 1);
   assert.ok(/api\/v1beta2\/topology\?db=\$\{[^}]+\}&extraResources=udf`/.test(main), 'without extraResources=udf the topology has no function');
   assert.ok(/state\.tab === 'lineage' && !\(state\.lineage/.test(main), 'read when the tab opens, not on the timer');

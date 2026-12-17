@@ -1,9 +1,9 @@
-// Since 0.23.0 (#198) the rule of these rows is gone: rules/actions.mjs takes the framework's shipped names
-// from them (its markers, secret patterns, commands). They are no longer seeded into agentguard_rule_config.
-// The settings rp-001 (Injection chains) ships with (timeplus-io/apps#115): rows of
-// agentguard_rule_config, written at install by ddl/111_seed_rule_config_rp001.sql (`make seeds`).
+// A data source of rules/actions.mjs (#198): the rule framework takes its shipped names from these rows
+// (markers, secret patterns, commands). They are not seeded into agentguard_rule_config.
+// The settings rp-001 (Injection chains) ships with (timeplus-io/apps#115), as rows of
+// agentguard_rule_config.
 // What counts as outside content, the credential and persistence files, the targets on this machine
-// and the window are lists of rule_id 'shared' since 0.22.0 (#174): rules/shared.mjs.
+// and the window are lists of rule_id 'shared' (#174): rules/shared.mjs.
 // Each row: [key, value, value_num, value_text, note, enabled, form] (form: name, path or pattern;
 // '' for a switch). Patterns are JavaScript regular expressions. An instruction marker is matched on the content a
 // tool returned; a sink pattern on one command segment or pipeline (`[sudo ]program arguments`).
@@ -44,7 +44,7 @@ export const rows = [
   ...list('sink_install', 'Install or run code from a place nobody reviewed', [
     '^(sudo )?(npm|pnpm|yarn|bun) (.* )?(install|i|add) (.* )?(github:|git\\+|git://|https?://|[\\w.-]+/[\\w.-]+#)',
     '^(sudo )?(pip|uv|pipx|poetry) (.* )?(install|add) (.* )?(--(extra-)?index-url|git\\+|https?://)',
-    // a download piped into a program that runs it is read from the shared lists (ag_download_run, #166)
+    // a download piped into a program that runs it is read from the shared lists (agDownloadRun, #166)
     '^git (.* )?(--receive-pack|--upload-pack|--exec)[= ]',
     '^git (.* )?-c core\\.(sshCommand|fsmonitor|pager|editor)=',
     '^(sudo )?(sh|bash|zsh) (\\./)?(scripts?|tools|bin|\\.[\\w-]+)/[\\w./-]+\\.sh( |$)',

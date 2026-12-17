@@ -18,7 +18,7 @@ export function createController({ rows, db, render, user = 'console' }) {
       const [vocab, patterns, rules, rrows] = await Promise.all([vocabSQL, patternsSQL, rulesSQL, ruleRowsSQL].map(f => rows(f(db))));
       st.stored = { vocab, patterns, rules, rows: rrows };
       st.fw = new Framework(st.stored); ui.error = '';
-    } catch (e) { ui.error = 'The settings of the framework could not be read: ' + (e.message || e) + '. They come with AgentGuard 0.23.0.'; }
+    } catch (e) { ui.error = 'The settings of the framework could not be read: ' + (e.message || e) + '.'; }
     render();
   }
   async function save() {

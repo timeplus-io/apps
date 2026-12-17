@@ -1,4 +1,4 @@
-// ag_download_run(pipelines, lines, fetch, run, any_url) -> [matched, how]
+// agDownloadRun(pipelines, lines, fetch, run, any_url) -> [matched, how]
 //
 // "Download and run" (timeplus-io/apps#166): the output of a program that fetches from outside or
 // decodes (`fetch`, the shared lists role_fetch and download_program) goes into a program that runs
@@ -10,7 +10,7 @@
 // The program that runs must read its code from the pipe: only the options -s and - and the
 // arguments after -- may follow it. `sh install.sh` after a pipe runs a file, not what was fetched.
 // `matched` is the pipeline or the line; `how` is 'pipe' or 'substitution'. ['', ''] when none.
-// Used by rp-001 (a sink), rp-003 (a tier) and, inside ag_installs, rp-004 (a script install).
+// Used by rp-001 (a sink), rp-003 (a tier) and, inside agInstalls, rp-004 (a script install).
 var AG_LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\]|::1|host\.docker\.internal|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[\w.-]+\.(local|internal|localhost))$/i;
 
 function agDrProgram(seg) {
@@ -61,9 +61,3 @@ function agDownloadRun(pipelines, lines, fetch, run, anyUrl) {
   return ['', ''];
 }
 
-function ag_download_run(pipelines, lines, fetch, run, anyUrl) {
-  return pipelines.map(function (p, i) {
-    try { return agDownloadRun(p || [], lines[i] || [], fetch[i] || [], run[i] || [], !!anyUrl[i]); }
-    catch (e) { return ['', '']; }
-  });
-}

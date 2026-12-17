@@ -151,5 +151,5 @@ test('the shipped names: every action and fact described, no row twice, the seed
 test('the roll-up at install is the roll-up of the task', () => {
   const q = f => readFileSync(new URL(`../../ddl/${f}`, import.meta.url), 'utf8').replace(/^--.*\n/gm, '');
   const select = s => s.slice(s.indexOf('SELECT')).trim();
-  assert.equal(select(q('228_vocab_current_now.sql')), select(q('227_task_vocab_current.sql')));
+  assert.equal(select(q('360_vocab_current_now.sql')), select(q('355_task_vocab_current.sql')));
 });

@@ -53,12 +53,12 @@ test('each A is taken on the event that has what the pattern needs', () => {
 });
 
 test('the matcher: a range join with the look-back of the longest window', () => {
-  const sql = ddl('240_mv_pattern_match.sql').replace(/^--.*\n/gm, '');
+  const sql = ddl('400_mv_pattern_match.sql').replace(/^--.*\n/gm, '');
   assert.match(sql, /date_diff_within\(30m, a\.event_time, b\.event_time\)/, 'the range condition that matched the right side on 3.5.1');
   assert.doesNotMatch(sql, /BETWEEN/);
   assert.match(sql, /SETTINGS max_join_range = 3600/);
   assert.match(sql, /JOIN \{\{ \.DB \}\}\.agentguard_pattern AS p ON x\.action = p\.then_action/, 'the settings are joined directly: a saved pattern applies at once');
-  assert.match(ddl('237_agentguard_pattern.sql'), /PRIMARY KEY \(then_action, pattern\)/);
+  assert.match(ddl('385_agentguard_pattern.sql'), /PRIMARY KEY \(then_action, pattern\)/);
 });
 
 test('a target too common to say where it came from is never named by content (#198, real sessions)', () => {
