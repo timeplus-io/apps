@@ -2,57 +2,16 @@
 // `--check` writes nothing and fails when a ddl file is not what the source gives (unit test).
 //
 // Until the official release AgentGuard is installed clean (#202): every seed writes all its rows, and
-// nothing reads what an earlier version stored. The shipped values of the shared settings also go to
-// agentguard_rule_defaults, which the page reads for "Reset list".
+// nothing reads what an earlier version stored.
 import { readFileSync, writeFileSync } from 'node:fs';
-import * as shared from './shared.mjs';
 import * as actions from './actions.mjs';
 import * as patterns from './patterns.mjs';
 import * as fwrules from './rules.mjs';
 
 const here = new URL('.', import.meta.url);
-export const RULES = [shared];
-export const DEFAULTS = [
-  { rule: shared, file: '310_rule_defaults_shared.sql' },
-];
-export const FORMS = ['', 'name', 'path', 'pattern'];
 
 // A SQL string literal: every backslash doubled (a regex escape survives), quotes escaped.
 const lit = s => "'" + String(s).replaceAll('\\', '\\\\').replaceAll("'", "\\'") + "'";
-const source = id => id === 'shared' ? 'shared' : id.replace('-', '');
-
-/** The rows of a rule as objects: { key, value, num, text, note, enabled, form }. */
-export function rowsOf(rule) {
-  return rule.rows.map(([key, value, num, text, note, enabled = true, form = '']) => ({ key, value, num: Number(num), text, note, enabled, form }));
-}
-
-export function render({ rule }) {
-  const id = rule.RULE_ID, seen = new Set(), rows = rowsOf(rule);
-  for (const r of rows) {
-    const k = r.key + '\u0000' + r.value;
-    if (seen.has(k)) throw new Error(`${id}: ${r.key} / ${r.value} is listed twice`);
-    seen.add(k);
-    if (String(r.value + r.text + r.note).includes('{{')) throw new Error(`${id}: {{ is read as a template by the installer`);
-    if (!FORMS.includes(r.form)) throw new Error(`${id}: ${r.key} / ${r.value}: form ${r.form}`);
-  }
-  const tuples = rows.map(r => `    (${lit(r.key)}, ${lit(r.value)}, ${r.num}, ${lit(r.text)}, ${lit(r.form)}, ${lit(r.note)}, ${r.enabled})`);
-  return `-- Generated from rules/${source(id)}.mjs by \`make seeds\`. Edit the source, not this file.\n` +
-    `-- The settings ${id} ships with, for "Reset list" on the page.\n` +
-    `INSERT INTO {{ .DB }}.agentguard_rule_defaults (rule_id, key, value, value_num, value_text, form, note, enabled)\n` +
-    `SELECT ${lit(id)}, s.1, s.2, s.3, s.4, s.5, s.6, s.7\nFROM (SELECT array_join([\n${tuples.join(',\n')}\n  ]) AS s)\n`;
-}
-
-// The shared settings, in agentguard_rule_config (#162). From the same rows as the defaults, not read back from
-// agentguard_rule_defaults: that insert, a file earlier, may not be readable yet.
-export const SEED_FILE = '315_seed_rule_config.sql';
-export function renderSeed() {
-  const tuples = rowsOf(shared).map(r => `    (${lit(r.key)}, ${lit(r.value)}, ${r.num}, ${lit(r.text)}, ${lit(r.form)}, ${lit(r.note)}, ${r.enabled})`);
-  return `-- Generated from rules/shared.mjs by \`make seeds\`. Edit the source, not this file.\n` +
-    `-- The shared settings AgentGuard ships (timeplus-io/apps#162): how a tool call is read. The rows are the ones\n` +
-    `-- the file before writes to agentguard_rule_defaults, written out again: that insert may not be readable yet.\n` +
-    `INSERT INTO {{ .DB }}.agentguard_rule_config (rule_id, key, value, value_num, value_text, form, note, enabled, updated_by)\n` +
-    `SELECT 'shared', s.1, s.2, s.3, s.4, s.5, s.6, s.7, 'install'\nFROM (SELECT array_join([\n${tuples.join(',\n')}\n  ]) AS s)\n`;
-}
 
 // The names the rule framework ships with (#198, rules/actions.mjs), in agentguard_vocab.
 export const VOCAB_FILE = '340_seed_vocab.sql';
@@ -125,8 +84,8 @@ export function renderRules() {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   let stale = 0;
-  for (const s of [...DEFAULTS, { file: VOCAB_FILE, sql: renderVocab() }, { file: SEED_FILE, sql: renderSeed() }, { file: PATTERN_FILE, sql: renderPatterns() }, ...Object.entries(renderRules()).map(([file, sql]) => ({ file, sql }))]) {
-    const path = new URL(`../ddl/${s.file}`, here), sql = s.sql || render(s);
+  for (const s of [{ file: VOCAB_FILE, sql: renderVocab() }, { file: PATTERN_FILE, sql: renderPatterns() }, ...Object.entries(renderRules()).map(([file, sql]) => ({ file, sql }))]) {
+    const path = new URL(`../ddl/${s.file}`, here), sql = s.sql;
     if (process.argv.includes('--check')) {
       let have = ''; try { have = readFileSync(path, 'utf8'); } catch {}
       if (have !== sql) { console.error(`ddl/${s.file} is not up to date: run \`make seeds\``); stale++; }

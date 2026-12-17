@@ -82,17 +82,12 @@ const rewrite = (e, time, speed) => COLS.map(c => c === 'event_time' ? new Date(
 
 // ---- 2. the windows, shorter for the run ----
 async function windows(speed) {
-  const [w] = await dst.rows(`SELECT value_num, value_text, form, note, revision FROM table(${db}.agentguard_rule_config) WHERE rule_id = 'shared' AND key = 'watch_window_minutes' AND value = ''`);
   const pats = await dst.rows(`SELECT then_action, pattern, label, first_action, first_where, then_where, window_s, link, enabled, note FROM table(${db}.agentguard_pattern)`);
-  const setW = n => dst.post(`INSERT INTO ${db}.agentguard_rule_config (rule_id, key, value, value_num, value_text, form, enabled, note, revision, updated_by) VALUES ('shared', 'watch_window_minutes', '', ${n}, ${q(w ? w.value_text : '')}, ${q(w ? w.form : '')}, true, ${q(w ? w.note : '')}, ${Number(w ? w.revision : 0) + 1}, 'replay')`);
   const map = o => `map_from_arrays([${Object.keys(o).map(q).join(', ')}], [${Object.values(o).map(q).join(', ')}])`;
   const setP = f => dst.post(`INSERT INTO ${db}.agentguard_pattern (then_action, pattern, label, first_action, first_where, then_where, window_s, link, enabled, note, updated_by) VALUES ` +
     pats.map(p => `(${q(p.then_action)}, ${q(p.pattern)}, ${q(p.label)}, ${q(p.first_action)}, ${map(p.first_where)}, ${map(p.then_where)}, ${f(Number(p.window_s))}, ${q(p.link)}, ${p.enabled ? 'true' : 'false'}, ${q(p.note)}, 'replay')`).join(', '));
-  const was = w ? Number(w.value_num) : 10;
-  if (speed !== 1) { await setW(was / speed); await setP(s => Math.max(1, Math.round(s / speed))); }
-  // the rules read the setting through a roll-up made every few seconds
-  for (let i = 0; i < 30; i++) { const [c] = await dst.rows(`SELECT nums['watch_window_minutes'] AS n FROM table(${db}.agentguard_rule_config_current) WHERE rule_id = 'rp-001'`); if (c && Math.abs(Number(c.n) - was / speed) < 1e-9) break; await sleep(1000); }
-  return async () => { await setW(was); await setP(s => s); };
+  if (speed !== 1) await setP(s => Math.max(1, Math.round(s / speed)));   // the matcher reads the patterns as they are stored: in force at once
+  return async () => { await setP(s => s); };
 }
 
 // ---- 3. the report ----

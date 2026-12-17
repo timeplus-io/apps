@@ -125,7 +125,9 @@ test('the test query reads each call as it starts and as it completes, with the 
   const sql = testActionsSQL('ag', ["echo 'hi'"].map(parseCall));
   assert.match(sql, /\(1, 'tool_invoke', 'Bash', '\{"command":"echo \\'hi\\'"\}'\), \(1, 'tool_complete', /);
   assert.match(sql, /FROM table\(ag\.agentguard_vocab_current\) WHERE id = 'all'/);
-  assert.match(sql, /FROM table\(ag\.agentguard_rule_config_current\) AS c WHERE c\.rule_id = 'shared'/);
+  // the call is read with the names of Call and Run, as mv_tool_event hands them over (#212)
+  assert.ok(sql.includes("ag_tool_extract(tool, input, '', array_filter(r -> starts_with(r, 'action:call\\t') OR starts_with(r, 'action:run\\t'), conf))"));
+  assert.doesNotMatch(sql, /rule_config/);
 });
 
 test('the pages draw, with no inline handler, and what is typed survives a redraw', () => {

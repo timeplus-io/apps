@@ -1,10 +1,10 @@
 -- Fills agentguard_tool_event: one call of ag_tool_extract per tool row of agentguard_cim_event, for
 -- every agent type, then one call of ag_actions on the parsed call: step 1 of the rule framework
 -- (timeplus-io/apps#198) sets `actions` and `facts` from the names in agentguard_vocab_current.
--- The result of a tool is read only on its tool_complete row. The argument names, the programs that run
--- code, the tools internal to the agent and the name form of an outside tool come from the shared
--- settings (rule_id 'shared', timeplus-io/apps#162), handed over as "key<TAB>value<TAB>text" rows; a saved
--- change applies to the next tool call. The session's last prompt gives the fact named_by_user.
+-- The result of a tool is read only on its tool_complete row. How a call is read is part of the same
+-- names (timeplus-io/apps#212): the argument names and the name form of an MCP tool are lists of the action
+-- Call, the programs that run code are the programs of Run. ag_tool_extract is handed the rows of those two
+-- actions; a saved change applies to the next tool call. The session's last prompt gives the fact named_by_user.
 -- The engine stores `actions` as parallel arrays (`actions.action`, `actions.keys`, …): the view writes each,
 -- and a view that writes `actions` whole has it dropped ("not found in target table, will be skipped").
 -- `event_id` is the id of the CIM row: the same expression gives it wherever that row is read.
@@ -63,12 +63,9 @@ FROM (
              json_value(raw_event_data, '$.tool_call_id') != '', json_value(raw_event_data, '$.tool_call_id'),
              json_value(raw_event_data, '$.toolCallId')) AS tool_call_id,
     ag_tool_extract(tool_name, tool_input, if(event_type = 'tool_complete', tool_result, ''),
-      -- a list whose values were all deleted is sent as one empty row, so that it reads as empty and not as "use the defaults"
-      array_flatten(array_map(k -> if(empty(c.lists[k]), [concat(k, '\t\t')], array_map(v -> concat(k, '\t', v, '\t', c.texts[concat(k, ':', v)]), c.lists[k])),
-                              array_filter(k -> position(k, ':') = 0, map_keys(c.lists))))) AS x
-  FROM (SELECT *, 'shared' AS rule_key, 'all' AS vocab_key FROM {{ .DB }}.agentguard_cim_event
+      array_filter(r -> starts_with(r, 'action:call\t') OR starts_with(r, 'action:run\t'), vc.conf)) AS x
+  FROM (SELECT *, 'all' AS vocab_key FROM {{ .DB }}.agentguard_cim_event
         WHERE event_type IN ('tool_invoke', 'tool_complete', 'permission_request')) AS e
-  JOIN {{ .DB }}.agentguard_rule_config_current AS c ON e.rule_key = c.rule_id
   JOIN {{ .DB }}.agentguard_vocab_current AS vc ON e.vocab_key = vc.id
   LEFT JOIN {{ .DB }}.agentguard_session_prompt AS p ON e.session_id = p.session_id
   )

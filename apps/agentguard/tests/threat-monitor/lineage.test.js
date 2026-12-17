@@ -12,7 +12,7 @@ import { FROM, TO, CAPABILITY, ruleLineage, embedURL, consoleLineageURL, lineage
 const THREATS = ['rp-001', 'rp-002', 'rp-003', 'rp-004'];
 
 const read = f => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
-// GET …/topology?db=ag&extraResources=udf of a fresh install of AgentGuard 0.24.0, on a workspace with no other
+// GET …/topology?db=ag&extraResources=udf of a fresh install of AgentGuard 0.25.0, on a workspace with no other
 // function (the response has every function of the workspace, used or not).
 const topology = JSON.parse(read('tests/threat-monitor/fixtures/topology.json'));
 const names = g => g.nodes.map(n => n.name), fns = g => g.functions.map(f => f.name);

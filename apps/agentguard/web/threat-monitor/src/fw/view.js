@@ -1,9 +1,10 @@
 // The Settings pages of the rule framework (timeplus-io/apps#198, step 4): Test, Actions, Patterns, Rules,
 // one per step of the pipeline, each a list of rows. Pure: the framework's settings and the page's state
 // in, HTML out. Every control carries data-fw (what it does) and the ids it needs; controller.js acts.
-// Facts have no page of their own: they are set with the action they belong to (on Actions).
+// Facts have no page of their own: they are set with the action they belong to (on Actions). How a call is
+// read is set there too (#212): the argument names and MCP names on Call, the programs that run code on Run.
 import { esc } from '../evidence.js';
-import { ACTION_LISTS, FACT_FORMS, LINKS, SEVERITIES } from './model.js';
+import { ACTION_LISTS, CALL_LISTS, RUN_KINDS, FACT_FORMS, LINKS, SEVERITIES } from './model.js';
 import { why } from './match.js';
 
 export const PAGES = [['test', 'Test'], ['actions', 'Actions'], ['patterns', 'Patterns'], ['rules', 'Rules']];
@@ -94,14 +95,27 @@ function drawActions(fw, ui) {
 const FEW = 12;
 const few = (vals, id, ui) => ui.more && ui.more[id] ? vals : vals.slice(0, FEW);
 const more = (vals, id, ui) => vals.length <= FEW ? '' : btn(ui.more && ui.more[id] ? 'Show fewer' : `and ${vals.length - FEW} more`, 'more', { id }, 'link');
+// One list of an action: its values as chips, and a box to add one. `kind`: '' (none), 'text' or the options of a select.
+function valueList(ui, k, form, title, says, vals, { ph, kind = 'text', note = '' } = {}) {
+  const id = `${k}|${form}`;
+  const kindBox = kind === 'text' ? input(`kind|${id}`, '', 'kind (optional)', 'Kind') : kind ? select(`kind|${id}`, kind, V[`kind|${id}`] || kind[0][0], 'Kind') : '';
+  return `<div class="vlist"><div class="lhead"><b>${esc(title)}</b> <span class="mut">${esc(says)}</span></div>${note ? `<p class="mut">${esc(note)}</p>` : ''}
+      <div class="row gap" style="flex-wrap:wrap">${few(vals, id, ui).map(r => chip(r.value + (r.value_text ? ` → ${r.value_text}` : ''), `data-fw="rm-value" data-key="${esc(k)}" data-value="${esc(r.value)}" data-form="${form}"`)).join('') || '<span class="mut">None</span>'}${more(vals, id, ui)}</div>
+      <div class="add">${input(`add|${id}`, '', ph ?? title.replace(/s$/, '').toLowerCase(), 'Add to ' + title)}${kindBox}${btn('Add', 'add-value', { key: k, form })}</div>${err(ui, id)}</div>`;
+}
 function actionBody(fw, ui, a) {
   const k = 'action:' + a.name, neutral = a.name === 'call' || a.name === 'message';
-  const lists = neutral ? '<p class="mut">Every tool call is a Call, and every prompt or reply a Message: nothing recognises them.</p>' : `<h3>Recognised by <span class="mut">Any one of these makes the call ${esc(a.label)}</span></h3>` + ACTION_LISTS.map(([form, title, says]) => {
+  // Call: nothing recognises it, and its lists say how every call is read
+  const lists = a.name === 'call' ? `<p class="mut">Every tool call is a Call: nothing recognises it.</p>
+    <h3>How a call is read <span class="mut">Which argument holds what. A tool nobody knows is read the same way, so a name added here makes it readable for every action</span></h3>` +
+      CALL_LISTS.map(([form, title, says, ph]) => valueList(ui, k, form, title, says, a.lists[form] || [], { ph, kind: '' })).join('')
+    : neutral ? '<p class="mut">Every prompt or reply is a Message: nothing recognises it.</p>'
+    : `<h3>Recognised by <span class="mut">Any one of these makes the call ${esc(a.label)}</span></h3>` + ACTION_LISTS.map(([form, title, says]) => {
     const vals = a.lists[form] || [];
     if (!vals.length && ['mcp', 'variable'].includes(form)) return '';
-    return `<div class="vlist"><div class="lhead"><b>${esc(title)}</b> <span class="mut">${esc(says)}</span></div>
-      <div class="row gap" style="flex-wrap:wrap">${few(vals, `${k}|${form}`, ui).map(r => chip(r.value + (r.value_text ? ` → ${r.value_text}` : ''), `data-fw="rm-value" data-key="${esc(k)}" data-value="${esc(r.value)}" data-form="${form}"`)).join('') || '<span class="mut">None</span>'}${more(vals, `${k}|${form}`, ui)}</div>
-      <div class="add">${input(`add|${k}|${form}`, '', title.replace(/s$/, '').toLowerCase(), 'Add to ' + title)}${input(`kind|${k}|${form}`, '', 'kind (optional)', 'Kind')}${btn('Add', 'add-value', { key: k, form })}</div>${err(ui, `${k}|${form}`)}</div>`;
+    // the programs of Run are also the programs whose inline code is read: each is a shell or an interpreter
+    return a.name === 'run' && form === 'program' ? valueList(ui, k, form, title, says, vals, { kind: RUN_KINDS, note: 'The code handed to one of these (-c, a heredoc) is read too: as a command line for a shell, as code for an interpreter.' })
+      : valueList(ui, k, form, title, says, vals);
   }).join('');
   const facts = fw.factsOf(a.name).map(f => factBody(f, ui)).join('');
   return `<div class="fwbody">${lists}<h3>Facts <span class="mut">${neutral && a.name === 'call' ? 'Set on every call, so every action above has them' : `Set when a call is ${esc(a.label)}`}</span></h3>

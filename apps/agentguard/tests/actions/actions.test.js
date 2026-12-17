@@ -142,9 +142,13 @@ test('the shipped names: every action and fact described, no row twice, the seed
   for (const [name, label] of ACTIONS) assert.ok(rows.some(r => r[0] === `action:${name}` && r[2] === 'about' && r[3] === label), name);
   for (const [name] of FACTS) assert.ok(rows.some(r => r[0] === `fact:${name}` && r[2] === 'about'), name);
   const forms = new Set(rows.map(r => r[2]));
-  for (const f of forms) assert.ok(['about', 'program', 'command', 'tool', 'mcp', 'path', 'pattern', 'variable', 'not', 'result', 'secret', 'allow', 'number', 'host', 'package'].includes(f), f);
+  for (const f of forms) assert.ok(['about', 'program', 'command', 'tool', 'mcp', 'path', 'pattern', 'variable', 'not', 'result', 'secret', 'allow', 'number', 'host', 'package',
+    'arg_command', 'arg_code', 'arg_url', 'arg_path', 'arg_cwd', 'arg_content', 'mcp_name'].includes(f), f);
+  // how a call is read is part of the names (#212): the lists of Call, and a kind on every program of Run
+  for (const [key, , form] of rows) if (/^arg_|^mcp_name$/.test(form)) assert.equal(key, 'action:call', form);
+  for (const r of rows.filter(r => r[0] === 'action:run' && r[2] === 'program')) assert.ok(['shell', 'interpreter'].includes(r[3]), `${r[1]}: ${r[3]}`);
   // every pattern compiles as a JavaScript regular expression, as ag_actions reads it
-  for (const [key, value, form] of rows) if (['pattern', 'result', 'secret'].includes(form)) assert.doesNotThrow(() => new RegExp(value.replace(/^\(\?i\)/, '')), `${key}: ${value}`);
+  for (const [key, value, form] of rows) if (['pattern', 'result', 'secret', 'mcp_name'].includes(form)) assert.doesNotThrow(() => new RegExp(value.replace(/^\(\?i\)/, '')), `${key}: ${value}`);
   assert.equal(readFileSync(new URL(`../../ddl/${VOCAB_FILE}`, import.meta.url), 'utf8'), renderVocab(), 'run `make seeds`');
 });
 

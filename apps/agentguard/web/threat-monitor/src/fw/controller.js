@@ -118,6 +118,8 @@ export function createController({ rows, db, render, user = 'console' }) {
   }
   return {
     st, load, click, change,
+    /** Open one item of a page (a link named it): 'action:call'. */
+    open(id) { st.ui.open = id; },
     input(el) { if (el.dataset.fwin) st.ui.values[el.dataset.fwin] = el.type === 'checkbox' ? el.checked : el.value; },
     head: page => head(page),
     draw: (page, only) => draw(page, st.fw, st.ui, only),

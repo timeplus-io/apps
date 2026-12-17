@@ -22,6 +22,14 @@
 //   variable  an environment variable set for a command (`LD_PRELOAD=… x`, `export LD_PRELOAD=…`)
 //   not       an exception: a call whose tool is this name, or whose target is this host (and its
 //             subdomains), contains this text with a slash, or fits this glob, is not this action
+// The action Call has the lists a call is read by (ag_tool_extract reads them, #212):
+//   arg_command, arg_code, arg_url, arg_path, arg_cwd, arg_content
+//             the name of an argument that holds a command line, code, a URL, a file, the working
+//             directory, text to write or send. Letter case is ignored
+//   mcp_name  how the name of an MCP tool is written: a JavaScript regular expression, group 1 the
+//             server, group 2 the tool
+// The programs of Run are also read by ag_tool_extract: the code handed to one (`-c`, a heredoc) is
+// read as a command line when its value_text is 'shell', and as code otherwise.
 // value_text of a value is the kind it gives the action (the fact `kind`).
 //
 // The forms of a fact's list:
@@ -90,9 +98,10 @@ const fetch = [
   ...many('action:fetch', 'not', ['*upload*', '*resize*', '*_close', 'close', '*take_screenshot*', '*tabs_context*', '*wait_for*', '*_computer', 'computer'], '', 'A browser action that returns no page'),
 ];
 
+// value_text is the kind: 'shell' (-c is a command line, read segment by segment) or 'interpreter' (-c is code)
 const run = [
   about('action:run', 'Run', 'Runs code: a script file, code given inline, or code read from a pipe'),
-  ...many('action:run', 'program', of(shared, 'role_run').map(r => [r[1], r[3]])),
+  ...many('action:run', 'program', shared.RUN),
 ];
 
 const install = [
@@ -168,7 +177,14 @@ const destroy = [
     '^terraform (.* )?destroy( |$)', '^terraform (.* )?apply (.* )?-destroy( |$)', '^helm (uninstall|delete)( |$)', '^dropdb( |$)']),
 ];
 
-const neutral = [about('action:call', 'Call', 'Neutral: any tool call, even when no other action matched'), about('action:message', 'Message', 'Neutral: a prompt or a model reply')];
+// Call is every tool call. Its lists say how a call is read, which every other action builds on.
+export const MCP_NAME = '^mcp__(.+?)__(.+)$';
+const call = [
+  about('action:call', 'Call', 'Neutral: any tool call, even when no other action matched'),
+  ...Object.entries(shared.ARGS).flatMap(([form, names]) => many('action:call', form, names)),
+  row('action:call', MCP_NAME, 'mcp_name'),
+];
+const neutral = [...call, about('action:message', 'Message', 'Neutral: a prompt or a model reply')];
 
 // ---- Facts ------------------------------------------------------------------------------------
 export const FACTS = [

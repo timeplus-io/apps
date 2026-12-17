@@ -2,8 +2,8 @@
 CREATE OR REPLACE FUNCTION ag_actions(event_type string, tool_name string, call string, prompt string, tool_success bool, hook_decision string, conf array(string))
 RETURNS string
 LANGUAGE JAVASCRIPT AS $$
-// Matching against lists that are data (timeplus-io/apps#117): the patterns and globs of a rule
-// are rows of agentguard_rule_config, read by the rule's view at run time.
+// Matching against lists that are data (timeplus-io/apps#117): the patterns and globs of an action or a
+// fact are rows of agentguard_vocab, read by the view at run time.
 //
 //   agFirstMatch(text, patterns)       -> the first pattern that matches the text, or ''
 //   agGlob(glob)                       -> the regular expression of a path glob

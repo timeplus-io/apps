@@ -5,14 +5,11 @@
 // origin; it queries with the viewer's session and loads nothing from another host.
 import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context.js';
 import { runQuery } from '../../agent-rooms/src/timeplus.js';
-import { RANGES, findingsSQL, statusSQL, setStatusSQL, contextSQL, agentsSQL, baselineSQL, observedSQL, actionContentSQL, configSQL, defaultsSQL, inForceSQL,
-  viewsSQL, stoppedSQL, stoppedLocalSQL, saveSQL, evidenceSQL, resultSQL, rawEventSQL } from './queries.js';
+import { RANGES, findingsSQL, statusSQL, setStatusSQL, contextSQL, agentsSQL, baselineSQL, observedSQL, actionContentSQL,
+  viewsSQL, stoppedSQL, stoppedLocalSQL, evidenceSQL, resultSQL, rawEventSQL } from './queries.js';
 import { sentence, why, observedOf, observedSpec } from './finding.js';
-import { LISTS, partsOf } from './parts.js';
-import { drawSettings, listId } from './settingsview.js';
 import { esc, evidencePairs, findingRows, findingDetail } from './evidence.js';
 import { observedList, PAGE } from './observed.js';
-import { Settings, valueError } from './settings.js';
 import { viewsOf, viewState, viewNotice } from './steps.js';
 import { ruleLineage, lineageMode, drawLineage } from './lineage.js';
 import { createController } from './fw/controller.js';
@@ -30,10 +27,8 @@ const TABS = [['findings', 'Findings'], ['observed', 'Observed'], ['settings', '
 const RANK = { critical: 3, warning: 2, info: 1 };
 
 const state = {
-  page: 'attention', tab: 'findings', want: '',          // the start page, 'fw', 'shared' or a rule id; its tab; a finding to open (deep link)
-  focus: '', focused: false,                              // the section of Shared settings a link named, and whether it was scrolled to
+  page: 'attention', tab: 'findings', want: '',          // the start page, 'fw' or a rule id; its tab; a finding to open (deep link)
   hours: 24, agent: '', findings: [], statuses: new Map(), agents: [], context: {}, base: {}, observed: [],
-  settings: null, note: '', saving: false, editing: '', confirm: '',   // Shared settings
   lineage: null,   // the Lineage tab: { loading, error, topology } of the database, read when the tab opens
   views: null,     // what is known about the views that run the rules: { loaded, running, stopped }
   open: {},   // the findings that are open, by finding id: { loading, items, note, raw, finding }
@@ -55,7 +50,7 @@ function rules() {
 }
 const ruleOf = id => rules().find(r => r.id === id) || { id, name: id, sentence: '' };
 const names = () => ({ action: Object.fromEntries(FW() ? FW().actions().map(a => [a.name, a.label]) : []), pattern: Object.fromEntries(FW() ? FW().patternList().map(p => [p.pattern, p.label]) : []) });
-const isRule = () => !['attention', 'fw', 'shared'].includes(state.page);
+const isRule = () => !['attention', 'fw'].includes(state.page);
 
 function when(ts) {
   const d = new Date(Number(ts)), now = new Date(), p = n => String(n).padStart(2, '0'), t = p(d.getHours()) + ':' + p(d.getMinutes());
@@ -69,15 +64,12 @@ function stale() { $('conn').className = 'pill bad'; $('conn-t').textContent = r
 function fail(e) { $('err').hidden = false; $('errmsg').textContent = e.message || String(e); }
 function failRead(e) { fail(e); stale(); }
 
-// ---- routing: #attention, #rp-003/findings, #rp-003/findings/<finding id>, #settings/<page>, #shared/settings/<part> ----
+// ---- routing: #attention, #rp-003/findings, #rp-003/findings/<finding id>, #settings/<page>, #settings/actions/<action> ----
 function readHash() {
-  const fp = /^#settings(?:\/(test|actions|patterns|rules))?$/.exec(location.hash);
-  if (fp) { state.page = 'fw'; state.fwPage = fp[1] || 'test'; state.tab = 'settings'; state.want = ''; state.focus = ''; return; }
-  const sh = /^#shared(?:\/settings)?(?:\/(.+))?$/.exec(location.hash);
-  if (sh) {
-    state.page = 'shared'; state.tab = 'settings'; state.want = '';
-    const focus = sh[1] ? decodeURIComponent(sh[1]) : '';
-    if (focus !== state.focus) { state.focus = focus; state.focused = false; }
+  const fp = /^#settings(?:\/(test|actions|patterns|rules))?(?:\/([a-z][a-z0-9_]{0,39}))?$/.exec(location.hash);
+  if (fp) {
+    state.page = 'fw'; state.fwPage = fp[1] || 'test'; state.tab = 'settings'; state.want = '';
+    if (fp[1] === 'actions' && fp[2]) fw.open('action:' + fp[2]);
     return;
   }
   const m = /^#([a-z][a-z0-9-]{0,31})(?:\/(findings|observed|settings|lineage))?(?:\/(.+))?$/.exec(location.hash);
@@ -102,14 +94,6 @@ async function load() {
     render();
   } catch (e) { if (seq === loadSeq) failRead(e); }
 }
-// Shared settings: the lists of rule_id 'shared' that say how a tool call is read
-async function loadSettings() {
-  try {
-    const [conf, defaults] = await Promise.all([rows(configSQL(cfg.db, 'shared')), rows(defaultsSQL(cfg.db, 'shared'))]);
-    state.settings = new Settings(conf, { defaults, ruleOf: () => 'shared' }); state.note = '';
-    render();
-  } catch (e) { failRead(e); }
-}
 // The views that run the rules (#136): whether each one exists, and whether it is stopped. The second is
 // optional: a server may have neither of the two places a stopped view shows in.
 async function loadViews() {
@@ -120,28 +104,6 @@ async function loadViews() {
     render();
   } catch (e) { failRead(e); }
 }
-// The running views read a roll-up of the settings: wait until it is newer than the save.
-async function inForce(since) {
-  for (let i = 0; i < 30; i++) {
-    const [r] = await rows(inForceSQL(cfg.db, 'shared'));
-    if (r && Number(r.ts) >= since) return;
-    await new Promise(done => setTimeout(done, 1000));
-  }
-}
-async function save() {
-  const s = state.settings;
-  if (!s || !s.dirty || state.saving) return;
-  state.saving = true; state.note = 'Saving…'; render();
-  try {
-    const started = Date.now();
-    await rows(saveSQL(cfg.db, 'shared', s.changes(), 'console'));
-    await inForce(started);
-    state.saving = false;
-    await loadSettings();
-    state.note = 'Saved. The running views use the new settings.'; render();
-  } catch (e) { state.saving = false; state.note = 'Not saved: ' + (e.message || e); render(); }
-}
-
 // ---- a finding: its events and its review state ----
 /** What names a finding for its review state: its rule and the id of the flagged event. */
 const findingId = e => `${e.rule_id}|${e.event_id}`;
@@ -237,8 +199,7 @@ function drawNav() {
   const count = n => n ? `<span class="count">${num(n)}</span>` : '';
   $('nav').innerHTML = `<a class="nav${state.page === 'attention' ? ' on' : ''}" href="#attention"><span>Needs attention</span>${count(total)}</a><h3>RULES</h3>` +
     list.map(r => `<a class="nav${r.id === state.page ? ' on' : ''}" href="#${esc(r.id)}/findings"><span>${esc(r.name)}</span>${count(tally(r.id).review)}</a>`).join('') +
-    `<h3>SETTINGS</h3>` + fw.pages.map(([id, name]) => `<a class="nav${state.page === 'fw' && state.fwPage === id ? ' on' : ''}" href="#settings/${id}"><span>${esc(name)}</span></a>`).join('') +
-    `<a class="nav${state.page === 'shared' ? ' on' : ''}" href="#shared/settings"><span>Shared settings</span></a>`;
+    `<h3>SETTINGS</h3>` + fw.pages.map(([id, name]) => `<a class="nav${state.page === 'fw' && state.fwPage === id ? ' on' : ''}" href="#settings/${id}"><span>${esc(name)}</span></a>`).join('');
   const sel = $('agent'), opts = '<option value="">All agents</option>' + state.agents.map(a => `<option value="${esc(a.agent_id)}" ${a.agent_id === state.agent ? 'selected' : ''}>${esc(a.agent_id)}${KINDS[a.agent_type] ? ' · ' + esc(KINDS[a.agent_type]) : ''}</option>`).join('');
   if (sel._h !== opts && document.activeElement !== sel) { sel._h = opts; sel.innerHTML = opts; }
 }
@@ -273,12 +234,6 @@ function drawRuleSettings() {
     <p class="mut">What a call does and the facts known about it are set on <a href="#settings/actions">Actions</a>, two actions in a row on <a href="#settings/patterns">Patterns</a>. <a href="#settings/test">Test</a> shows what the rules make of a call.</p>`;
 }
 
-// Shared settings (#174): how a tool call is read, for every rule
-function drawShared() {
-  $('head').innerHTML = '<h1>Shared settings</h1><p class="lead">How a tool call is read: which argument holds what. Every rule reads calls this way.</p>';
-  return drawSettings(state.settings, { focus: state.focus, editing: state.editing, confirm: state.confirm, open: state.more, note: state.note, saving: state.saving, when });
-}
-
 function drawRule() {
   const r = ruleOf(state.page), mine = state.findings.filter(e => e.rule_id === state.page), c = tally(state.page);
   const steps = [[state.base.actions, 'actions of its kind'], [c.total, 'became findings'], [c.review, 'need a look']];
@@ -296,10 +251,10 @@ function render() {
   drawNav();
   if (!isRule()) $('tabs').hidden = true;
   if (state.page === 'fw') $('head').innerHTML = fw.head(state.fwPage);
-  const body = state.page === 'attention' ? drawAttention() : state.page === 'fw' ? fw.draw(state.fwPage) : state.page === 'shared' ? drawShared() : drawRule();
+  const body = state.page === 'attention' ? drawAttention() : state.page === 'fw' ? fw.draw(state.fwPage) : drawRule();
   // an input the viewer is typing in keeps its text and the focus when the page is drawn again
-  const el = $('body'), a = document.activeElement, typed = a && el.contains(a) && ['add', 'edit', 'fwin'].find(k => a.dataset[k] !== undefined);
-  const keep = typed ? { sel: `[data-${typed}="${CSS.escape(a.dataset[typed])}"]${typed === 'edit' ? `[data-value="${CSS.escape(a.dataset.value)}"]` : ''}`, v: a.value, at: a.selectionStart } : null;
+  const el = $('body'), a = document.activeElement, typed = a && el.contains(a) && a.dataset.fwin !== undefined;
+  const keep = typed ? { sel: `[data-fwin="${CSS.escape(a.dataset.fwin)}"]`, at: a.selectionStart } : null;
   if (el._h !== body) {
     // a list keeps its place when a finding opens or the page reads again
     const focus = a && el.contains(a) && a.dataset.find, seen = a && el.contains(a) && a.dataset.seen, y = window.scrollY;
@@ -310,40 +265,11 @@ function render() {
     if (seen) { const n = [...el.querySelectorAll('[data-seen]')].find(t => t.dataset.seen === seen); if (n) n.focus({ preventScroll: true }); }
     window.scrollTo(0, y);
   }
-  // a link to a part of Shared settings: its section is brought into view once, and stays marked
-  if (state.focus && !state.focused && state.page === 'shared') { const n = el.querySelector(`[data-sec="${CSS.escape(state.focus)}"]`); if (n) { state.focused = true; window.scrollTo(0, Math.max(0, n.getBoundingClientRect().top + window.scrollY - 96)); } }
   // a box of the framework's pages takes its text from the page's state (it is emptied after an Add)
-  if (keep) { const n = el.querySelector(keep.sel); if (n) { if (typed !== 'fwin') n.value = keep.v; n.focus(); try { n.setSelectionRange(keep.at, keep.at); } catch { /* not a text input */ } } }
+  if (keep) { const n = el.querySelector(keep.sel); if (n) { n.focus(); try { n.setSelectionRange(keep.at, keep.at); } catch { /* not a text input */ } } }
 }
 
 // ---- events ----
-// ---- Shared settings: a value added, edited, deleted; a list reset ----
-const listOf = id => { const [key, only] = id.split('|'); return { key, only, L: LISTS[key] }; };
-function addItem(id) {
-  const { key, only, L } = listOf(id), body = $('body');
-  const input = body.querySelector(`[data-add="${CSS.escape(id)}"]`), msg = body.querySelector(`[data-msg="${CSS.escape(id)}"]`);
-  const formSel = body.querySelector(`[data-form="${CSS.escape(id)}"]`), kindSel = body.querySelector(`[data-kind="${CSS.escape(id)}"]`);
-  const form = formSel ? formSel.value : L.forms[0], v = form === 'pattern' ? input.value : input.value.trim();   // a pattern keeps its spaces
-  if (!v.trim()) return;
-  const bad = valueError(v, form);
-  if (bad) { msg.textContent = `Not added: ${bad}.`; return; }
-  const was = state.settings.get(key, v);
-  if (was && was.enabled !== false) { msg.textContent = 'It is in the list already.'; return; }
-  // a value added under a kind is of that kind; under a list with kinds, of the kind chosen
-  const field = partsOf('shared').flatMap(p => p.fields.flatMap(f => f.kind === 'list' ? [f] : f.lists || [])).find(l => listId(l) === id) || {};
-  const text = field.text || (kindSel ? kindSel.value : only || '');
-  state.settings.set(key, v, { enabled: true, form, value_text: text, note: 'added in the console' });
-  input.value = ''; msg.textContent = ''; state.note = ''; render();
-}
-function finishEdit(id, from) {
-  const { key, L } = listOf(id), input = $('body').querySelector(`[data-edit="${CSS.escape(id)}"][data-value="${CSS.escape(from)}"]`);
-  if (!input) { state.editing = ''; render(); return; }
-  const row = state.settings.get(key, from) || {}, form = row.form || L.forms[0], v = form === 'pattern' ? input.value : input.value.trim(), msg = $('body').querySelector(`[data-msg="${CSS.escape(id)}"]`);
-  const bad = v === from ? '' : valueError(v, form);
-  if (bad) { msg.textContent = `Not changed: ${bad}.`; return; }
-  if (v !== from && !state.settings.rename(key, from, v)) { msg.textContent = 'Not changed: it is in the list already.'; return; }
-  state.editing = ''; state.note = ''; render();
-}
 const findingOf = key => state.findings.find(x => findingId(x) === key);
 document.addEventListener('click', e => {
   // the framework's pages and a rule's rows: buttons and switches; a select or a text box acts on change
@@ -358,30 +284,16 @@ document.addEventListener('click', e => {
     if (row) openSeen(row.dataset.seen);
     return;
   }
-  const s = state.settings, act = b.dataset.act, key = b.dataset.key;
+  const act = b.dataset.act, key = b.dataset.key;
   if (act === 'raw') toggleRaw(key, b.dataset.id);
   else if (act === 'review') setStatus(key, 'reviewed');
   else if (act === 'reopen') setStatus(key, '');
   else if (act === 'more') { state.more[key] = !state.more[key]; delete state.shown[key]; render(); }
   else if (act === 'page') { state.shown[key] = (state.shown[key] || PAGE) + PAGE; render(); }
   else if (act === 'lineage') loadLineage();
-  else if (!s) return;
-  else if (act === 'save') save();
-  else if (act === 'discard') { s.draft.clear(); state.note = ''; render(); }
-  else if (act === 'add') addItem(b.dataset.list);
-  else if (act === 'rm') { s.set(key, b.dataset.value, { enabled: false }); state.note = ''; render(); }
-  else if (act === 'undo') { s.undo(key, b.dataset.value); state.note = ''; render(); }
-  else if (act === 'edit') { state.editing = b.dataset.list + '\u0000' + b.dataset.value; render(); const n = $('body').querySelector('input.edit'); if (n) n.focus(); }
-  else if (act === 'editok') finishEdit(b.dataset.list, b.dataset.value);
-  else if (act === 'editno') { state.editing = ''; render(); }
-  else if (act === 'askreset') { state.confirm = b.dataset.list; render(); }
-  else if (act === 'noreset') { state.confirm = ''; render(); }
-  else if (act === 'reset') { s.reset(key, b.dataset.only); state.confirm = ''; state.note = ''; render(); }
 });
-document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.more) state.more[e.target.dataset.more] = e.target.open; }, true);
 document.addEventListener('keydown', e => {
   const d = e.target.dataset || {};
-  if (e.key === 'Enter' && d.add) { e.preventDefault(); addItem(d.add); }
   // Enter in a box of the framework's pages presses the button beside it
   // (a box that is a value of its own, a rule's sentence or a pattern's minutes, is applied; code review of #199)
   if (e.key === 'Enter' && d.fwin && e.target.tagName === 'INPUT') {
@@ -389,8 +301,6 @@ document.addEventListener('keydown', e => {
     if (/^(sentence|pwin)\|/.test(d.fwin)) { fw.change(e.target); return; }
     const n = e.target.closest('.add, .tbox'); const btn = n && n.querySelector('button[data-fw]:not([data-fw="cancel"])'); if (btn) fw.click(btn);
   }
-  if (e.key === 'Enter' && d.edit) { e.preventDefault(); finishEdit(d.edit, d.value); }
-  if (e.key === 'Escape' && d.edit) { e.preventDefault(); state.editing = ''; render(); }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('tr[data-find]')) { e.preventDefault(); const x = findingOf(e.target.dataset.find); if (x) openFinding(x); }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-seen]')) { e.preventDefault(); openSeen(e.target.dataset.seen); }
 });
@@ -403,11 +313,11 @@ document.addEventListener('change', e => {
 });
 window.addEventListener('hashchange', () => {
   const before = state.page + state.tab; readHash();
-  if (before !== state.page + state.tab) { state.base = {}; state.observed = []; state.open = {}; state.more = {}; state.seen = {}; state.shown = {}; state.editing = ''; state.confirm = ''; }
+  if (before !== state.page + state.tab) { state.base = {}; state.observed = []; state.open = {}; state.more = {}; state.seen = {}; state.shown = {}; }
   enter();
   render(); load();
 });
-window.addEventListener('beforeunload', e => { if ((state.settings && state.settings.dirty) || fw.dirty) e.preventDefault(); });
+window.addEventListener('beforeunload', e => { if (fw.dirty) e.preventDefault(); });
 
 $('range').innerHTML = RANGES.map(r => `<option value="${r[0]}" ${r[0] === state.hours ? 'selected' : ''}>${r[1]}</option>`).join('');
 $('monitor').href = '../agent-monitor/' + location.search;
@@ -423,11 +333,10 @@ async function loadLineage() {
   } catch (e) { state.lineage = { error: e.message || String(e) }; }
   render();
 }
-// What a screen reads once when it is opened: Shared settings, and for a rule the views that run it (the notice
-// on Settings, read again whenever Settings is opened).
+// What a rule's screen reads once when it is opened: the views that run it (the notice on Settings, read again
+// whenever Settings is opened) and the topology for Lineage.
 function enter() {
   if (state.page === 'attention' || state.page === 'fw') return;
-  if (state.page === 'shared') { if (!state.settings) loadSettings(); return; }
   if (state.tab === 'settings') loadViews();
   if (state.tab === 'lineage' && !(state.lineage && (state.lineage.topology || state.lineage.loading))) loadLineage();
 }
