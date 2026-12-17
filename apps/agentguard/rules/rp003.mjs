@@ -1,7 +1,7 @@
 // A data source of rules/actions.mjs (#198): the rule framework takes its shipped names from these rows
-// (markers, secret patterns, commands). They are not seeded into agentguard_rule_config.
-// The settings rp-003 (Dangerous commands) ships with (timeplus-io/apps#118), as rows of
-// agentguard_rule_config.
+// (markers, secret patterns, commands). They are stored nowhere as written here.
+// The settings rp-003 (Dangerous commands) ships with (timeplus-io/apps#118), once rows of
+// a settings stream of its own (removed, #212).
 // A pattern is a JavaScript regular expression matched against one command segment as
 // ag_tool_extract writes it: `[sudo ]program arguments`, the program without its directory
 // (`/usr/bin/curl` is `curl`, `python3.12` is `python`), or against one pipeline

@@ -165,4 +165,9 @@ test('with names, a list that has no value is empty; with no names at all the sh
   assert.equal(x('mcp__mail__read', { id: 1 }, []).mcp_server, 'mail');
   // a form that does not compile is skipped, and the next one is used
   assert.equal(x('srv.mail.read', { id: 1 }, [...without(/\tmcp_name\t/), 'action:call\t(\tmcp_name\t', 'action:call\t^srv\\.(.+?)\\.(.+)$\tmcp_name\t']).mcp_server, 'mail');
+  // every form in force is tried (#212): a second form added on the page reads its tools, in whatever order the rows come
+  for (const conf of [[...all, 'action:call\t^srv\\.(.+?)\\.(.+)$\tmcp_name\t'], ['action:call\t^srv\\.(.+?)\\.(.+)$\tmcp_name\t', ...all]]) {
+    assert.deepEqual([x('srv.mail.read', { id: 1 }, conf).mcp_server, x('srv.mail.read', { id: 1 }, conf).mcp_tool], ['mail', 'read']);
+    assert.equal(x('mcp__mail__read', { id: 1 }, conf).mcp_server, 'mail');
+  }
 });

@@ -1,9 +1,9 @@
 // A data source of rules/actions.mjs (#198): the rule framework takes its shipped names from these rows
-// (markers, secret patterns, commands). They are not seeded into agentguard_rule_config.
-// The settings rp-001 (Injection chains) ships with (timeplus-io/apps#115), as rows of
-// agentguard_rule_config.
+// (markers, secret patterns, commands). They are stored nowhere as written here.
+// The settings rp-001 (Injection chains) ships with (timeplus-io/apps#115), once rows of
+// a settings stream of its own (removed, #212).
 // What counts as outside content, the credential and persistence files, the targets on this machine
-// and the window are lists of rule_id 'shared' (#174): rules/shared.mjs.
+// and the window are in rules/shared.mjs (#174).
 // Each row: [key, value, value_num, value_text, note, enabled, form] (form: name, path or pattern;
 // '' for a switch). Patterns are JavaScript regular expressions. An instruction marker is matched on the content a
 // tool returned; a sink pattern on one command segment or pipeline (`[sudo ]program arguments`).

@@ -106,8 +106,9 @@ export class Framework {
     if (err) return err;
     // a value put back keeps the kind and the note it had, unless a kind is given
     const was = this.vocab.get({ key: k, value, form });
-    // a program of Run is a shell or an interpreter: that is how the code handed to it is read
-    if (k === 'action:run' && form === 'program' && !RUN_KINDS.some(x => x[0] === text)) text = RUN_KINDS.some(x => x[0] === was?.value_text) ? was.value_text : 'interpreter';
+    // a program of Run is a shell or an interpreter: that is how the code handed to it is read. The page sends the
+    // kind its box shows; a caller that gives none keeps the kind the program had.
+    if (k === 'action:run' && form === 'program' && !RUN_KINDS.some(x => x[0] === text)) text = RUN_KINDS.some(x => x[0] === was?.value_text) ? was.value_text : RUN_KINDS[0][0];
     this.vocab.set({ key: k, value, form, value_text: text || was?.value_text || '', enabled: true, note: was?.note || '' });
     return '';
   }
@@ -237,10 +238,16 @@ export function valueError(form, value) {
   // ag_tool_extract compiles it as written (no (?i)) and takes the server and the tool from its first two groups
   if (form === 'mcp_name') {
     let groups = 0;
-    try { groups = new RegExp(v + '|').exec('').length - 1; } catch (e) { return 'Not a regular expression: ' + e.message; }
+    try { new RegExp(v); groups = (new RegExp(v + '|').exec('') || []).length - 1; } catch (e) { return 'Not a regular expression: ' + e.message; }
     if (groups < 2) return 'Give it two groups: the server, then the tool, as in ^mcp__(.+?)__(.+)$';
   }
   if (form.startsWith('arg_') && /\s/.test(v)) return 'An argument name has no space';
+  // a command's program is compared as it is read: its file name, in lower case, a version at its end taken off (agNormProgram)
+  if (form === 'program') {
+    if (/[\s/\\]/.test(v) || v !== v.toLowerCase()) return 'Write the name of the program alone, in lower case: tclsh, not /usr/bin/Tclsh';
+    const ver = /^(python|pip|ruby|perl|php|node|lua)[0-9][0-9.]*$/.exec(v);
+    if (ver) return `Write ${ver[1]}: a version at the end of this name is taken off when a command is read`;
+  }
   if (form === 'package' && !/^[a-z0-9.-]+:.+$/i.test(v)) return 'Write it as ecosystem:name, such as npm:left-pad';
   if (form === 'number' && !Number.isFinite(Number(v))) return 'Enter a number';
   return '';

@@ -248,6 +248,8 @@ function drawRule() {
 }
 
 function render() {
+  // a link to a rule there is none of (an old address, a rule taken away) opens the start page; known once the rules are read
+  if (isRule() && FW() && !FW().ruleList().some(r => r.id === state.page) && !state.findings.some(e => e.rule_id === state.page)) { location.hash = '#attention'; return; }
   drawNav();
   if (!isRule()) $('tabs').hidden = true;
   if (state.page === 'fw') $('head').innerHTML = fw.head(state.fwPage);

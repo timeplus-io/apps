@@ -92,3 +92,22 @@ test('a pasted test call: a tool call or a shell command', () => {
   assert.equal(JSON.parse(parseCall('Bash [{"a":1},{"b":2}]').input).command, 'Bash [{"a":1},{"b":2}]', 'two inputs: read as a command');
   assert.equal(parseCall('echo {not json}').tool, 'Bash');
 });
+
+// ---- what the final review of #212 found ----
+test('a program of Run takes the kind its box shows, also for one that is there already', () => {
+  const src = read('web/threat-monitor/src/fw/controller.js');
+  assert.match(src, /run \? RUN_KINDS\[0\]\[0\] : ''/, 'the controller sends the kind the select shows when it was not touched');
+});
+test('a program is written as a command reads it: name alone, lower case, no version', () => {
+  for (const v of ['/usr/bin/tclsh', 'Tclsh', 'my prog']) assert.match(valueError('program', v), /name of the program alone/);
+  assert.match(valueError('program', 'python3'), /Write python/);
+  assert.match(valueError('program', 'node20.1'), /Write node/);
+  for (const v of ['tclsh', 'tclsh9', 'pwsh', 'python', 'gcc-12', 'x86_64-linux-gnu-gcc']) assert.equal(valueError('program', v), '');
+});
+test('an MCP form that ends in a backslash is reported as a regular expression error', () => {
+  const e = valueError('mcp_name', '^srv__(.+)__(.+)\\');
+  assert.match(e, /^Not a regular expression: /); assert.doesNotMatch(e, /reading 'length'/);
+});
+test('a link to a rule there is none of opens the start page', () => {
+  assert.match(read('web/threat-monitor/src/main.js'), /isRule\(\) && FW\(\) && !FW\(\)\.ruleList\(\)\.some\(r => r\.id === state\.page\)[^\n]*location\.hash = '#attention'/);
+});

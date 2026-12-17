@@ -1,7 +1,7 @@
 // Layout check of the Threat Monitoring page in a browser (timeplus-io/apps#142): `make test-layout`.
 // The page is served by the stand-in console (stub.mjs) with long sample values, and looked at in
 // windows 1,024, 1,280 and 1,440px wide: the start page, every tab of every rule (a rule's Settings tab is its rows,
-// edited as on Settings › Rules, #198), Shared settings and the pages of the rule framework, as loaded and with a
+// edited as on Settings › Rules, #198), the pages of the rule framework with Call and Run open (#212), as loaded and with a
 // row open.
 //
 // One rule holds on every screen: inside the main column nothing scrolls sideways except a code

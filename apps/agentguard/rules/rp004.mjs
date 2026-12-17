@@ -1,7 +1,7 @@
 // A data source of rules/actions.mjs (#198): the rule framework takes its shipped names from these rows
-// (markers, secret patterns, commands). They are not seeded into agentguard_rule_config.
-// The settings rp-004 (Supply chain) ships with (timeplus-io/apps#119), as rows of
-// agentguard_rule_config.
+// (markers, secret patterns, commands). They are stored nowhere as written here.
+// The settings rp-004 (Supply chain) ships with (timeplus-io/apps#119), once rows of
+// a settings stream of its own (removed, #212).
 // Each row: [key, value, value_num, value_text, note, enabled, form].
 const list = (key, note, items, form = '') => items.map(v => [key, v, 0, '', note, true, form]);
 const popular = (eco, names) => names.split(' ').map(n => ['popular_package', `${eco}:${n}`, 0, '', 'Well-known names: a name one or two edits away from one of these is a lookalike', true, 'name']);

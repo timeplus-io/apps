@@ -1,7 +1,7 @@
 // The Settings pages of the rule framework (timeplus-io/apps#198, step 4): their state, their reads and
 // saves, and what each control does. main.js routes #settings/<page> here, hands over the clicks, changes
 // and typing on elements with data-fw or data-fwin, and draws what draw() returns.
-import { Framework, vocabSQL, patternsSQL, rulesSQL, ruleRowsSQL, vocabInForceSQL, testActionsSQL } from './model.js';
+import { Framework, RUN_KINDS, vocabSQL, patternsSQL, rulesSQL, ruleRowsSQL, vocabInForceSQL, testActionsSQL } from './model.js';
 import { actionRows, matchPatterns, findings } from './match.js';
 import { draw, head, PAGES } from './view.js';
 import { parseCall } from '../testbox.js';
@@ -65,7 +65,8 @@ export function createController({ rows, db, render, user = 'console' }) {
       case 'new-action': case 'new-pattern': case 'new-rule': case 'new-row': ui.form = act; break;
       case 'new-fact': ui.form = 'new-fact|' + d.action; break;
       // actions and facts
-      case 'add-value': { const id = `${d.key}|${d.form}`, e = fw.addValue(d.key, String(val('add|' + id)).trim(), d.form, String(val('kind|' + id)).trim()); set(id, e); if (!e) { ui.values['add|' + id] = ''; ui.values['kind|' + id] = ''; } break; }
+      case 'add-value': { const id = `${d.key}|${d.form}`, run = d.key === 'action:run' && d.form === 'program',   // its kind is a box that always shows one: send what it shows
+        e = fw.addValue(d.key, String(val('add|' + id)).trim(), d.form, String(val('kind|' + id)).trim() || (run ? RUN_KINDS[0][0] : '')); set(id, e); if (!e) { ui.values['add|' + id] = ''; ui.values['kind|' + id] = ''; } break; }
       case 'rm-value': fw.removeValue(d.key, d.value, d.form); break;
       case 'add-fact-value': { const k = d.key, form = val('fform|' + k) || 'host', text = String(val('ftext|' + k)).trim();
         const e = !text && !['allow', 'canary', 'package', 'number'].includes(form) ? 'Give the value the fact takes' : fw.addValue(k, String(val('fadd|' + k)).trim(), form, text);

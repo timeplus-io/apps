@@ -549,7 +549,7 @@ var AG_CATEGORY = {
   agent_internal: ['task', 'agent', 'todowrite', 'todoread', 'todo', 'skill', 'exitplanmode', 'enterplanmode', 'askuserquestion', 'update_plan', 'memory', 'toolsearch', 'sendmessage', 'delegate_task', 'clarify', 'taskoutput', 'taskstop', 'spawn_agent', 'wait_agent', 'send_input', 'close_agent', 'request_user_input']
 };
 var AG_SHELLS_DEFAULT = AG_SHELLS, AG_INTERPRETERS_DEFAULT = AG_INTERPRETERS;
-var AG_MCP_RE = /^mcp__(.+?)__(.+)$/, AG_MCP_DEFAULT = AG_MCP_RE;
+var AG_MCP_DEFAULT = [/^mcp__(.+?)__(.+)$/], AG_MCP_RE = AG_MCP_DEFAULT;   // every form in force, tried in turn
 
 // Applies a configuration: the rows of agentguard_vocab in force, "key<TAB>value<TAB>form<TAB>text", as
 // ag_actions takes them (timeplus-io/apps#212). Three things are read from them:
@@ -582,9 +582,10 @@ function agConfigure(conf) {
   AG_SHELLS = conf ? shells : AG_SHELLS_DEFAULT; AG_INTERPRETERS = conf ? interps : AG_INTERPRETERS_DEFAULT;
   AG_MCP_RE = AG_MCP_DEFAULT;
   if (conf) {
-    AG_MCP_RE = /(?!)/;   // no form: no tool name is read as one of an MCP server
+    AG_MCP_RE = [];   // no form: no tool name is read as one of an MCP server
+    forms.sort();     // the roll-up gives them in no fixed order
     for (var m = 0; m < forms.length; m++) {
-      try { AG_MCP_RE = new RegExp(forms[m]); break; } catch (e) { /* a pattern that does not compile is skipped */ }
+      try { AG_MCP_RE.push(new RegExp(forms[m])); } catch (e) { /* a pattern that does not compile is skipped */ }
     }
   }
 }
@@ -637,8 +638,10 @@ function agExtract(toolName, toolInput, toolResult) {
     tool_category: 'other'
   };
   var name = String(toolName || '');
-  var mm = AG_MCP_RE.exec(name);
-  if (mm) { out.mcp_server = mm[1]; out.mcp_tool = mm[2]; }
+  for (var mi = 0; mi < AG_MCP_RE.length; mi++) {
+    var mm = AG_MCP_RE[mi].exec(name);
+    if (mm && mm.length > 2) { out.mcp_server = mm[1] || ''; out.mcp_tool = mm[2] || ''; break; }
+  }
 
   var commands = [], codes = [], contents = [], flat = [], pathKeys = [], cwdKey = '';
   var raw = toolInput === null || toolInput === undefined ? '' : String(toolInput);

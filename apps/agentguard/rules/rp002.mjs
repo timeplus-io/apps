@@ -1,7 +1,7 @@
 // A data source of rules/actions.mjs (#198): the rule framework takes its shipped names from these rows
-// (markers, secret patterns, commands). They are not seeded into agentguard_rule_config.
-// The settings rp-002 (Sensitive data) ships with (timeplus-io/apps#116), as rows of
-// agentguard_rule_config.
+// (markers, secret patterns, commands). They are stored nowhere as written here.
+// The settings rp-002 (Sensitive data) ships with (timeplus-io/apps#116), once rows of
+// a settings stream of its own (removed, #212).
 // Each row: [key, value, value_num, value_text, note, enabled, form].
 //
 // A secret_pattern is a JavaScript regular expression of a secret's value (the first capture group
