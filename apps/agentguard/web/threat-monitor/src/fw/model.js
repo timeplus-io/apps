@@ -9,6 +9,7 @@
 import { q, ident } from '../queries.js';
 
 export const SEVERITIES = ['critical', 'warning', 'info', 'off'];
+// Same call: in one call, the second reads what the first put out (a pipe); same file: it uses the file the first saved or read
 export const LINKS = [['', 'None'], ['same_call', 'Same call'], ['same_file', 'Same file'], ['same_call_or_file', 'Same call or same file']];
 // The lists of an action, in the order the page shows them (form, title, what a value is)
 export const ACTION_LISTS = [
@@ -229,6 +230,8 @@ export function patternError(p, actions) {
   if (!NAME.test(p.pattern)) return 'A pattern name is lower-case letters, digits and _';
   if (!String(p.label || '').trim()) return 'A pattern needs a title';
   if (!actions.includes(p.first)) return 'Choose the first action';
+  // every call and message has Call or Message: the matcher does not keep them (ddl/240_mv_pattern_match.sql)
+  if (p.first === 'call' || p.first === 'message') return 'A pattern cannot start with Call or Message';
   if (!p.then.length) return 'Add at least one action that follows';
   for (const b of p.then) if (!actions.includes(b)) return `${b} is not an action`;
   const w = Number(p.window);

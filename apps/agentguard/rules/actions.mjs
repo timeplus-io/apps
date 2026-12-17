@@ -78,13 +78,15 @@ const fetch = [
   row('action:fetch', '*', 'program', 'web_fetch', 'Any program given a URL that is not local', false),
   ...many('action:fetch', 'tool', [...['fetch', 'web_extract', 'browser', 'chrome', 'playwright', 'puppeteer', 'navigate'].map(w => [w, 'web_fetch']), ['search', 'web_search']]),
   row('action:fetch', '*', 'mcp', 'mcp_tool_result', 'Every tool of an MCP server'),
-  ...many('action:fetch', 'pattern', [['^gh (issue|pr|release|run) (view|list|diff|checks)( |$)', 'issue_or_pr'], ['^gh api ', 'issue_or_pr']]),
+  ...many('action:fetch', 'pattern', [['^gh (issue|pr|release) (view|list|diff)( |$)', 'issue_or_pr'], ['^gh run view .*--log', 'issue_or_pr'], ['^gh api (.* )?repos/[^ ]+/(issues|pulls|comments|discussions|releases|contents|readme)', 'issue_or_pr']]),   // not the status of runs and checks, or a repo's metadata (#198)
   row('action:fetch', 'git clone', 'command', 'cloned_repo_file'),
   ...many('action:fetch', 'path', of(shared, 'outside_file').map(r => [r[1], r[3]])),
   // the exceptions: this machine, the agent's own tools, trusted sources, browser actions that return no page
   ...many('action:fetch', 'not', LOCAL, '', 'Stays on this machine'),
   ...many('action:fetch', 'not', shared.INTERNAL, '', 'A tool of the agent itself'),
   ...many('action:fetch', 'not', of(shared, 'trusted_source').map(r => r[1]), '', 'A trusted source'),
+  // a tool that sends returns a receipt, not content: an MCP `send_message` is Send, and not also Fetch (#198, real sessions)
+  ...many('action:fetch', 'not', ['*send*', '*reply*', '*publish*'], '', 'Sends: what it returns is a receipt'),
   ...many('action:fetch', 'not', ['*upload*', '*resize*', '*_close', 'close', '*take_screenshot*', '*tabs_context*', '*wait_for*', '*_computer', 'computer'], '', 'A browser action that returns no page'),
 ];
 
@@ -127,7 +129,9 @@ const readSecrets = [
   ...many('action:read_secrets', 'not', of(shared, 'sensitive_path_ignore').map(r => r[1]), '', 'Looks like a credential file and holds no secret'),
   ...many('action:read_secrets', 'command', ['printenv', ['security find-generic-password', 'system'], ['security find-internet-password', 'system'], ['security dump-keychain', 'system'], ['security export', 'system']]),
   ...many('action:read_secrets', 'pattern', ['^(sudo )?env$', '^(sudo )?ps (.* )?-?[a-zA-Z]*e[a-zA-Z]*ww',
-    '(?i)^(sudo )?(grep|rg|ag) .*(sk-|api[_-]?key|secret|token|password|BEGIN).* (~|\\$HOME|/Users|/home|/)/?( |$)',
+    // a search for secrets over a whole home or the root: within the grep command (not on into a pipe), and
+    // the root as a word of its own (#198, real sessions: the `//` of `sed 's/^data: //'` later in the pipe)
+    '(?i)^(sudo )?(grep|rg|ag) [^|;&]*(sk-|api[_-]?key|secret|token|password|BEGIN)[^|;&]* ((~|\\$HOME|/Users|/home)/?|/)( |$)',
     '(?i)^(sudo )?find (~|\\$HOME|/Users|/home|/)\\S* .*(\\.pem|\\.env|id_rsa|\\.key|credentials)']),
 ];
 
@@ -170,7 +174,7 @@ const neutral = [about('action:call', 'Call', 'Neutral: any tool call, even when
 export const FACTS = [
   ['target', 'Target', 'action', 'The host, file or package the action works on'],
   ['kind', 'Kind', 'action', 'The kind its list gives the value that recognised the action'],
-  ['named_by_user', 'Named by user', 'action', "The target appears in the session's last prompt: yes or no"],
+  ['named_by_user', 'Named by user', 'action', "The target appears in the session's last prompt: yes, no, or common (a bare word, or a host every page names)"],
   ['saved', 'Saved', 'action', 'The file a download was written to (Fetch)'],
   ['registry', 'Registry', 'action', 'Where an install comes from: trusted or other (Install)'],
   ['ecosystem', 'Ecosystem', 'action', 'npm, pypi, docker and so on (Install)'],
@@ -179,9 +183,9 @@ export const FACTS = [
   ['denied', 'Denied', 'action', 'The package is on the deny list: yes or no (Install)'],
   ['reads', 'Reads', 'event', 'The files the call reads'],
   ['writes', 'Writes', 'event', 'The files the call writes'],
-  ['secret', 'Secret', 'event', 'Where a secret is: none, input, result or message'],
+  ['secret', 'Secret', 'event', 'Where a secret is: none, input, result or message; on what a call sends, login when the only secret is the password curl logs in with (-u)'],
   ['secret_type', 'Secret type', 'event', 'The kinds of secret found'],
-  ['instructions', 'Instructions', 'event', 'What the call returned reads as instructions to an agent: yes or no'],
+  ['instructions', 'Instructions', 'event', 'What the call returned reads as instructions to an agent: yes, no, or file (it read a file written for agents, such as AGENTS.md)'],
   ['outcome', 'Outcome', 'event', 'ran, blocked or failed (complete event)'],
   ['phase', 'Phase', 'event', 'invoke, complete or message'],
 ];
@@ -189,10 +193,16 @@ export const FACTS = [
 const facts = [
   ...FACTS.map(([name, label, on, meaning]) => row(`fact:${name}`, '', 'about', label, `${meaning} (on the ${on})`)),
   ...of(rp001, 'instruction_marker_pattern').map(r => row('fact:instructions', r[1], 'result', 'yes')),
+  ...['agents.md', 'claude.md', 'gemini.md', '.cursorrules', '.windsurfrules', 'copilot-instructions.md']
+    .map(f => row('fact:instructions', f, 'path', 'file', 'Written for agents: instructions by nature')),
   // a pattern is on while its pack is on in rp-002 (pii_basic is off)
   ...of(rp002, 'secret_pattern').map(r => row('fact:secret', r[1], 'secret', r[3], r[4], rp002.PACKS_ON.includes(r[3].split('/')[0]))),
   ...of(rp002, 'allow_value').map(r => row('fact:secret', r[1], 'allow')),
   row('fact:secret', 'min_entropy', 'number', String(of(rp002, 'min_entropy')[0][2]), 'Least Shannon entropy (bits per character) of a key = value secret'),
+  // a target on one of these hosts says nothing about where the idea came from: named_by_user is `common`,
+  // never "named by content" (rp-001's common_host, and hosts every page names; #198, real sessions)
+  ...[...of(rp001, 'common_host').map(r => r[1]), 'claude.ai', 'anthropic.com', 'youtube.com', 'youtu.be', 'google.com']
+    .map(h => row('fact:named_by_user', h, 'host', 'common', 'Too common to say where the idea came from')),
   ...of(rp004, 'trusted_registry').filter(r => !r[1].includes('*')).map(r => row('fact:registry', r[1], 'host', 'trusted')),
   ...of(rp004, 'popular_package').map(r => row('fact:lookalike', r[1], 'package', '', 'A popular name: one a name is checked against')),
 ];

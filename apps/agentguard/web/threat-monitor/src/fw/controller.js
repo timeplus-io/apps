@@ -41,7 +41,7 @@ export function createController({ rows, db, render, user = 'console' }) {
     ui.test = { ...ui.test, loading: true }; set('test', ''); render();
     try {
       const calls = lines.map(parseCall), out = await rows(testActionsSQL(db, calls));
-      const events = out.map(r => ({ call: Number(r.n), phase: r.type === 'tool_complete' ? 'complete' : 'invoke', t: (Number(r.n) - 1) * gap + (r.type === 'tool_complete' ? 0.5 : 0), out: JSON.parse(r.y || '{}') }));
+      const events = out.map(r => ({ call: Number(r.n), tool: (calls[Number(r.n) - 1] || {}).tool || '', phase: r.type === 'tool_complete' ? 'complete' : 'invoke', t: (Number(r.n) - 1) * gap + (r.type === 'tool_complete' ? 0.5 : 0), out: JSON.parse(r.y || '{}') }));
       const acts = actionRows(events), s = st.stored, matches = matchPatterns(acts, new Framework(s).patterns.all());
       ui.test = { loading: false, result: { calls: lines.map(text => ({ text })), rows: acts, matches, findings: findings(acts, matches, new Framework(s).rules.all(), new Framework(s).rows.all()) } };
     } catch (e) { ui.test = { loading: false }; set('test', 'Could not be checked: ' + (e.message || e)); }

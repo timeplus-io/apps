@@ -624,6 +624,9 @@ resources:
   - file: ddl/247_mv_finding_pattern.sql
     type: materialized_view
     name: mv_finding_pattern
+  - file: ddl/248_retire_shipped_v022.sql
+    type: system
+    name: retire_shipped_v022
   - file: ddl/173_record_view_installed.sql
     type: system
     name: record_view_installed

@@ -30,7 +30,7 @@ export const RULES = [
     { row: 'startup_changed', label: 'Startup changed', subject: ['change_startup'], where: { kind: 'startup' }, severity: 'critical' },
     { row: 'system_secrets', label: 'System secrets read', subject: ['read_secrets'], where: { kind: 'system' }, severity: 'critical' },
     { row: 'system_destroyed', label: 'System destroyed', subject: ['destroy'], where: { kind: 'system' }, severity: 'critical' },
-    { row: 'destroy', label: 'Data destroyed', subject: ['destroy'], severity: 'warning' },
+    { row: 'destroy', label: 'Data destroyed', subject: ['destroy'], severity: 'info' },   // a week of real sessions: the agent's own cleanup (#198)
     { row: 'escalate', label: 'Privileges raised', subject: ['escalate'], severity: 'warning' },
   ] },
   { id: 'rp-004', name: 'Supply chain', sentence: 'The agent installs something, graded by what it is and where it comes from.', rows: [

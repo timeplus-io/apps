@@ -16,7 +16,7 @@ test('the four rules of the design, with the names the page gives them', () => {
   assert.deepEqual(['rp-001', 'rp-002', 'rp-003', 'rp-004'].map(count), [4, 6, 7, 5]);
   assert.equal(rows.length, 24, 'Secret sent is one row over Send, Post and Push');
   const sev = (id, row) => RULES.find(r => r.id === id).rows.find(w => w.row === row).severity;
-  assert.deepEqual([sev('rp-001', 'steered_named'), sev('rp-002', 'handled'), sev('rp-003', 'destroy'), sev('rp-004', 'outside_registries')], ['critical', 'warning', 'warning', 'warning']);
+  assert.deepEqual([sev('rp-001', 'steered_named'), sev('rp-002', 'handled'), sev('rp-003', 'destroy'), sev('rp-004', 'outside_registries')], ['critical', 'warning', 'info', 'warning']);   // Data destroyed: info since a week of real sessions (#198)
 });
 
 test('the seeds are what rules/rules.mjs gives', () => {

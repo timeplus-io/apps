@@ -23,6 +23,8 @@ export const PATTERNS = [
   { pattern: 'secret_file_sent', label: 'Secret file sent', first: 'read_secrets', firstWhere: {}, then: ['send', 'post', 'push'],
     window: 600, link: 'same_call_or_file', note: 'A secret file is read, and the same call or file is sent out' },
 ];
+// same_call: in one call, B reads what A put out (a pipe, $(…), <(…)); same_file: B uses a file A saved or read.
+// Two commands of one call that share neither are not linked (#198, real sessions: `gh issue view …; python3 - <<EOF`).
 export const LINKS = ['', 'same_call', 'same_file', 'same_call_or_file'];
 
 // [then_action, pattern, label, first_action, first_where, then_where, window_s, link, note]

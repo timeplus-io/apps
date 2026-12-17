@@ -146,3 +146,20 @@ test('the pages draw, with no inline handler, and what is typed survives a redra
   assert.match(saveBar(fw, {}), /1 change:<\/b> row Privileges raised removed from Dangerous commands/);
   assert.equal(valueError('host', ''), 'Enter a value');
 });
+
+test('a pattern cannot start with Call or Message: the matcher does not keep them (#198)', async () => {
+  const { patternError } = await import('../../web/threat-monitor/src/fw/model.js');
+  const p = first => ({ pattern: 'x', label: 'X', first, then: ['send'], window: 600, link: '' });
+  assert.equal(patternError(p('call'), ['call', 'message', 'fetch', 'send']), 'A pattern cannot start with Call or Message');
+  assert.equal(patternError(p('fetch'), ['call', 'message', 'fetch', 'send']), '');
+});
+
+test('a tool named after the target does not name it (#198: the Playwright tool and `npm install playwright`)', async () => {
+  const { matchPatterns } = await import('../../web/threat-monitor/src/fw/match.js');
+  const row = (t, tool, action, target, facts, content = '') => ({ call: t, phase: facts.phase[0], t, event: `${t}`, tool, action, segment: 1, fed_by: [], target, keys: [], facts, content });
+  const pat = [{ pattern: 'after_outside_content', label: 'After outside content', first_action: 'fetch', first_where: { phase: 'complete' }, then_action: 'install', then_where: { phase: 'invoke' }, window_s: 600, link: '', enabled: true }];
+  const named = tool => matchPatterns([row(1, tool, 'fetch', 'page', { phase: ['complete'] }, 'Install playwright and lucide-static'),
+    row(30, 'Bash', 'install', tool.includes('playwright') ? 'playwright' : 'lucide-static', { phase: ['invoke'], named_by_user: ['no'] })], pat).map(m => m.named);
+  assert.deepEqual(named('mcp__plugin_playwright_playwright__browser_evaluate'), [false]);
+  assert.deepEqual(named('WebFetch'), [true]);
+});

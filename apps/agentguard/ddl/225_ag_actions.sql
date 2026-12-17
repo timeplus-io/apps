@@ -923,7 +923,10 @@ function agaProgram(name, a, seg, segs, command) {
   }
   if (name === 'send') {
     var w = agaWords(seg.args), remote = '';
-    for (var r = 0; r < w.length; r++) if (w[r][0] !== '-' && AGA_REMOTE.test(w[r])) { remote = w[r]; break; }
+    // `host:path` names a remote only for the programs that copy files (scp, rsync…); to curl it is a header's
+    // name (`-H "Content-Type: …"`; #198, real sessions). A URL form (s3://…) is a remote for any of them.
+    var copier = /^(scp|sftp|rsync|rclone|aws|gsutil)$/.test(seg.program);
+    for (var r = 0; r < w.length; r++) if (w[r][0] !== '-' && AGA_REMOTE.test(w[r]) && (copier || /:\/\//.test(w[r]))) { remote = w[r]; break; }
     var data = AGA_DATA_OPT.test(seg.args);
     var bare = /^(nc|ncat|netcat|ftp|sftp|telnet|socat)$/.test(seg.program) && agaFirstArg(seg.args) !== '' && !/(^| )-[a-zA-Z]*l/.test(seg.args);
     if (!data && !remote && !(fed && (urls.length || bare)) && !bare) return null;
@@ -938,7 +941,9 @@ function agaProgram(name, a, seg, segs, command) {
       // a shell given -c runs a command that is read segment by segment; it runs code itself only when
       // that code comes from another segment (`sh -c "$(curl …)"`)
       if (shell && !fed) return null;
-      return { row: row, target: fed ? 'pipe' : 'inline code', host: '', keys: [] };
+      // any other interpreter given -c or -e runs the code written there; what a pipe brings it is data
+      // (`curl … | python3 -c "import json, sys …"`): inline code, not fed by the pipe (#198, real sessions)
+      return { row: row, target: shell ? 'pipe' : 'inline code', host: '', keys: [], unfed: !shell };
     }
     if (fed && agDrReadsInput(agaWords(seg.args))) return { row: row, target: 'pipe', host: '', keys: [] };
     // `bash <(curl …)`: the file it runs is the output of another segment
@@ -1006,6 +1011,19 @@ function agaSecret(v, texts, names, segs) {
   return types;
 }
 
+// A target too common to say where the idea of using it came from (#198, real sessions): a bare word (a
+// program or a subcommand: `up`, `stream`) unless it is what an install installs, a target under 4
+// characters, or one on a host of the fact's `host` rows whose value is `common` (github.com, claude.ai).
+// Its named_by_user is `common`, which the pattern matcher does not take as "named by content".
+function agaCommonTarget(v, name, target, host) {
+  var t = String(target);
+  if (t.length < 4) return true;
+  if (name !== 'install' && !/[./]/.test(t)) return true;
+  var rows = agaFactRows(v, 'named_by_user', 'host'), h = host || agaHostOf(t);
+  for (var i = 0; i < rows.length; i++) if (rows[i].k === 'common' && h && agaHostIs(h, rows[i].v)) return true;
+  return false;
+}
+
 // The facts users added (any fact without a built-in way to set it), for one action.
 var AGA_BUILTIN_FACTS = { target: 1, kind: 1, named_by_user: 1, saved: 1, registry: 1, ecosystem: 1, lookalike: 1, malicious: 1, denied: 1,
   reads: 1, writes: 1, secret: 1, secret_type: 1, instructions: 1, outcome: 1, phase: 1 };
@@ -1052,7 +1070,7 @@ function agActions(eventType, toolName, call, prompt, success, decision, conf) {
     if (seen[id]) return; seen[id] = 1;
     var f = { target: target ? [String(target)] : [] };
     if (kind) f.kind = [kind];
-    if (target && lprompt) f.named_by_user = [lprompt.indexOf(agaLower(target)) >= 0 ? 'yes' : 'no'];
+    if (target && lprompt) f.named_by_user = [lprompt.indexOf(agaLower(target)) >= 0 ? 'yes' : agaCommonTarget(v, name, target, host) ? 'common' : 'no'];
     if (extra) for (var x in extra) f[x] = extra[x];
     var act = { action: name, segment: seg, fed_by: [], target: String(target || ''), host: host || '', matched_by: (a ? a.label : name) + ': ' + matchedBy, keys: keys || [], facts: f, detail: detail || '' };
     actions.push(act);
@@ -1090,7 +1108,8 @@ function agActions(eventType, toolName, call, prompt, success, decision, conf) {
       var seg = segs[s], m;
       if ((m = agaProgram(name, a, seg, segs, command))) {
         var ex = m.saved && m.saved.length ? { saved: m.saved } : null;
-        add(name, seg.i, m.target, m.host, m.keys, m.row.k, seg.program, ex);
+        var made = add(name, seg.i, m.target, m.host, m.keys, m.row.k, seg.program, ex);
+        if (made && m.unfed) made.unfed = true;
       } else if (name === 'run' && AGA_SCRIPT.test(seg.raw)) {
         add('run', seg.i, seg.raw, '', ['file:' + seg.raw], 'file', seg.raw);
       }
@@ -1142,7 +1161,7 @@ function agActions(eventType, toolName, call, prompt, success, decision, conf) {
   for (var b = 0; b < actions.length; b++) {
     var seg2 = null;
     for (var y = 0; y < segs.length; y++) if (segs[y].i === actions[b].segment) seg2 = segs[y];
-    if (!seg2) continue;
+    if (!seg2 || actions[b].unfed) continue;
     for (var c = 0; c < actions.length; c++) {
       if (c !== b && actions[c].segment > 0 && seg2.feeders.indexOf(actions[c].segment) >= 0 && actions[b].fed_by.indexOf(actions[c].action) < 0 && actions[c].action !== 'call') actions[b].fed_by.push(actions[c].action);
     }
@@ -1167,10 +1186,19 @@ function agActions(eventType, toolName, call, prompt, success, decision, conf) {
     facts.outcome = [success ? 'ran' : /^(deny|denied|block|blocked)$/i.test(String(decision || '')) ? 'blocked' : 'failed'];
     var marker = agaMatchPattern(agaFactRows(v, 'instructions', 'result'), result.slice(0, 20000));
     facts.instructions = [marker ? 'yes' : 'no'];
+    // a file written for agents (AGENTS.md, CLAUDE.md) is instructions by nature: the marker says nothing
+    // there, and every risky action after reading the project's own one was Critical (#198, real sessions)
+    var own = agaFactRows(v, 'instructions', 'path');
+    if (marker && own.length) for (var oi = 0; oi < facts.reads.length; oi++) if (agaGlobRow(own, facts.reads[oi])) { facts.instructions = ['file']; break; }
   }
   var sc = agaSecret(v, texts, names, segs);
   facts.secret = [sc.length ? (phase === 'invoke' ? 'input' : 'result') : 'none'];
   if (sc.length) facts.secret_type = sc;
+  // A password given to curl with -u is the login of the request, sent where it is meant to go: the call
+  // handled a secret (the event's fact), but what it sends carries none (#198, a week of real sessions:
+  // every Secret sent was a login to the workspace's own server). The action's fact wins over the event's.
+  if (phase === 'invoke' && sc.length && sc.every(function (t) { return t === 'Basic-auth password'; }))
+    for (var la = 0; la < actions.length; la++) if (/^(send|post|push)$/.test(actions[la].action)) actions[la].facts.secret = ['login'];
 
   // a file a download was written to is not a file the call read
   for (var sv = 0; sv < actions.length; sv++) if (actions[sv].facts.saved) facts.reads = facts.reads.filter(function (r) { return actions[sv].facts.saved.indexOf(r) < 0; });

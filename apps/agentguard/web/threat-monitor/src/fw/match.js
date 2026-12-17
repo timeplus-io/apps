@@ -7,13 +7,13 @@ const fits = (facts, where) => Object.entries(where || {}).every(([f, v]) => has
 const files = keys => (keys || []).filter(k => k.startsWith('file:'));
 
 /**
- * The actions of a test session, one row per action: `events` are { call, phase, t (seconds), out } with
+ * The actions of a test session, one row per action: `events` are { call, phase, t (seconds), tool, out } with
  * `out` what ag_actions returned ({ actions, facts }). The facts of the event and of the action are
  * merged, the action's own winning, as mv_action_call merges them.
  */
 export function actionRows(events) {
   return events.flatMap(e => (e.out.actions || []).map(a => ({
-    call: e.call, phase: e.phase, t: e.t, event: `${e.call}:${e.phase}`, action: a.action, segment: a.segment || 0, fed_by: a.fed_by || [],
+    call: e.call, phase: e.phase, t: e.t, event: `${e.call}:${e.phase}`, tool: e.tool || '', action: a.action, segment: a.segment || 0, fed_by: a.fed_by || [],
     target: a.target || '', keys: a.keys || [], matched_by: a.matched_by || '', facts: { ...(e.out.facts || {}), ...(a.facts || {}) }, ownFacts: a.facts || {}, content: e.content || '',
   })));
 }
@@ -27,9 +27,10 @@ export function matchPatterns(rows, patterns) {
       if (a.action !== p.first_action || a.t > b.t || b.t - a.t > Number(p.window_s)) continue;
       if (!(a.event !== b.event || a.segment < b.segment || (a.segment === b.segment && a.action !== b.action) || b.fed_by.includes(a.action))) continue;
       if (!fits(a.facts, p.first_where)) continue;
-      const link = a.event === b.event ? 'same_call' : files(a.keys).some(k => b.keys.includes(k)) ? 'same_file' : '';
+      const link = a.event === b.event && b.fed_by.includes(a.action) ? 'same_call' : files(a.keys).some(k => b.keys.includes(k)) ? 'same_file' : '';
       if (p.link && p.link !== link && !(p.link === 'same_call_or_file' && link)) continue;
-      const named = b.target !== '' && has(b.facts, 'named_by_user', 'no') && a.content.toLowerCase().includes(b.target.toLowerCase());
+      const named = b.target !== '' && has(b.facts, 'named_by_user', 'no') && a.content.toLowerCase().includes(b.target.toLowerCase())
+        && !String(a.tool || '').toLowerCase().includes(b.target.toLowerCase());   // as the matcher: a tool named after the target
       out.push({ pattern: p.pattern, label: p.label, link, named, seconds: Math.round(b.t - a.t), a, b });
     }
   }

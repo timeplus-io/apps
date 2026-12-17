@@ -622,6 +622,16 @@ SETTINGS type='python', mode='streaming', read_function_name='poll',
 **Cause:** the join drops a row that arrives behind its watermark. On 3.5.1-rc.4, 5 minutes late was joined and 8 minutes late was not; two live rows 9 minutes apart were joined (the look-back is `max_join_range`).
 **Fix:** write test rows within the last few minutes, and do not expect history to be paired.
 
+### A range join of subqueries that matches nothing
+**Symptom:** a view whose sides are subqueries joined with `date_diff_within(…)` installs and runs without an error, and writes no row.
+**Cause:** the range join (like other streaming features) works on `_tp_time`, the stream's internal timestamp column. A subquery that lists its columns without it leaves the join no time to range on.
+**Fix:** select `_tp_time` on each side (`SELECT x._tp_time AS _tp_time, …`). `SELECT x.*` keeps it.
+
+### A streaming join that stops at its memory limit
+**Symptom:** a view stops writing; the server's error log repeats `Streaming join's memory reaches max size: 524288000 … (SET_SIZE_LIMIT_EXCEEDED)` on each retry. Nothing reaches the client.
+**Cause:** a join keeps its range (`date_diff_within(30m, …)`) of each side in memory, every column of every row; written one event at a time, rows cost far more than their data.
+**Fix:** on each side keep only the rows that can pair (filter in a subquery) and the columns the join and its output use, plus `_tp_time`. Check a long run by comparing the last time the view wrote with the last time its input did.
+
 ### Multi-statement SQL files
 **Error:** `Syntax error: Multi-statements are not allowed`  
 **Fix:** One SQL statement per file.

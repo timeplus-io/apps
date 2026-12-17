@@ -20,7 +20,7 @@ FROM (SELECT array_join([
     ('change_startup', 'rp-003', 'startup_changed', 'Startup changed', cast([], 'array(string)'), '', false, map_from_arrays(['kind'], ['startup']), 'critical'),
     ('read_secrets', 'rp-003', 'system_secrets', 'System secrets read', cast([], 'array(string)'), '', false, map_from_arrays(['kind'], ['system']), 'critical'),
     ('destroy', 'rp-003', 'system_destroyed', 'System destroyed', cast([], 'array(string)'), '', false, map_from_arrays(['kind'], ['system']), 'critical'),
-    ('destroy', 'rp-003', 'destroy', 'Data destroyed', cast([], 'array(string)'), '', false, map_from_arrays([], []), 'warning'),
+    ('destroy', 'rp-003', 'destroy', 'Data destroyed', cast([], 'array(string)'), '', false, map_from_arrays([], []), 'info'),
     ('escalate', 'rp-003', 'escalate', 'Privileges raised', cast([], 'array(string)'), '', false, map_from_arrays([], []), 'warning'),
     ('install', 'rp-004', 'denied', 'Denied package', cast([], 'array(string)'), '', false, map_from_arrays(['denied'], ['yes']), 'critical'),
     ('install', 'rp-004', 'malicious', 'Malicious package', cast([], 'array(string)'), '', false, map_from_arrays(['malicious'], ['yes']), 'critical'),

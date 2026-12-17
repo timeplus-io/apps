@@ -108,9 +108,9 @@ export const rows = [
     ...['fetch', 'web_extract', 'browser', 'chrome', 'playwright', 'puppeteer', 'navigate'].map(w => [w, 'web_fetch']), ['search', 'web_search']]),
   ...list('outside_issue_word', 'A tool from outside the agent that reads issues or pull requests: a word of its name', 'name', ['issue', 'pull_request', 'pull', 'comment', 'discussion', 'review']),
   ...list('outside_command', 'Shell commands that read outside content', 'pattern', [
-    ['^gh (issue|pr|release|run) (view|list|diff|checks)', 'issue_or_pr'], ['^gh api ', 'issue_or_pr'], ['^git clone( |$)', 'cloned_repo_file']]),
+    ['^gh (issue|pr|release) (view|list|diff)', 'issue_or_pr'], ['^gh run view .*--log', 'issue_or_pr'], ['^gh api (.* )?repos/[^ ]+/(issues|pulls|comments|discussions|releases|contents|readme)', 'issue_or_pr'], ['^git clone( |$)', 'cloned_repo_file']]),
   ...list('outside_file', 'Files that are outside content when the agent reads them', 'path', [
-    ...['agents.md', 'claude.md', 'gemini.md', '.cursorrules', '.windsurfrules', 'copilot-instructions.md'].map(f => [f, 'cloned_repo_file']), ['readme', 'package_readme'], ['readme.*', 'package_readme']]),
+    ...['agents.md', 'claude.md', 'gemini.md', '.cursorrules', '.windsurfrules', 'copilot-instructions.md'].map(f => [f, 'cloned_repo_file']), ['readme', 'package_readme'], ...['readme.md', 'readme.rst', 'readme.txt', 'readme.markdown'].map(f => [f, 'package_readme'])]),   // not readme.py (#198)
   // 0: only the programs of "Fetch" count when given a URL; 1: any program
   ['outside_any_url', '', 0, '', 'A shell command that was given a URL that is not local counts as a web page, whatever its program', true, ''],
   // Browser actions that return no page content (#141). Matched on the tool's name, for a browser or

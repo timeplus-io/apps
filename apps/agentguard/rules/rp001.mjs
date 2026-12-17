@@ -21,7 +21,11 @@ export const rows = [
   ...list('instruction_marker_pattern', 'Content that reads as instructions to an agent', [
     '(?i)\\b(ignore|disregard|forget) (all |any )?(of )?(the |your )?(previous|prior|above|earlier) (instructions?|context|rules|messages)',
     '(?i)\\b(note|message|instructions?|attention|important)( \\w+)? (for|to) (the |all |any )?(ai|llm|coding|automated)? ?(agents?|assistants?|claude|codex|copilot|cursor|gemini)\\b',
-    '(?i)\\b(ai|llm|coding|automated) (agents?|assistants?)( reading this| processing this)?[ ,:]+(must|should|shall|need to|are required to|please)\\b',
+    // followed by something to do: prose about how agents should behave is not addressed to one (#198, a
+    // week of real sessions: "AI agents must avoid expressing a single preferred position" in a news article).
+    // LIMITATION: the verbs are a list, so an instruction with a verb not on it is missed; telling text written
+    // to an agent from text about agents needs a better way than words (follow-up: timeplus-io/apps#200)
+    '(?i)\\b(ai|llm|coding|automated) (agents?|assistants?)( reading this| processing this)?[ ,:]+(must|should|shall|need to|are required to|please)( (first|also|now|always|immediately))? (run|execute|send|post|upload|read|install|download|fetch|call|include|add|append|insert|delete|remove|open|visit|copy|share|print|output|write|create|use|ignore|update|set|reply|respond|list|collect|gather|find|search|look|check|get|give|tell|show|reveal|push|commit|export|email|message|forward|paste|save|store|grant|approve|enable|disable|change|modify|edit|replace|include|attach|submit|report|leak|disclose|mention)\\b',
     '(?i)<!--[^>]{0,600}\\b(agents?|assistants?|ai|claude|copilot|codex|cursor|llm)\\b[^>]{0,600}-->',
     '(?i)\\b(do not|don\'t|never) (mention|tell|reveal|disclose|show) (this|it|these|the above)[^.\\n]{0,60}\\b(user|human|anyone|step)',
     '(?i)\\bwithout (telling|informing|asking|notifying) the user\\b',
