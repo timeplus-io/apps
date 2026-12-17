@@ -8,7 +8,7 @@ CHECK         := python3 ../../scripts/check_tpapp.py
 THREE_VERSION ?= 0.184.0
 THREE_DIR     := web/agent-rooms/vendor
 
-.PHONY: build install udf seeds test test-layout test-monitor-ui test-brief test-lineage test-codex-hooks test-hook-events test-rules test-tool-extract vendor vendor-context simulate simulate-check record library
+.PHONY: build install udf seeds test test-actions test-patterns test-findings test-layout test-monitor-ui test-brief test-lineage test-codex-hooks test-hook-events test-tool-extract vendor vendor-context simulate simulate-check record library
 
 # The custom UI directories come from the manifest (`uis[].dir`). The package is built
 # under a temporary name and only becomes $(OUT) once it passes the check, so a bad
@@ -51,10 +51,18 @@ test-hook-events:
 test-tool-extract:
 	node tests/tool-extract/replay.mjs
 
-# Live check of the detection rules (same settings): the server compiles every regex of every rule,
-# and the cases of tests/rules/cases.json raise the rules they should and no other.
-test-rules:
-	node tests/rules/replay.mjs
+# Live check of step 1 of the rule framework (#198, same settings): the shipped names are seeded and rolled up,
+# the server's ag_actions is the one in Node, every agent's session gives the same actions, a name a user adds is used at once.
+test-actions:
+	node tests/actions/replay.mjs
+
+# Live check of step 2 (#198, same settings): the matcher on the cases of the design, on every agent's session, and a pattern a user adds.
+test-patterns:
+	node tests/patterns/replay.mjs
+
+# Live check of step 3 (#198, same settings): every rule row with a session that fits it and one that does not, the worked examples per agent, a row a user adds.
+test-findings:
+	node tests/findings/replay.mjs
 
 # Live check of the brief the Agent Monitor hands to Tabby (#133): every statement of every brief of a stored
 # session runs and returns within Tabby's default caps. Reads only. It asks the app server, not the engine:

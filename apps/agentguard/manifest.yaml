@@ -1,7 +1,7 @@
 package_format_version: 1
 id: io.timeplus.agentguard
 name: AgentGuard
-version: 0.22.1
+version: 0.23.0
 author: Timeplus
 icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJiZyIgeDE9IjAiIHkxPSIwIiB4Mj0iNDgiIHkyPSI0OCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiNENTNGOEMiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiM5RjJCQzAiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHJ4PSIxMSIgZmlsbD0idXJsKCNiZykiLz48cGF0aCBkPSJNMjQgMTEgTDM1IDE1LjUgVjI0IEMzNSAzMC41IDMwIDM2IDI0IDM4IEMxOCAzNiAxMyAzMC41IDEzIDI0IFYxNS41IFoiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PHBhdGggZD0iTTIxIDIwIEwxNy41IDI0LjUgTDIxIDI5IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PHBhdGggZD0iTTI3IDIwIEwzMC41IDI0LjUgTDI3IDI5IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PC9zdmc+"
 description: >
@@ -11,16 +11,16 @@ description: >
   agent is doing now, with a trace of each session) and Agent Rooms 3D. Ingests OTLP traces/logs/metrics and agent hook
   events, normalizes them into a Common Information Model (agentguard_cim_event),
   computes per-call token/cost/latency metrics, and ships four Core Protection
-  detection rules (prompt injection, DLP, privilege escalation, supply chain)
+  detection rules (injection chains, sensitive data, dangerous commands, supply chain)
   that run from install. Eight dashboards cover the overview, sessions and
   activity, token usage, tool calls, a per-session trace, threats, usage by
   agent, and latency and errors.
   Agent Rooms 3D is an optional custom UI, shown on
   Timeplus app server 3.5.2 or later; older versions install the app without
-  it. Pause a rule with:
-    SYSTEM PAUSE MATERIALIZED VIEW <db>.mv_rule_rp001_v6;
-  Rule settings are rows of agentguard_rule_config, edited on the Settings tab of each threat by
-  the steps of the rule, and apply to the running rules within seconds.
+  it. The rules are rows of a rule framework: what a call does (actions), two
+  actions in a row (patterns), and the rows of each rule, edited on the
+  Settings pages of Threat Monitoring; a change applies to the running views
+  within seconds. 0.23.0 replaces the rules of 0.22 and deletes their findings.
 db_name: ag
 categories:
   - security
@@ -111,9 +111,6 @@ resources:
   - file: ddl/029_agentguard_threats.sql
     type: mutable_stream
     name: agentguard_threats
-  - file: ddl/030_mv_threats.sql
-    type: materialized_view
-    name: mv_threats
   - file: ddl/031_agentguard_pricing.sql
     type: mutable_stream
     name: agentguard_pricing
@@ -267,21 +264,9 @@ resources:
   - file: ddl/096_ag_dlp_scan.sql
     type: udf
     name: ag_dlp_scan
-  - file: ddl/100_agentguard_secret_flows.sql
-    type: mutable_stream
-    name: agentguard_secret_flows
   - file: ddl/102_drop_mv_rule_rp002_v2.sql
     type: system
     name: drop_mv_rule_rp002_v2
-  - file: ddl/103_agentguard_outside_content.sql
-    type: stream
-    name: agentguard_outside_content
-  - file: ddl/105_agentguard_session_source.sql
-    type: mutable_stream
-    name: agentguard_session_source
-  - file: ddl/107_agentguard_session_marked_source.sql
-    type: mutable_stream
-    name: agentguard_session_marked_source
   - file: ddl/109_agentguard_session_prompt.sql
     type: mutable_stream
     name: agentguard_session_prompt
@@ -291,9 +276,6 @@ resources:
   - file: ddl/114_ag_installs.sql
     type: udf
     name: ag_installs
-  - file: ddl/115_agentguard_installs.sql
-    type: stream
-    name: agentguard_installs
   - file: ddl/116_agentguard_pkg_malicious.sql
     type: mutable_stream
     name: agentguard_pkg_malicious
@@ -333,24 +315,9 @@ resources:
   - file: ddl/136_alter_tool_event_tool_call_id.sql
     type: system
     name: alter_tool_event_tool_call_id
-  - file: ddl/137_alter_outside_content_event_id.sql
-    type: system
-    name: alter_outside_content_event_id
-  - file: ddl/138_alter_session_source_event_id.sql
-    type: system
-    name: alter_session_source_event_id
-  - file: ddl/139_alter_session_marked_source_event_id.sql
-    type: system
-    name: alter_session_marked_source_event_id
   - file: ddl/140_alter_session_prompt_event_id.sql
     type: system
     name: alter_session_prompt_event_id
-  - file: ddl/141_alter_installs_event_id.sql
-    type: system
-    name: alter_installs_event_id
-  - file: ddl/142_alter_secret_flows_last_event_id.sql
-    type: system
-    name: alter_secret_flows_last_event_id
   - file: ddl/143_alter_security_events_event_id.sql
     type: system
     name: alter_security_events_event_id
@@ -363,15 +330,9 @@ resources:
   - file: ddl/148_drop_mv_outside_content.sql
     type: system
     name: drop_mv_outside_content
-  - file: ddl/149_mv_session_source_v2.sql
-    type: materialized_view
-    name: mv_session_source_v2
   - file: ddl/150_drop_mv_session_source.sql
     type: system
     name: drop_mv_session_source
-  - file: ddl/151_mv_session_marked_source_v2.sql
-    type: materialized_view
-    name: mv_session_marked_source_v2
   - file: ddl/152_drop_mv_session_marked_source.sql
     type: system
     name: drop_mv_session_marked_source
@@ -384,9 +345,6 @@ resources:
   - file: ddl/156_drop_mv_installs.sql
     type: system
     name: drop_mv_installs
-  - file: ddl/157_mv_secret_flows_v2.sql
-    type: materialized_view
-    name: mv_secret_flows_v2
   - file: ddl/158_drop_mv_secret_flows.sql
     type: system
     name: drop_mv_secret_flows
@@ -415,12 +373,6 @@ resources:
     type: mutable_stream
     name: agentguard_view_installed
   # 174 to 177 (#141) come before 173 on purpose: the list order is the install order
-  - file: ddl/174_agentguard_session_page.sql
-    type: mutable_stream
-    name: agentguard_session_page
-  - file: ddl/175_mv_session_page.sql
-    type: materialized_view
-    name: mv_session_page
   - file: ddl/177_drop_mv_outside_content_v2.sql
     type: system
     name: drop_mv_outside_content_v2
@@ -440,18 +392,6 @@ resources:
   - file: ddl/183_rule_defaults_shared.sql
     type: system
     name: rule_defaults_shared
-  - file: ddl/184_rule_defaults_rp001.sql
-    type: system
-    name: rule_defaults_rp001
-  - file: ddl/185_rule_defaults_rp002.sql
-    type: system
-    name: rule_defaults_rp002
-  - file: ddl/186_rule_defaults_rp003.sql
-    type: system
-    name: rule_defaults_rp003
-  - file: ddl/187_rule_defaults_rp004.sql
-    type: system
-    name: rule_defaults_rp004
   - file: ddl/188_seed_rule_config.sql
     type: system
     name: seed_rule_config
@@ -476,9 +416,6 @@ resources:
   - file: ddl/195_ag_tool_extract_v2.sql
     type: udf
     name: ag_tool_extract_v2
-  - file: ddl/196_mv_tool_event_v3.sql
-    type: materialized_view
-    name: mv_tool_event_v3
   - file: ddl/197_drop_mv_tool_event_v2.sql
     type: system
     name: drop_mv_tool_event_v2
@@ -498,39 +435,24 @@ resources:
   - file: ddl/202_retire_egress_command.sql
     type: system
     name: retire_egress_command
-  - file: ddl/203_mv_outside_content_v4.sql
-    type: materialized_view
-    name: mv_outside_content_v4
   - file: ddl/204_drop_mv_outside_content_v3.sql
     type: system
     name: drop_mv_outside_content_v3
-  - file: ddl/205_mv_rule_rp001_v6.sql
-    type: materialized_view
-    name: mv_rule_rp001_v6
   - file: ddl/206_drop_mv_rule_rp001_v5.sql
     type: system
     name: drop_mv_rule_rp001_v5
   - file: ddl/208_drop_mv_rule_rp002_v5.sql
     type: system
     name: drop_mv_rule_rp002_v5
-  - file: ddl/209_mv_rule_rp002_msg_v6.sql
-    type: materialized_view
-    name: mv_rule_rp002_msg_v6
   - file: ddl/210_drop_mv_rule_rp002_msg_v5.sql
     type: system
     name: drop_mv_rule_rp002_msg_v5
   - file: ddl/212_drop_mv_rule_rp003_v5.sql
     type: system
     name: drop_mv_rule_rp003_v5
-  - file: ddl/213_mv_installs_v5.sql
-    type: materialized_view
-    name: mv_installs_v5
   - file: ddl/214_drop_mv_installs_v4.sql
     type: system
     name: drop_mv_installs_v4
-  - file: ddl/215_mv_rule_rp004_v5.sql
-    type: materialized_view
-    name: mv_rule_rp004_v5
   - file: ddl/216_drop_mv_rule_rp004_v4.sql
     type: system
     name: drop_mv_rule_rp004_v4
@@ -542,18 +464,153 @@ resources:
   - file: ddl/218_delete_moved_rule_rows.sql
     type: system
     name: delete_moved_rule_rows
-  - file: ddl/219_mv_rule_rp002_v7.sql
-    type: materialized_view
-    name: mv_rule_rp002_v7
   - file: ddl/220_drop_mv_rule_rp002_v6.sql
     type: system
     name: drop_mv_rule_rp002_v6
-  - file: ddl/221_mv_rule_rp003_v7.sql
-    type: materialized_view
-    name: mv_rule_rp003_v7
   - file: ddl/222_drop_mv_rule_rp003_v6.sql
     type: system
     name: drop_mv_rule_rp003_v6
+  - file: ddl/223_agentguard_vocab.sql
+    type: mutable_stream
+    name: agentguard_vocab
+  - file: ddl/224_seed_vocab.sql
+    type: system
+    name: seed_vocab
+  - file: ddl/225_ag_actions.sql
+    type: udf
+    name: ag_actions
+  - file: ddl/226_agentguard_vocab_current.sql
+    type: mutable_stream
+    name: agentguard_vocab_current
+  - file: ddl/227_task_vocab_current.sql
+    type: task
+    name: task_vocab_current
+  - file: ddl/228_vocab_current_now.sql
+    type: system
+    name: vocab_current_now
+  - file: ddl/229_alter_tool_event_actions.sql
+    type: system
+    name: alter_tool_event_actions
+  - file: ddl/230_alter_tool_event_facts.sql
+    type: system
+    name: alter_tool_event_facts
+  - file: ddl/232_mv_tool_event_v4.sql
+    type: materialized_view
+    name: mv_tool_event_v4
+  - file: ddl/233_drop_mv_tool_event_v3.sql
+    type: system
+    name: drop_mv_tool_event_v3
+  - file: ddl/234_agentguard_action.sql
+    type: stream
+    name: agentguard_action
+  - file: ddl/235_mv_action_call.sql
+    type: materialized_view
+    name: mv_action_call
+  - file: ddl/236_mv_action_message.sql
+    type: materialized_view
+    name: mv_action_message
+  - file: ddl/237_agentguard_pattern.sql
+    type: mutable_stream
+    name: agentguard_pattern
+  - file: ddl/238_seed_patterns.sql
+    type: system
+    name: seed_patterns
+  - file: ddl/239_agentguard_pattern_match.sql
+    type: stream
+    name: agentguard_pattern_match
+  - file: ddl/240_mv_pattern_match.sql
+    type: materialized_view
+    name: mv_pattern_match
+  - file: ddl/241_agentguard_rule.sql
+    type: mutable_stream
+    name: agentguard_rule
+  - file: ddl/242_agentguard_rule_row.sql
+    type: mutable_stream
+    name: agentguard_rule_row
+  - file: ddl/243_seed_rules.sql
+    type: system
+    name: seed_rules
+  - file: ddl/244_seed_rule_rows.sql
+    type: system
+    name: seed_rule_rows
+  - file: ddl/245_alter_security_events_rules.sql
+    type: system
+    name: alter_security_events_rules
+  - file: ddl/246_mv_finding_action.sql
+    type: materialized_view
+    name: mv_finding_action
+  - file: ddl/247_mv_finding_pattern.sql
+    type: materialized_view
+    name: mv_finding_pattern
+  - file: ddl/248_retire_shipped_v022.sql
+    type: system
+    name: retire_shipped_v022
+  - file: ddl/249_drop_mv_rule_rp001_v6.sql
+    type: system
+    name: drop_mv_rule_rp001_v6
+  - file: ddl/250_drop_mv_rule_rp002_v7.sql
+    type: system
+    name: drop_mv_rule_rp002_v7
+  - file: ddl/251_drop_mv_rule_rp002_msg_v6.sql
+    type: system
+    name: drop_mv_rule_rp002_msg_v6
+  - file: ddl/252_drop_mv_rule_rp003_v7.sql
+    type: system
+    name: drop_mv_rule_rp003_v7
+  - file: ddl/253_drop_mv_rule_rp004_v5.sql
+    type: system
+    name: drop_mv_rule_rp004_v5
+  - file: ddl/254_drop_mv_outside_content_v4.sql
+    type: system
+    name: drop_mv_outside_content_v4
+  - file: ddl/255_drop_mv_session_source_v2.sql
+    type: system
+    name: drop_mv_session_source_v2
+  - file: ddl/256_drop_mv_session_marked_source_v2.sql
+    type: system
+    name: drop_mv_session_marked_source_v2
+  - file: ddl/257_drop_mv_session_page.sql
+    type: system
+    name: drop_mv_session_page
+  - file: ddl/258_drop_mv_installs_v5.sql
+    type: system
+    name: drop_mv_installs_v5
+  - file: ddl/259_drop_mv_secret_flows_v2.sql
+    type: system
+    name: drop_mv_secret_flows_v2
+  - file: ddl/260_drop_mv_threats.sql
+    type: system
+    name: drop_mv_threats
+  - file: ddl/261_delete_old_findings.sql
+    type: system
+    name: delete_old_findings
+  - file: ddl/262_delete_old_threats.sql
+    type: system
+    name: delete_old_threats
+  - file: ddl/263_drop_agentguard_outside_content.sql
+    type: system
+    name: drop_agentguard_outside_content
+  - file: ddl/264_drop_agentguard_session_source.sql
+    type: system
+    name: drop_agentguard_session_source
+  - file: ddl/265_drop_agentguard_session_marked_source.sql
+    type: system
+    name: drop_agentguard_session_marked_source
+  - file: ddl/266_drop_agentguard_session_page.sql
+    type: system
+    name: drop_agentguard_session_page
+  - file: ddl/267_drop_agentguard_installs.sql
+    type: system
+    name: drop_agentguard_installs
+  - file: ddl/268_drop_agentguard_secret_flows.sql
+    type: system
+    name: drop_agentguard_secret_flows
+  - file: ddl/269_mv_threats_v2.sql
+    type: materialized_view
+    name: mv_threats_v2
+  - file: ddl/270_delete_old_rule_settings.sql
+    type: system
+    name: delete_old_rule_settings
   # keep this one last: it records the query of every view created above
   - file: ddl/173_record_view_installed.sql
     type: system

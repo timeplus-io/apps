@@ -1,7 +1,7 @@
-// The Observed list of a threat (timeplus-io/apps#142): one line per row, never wider than its card,
+// The Observed list of a rule (timeplus-io/apps#142, #198): one line per row, never wider than its card,
 // and a row that opens in place with the full values. Pure: strings in, strings out.
 //
-// A list is drawn from the `observed` spec of its threat (rules.js):
+// A list is drawn from an `observed` spec (finding.js):
 //   cols    { label, w: [wide, medium, narrow] in px (none: the column takes the rest), fold, type, cell }
 //           `fold: 1` hides the column in a medium and a narrow card, `fold: 2` in a narrow one; what it
 //           held is in the opened row. `type` is 'time' or 'agent'; otherwise `cell(row)` gives
@@ -53,17 +53,17 @@ function valueHTML(v, x) {
   }
   return esc(v);
 }
-/** The opened row: every value in full, and for outside content the first lines of what was read. */
+/** The opened row: every value in full, and for an action that read content (a Fetch) its first lines. */
 function detailHTML(spec, r, open, x) {
   const facts = spec.detail(r).filter(([, v]) => v !== '' && v != null);
   const more = !spec.more ? '' : open.loading ? '<p class="empty">Reading what was read…</p>'
     : open.note ? `<p class="mut">${esc(open.note)}</p>`
-    : `${open.marker ? `<h3>Reads as instructions</h3><p class="mut">It matched one of the <a href="#rp-001/settings/signals">instruction markers</a>:</p><pre>${esc(open.marker)}</pre>` : ''}<h3>What was read</h3><pre>${esc(open.excerpt || '(nothing stored)')}</pre>`;
+    : open.excerpt ? `${open.marked ? `<p class="mut">It reads as instructions to an agent (the <a href="#settings/actions">instruction marker</a> of Fetch matched).</p>` : ''}<h3>What was read</h3><pre>${esc(open.excerpt)}</pre>` : '';
   return `<dl class="facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${valueHTML(v, x)}</dd>`).join('')}</dl>${more}`;
 }
 
 /**
- * The list. `x` holds { open: { [id]: { loading, excerpt, marker, note } }, shown (how many rows), listKey,
+ * The list. `x` holds { open: { [id]: { loading, excerpt, marked, note } }, shown (how many rows), listKey,
  * when(ts), agentKind(id), sessionLink(id) }.
  */
 export function observedList(spec, rows, x) {

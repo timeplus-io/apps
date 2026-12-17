@@ -608,6 +608,40 @@ SETTINGS type='python', mode='streaming', read_function_name='poll',
 **Cause:** App upgrades re-run every DDL file. A `CREATE STREAM …` (no guard) succeeds on first install and fails on every upgrade with `Code: 57 ... already exists`.
 **Fix:** Use `CREATE … IF NOT EXISTS` on every resource type except `udf`. For UDFs, use `CREATE OR REPLACE FUNCTION` (the body is what typically changes on upgrade). For views specifically: **never use `CREATE OR REPLACE VIEW`** — drop+recreate breaks dependents (downstream MVs, dashboards, other views). See [Idempotency](#idempotency-every-create-must-be-re-runnable).
 
+### An array of named tuples written whole by a materialized view
+**Symptom:** the view installs and runs, the column stays empty, and the server log says `Column 'actions' in select output is not found in target table '…', will be skipped`.
+**Cause:** a stream column `actions array(tuple(action string, keys array(string)))` is stored as parallel arrays `actions.action`, `actions.keys` (see `system.columns`).
+**Fix:** write each part in the view: `` array_map(t -> t.1, acts) AS `actions.action`, array_map(t -> t.2, acts) AS `actions.keys` ``. Reading works on the whole column (`ARRAY JOIN actions AS a … a.action`).
+
+### A settings row deleted, and still applied
+**Symptom:** a row deleted from a mutable stream keeps taking effect in a materialized view that joins the stream.
+**Fix:** a running view keeps the row it last saw. Give settings rows an `enabled` column and switch a row off instead of deleting it.
+
+### Deleted rows that come back in a new view
+**Symptom:** an upgrade deletes old rows (`DELETE FROM t WHERE …`), then creates a view over `t` with `seek_to = 'earliest'`, and the view writes rows made from the deleted ones.
+**Cause:** `DELETE` clears the stream's stored rows; its log keeps them, and a view that starts at the earliest reads the log.
+**Fix:** give the view a `WHERE` that leaves the old rows out (a column only new rows fill). Example: `apps/agentguard/ddl/269_mv_threats_v2.sql`.
+
+### A seed that reads what the previous file wrote, and finds nothing
+**Symptom:** on a fresh install an `INSERT … SELECT … FROM table(defaults)` adds no row, although the file before it filled `defaults`; an upgrade, where the rows were already there, works.
+**Cause:** the installer runs the next file at once, and the insert of the previous file is not readable yet.
+**Fix:** write the rows out again from their source (generate both files from it) instead of reading them back. Example: `apps/agentguard/ddl/188_seed_rule_config.sql`.
+
+### A range join that misses backfilled or late rows
+**Symptom:** a view with `date_diff_within(…)` in its JOIN pairs live rows, but rows written with older timestamps (a backfill, a test that writes the past, an agent that sends late) give nothing.
+**Cause:** the join drops a row that arrives behind its watermark. On 3.5.1-rc.4, 5 minutes late was joined and 8 minutes late was not; two live rows 9 minutes apart were joined (the look-back is `max_join_range`).
+**Fix:** write test rows within the last few minutes, and do not expect history to be paired.
+
+### A range join of subqueries that matches nothing
+**Symptom:** a view whose sides are subqueries joined with `date_diff_within(…)` installs and runs without an error, and writes no row.
+**Cause:** the range join (like other streaming features) works on `_tp_time`, the stream's internal timestamp column. A subquery that lists its columns without it leaves the join no time to range on.
+**Fix:** select `_tp_time` on each side (`SELECT x._tp_time AS _tp_time, …`). `SELECT x.*` keeps it.
+
+### A streaming join that stops at its memory limit
+**Symptom:** a view stops writing; the server's error log repeats `Streaming join's memory reaches max size: 524288000 … (SET_SIZE_LIMIT_EXCEEDED)` on each retry. Nothing reaches the client.
+**Cause:** a join keeps its range (`date_diff_within(30m, …)`) of each side in memory, every column of every row; written one event at a time, rows cost far more than their data.
+**Fix:** on each side keep only the rows that can pair (filter in a subquery) and the columns the join and its output use, plus `_tp_time`. Check a long run by comparing the last time the view wrote with the last time its input did.
+
 ### Multi-statement SQL files
 **Error:** `Syntax error: Multi-statements are not allowed`  
 **Fix:** One SQL statement per file.

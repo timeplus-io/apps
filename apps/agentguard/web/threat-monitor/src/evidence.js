@@ -1,9 +1,17 @@
 // The finding, as every screen shows it (timeplus-io/apps#127, #129): one row, and under it what
 // happened, why it was flagged and what can be done. Pure: strings in, strings out, so the markup
 // can be tested without a browser. main.js loads the events and keeps which findings are open.
-import { ROLES, eventText } from './rules.js';
 
 export const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/** What an event was to a finding, in plain words (a pattern: first, then; the result is how the call ended). */
+export const ROLES = { action: 'The agent did this', first: 'First the agent did this', then: 'Then it did this', result: 'How it ended' };
+/** The text of a CIM event that matters. */
+export function eventText(r) {
+  if (r.event_type === 'user_input') return r.user_message || '';
+  if (r.event_type === 'llm_response') return r.assistant_message || '';
+  if (r.event_type === 'tool_complete') return r.tool_result || '';
+  return r.tool_input || '';
+}
 /** A sentence built of parts: plain text, { code } in monospace, { b } in bold. */
 export const sentenceHTML = parts => parts.map(p => typeof p === 'string' ? esc(p) : p.code !== undefined ? `<code>${esc(p.code)}</code>` : `<b>${esc(p.b)}</b>`).join('');
 /** The (role, event id) pairs of a finding, however the query API hands the tuples over. */
@@ -43,32 +51,23 @@ export function timeline(ev, key, when) {
 }
 
 /**
- * The open part of a finding: what happened at the left; why it was flagged and what can be done
- * at the right. `x` holds { why: { signals, setting }, place (where Settings shows that setting: { name,
- * section } or null), advanced (the stored form of the setting is open), status, exception: { label, says,
- * n } | null, decidedBy (where Settings shows the exception that decided it, or null), search, when }.
- * A setting is named as Settings names it (timeplus-io/apps#150); its key and pattern are under Advanced.
+ * The open part of a finding: what happened at the left; why it was flagged and what can be done at the
+ * right. `x` holds { why: { signals }, rule (its name), status, search, when }. The rows that decide a
+ * finding are on the rule's Settings tab.
  */
 export function findingDetail(e, ev, key, x) {
   const st = x.status && x.status.status;
-  const exc = x.exception;
-  const place = p => `<a href="#${esc(p.page || e.rule_id)}/settings/${esc(p.section)}">${esc(p.name)}</a>`;
-  const decided = st ? `<p class="mut">${st === 'expected' ? 'Allowed as an exception' : 'Reviewed'}${x.status.updated_by ? ' by ' + esc(x.status.updated_by) : ''}${x.status.ts ? ' · ' + esc(x.when(x.status.ts)) : ''}${x.decidedBy ? ' · ' + place(x.decidedBy) : x.status.note ? '. ' + esc(x.status.note) : ''}</p>` : '';
+  const decided = st ? `<p class="mut">${st === 'expected' ? 'Allowed as an exception' : 'Reviewed'}${x.status.updated_by ? ' by ' + esc(x.status.updated_by) : ''}${x.status.ts ? ' · ' + esc(x.when(x.status.ts)) : ''}${x.status.note ? '. ' + esc(x.status.note) : ''}</p>` : '';
   return `<div class="exp">
     <section class="happened"><h3>What happened</h3>${ev.note ? `<p class="mut">${esc(ev.note)}</p>` : ''}${timeline(ev, key, x.when)}</section>
     <aside class="side">
       <h3>Why it was flagged</h3>
       <ul class="why">${x.why.signals.map(s => `<li>${esc(s)}</li>`).join('')}</ul>
-      ${x.why.setting && x.place ? `<p class="mut">Setting that matched: ${place(x.place)}</p>` : ''}
-      ${x.why.setting ? `<details class="adv" data-more="adv|${esc(key)}"${x.advanced ? ' open' : ''}><summary>Advanced</summary><code>${esc(x.why.setting)}</code></details>` : ''}
-      <p><a href="#${esc(e.rule_id)}/settings">See the steps of this detection and their settings</a></p>
+      <p><a href="#${esc(e.rule_id)}/settings">See the rows of ${esc(x.rule || 'this rule')} and their severity</a></p>
       <h3>What you can do</h3>${decided}
       <div class="actions">
         ${st ? `<button class="btn" type="button" data-act="reopen" data-key="${esc(key)}">Reopen</button>` : `<button class="btn pri" type="button" data-act="review" data-key="${esc(key)}">Mark as reviewed</button>`}
         <a class="btn" href="../agent-monitor/${esc(x.search)}#s=${encodeURIComponent(e.session_id)}">Open session</a>
       </div>
-      ${exc && !st ? `<div class="exception"><h3>If this was expected</h3><p>${esc(exc.says)}</p>
-        <p class="mut">${exc.n === undefined ? 'Counting what else it would hide…' : exc.n > 1 ? `This would also have hidden ${exc.n - 1} other ${exc.n === 2 ? 'finding' : 'findings'} in the last 7 days.` : 'No other finding of the last 7 days would have been hidden.'}</p>
-        <button class="btn" type="button" data-act="except" data-key="${esc(key)}">${esc(exc.label)}</button></div>` : ''}
     </aside></div>`;
 }

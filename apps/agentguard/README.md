@@ -11,12 +11,12 @@ Installs the [AgentGuard](https://github.com/timeplus-io/AgentGuard) streaming p
 | Raw OTel | `otel_traces`, `otel_logs`, `otel_metrics_*` streams + `agentguard_otel_input` (OTLP/HTTP receiver on `otel_port`) |
 | Raw hooks | `agentguard_hook_events` — agent plugins insert here |
 | CIM | `agentguard_cim_event` + `mv_cim_*` normalizers (one per agent type) |
-| Tool calls | `agentguard_tool_event` + `mv_tool_event_v2`: every tool call with its parameters extracted and its shell command parsed into the programs that run, the same for every agent (see below) |
+| Tool calls | `agentguard_tool_event` + `mv_tool_event_v4`: every tool call with its parameters extracted and its shell command parsed into the programs that run, the same for every agent (see below) |
 | Metrics | `agentguard_cim_metrics` + `mv_cim_metrics_*` (tokens, latency per call), lookup streams `agentguard_session_agents`, `agentguard_run_latency` |
-| Security | `agentguard_security_events`, `agentguard_threats` + `mv_threats` |
+| Security | `agentguard_security_events` (the findings), `agentguard_threats` + `mv_threats_v2` (Critical and Warning findings by agent, session and rule) |
 | Derived | `agentguard_skills` + `mv_skills_*`, `agentguard_memory_ops` + `mv_memory_*` |
 | Cost | `agentguard_pricing`, `agentguard_cost_budgets` (schema only) |
-| Rules | `agentguard_rules` + four Core Protection detections (`mv_rule_rp001_v6`, `mv_rule_rp002_v7` and `mv_rule_rp002_msg_v6`, `mv_rule_rp003_v7`, `mv_rule_rp004_v5`), running from install; rule settings in `agentguard_rule_config`, what each version ships in `agentguard_rule_defaults`; what the rules record besides findings: `agentguard_outside_content`, `agentguard_secret_flows`, `agentguard_installs` |
+| Rules | The rule framework (0.23.0): `agentguard_action` + `mv_action_call`, `mv_action_message` (what each call does), `agentguard_pattern_match` + `mv_pattern_match` (two actions in a row), `mv_finding_action`, `mv_finding_pattern` (the rows of the four rules, written to `agentguard_security_events`); its settings in `agentguard_vocab`, `agentguard_pattern`, `agentguard_rules`, `agentguard_rule_row`; how a tool call is read in `agentguard_rule_config` (rule `shared`), what each version ships in `agentguard_rule_defaults` |
 | Dashboards | Eight dashboards: overview, sessions and activity, token usage, tool calls, session trace, threats, usage by agent, latency and errors (see below) |
 | Custom UI | Threat Monitoring, one screen per rule with its findings and its settings; Agent Monitor, what every agent is doing now with a trace of each session; Agent Rooms 3D, a live 3D view of agent sessions (see below) |
 
@@ -50,23 +50,14 @@ Or from the apps repo root: `make build APP=agentguard`.
 
 ## Detection rules
 
-The four Core Protection rules run from the moment the app is installed:
-
-| MV | Rule |
-|---|---|
-| `mv_rule_rp001_v5` | Injection Chains |
-| `mv_rule_rp002_v5`, `mv_rule_rp002_msg_v5` | Sensitive Data |
-| `mv_rule_rp003_v5` | Dangerous Commands |
-| `mv_rule_rp004_v4` | Supply Chain |
-
-Matches land in `ag.agentguard_security_events`; `mv_threats` folds them into `ag.agentguard_threats` (one row per agent/session/rule). To switch a rule off or back on:
+The four Core Protection rules run from the moment the app is installed: Injection chains (rp-001), Sensitive data (rp-002), Dangerous commands (rp-003) and Supply chain (rp-004). Since 0.23.0 they are rules of the rule framework (below): rows of `agentguard_rule_row`, run by six views (`mv_tool_event_v4`, `mv_action_call`, `mv_action_message`, `mv_pattern_match`, `mv_finding_action`, `mv_finding_pattern`) that every rule shares. A finding is a row of `ag.agentguard_security_events` with the rule row that fitted (`row_id`, `row_label`); one event that fits several rows of a rule is one finding, shown with the most serious row. `mv_threats_v2` folds the Critical and Warning findings into `ag.agentguard_threats` (one row per agent/session/rule). To switch a rule off, switch its rows off on Settings › Rules; to stop every rule:
 
 ```sql
-SYSTEM PAUSE MATERIALIZED VIEW ag.mv_rule_rp002_v2;
-SYSTEM RESUME MATERIALIZED VIEW ag.mv_rule_rp002_v2;
+SYSTEM PAUSE MATERIALIZED VIEW ag.mv_finding_action;
+SYSTEM PAUSE MATERIALIZED VIEW ag.mv_finding_pattern;
 ```
 
-The rules are checked by `make test` (every regex escape is written the way a SQL string needs it) and, against a Timeplus with the app installed, by `make test-rules`: the server compiles every pattern of every rule, and the cases in `tests/rules/cases.json` must raise the rules they name and no other. Add a case with every condition you add.
+The rules are checked by `make test` and, against a Timeplus with the app installed, by `make test-actions`, `make test-patterns` and `make test-findings`: every rule row with a session that fits it and one that does not, replayed as each agent.
 
 (The package deliberately does not pause rules at install time: a `SYSTEM PAUSE` issued right after a distributed `CREATE` fails on multi-node clusters, and re-running it on upgrade would re-pause rules you had enabled.)
 
@@ -159,6 +150,25 @@ Every case of the four rules is replayed once as Claude Code, Codex, Hermes and 
 - **Rule settings**: the rule's lists, toggles and thresholds. Save writes rows to `agentguard_rule_config` with the viewer's session and waits until the running rule has them. The tab also shows the rule's query (read only; on the How it works tab from 0.20.0), what the rule raised in the last 7 days, and the latest change of each setting.
 
 The time range and the agent filter apply to every screen. The page reads with bounded queries on a 15-second timer and holds no streaming query. Not in this version: a preview of draft settings against stored events, rollback to an earlier version, creating a custom rule, and summaries written by a model.
+
+## Rule framework: actions, patterns and rules (0.23.0)
+
+A new way to describe threats ([#198](https://github.com/timeplus-io/apps/issues/198)): each call or message is read as **actions** with **facts** (Fetch with `target`, `kind`, `saved`; Install with `registry`, `lookalike`, …); a **pattern** is one action and then another in the same session (Download then run, After outside content, After instructions, Secret file sent); a **rule** is one sentence and its rows, each row an action or a pattern, narrowed by facts, with a severity. Findings of the framework are written to `agentguard_security_events`, the stream the page, the dashboards and the threats read.
+
+**The rules of 0.22 are replaced.** An upgrade to 0.23.0 drops their views (`mv_rule_rp001_v6`, `mv_rule_rp002_v7`, `mv_rule_rp002_msg_v6`, `mv_rule_rp003_v7`, `mv_rule_rp004_v5`) and the views and streams only they read (`agentguard_outside_content`, `agentguard_session_source`, `agentguard_session_marked_source`, `agentguard_session_page`, `agentguard_installs`, `agentguard_secret_flows`), deletes their findings (`row_id = ''`) and every threat, and their settings (rule ids `rp-001`…`rp-004` of `agentguard_rule_config`). The lists of rule `shared`, which say how a tool call is read, are kept with your edits. `mv_threats` is replaced by `mv_threats_v2`, which takes Critical and Warning findings only: the framework records an Info finding for every risky action after outside content. On the page each rule's Observed tab lists the actions the rule is about, its Settings tab that rule's rows; the exceptions, Not recognised and the per-rule test boxes of 0.22 are gone, and the dashboards count findings, not rows.
+
+Four pages under SETTINGS edit it, each a list of rows, saved with one bar at the bottom of the page (a change kept as a draft until Save, across the four pages):
+
+- **Test**: calls typed one per line, read as one session with a few seconds between them, with the settings as stored: 1 the actions and facts of each call, 2 the patterns that matched and why, 3 each rule's finding or None.
+- **Actions**: what recognises each action (programs, commands, tool words, paths, patterns, exceptions), and the facts set with it; facts every call has are under **Call**. New action; Add a fact (a fact takes its value from the first of its values that fits).
+- **Patterns**: switched on and off, and edited: the first action and the facts it must have, the actions that follow, within how many minutes (at most 30), and the link (same call, same file).
+- **Rules**: a tab per rule, its sentence and rows; Severity Critical, Warning or Info; × switches a row off. Add a row; New rule.
+
+Nothing is deleted: a value, a pattern's action and a rule row are switched off, so that an upgrade does not bring them back and a running view does not keep them. Names reach the views within 5 seconds of a save, patterns and rules at once.
+
+**Replaying real sessions** (`tests/findings/week.mjs`): reads the hook events of the last days from one workspace (`AGENTGUARD_*`, SELECT only) and writes them into another (`TIMEPLUS_*`, refused when it is the same host), with new session ids, in their order and spacing: a gap longer than every window (10 minutes) is cut to 610 seconds, then time runs `--speed` times faster and the windows of the run (`watch_window_minutes`, each pattern's `window_s`) are divided by it, and put back at the end. It then pairs the findings of the four rules of 0.22 with those of the framework by rule, session and event (on 0.23.0 there are no findings of 0.22 to pair; the comparison was made on 0.22). `--cache file` keeps the events read, so that a second run does not read them again; the file holds the content of the sessions and stays outside the repo. A week of 40 sessions (20,006 events) takes about 80 minutes at `--speed 10`.
+
+What a week of real sessions changed: two commands of one call are linked (same call) only when the second reads what the first put out; `python3 -c` runs the code written there, not what a pipe brings; a target too common to say where the idea came from (a bare word, github.com) is never "named by content" (fact `named_by_user` is `common`); a curl header is not a host; the password curl logs in with (`-u`) is handled, not sent (fact `secret` of the send is `login`); what a tool that sends or replies returns is a receipt, not a Fetch; Data destroyed is Info. The instruction marker `AI agents must …` matches only when an instruction to act follows (run, send, list, …): prose about agents no longer reads as instructions, but a verb not on the list is missed ([#200](https://github.com/timeplus-io/apps/issues/200)). The pattern matcher keeps, of the 30 minutes it looks back, only the columns it uses and no Call or Message (a pattern cannot start with them): with every action it passed the engine's 500 MB limit of a streaming join and stopped matching. How much room it has left was not measured, and nothing but the replay shows a matcher that stopped ([#201](https://github.com/timeplus-io/apps/issues/201)).
 
 ## Shared settings (0.22.0)
 

@@ -13,5 +13,9 @@ CREATE STREAM IF NOT EXISTS {{ .DB }}.agentguard_security_events
   message       string,
   event_data    string,
   event_id      string,
-  evidence      array(tuple(string, string))
+  evidence      array(tuple(string, string)),
+  agent_type    low_cardinality(string),
+  row_id        low_cardinality(string),
+  row_label     string,
+  subject       low_cardinality(string)
 )

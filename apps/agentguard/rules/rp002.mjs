@@ -1,3 +1,5 @@
+// Since 0.23.0 (#198) the rule of these rows is gone: rules/actions.mjs takes the framework's shipped names
+// from them (its markers, secret patterns, commands). They are no longer seeded into agentguard_rule_config.
 // The settings rp-002 (Sensitive data) ships with (timeplus-io/apps#116): rows of
 // agentguard_rule_config, written at install by ddl/097_seed_rule_config_rp002.sql (`make seeds`).
 // Each row: [key, value, value_num, value_text, note, enabled, form].
