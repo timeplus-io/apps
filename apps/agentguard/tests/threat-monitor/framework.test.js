@@ -200,7 +200,26 @@ test('a rule a user adds has a name and an optional description, changed togethe
   assert.match(sql, /agentguard_rule \(rule_id, name, description, shipped, enabled, updated_by\) VALUES \('deployments', 'Releases', 'The agent changes a running system\.', false, true/);
   assert.doesNotMatch(read('web/threat-monitor/src/fw/model.js') + read('web/threat-monitor/src/fw/controller.js') + read('ddl/405_agentguard_rule.sql'), /setSentence|sentence\b/i);
 });
-test('a shipped rule switched off or on stays shipped when it is saved', () => {
-  const sql = read('web/threat-monitor/src/fw/model.js');
-  assert.match(sql, /\$\{b\(!!r\.shipped\)\}/);
+test('a shipped rule switched off stays shipped when it is saved, however the flag arrives (#213)', () => {
+  const rule = (id, shipped) => ({ rule_id: id, name: id, description: '', shipped, enabled: true });
+  const fw = new Framework({ rules: [rule('a', true), rule('b', 'true'), rule('c', 1), rule('d', false), rule('e', 'false'), rule('f', 0), rule('g', undefined)] });
+  assert.deepEqual(fw.ruleList().map(r => r.shipped), [true, true, true, false, false, false, false]);
+  fw.rules.set({ ...fw.rules.get({ rule_id: 'b' }), enabled: false });
+  assert.match(fw.saveSQL('ag').join('\n'), /VALUES \('b', 'b', '', true, false, /);
+  assert.equal(fw.renameRule('e', 'Mine', ''), '', 'a user rule read back as the text false can be renamed');
+});
+test('two rules never show the same name (#213)', () => {
+  const fw = shipped();
+  fw.addRule('deployments', 'Deployments', '');
+  assert.match(fw.renameRule('deployments', 'sensitive data', ''), /There is a rule Sensitive data already/);
+  assert.equal(fw.renameRule('deployments', 'Releases', ''), '');
+  assert.equal(fw.renameRule('deployments', 'Releases', 'a note'), '', 'its own name is not another rule');
+  assert.match(fw.addRule('deployments', 'Deployments', ''), /The id deployments belongs to the rule Releases already/);
+  assert.match(fw.addRule('releases', 'Releases', ''), /There is a rule Releases already/);
+});
+test('the forms of a rule start clean (#213)', () => {
+  const c = read('web/threat-monitor/src/fw/controller.js');
+  assert.match(c, /case 'discard': fw\.discard\(\); ui\.errors = \{\}; ui\.form = '';/);
+  assert.match(c, /ui\.values\['rn-description'\] = r\.description; set\('rename-rule', ''\);/);
+  assert.match(c, /ui\.values\['nu-name'\] = ui\.values\['nu-description'\] = '';/);
 });

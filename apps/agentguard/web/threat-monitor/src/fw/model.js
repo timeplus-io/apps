@@ -70,7 +70,8 @@ export class Framework {
   constructor({ vocab = [], patterns = [], rules = [], rows = [] } = {}) {
     this.vocab = new Rows(vocab.map(r => ({ ...r, enabled: bool(r.enabled) })), ['key', 'value', 'form']);
     this.patterns = new Rows(patterns.map(r => ({ ...r, enabled: bool(r.enabled), window_s: Number(r.window_s) })), ['then_action', 'pattern']);
-    this.rules = new Rows(rules.map(r => ({ ...r, enabled: bool(r.enabled) })), ['rule_id']);
+    // shipped is true only when the stream says so: a rule with no value is a user's
+    this.rules = new Rows(rules.map(r => ({ ...r, enabled: bool(r.enabled), shipped: r.shipped === true || r.shipped === 1 || r.shipped === 'true' })), ['rule_id']);
     this.rows = new Rows(rows.map(r => ({ ...r, named_by_content: bool(r.named_by_content) })), ['subject', 'rule_id', 'row_id']);
   }
   get dirty() { return this.vocab.dirty || this.patterns.dirty || this.rules.dirty || this.rows.dirty; }
@@ -175,13 +176,18 @@ export class Framework {
     if (!r) return 'No such rule';
     if (r.shipped) return 'A rule AgentGuard ships keeps its name and description';
     if (!String(name).trim()) return 'A rule needs a name';
+    const same = this.rules.all().find(x => x.rule_id !== id && x.name.trim().toLowerCase() === String(name).trim().toLowerCase());
+    if (same) return `There is a rule ${same.name} already`;
     this.rules.set({ ...r, name: String(name).trim(), description: String(description || '').trim() });
     return '';
   }
   addRule(id, name, description) {
     if (!/^[a-z][a-z0-9-]{1,31}$/.test(id)) return 'An id is lower-case letters, digits and -, such as my-001';
-    if (this.rules.get({ rule_id: id })) return `There is a rule ${id} already`;
     if (!String(name).trim()) return 'A rule needs a name';
+    // a renamed rule keeps its id, so the id of a new name can be taken by a rule that shows another name
+    const held = this.rules.get({ rule_id: id }), same = this.rules.all().find(x => x.name.trim().toLowerCase() === String(name).trim().toLowerCase());
+    if (same) return `There is a rule ${same.name} already`;
+    if (held) return `The id ${id} belongs to the rule ${held.name} already: choose another name`;
     this.rules.set({ rule_id: id, name: name.trim(), description: String(description || '').trim(), shipped: false, enabled: true });
     return '';
   }
