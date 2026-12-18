@@ -2,6 +2,7 @@
 // matcher the Test page runs, and what the pages draw. The fixtures are the rows AgentGuard ships.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as A from '../../rules/actions.mjs';
 import * as P from '../../rules/patterns.mjs';
 import * as R from '../../rules/rules.mjs';
@@ -13,7 +14,7 @@ import { parseCall } from '../../web/threat-monitor/src/testbox.js';
 const shipped = () => new Framework({
   vocab: A.rows.map(([key, value, form, value_text, note, enabled]) => ({ key, value, form, value_text, note, enabled })),
   patterns: P.rows.map(([then_action, pattern, label, first_action, first_where, then_where, window_s, link, note]) => ({ then_action, pattern, label, first_action, first_where, then_where, window_s, link, note, enabled: true })),
-  rules: R.RULES.map(r => ({ rule_id: r.id, name: r.name, sentence: r.sentence, enabled: true })),
+  rules: R.RULES.map(r => ({ rule_id: r.id, name: r.name, description: r.description, shipped: true, enabled: true })),
   rows: R.rows.map(([subject, rule_id, row_id, label, b_actions, link, named_by_content, b_where, severity]) => ({ subject, rule_id, row_id, label, b_actions, link, named_by_content, b_where, severity })),
 });
 
@@ -164,4 +165,42 @@ test('a tool named after the target does not name it (#198: the Playwright tool 
     row(30, 'Bash', 'install', tool.includes('playwright') ? 'playwright' : 'lucide-static', { phase: ['invoke'], named_by_user: ['no'] })], pat).map(m => m.named);
   assert.deepEqual(named('mcp__plugin_playwright_playwright__browser_evaluate'), [false]);
   assert.deepEqual(named('WebFetch'), [true]);
+});
+
+const read = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
+// ---- #213: what a rule finds is its rows; its description is a note ----
+test('a shipped rule has no text box of its own: its description is plain text and its tab starts with the rows', () => {
+  const fw = shipped();
+  for (const r of fw.ruleList()) assert.equal(r.shipped, true, r.id);
+  const html = draw('rules', fw, { values: {}, errors: {}, tab: 'rp-002' });
+  assert.doesNotMatch(html, /Sentence|sentence\|/);
+  assert.match(html, /<section class="card"><p class="mut fwabout">A secret appears in an event, graded by where it goes\.<\/p>\s*<table/);
+  assert.doesNotMatch(html, /data-fw="rename-rule"/, 'no Rename on a rule AgentGuard ships');
+  // the rule's own Settings tab has the description in its head already
+  assert.match(draw('rules', fw, { values: {}, errors: {} }, 'rp-002'), /<section class="card">\s*<table/);
+  assert.match(fw.renameRule('rp-002', 'Anything', 'finds nothing'), /keeps its name/);
+  assert.equal(fw.ruleList().find(r => r.id === 'rp-002').name, 'Sensitive data');
+  assert.equal(fw.dirty, false);
+});
+test('a rule a user adds has a name and an optional description, changed together with Rename', () => {
+  const fw = shipped();
+  const form = draw('rules', fw, { values: {}, errors: {}, form: 'new-rule' });
+  assert.match(form, /<dt>Description<\/dt>/); assert.doesNotMatch(form, /Sentence/);
+  assert.equal(fw.addRule('deployments', 'Deployments', ''), '', 'the description is optional');
+  let html = draw('rules', fw, { values: {}, errors: {}, tab: 'deployments' });
+  assert.match(html, /data-fw="rename-rule" data-id="deployments"/);
+  assert.doesNotMatch(html, /fwabout">[^<]/, 'no description: no empty line of text');
+  html = draw('rules', fw, { values: { 'rn-name': 'Deployments' }, errors: {}, tab: 'deployments', form: 'rename-rule|deployments' });
+  assert.match(html, /Rename the rule[\s\S]*data-fwin="rn-name" value="Deployments"[\s\S]*<dt>Description<\/dt>[\s\S]*What the rule finds is its rows/);
+  assert.match(fw.renameRule('deployments', ' ', 'x'), /needs a name/);
+  assert.equal(fw.renameRule('deployments', 'Releases', 'The agent changes a running system.'), '');
+  const r = fw.ruleList().find(x => x.id === 'deployments');
+  assert.deepEqual([r.name, r.description, r.shipped], ['Releases', 'The agent changes a running system.', false]);
+  const sql = fw.saveSQL('ag').join('\n');
+  assert.match(sql, /agentguard_rule \(rule_id, name, description, shipped, enabled, updated_by\) VALUES \('deployments', 'Releases', 'The agent changes a running system\.', false, true/);
+  assert.doesNotMatch(read('web/threat-monitor/src/fw/model.js') + read('web/threat-monitor/src/fw/controller.js') + read('ddl/405_agentguard_rule.sql'), /setSentence|sentence\b/i);
+});
+test('a shipped rule switched off or on stays shipped when it is saved', () => {
+  const sql = read('web/threat-monitor/src/fw/model.js');
+  assert.match(sql, /\$\{b\(!!r\.shipped\)\}/);
 });

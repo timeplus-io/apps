@@ -2,7 +2,7 @@
 // rows in, a model and SQL out. Four settings streams, each a mutable stream keyed by its primary key:
 //   agentguard_vocab      (key, value, form)            the names of the actions and facts
 //   agentguard_pattern    (then_action, pattern)        one row per B action of a pattern
-//   agentguard_rule       (rule_id)                     a rule's name and sentence
+//   agentguard_rule       (rule_id)                     a rule's name and description
 //   agentguard_rule_row   (subject, rule_id, row_id)    one row per subject of a rule row
 // The names also say how a call is read (#212): the lists of the action Call and the programs of Run.
 // Nothing is deleted: a running view keeps a deleted row. A value is removed with enabled = false, a
@@ -60,7 +60,7 @@ export class Rows {
 // ---- reading ----
 export const vocabSQL = db => `SELECT key, value, form, value_text, enabled, note FROM table(${ident(db)}.agentguard_vocab)`;
 export const patternsSQL = db => `SELECT then_action, pattern, label, first_action, first_where, then_where, window_s, link, enabled, note FROM table(${ident(db)}.agentguard_pattern)`;
-export const rulesSQL = db => `SELECT rule_id, name, sentence, enabled FROM table(${ident(db)}.agentguard_rule)`;
+export const rulesSQL = db => `SELECT rule_id, name, description, shipped, enabled FROM table(${ident(db)}.agentguard_rule)`;
 export const ruleRowsSQL = db => `SELECT subject, rule_id, row_id, label, b_actions, link, named_by_content, b_where, severity FROM table(${ident(db)}.agentguard_rule_row)`;
 /** The roll-up the views read was made after `since` (ms): the saved names are in force. */
 export const vocabInForceSQL = db => `SELECT to_unix_timestamp64_milli(updated_at) AS ts FROM table(${ident(db)}.agentguard_vocab_current) WHERE id = 'all' LIMIT 1`;
@@ -166,15 +166,23 @@ export class Framework {
         if (w.severity !== 'off') { e.subjects.push(w.subject); e.severity = w.severity; }
         mine.set(w.row_id, e);
       }
-      return { id: r.rule_id, name: r.name, sentence: r.sentence, enabled: r.enabled, rows: [...mine.values()].filter(e => e.subjects.length) };
+      return { id: r.rule_id, name: r.name, description: r.description || '', shipped: !!r.shipped, enabled: r.enabled, rows: [...mine.values()].filter(e => e.subjects.length) };
     });
   }
-  setSentence(rule, sentence) { const r = this.rules.get({ rule_id: rule }); if (r) this.rules.set({ ...r, sentence }); }
-  addRule(id, name, sentence) {
+  /** The name and the description of a rule a user added. A note: what a rule finds is its rows (#213). */
+  renameRule(id, name, description) {
+    const r = this.rules.get({ rule_id: id });
+    if (!r) return 'No such rule';
+    if (r.shipped) return 'A rule AgentGuard ships keeps its name and description';
+    if (!String(name).trim()) return 'A rule needs a name';
+    this.rules.set({ ...r, name: String(name).trim(), description: String(description || '').trim() });
+    return '';
+  }
+  addRule(id, name, description) {
     if (!/^[a-z][a-z0-9-]{1,31}$/.test(id)) return 'An id is lower-case letters, digits and -, such as my-001';
     if (this.rules.get({ rule_id: id })) return `There is a rule ${id} already`;
     if (!String(name).trim()) return 'A rule needs a name';
-    this.rules.set({ rule_id: id, name: name.trim(), sentence: String(sentence || '').trim(), enabled: true });
+    this.rules.set({ rule_id: id, name: name.trim(), description: String(description || '').trim(), shipped: false, enabled: true });
     return '';
   }
   /** The severity of a row: every subject of it. Off removes the row. */
@@ -216,8 +224,8 @@ export class Framework {
       this.vocab.changes().map(r => `(${q(r.key)}, ${q(r.value)}, ${q(r.form)}, ${q(r.value_text || '')}, ${b(r.enabled)}, ${q(r.note || '')}, ${u})`).join(', '));
     if (this.patterns.dirty) out.push(`INSERT INTO ${d}.agentguard_pattern (then_action, pattern, label, first_action, first_where, then_where, window_s, link, enabled, note, updated_by) VALUES ` +
       this.patterns.changes().map(r => `(${q(r.then_action)}, ${q(r.pattern)}, ${q(r.label)}, ${q(r.first_action)}, ${m(r.first_where)}, ${m(r.then_where)}, ${Math.round(Number(r.window_s))}, ${q(r.link || '')}, ${b(r.enabled)}, ${q(r.note || '')}, ${u})`).join(', '));
-    if (this.rules.dirty) out.push(`INSERT INTO ${d}.agentguard_rule (rule_id, name, sentence, enabled, updated_by) VALUES ` +
-      this.rules.changes().map(r => `(${q(r.rule_id)}, ${q(r.name)}, ${q(r.sentence || '')}, ${b(r.enabled)}, ${u})`).join(', '));
+    if (this.rules.dirty) out.push(`INSERT INTO ${d}.agentguard_rule (rule_id, name, description, shipped, enabled, updated_by) VALUES ` +
+      this.rules.changes().map(r => `(${q(r.rule_id)}, ${q(r.name)}, ${q(r.description || '')}, ${b(!!r.shipped)}, ${b(r.enabled)}, ${u})`).join(', '));
     if (this.rows.dirty) out.push(`INSERT INTO ${d}.agentguard_rule_row (subject, rule_id, row_id, label, b_actions, link, named_by_content, b_where, severity, updated_by) VALUES ` +
       this.rows.changes().map(r => `(${q(r.subject)}, ${q(r.rule_id)}, ${q(r.row_id)}, ${q(r.label)}, ${arr(r.b_actions)}, ${q(r.link || '')}, ${b(r.named_by_content)}, ${m(r.b_where)}, ${q(r.severity)}, ${u})`).join(', '));
     return out;

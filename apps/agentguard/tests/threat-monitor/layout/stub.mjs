@@ -84,7 +84,7 @@ const { agActions } = new Function(UDFS.find(u => u.name === 'ag_actions').sourc
 const FW = {
   vocab: A.rows.map(([key, value, form, value_text, note, enabled]) => ({ key, value, form, value_text, note, enabled })),
   pattern: P.rows.map(([then_action, pattern, label, first_action, first_where, then_where, window_s, link, note]) => ({ then_action, pattern, label, first_action, first_where, then_where, window_s, link, note, enabled: true })),
-  rule: R.RULES.map(r => ({ rule_id: r.id, name: r.name, sentence: r.sentence, enabled: true })),
+  rule: R.RULES.map(r => ({ rule_id: r.id, name: r.name, description: r.description, shipped: true, enabled: true })),
   rule_row: R.rows.map(([subject, rule_id, row_id, label, b_actions, link, named_by_content, b_where, severity]) => ({ subject, rule_id, row_id, label, b_actions, link, named_by_content, b_where, severity })),
 };
 const vocabConf = FW.vocab.filter(r => r.enabled).map(r => [r.key, r.value, r.form, r.value_text].join('\t'));

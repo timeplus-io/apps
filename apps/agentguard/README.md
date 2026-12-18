@@ -141,7 +141,7 @@ Four pages under SETTINGS of the Threat Monitoring page edit it, each a list of 
 - **Test**: calls typed one per line, read as one session with a few seconds between them, with the settings as stored: 1 the actions and facts of each call, 2 the patterns that matched and why, 3 each rule's finding or None.
 - **Actions**: what recognises each action (programs, commands, tool words, paths, patterns, exceptions), and the facts set with it; facts every call has are under **Call**. New action; Add a fact (a fact takes its value from the first of its values that fits).
 - **Patterns**: switched on and off, and edited: the first action and the facts it must have, the actions that follow, within how many minutes (at most 30), and the link (same call, same file).
-- **Rules**: a tab per rule, its sentence and rows; Severity Critical, Warning or Info; × switches a row off. Add a row; New rule.
+- **Rules**: a tab per rule with its rows, the only thing that says what it finds; Severity Critical, Warning or Info; × switches a row off. Add a row; New rule (a name and an optional description, a note; Rename changes both for a rule a user added, [#213](https://github.com/timeplus-io/apps/issues/213)).
 
 Nothing is deleted: a value, a pattern's action and a rule row are switched off, so that a running view does not keep them. Names reach the views within 5 seconds of a save, patterns and rules at once. A pattern in a setting is a JavaScript regular expression (case sensitive unless it starts with `(?i)`); the page refuses one that does not compile, and one that does not compile matches nothing.
 
