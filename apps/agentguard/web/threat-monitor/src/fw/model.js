@@ -4,6 +4,7 @@
 //   agentguard_pattern    (then_action, pattern)        one row per B action of a pattern
 //   agentguard_rule       (rule_id)                     a rule's name and sentence
 //   agentguard_rule_row   (subject, rule_id, row_id)    one row per subject of a rule row
+// The names also say how a call is read (#212): the lists of the action Call and the programs of Run.
 // Nothing is deleted: a running view keeps a deleted row. A value is removed with enabled = false, a
 // pattern or a B action switched off with enabled = false, a rule row set to severity 'off'.
 import { q, ident } from '../queries.js';
@@ -18,6 +19,15 @@ export const ACTION_LISTS = [
   ['path', 'Paths', 'Files the call touches'], ['pattern', 'Patterns', 'A regular expression of a command'],
   ['variable', 'Variables', 'An environment variable set for a command'], ['not', 'Not this action', 'A tool, host, path or text that is never this action'],
 ];
+// The lists of Call: how a tool call is read, whatever it then does (form, title, what a value is, an example)
+export const CALL_LISTS = [
+  ['arg_command', 'Command', 'Arguments that hold a command line', 'cmdline'], ['arg_code', 'Code', 'Arguments that hold code for an interpreter', 'snippet'],
+  ['arg_url', 'URL', 'Arguments that hold a URL to read or call', 'address'], ['arg_path', 'File', 'Arguments that hold a file or directory', 'document'],
+  ['arg_cwd', 'Working directory', 'Arguments that hold the directory a command runs in', 'folder'], ['arg_content', 'Content', 'Arguments that hold text to write or send', 'note'],
+  ['mcp_name', 'MCP names', 'How the name of an MCP tool is written: a regular expression, group 1 the server, group 2 the tool', '^mcp__(.+?)__(.+)$'],
+];
+// The kinds of a program of Run: what the code it is handed (-c, a heredoc) is read as
+export const RUN_KINDS = [['interpreter', 'An interpreter: -c is code'], ['shell', 'A shell: -c is a command line']];
 // The forms a value of a fact can be written in
 export const FACT_FORMS = [['host', 'Host'], ['path', 'Path'], ['pattern', 'Pattern'], ['program', 'Program'], ['tool', 'Tool word'], ['package', 'Package'],
   ['result', 'Result text'], ['secret', 'Secret pattern'], ['allow', 'Never a secret'], ['canary', 'Planted secret'], ['number', 'Number']];
@@ -96,6 +106,9 @@ export class Framework {
     if (err) return err;
     // a value put back keeps the kind and the note it had, unless a kind is given
     const was = this.vocab.get({ key: k, value, form });
+    // a program of Run is a shell or an interpreter: that is how the code handed to it is read. The page sends the
+    // kind its box shows; a caller that gives none keeps the kind the program had.
+    if (k === 'action:run' && form === 'program' && !RUN_KINDS.some(x => x[0] === text)) text = RUN_KINDS.some(x => x[0] === was?.value_text) ? was.value_text : RUN_KINDS[0][0];
     this.vocab.set({ key: k, value, form, value_text: text || was?.value_text || '', enabled: true, note: was?.note || '' });
     return '';
   }
@@ -222,6 +235,19 @@ export function valueError(form, value) {
   if (['pattern', 'result', 'secret'].includes(form)) {
     try { new RegExp(v.startsWith('(?i)') ? v.slice(4) : v); } catch (e) { return 'Not a regular expression: ' + e.message; }
   }
+  // ag_tool_extract compiles it as written (no (?i)) and takes the server and the tool from its first two groups
+  if (form === 'mcp_name') {
+    let groups = 0;
+    try { new RegExp(v); groups = (new RegExp(v + '|').exec('') || []).length - 1; } catch (e) { return 'Not a regular expression: ' + e.message; }
+    if (groups < 2) return 'Give it two groups: the server, then the tool, as in ^mcp__(.+?)__(.+)$';
+  }
+  if (form.startsWith('arg_') && /\s/.test(v)) return 'An argument name has no space';
+  // a command's program is compared as it is read: its file name, in lower case, a version at its end taken off (agNormProgram)
+  if (form === 'program') {
+    if (/[\s/\\]/.test(v) || v !== v.toLowerCase()) return 'Write the name of the program alone, in lower case: tclsh, not /usr/bin/Tclsh';
+    const ver = /^(python|pip|ruby|perl|php|node|lua)[0-9][0-9.]*$/.exec(v);
+    if (ver) return `Write ${ver[1]}: a version at the end of this name is taken off when a command is read`;
+  }
   if (form === 'package' && !/^[a-z0-9.-]+:.+$/i.test(v)) return 'Write it as ecosystem:name, such as npm:left-pad';
   if (form === 'number' && !Number.isFinite(Number(v))) return 'Enter a number';
   return '';
@@ -255,15 +281,14 @@ export function rowError(e, { acts, pats, facts, rows }) {
 
 // ---- the Test page ----
 /**
- * One query: each call read as mv_tool_event reads it (ag_tool_extract with the shared lists in
- * force, then ag_actions with the names in force), once as it starts and once as it completes (with no
+ * One query: each call read as mv_tool_event reads it (ag_tool_extract with the names of Call and Run in
+ * force, then ag_actions with all the names in force), once as it starts and once as it completes (with no
  * result), as a real call is. `calls` are { tool, input } from parseCall.
  */
 export function testActionsSQL(db, calls, prompt = '') {
   const d = ident(db);
   const list = calls.flatMap((c, i) => ['tool_invoke', 'tool_complete'].map(t => `(${i + 1}, ${q(t)}, ${q(c.tool)}, ${q(c.input)})`)).join(', ');
-  const shared = `(SELECT array_flatten(array_map(k -> if(empty(c.lists[k]), [concat(k, '\\t\\t')], array_map(v -> concat(k, '\\t', v, '\\t', c.texts[concat(k, ':', v)]), c.lists[k])), array_filter(k -> position(k, ':') = 0, map_keys(c.lists)))) FROM table(${d}.agentguard_rule_config_current) AS c WHERE c.rule_id = 'shared' LIMIT 1)`;
   const conf = `(SELECT conf FROM table(${d}.agentguard_vocab_current) WHERE id = 'all' LIMIT 1)`;
-  return `SELECT n, type, tool, ag_actions(type, tool, ag_tool_extract(tool, input, '', ${shared}), ${q(prompt)}, true, '', ${conf}) AS y
-FROM (SELECT t.1 AS n, t.2 AS type, t.3 AS tool, t.4 AS input FROM (SELECT array_join([${list}]) AS t)) ORDER BY n, type DESC`;
+  return `SELECT n, type, tool, ag_actions(type, tool, ag_tool_extract(tool, input, '', array_filter(r -> starts_with(r, 'action:call\\t') OR starts_with(r, 'action:run\\t'), conf)), ${q(prompt)}, true, '', conf) AS y
+FROM (SELECT ${conf} AS conf, t.1 AS n, t.2 AS type, t.3 AS tool, t.4 AS input FROM (SELECT array_join([${list}]) AS t)) ORDER BY n, type DESC`;
 }

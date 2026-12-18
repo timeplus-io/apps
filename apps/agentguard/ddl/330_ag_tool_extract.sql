@@ -486,7 +486,7 @@ function agParseShell(command) {
 // ---------------------------------------------------------------------------------------------
 
 // The argument names a tool call is read by. These are the defaults; ag_tool_extract takes the
-// lists from the settings (rule_id 'shared', keys arg_*; timeplus-io/apps#162).
+// lists from the names of the rule framework (the action Call, forms arg_*; timeplus-io/apps#212).
 var AG_ARGS_DEFAULT = {
   arg_command: ['command', 'cmd', 'commands', 'shell_command', 'bash_command'],
   arg_code: ['script', 'code', 'expression', 'js', 'javascript', 'function', 'source_code', 'python', 'query', 'sql'],
@@ -548,44 +548,44 @@ var AG_CATEGORY = {
   web_search: ['websearch', 'web_search', 'search_web'],
   agent_internal: ['task', 'agent', 'todowrite', 'todoread', 'todo', 'skill', 'exitplanmode', 'enterplanmode', 'askuserquestion', 'update_plan', 'memory', 'toolsearch', 'sendmessage', 'delegate_task', 'clarify', 'taskoutput', 'taskstop', 'spawn_agent', 'wait_agent', 'send_input', 'close_agent', 'request_user_input']
 };
-var AG_SHELLS_DEFAULT = AG_SHELLS, AG_INTERPRETERS_DEFAULT = AG_INTERPRETERS, AG_INTERNAL_DEFAULT = AG_CATEGORY.agent_internal;
-var AG_MCP_RE = /^mcp__(.+?)__(.+)$/, AG_MCP_DEFAULT = AG_MCP_RE;
+var AG_SHELLS_DEFAULT = AG_SHELLS, AG_INTERPRETERS_DEFAULT = AG_INTERPRETERS;
+var AG_MCP_DEFAULT = [/^mcp__(.+?)__(.+)$/], AG_MCP_RE = AG_MCP_DEFAULT;   // every form in force, tried in turn
 
-// Applies a configuration: rows "key<TAB>value<TAB>text" of the shared settings. A list that is not
-// given keeps its default; a list given empty is empty. The last configuration is kept, so a batch
-// of rows with the same settings reads them once.
+// Applies a configuration: the rows of agentguard_vocab in force, "key<TAB>value<TAB>form<TAB>text", as
+// ag_actions takes them (timeplus-io/apps#212). Three things are read from them:
+//   action:call, forms arg_command, arg_code, arg_url, arg_path, arg_cwd, arg_content: the argument names
+//   action:call, form mcp_name: how the name of an MCP tool is written (group 1 the server, group 2 the tool)
+//   action:run, form program: the programs that run code; text 'shell' for one whose -c is a command line
+// So a program added to Run is one list: it makes a call a Run, and its inline code is read. With rows, a
+// list that has none is empty; with no rows at all (a test, a call by hand) the lists AgentGuard ships hold.
+// The last configuration is kept, so a batch of rows with the same settings reads them once.
 var AG_CONF_KEY = null;
 function agConfigure(conf) {
   var key = conf ? conf.join('\n') : '';
   if (key === AG_CONF_KEY) return;
   AG_CONF_KEY = key;
-  var l = {};
+  var l = {}, shells = {}, interps = {}, forms = [];
   if (conf) for (var i = 0; i < conf.length; i++) {
-    var p = String(conf[i]).split('\t');
-    (l[p[0]] = l[p[0]] || []).push({ v: p[1] || '', t: p[2] || '' });
-  }
-  // a key that was sent is the user's list, even when it holds only the empty row of a list whose values were all deleted;
-  // a key that was not sent keeps the default
-  function values(k) { return l[k].filter(function (x) { return x.v !== ''; }); }
-  function names(k, dflt) { return l[k] ? values(k).map(function (x) { return x.v.toLowerCase(); }) : dflt; }
-  AG_KEY_COMMAND = agNameRe(names('arg_command', AG_ARGS_DEFAULT.arg_command));
-  AG_KEY_CODE = agNameRe(names('arg_code', AG_ARGS_DEFAULT.arg_code));
-  AG_KEY_URL = agNameRe(names('arg_url', AG_ARGS_DEFAULT.arg_url));
-  AG_KEY_PATH = agNameRe(names('arg_path', AG_ARGS_DEFAULT.arg_path));
-  AG_KEY_CWD = agNameRe(names('arg_cwd', AG_ARGS_DEFAULT.arg_cwd));
-  AG_KEY_CONTENT = agNameRe(names('arg_content', AG_ARGS_DEFAULT.arg_content));
-  if (l.role_run) {
+    var p = String(conf[i]).split('\t'), k = p[0], v = p[1] || '', form = p[2] || '', text = p[3] || '';
+    if (v === '') continue;
+    if (k === 'action:call') { if (form === 'mcp_name') forms.push(v); else if (form.slice(0, 4) === 'arg_') (l[form] = l[form] || []).push(v.toLowerCase()); }
     // a program the user added without a kind runs what it is given as code
-    AG_SHELLS = {}; AG_INTERPRETERS = {};
-    values('role_run').forEach(function (x) { if (x.t === 'shell') AG_SHELLS[x.v] = 1; else AG_INTERPRETERS[x.v] = 1; });
-  } else { AG_SHELLS = AG_SHELLS_DEFAULT; AG_INTERPRETERS = AG_INTERPRETERS_DEFAULT; }
-  AG_CATEGORY.agent_internal = names('role_internal', AG_INTERNAL_DEFAULT);
+    else if (k === 'action:run' && form === 'program') { if (text === 'shell') shells[v] = 1; else interps[v] = 1; }
+  }
+  function names(k) { return conf ? (l[k] || []) : AG_ARGS_DEFAULT[k]; }
+  AG_KEY_COMMAND = agNameRe(names('arg_command'));
+  AG_KEY_CODE = agNameRe(names('arg_code'));
+  AG_KEY_URL = agNameRe(names('arg_url'));
+  AG_KEY_PATH = agNameRe(names('arg_path'));
+  AG_KEY_CWD = agNameRe(names('arg_cwd'));
+  AG_KEY_CONTENT = agNameRe(names('arg_content'));
+  AG_SHELLS = conf ? shells : AG_SHELLS_DEFAULT; AG_INTERPRETERS = conf ? interps : AG_INTERPRETERS_DEFAULT;
   AG_MCP_RE = AG_MCP_DEFAULT;
-  if (l.role_mcp_form) {
-    var forms = values('role_mcp_form');
-    AG_MCP_RE = /(?!)/;   // no form left: no tool name is read as one from outside the agent
+  if (conf) {
+    AG_MCP_RE = [];   // no form: no tool name is read as one of an MCP server
+    forms.sort();     // the roll-up gives them in no fixed order
     for (var m = 0; m < forms.length; m++) {
-      try { AG_MCP_RE = new RegExp(forms[m].v); break; } catch (e) { /* a pattern that does not compile is skipped */ }
+      try { AG_MCP_RE.push(new RegExp(forms[m])); } catch (e) { /* a pattern that does not compile is skipped */ }
     }
   }
 }
@@ -638,8 +638,10 @@ function agExtract(toolName, toolInput, toolResult) {
     tool_category: 'other'
   };
   var name = String(toolName || '');
-  var mm = AG_MCP_RE.exec(name);
-  if (mm) { out.mcp_server = mm[1]; out.mcp_tool = mm[2]; }
+  for (var mi = 0; mi < AG_MCP_RE.length; mi++) {
+    var mm = AG_MCP_RE[mi].exec(name);
+    if (mm && mm.length > 2) { out.mcp_server = mm[1] || ''; out.mcp_tool = mm[2] || ''; break; }
+  }
 
   var commands = [], codes = [], contents = [], flat = [], pathKeys = [], cwdKey = '';
   var raw = toolInput === null || toolInput === undefined ? '' : String(toolInput);
@@ -748,8 +750,8 @@ function agExtract(toolName, toolInput, toolResult) {
   return out;
 }
 
-// The function of the server: each row with the shared settings of the row (rows "key<TAB>value<TAB>text",
-// #162); an empty `conf` reads with the settings AgentGuard ships.
+// The function of the server: each row with the names in force (rows of agentguard_vocab, as agConfigure
+// reads them); an empty `conf` reads with the lists AgentGuard ships.
 function ag_tool_extract(names, inputs, results, confs) {
   return names.map(function (name, i) {
     try { agConfigure(confs && confs[i] && confs[i].length ? confs[i] : null); return JSON.stringify(agExtract(name, inputs[i], results[i])); }

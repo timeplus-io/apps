@@ -72,11 +72,6 @@ const ddl = Object.fromEntries(readdirSync(new URL('ddl/', ROOT)).filter(f => /_
   const sql = readFileSync(new URL('ddl/' + f, ROOT), 'utf8').replaceAll('{{ .DB }}', 'ag');
   return [(/CREATE MATERIALIZED VIEW IF NOT EXISTS ag\.(\w+)/.exec(sql) || [])[1], sql.split('\n').filter(l => !l.startsWith('--')).join('\n')];
 }));
-// the settings a fresh install has (#162): the shared lists, the only rows of agentguard_rule_config the page shows since #198
-const { RULES, rowsOf } = await import(new URL('rules/build.mjs', ROOT));
-const seeds = Object.fromEntries(RULES.map(m => [m.RULE_ID, rowsOf(m)]));
-const settingRows = () => seeds.shared.map(r => ({ rule_id: 'shared', key: r.key, value: r.value, value_num: r.num, value_text: r.text, form: r.form, enabled: r.enabled, note: r.note, revision: 0, updated_by: 'install', ts: now }));
-
 const udf = (file, names) => new Function(readFileSync(new URL('udf/' + file, ROOT), 'utf8') + `; return { ${names} };`)();
 const { agExtract } = udf('ag_tool_extract.js', 'agExtract');
 
@@ -114,8 +109,6 @@ export function answer(sql) {
   if (has('AS excerpt')) return [{ excerpt: 'The first lines of what was read.\n' + LONG.url + '\n' + 'A long line without a space: ' + 'y'.repeat(400), marked: true }];
   if (has('count() AS actions')) return [{ actions: 1234, sessions: 9 }];
   if (has('agentguard_action)')) return ACTIONS;
-  if (has('agentguard_rule_config_current')) return [{ ts: Date.now() }];
-  if (has('agentguard_rule_config') || has('agentguard_rule_defaults')) return settingRows();
   if (has('GROUP BY agent_id')) return AGENTS.map(([agent_id, agent_type], i) => ({ agent_id, agent_type, n: 100 - i }));
   if (has('count_distinct(session_id) AS sessions')) return [{ sessions: 9, agents: 3 }];
   return [];

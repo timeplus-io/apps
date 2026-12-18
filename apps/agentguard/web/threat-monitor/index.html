@@ -134,33 +134,25 @@ table.flist{table-layout:fixed}.flist td{vertical-align:top}.flist .say{overflow
 .pattern .limits{border-top:1px solid var(--line2);margin-top:16px;padding-top:12px}.pattern .limits>summary{cursor:pointer;font:600 13px/1.5 var(--ff);color:var(--fgh)}.pattern .limits ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--fg2);max-width:780px}
 .psteps li{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line2);border-radius:4px;padding:10px 12px}.psteps b{color:var(--fgh);font-weight:600}
 .psteps .n{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--line2);font-size:12px;margin-right:8px}
-.part.hit{border-left:2px solid var(--acc)}.pfields{display:flex;flex-direction:column;gap:14px}
+.part.hit{border-left:2px solid var(--acc)}
 .kind{display:flex;flex-direction:column;gap:8px;padding-bottom:14px;border-bottom:1px solid var(--line2)}.kind:last-child{border-bottom:0;padding-bottom:0}
-.khead{display:flex;gap:8px;align-items:center}.khead b{color:var(--fgh);font-weight:600}.klists{display:flex;flex-direction:column;gap:12px;margin-left:28px}
-.kind.except .klists,.kind.except>.vlist,.kind.plain>.vlist{margin-left:0}
-.vlist{display:flex;flex-direction:column;gap:6px;min-width:0}.vlist p{margin:0}.vlist .sum{display:flex;flex-wrap:wrap;gap:6px;align-items:center;overflow-wrap:anywhere}.vlist .sum code.pat{background:var(--line2);border-radius:4px;padding:1px 6px}
+.klists{display:flex;flex-direction:column;gap:12px;margin-left:28px}
+.vlist{display:flex;flex-direction:column;gap:6px;min-width:0}.vlist p{margin:0}
 .lhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.lhead b{font-weight:600}.lhead .link{margin-left:auto}
 .tag{display:inline-block;font-size:11px;line-height:16px;padding:0 6px;border:1px solid var(--line);border-radius:4px;color:var(--fg2);white-space:nowrap}
-.tag.shared{border-style:dashed}
-.vals{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
-.vals li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:3px 0;min-width:0}.vals code{overflow-wrap:anywhere;min-width:0}
-.vals code.pat{background:var(--line2);border-radius:4px;padding:1px 6px}.vals li.del code{text-decoration:line-through;color:var(--mut)}
-.vals .acts{margin-left:auto;display:inline-flex;gap:12px}.vals input.edit{flex:1;min-width:160px;font-family:var(--mono);font-size:12px}
-.vlist .add select,.tbox select{font-size:12px}.form{font-size:12px;align-self:center}
-.confirm{display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;margin-left:auto}
+.vlist .add select,.tbox select{font-size:12px}
 .tbox{display:flex;flex-direction:column;gap:8px;border:1px dashed var(--line);border-radius:4px;padding:10px 12px}.tbox .add input{font-family:var(--mono)}
 .tout:empty{display:none}.hits{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}.hits ul{margin:4px 0 0;padding-left:16px}.hits li.off{color:var(--dim)}
 .steps,.perrule{width:100%;border-collapse:collapse;table-layout:fixed}.steps td,.steps th,.perrule td,.perrule th{vertical-align:top;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
 .steps th{font-size:12px;color:var(--dim);font-weight:600}.steps th:first-child{width:56px}.steps th:last-child{width:38%}.steps code{overflow-wrap:anywhere}.steps .code{margin:6px 0 0}
 .roles{list-style:none;margin:0;padding:0}.roles li{margin:0 0 2px}.perrule th{width:170px;font-weight:600}.dlrun{margin:4px 0}.used{font-size:12px;color:var(--dim);margin:0 0 8px}
-.kshared{margin:6px 0 0;font-size:13px}.kshared .tag{margin-right:4px}
 .kv2{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0}.kv2 dd{margin:0;overflow-wrap:anywhere}.kv2 dt{color:var(--dim)}
 .recent{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}.recent .link{text-align:left;overflow-wrap:anywhere}
 .settings2 .savebar{position:sticky;bottom:0}.sev select{min-width:140px}
 /* #163: Not recognised on the Observed tab */
 .nr h3{font-size:13px;margin:8px 0 0}.nr p{margin:0}.nrlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .nrlist li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 16px;padding:6px 0;border-bottom:1px solid var(--line2)}.nrname{min-width:0;overflow-wrap:anywhere}
-@media (max-width:860px){.klists{margin-left:0}.vals .acts{margin-left:0}}
+@media (max-width:860px){.klists{margin-left:0}}
 /* A view of the rules that is missing or stopped: the notice on Settings. */
 button.tab{background:none;border:0;border-bottom:2px solid transparent;font:inherit;font-weight:600;cursor:pointer}
 .fwrule{width:100%;table-layout:fixed}.fwrule th:nth-child(1){width:24%}.fwrule th:nth-child(2){width:22%}.fwrule td{vertical-align:top}.fwrule .sev{display:flex;gap:4px;align-items:center}.fwrule .sev select{min-width:0;flex:1}

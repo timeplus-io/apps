@@ -71,12 +71,6 @@ export const observedSQL = (db, list, f) => `SELECT ${ms('event_time')}, event_i
 /** What an opened row of the Observed list adds: the first lines of the content its action read, if any. */
 export const actionContentSQL = (db, r) => `SELECT substring_utf8(content, 1, 1200) AS excerpt, has(facts['instructions'], 'yes') AS marked FROM table(${ident(db)}.agentguard_action) WHERE ${within(r.session_id, Number(r.ts) - 1000, Number(r.ts) + 1000)} AND event_id = ${q(r.event_id)} AND action = ${q(r.action)} AND content != '' LIMIT 1`;
 
-/** The settings of one rule, as stored, with the shared lists it reads (rule_id 'shared', #162). */
-export const configSQL = (db, rule) => `SELECT rule_id, key, value, value_num, value_text, form, enabled, note, revision, updated_by, ${ms('updated_at')} FROM table(${ident(db)}.agentguard_rule_config) WHERE rule_id IN (${q(rule)}, 'shared') AND scope = '*' ORDER BY key, value`;
-/** What AgentGuard ships for the shared lists (#163): "Reset list" puts a list back to these rows. */
-export const defaultsSQL = (db, rule) => `SELECT rule_id, key, value, value_num, value_text, form, enabled, note FROM table(${ident(db)}.agentguard_rule_defaults) WHERE rule_id IN (${q(rule)}, 'shared')`;
-/** Whether the saved settings have reached the running rule. One row with the roll-up time. */
-export const inForceSQL = (db, rule) => `SELECT ${ms('updated_at')} FROM table(${ident(db)}.agentguard_rule_config_current) WHERE rule_id = ${q(rule)}`;
 const names = list => list.map(n => q(ident(n))).join(', ');
 /** The queries of running views, as the server holds them: one row per view that exists. */
 export const viewsSQL = (db, views) => `SELECT name, create_table_query AS sql FROM system.tables WHERE database = ${q(ident(db))} AND name IN (${names(views)})`;
@@ -88,19 +82,3 @@ export const viewsSQL = (db, views) => `SELECT name, create_table_query AS sql F
  */
 export const stoppedSQL = (db, views) => `SELECT name, any(state) AS state FROM system.v_failed_mat_views WHERE database = ${q(ident(db))} AND name IN (${names(views)}) GROUP BY name`;
 export const stoppedLocalSQL = (db, views) => `SELECT name, any(state_string_value) AS state FROM system.local_system_states WHERE database = ${q(ident(db))} AND dimension = 'materialized_view' AND state_name = 'status' AND state_string_value NOT IN ('Executing', 'Suspended') AND name IN (${names(views)}) GROUP BY name`;
-/** The findings a rule has written, as a statement to open in the console's SQL editor. */
-
-/**
- * The insert that saves changed settings. A row is { key, value, value_num, value_text, enabled,
- * note, revision }. A setting is never deleted: `enabled: false` takes it out and keeps the row.
- */
-export function saveSQL(db, rule, rows, user) {
-  if (rule !== 'shared') throw new Error('only the shared lists are saved here, not ' + rule);
-  if (!rows.length) throw new Error('nothing to save');
-  const num = n => { const v = Number(n); if (!Number.isFinite(v)) throw new Error('not a number: ' + n); return String(v); };
-  // a row of a shared list is stored under rule_id 'shared'; any other row under the rule
-  const owner = r => { const o = r.rule_id || rule; if (o !== rule && o !== 'shared') throw new Error('a row of ' + o + ' cannot be saved from ' + rule); return o; };
-  const form = f => { if (!['', 'name', 'path', 'pattern'].includes(f || '')) throw new Error('unknown form ' + f); return q(f || ''); };
-  const tuples = rows.map(r => `(${q(owner(r))}, ${q(r.key)}, ${q(r.value)}, ${num(r.value_num || 0)}, ${q(r.value_text || '')}, ${form(r.form)}, ${r.enabled === false ? 'false' : 'true'}, ${q(r.note || '')}, ${num((r.revision || 0) + 1)}, ${q(user || 'console')})`);
-  return `INSERT INTO ${ident(db)}.agentguard_rule_config (rule_id, key, value, value_num, value_text, form, enabled, note, revision, updated_by) VALUES ${tuples.join(', ')}`;
-}

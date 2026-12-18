@@ -31,7 +31,7 @@ test('a view that is missing or stopped is said at the top of Settings', () => {
 });
 
 test('no page links to the removed tab', () => {
-  for (const f of ['main.js', 'evidence.js', 'observed.js', 'settingsview.js', 'parts.js', 'lineage.js', 'finding.js', 'steps.js']) {
+  for (const f of ['main.js', 'evidence.js', 'observed.js', 'lineage.js', 'finding.js', 'steps.js']) {
     const src = read(`web/threat-monitor/src/${f}`);
     assert.equal(/#\$\{[^}]*\}\/how\b|\/how['"`]|'How it works'/.test(src), false, f);
   }

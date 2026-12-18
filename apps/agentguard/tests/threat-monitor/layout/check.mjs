@@ -1,7 +1,7 @@
 // Layout check of the Threat Monitoring page in a browser (timeplus-io/apps#142): `make test-layout`.
 // The page is served by the stand-in console (stub.mjs) with long sample values, and looked at in
 // windows 1,024, 1,280 and 1,440px wide: the start page, every tab of every rule (a rule's Settings tab is its rows,
-// edited as on Settings › Rules, #198), Shared settings and the pages of the rule framework, as loaded and with a
+// edited as on Settings › Rules, #198), the pages of the rule framework with Call and Run open (#212), as loaded and with a
 // row open.
 //
 // One rule holds on every screen: inside the main column nothing scrolls sideways except a code
@@ -21,7 +21,7 @@ try { ({ chromium } = await import('playwright')); }
 catch { console.error('Playwright is not installed: run `npm install` in apps/agentguard, then `npx playwright install chromium`.'); process.exit(2); }
 
 const WIDTHS = [1024, 1280, 1440];
-const SCREENS = ['attention', ...['rp-001', 'rp-002', 'rp-003', 'rp-004'].flatMap(r => ['findings', 'observed', 'settings'].map(t => `${r}/${t}`)), 'shared/settings', ...['test', 'actions', 'patterns', 'rules'].map(p => 'settings/' + p)];   // Shared settings (#174); the framework's pages (#198)
+const SCREENS = ['attention', ...['rp-001', 'rp-002', 'rp-003', 'rp-004'].flatMap(r => ['findings', 'observed', 'settings'].map(t => `${r}/${t}`)), ...['test', 'actions', 'patterns', 'rules'].map(p => 'settings/' + p), 'settings/actions/call', 'settings/actions/run'];   // the framework's pages (#198); how a call is read, on Call and Run (#212)
 
 // Runs in the page. Code boxes may scroll: a <pre>, the query of How it works, and what is inside one.
 const measure = () => {
@@ -52,13 +52,15 @@ try {
     for (const screen of SCREENS) {
       await page.goto(server.url + PAGE + '#' + screen); await page.reload();
       await page.waitForFunction(() => document.querySelector('#conn-t').textContent.startsWith('Updated'));
-      await page.waitForSelector(screen === 'settings/test' ? '[data-fwin="test-calls"]' : screen === 'settings/rules' || /^rp-\d+\/settings$/.test(screen) ? '.fwrule' : screen.startsWith('settings/') ? '.settings2 .part' : screen === 'shared/settings' ? '.settings2 .part .vlist' : screen.endsWith('/observed') ? '.orow.pick' : 'tr.pick');
+      await page.waitForSelector(screen === 'settings/test' ? '[data-fwin="test-calls"]' : screen === 'settings/rules' || /^rp-\d+\/settings$/.test(screen) ? '.fwrule' : /^settings\/actions\/./.test(screen) ? '.settings2 .part.hit .vlist' : screen.startsWith('settings/') ? '.settings2 .part'  : screen.endsWith('/observed') ? '.orow.pick' : 'tr.pick');
       await page.waitForLoadState('networkidle');
       const states = [['as loaded', async () => {}]];
       if (screen === 'attention' || screen.endsWith('/findings')) states.push(['a finding open', async () => { await page.click('tr.pick'); await page.waitForSelector('tr.evidence .timeline, tr.evidence .empty'); }], ['more shown', async () => { const b = await page.$('[data-act="page"]'); if (b) await b.click(); }]);
       if (screen.endsWith('/observed')) states.push(['a row open', async () => { await page.click('.orow.pick'); await page.waitForSelector('.odetail .facts'); await page.waitForSelector('.odetail pre'); }], ['more shown', async () => { await page.click('[data-act="page"]'); }]);
-      if (screen === 'shared/settings') states.push(['a list open to edit', async () => { await page.click('.vlist.shut [data-act="more"]'); }], ['all its values shown', async () => { const b = await page.$('.vlist:not(.shut) [data-act="more"][data-key^="list|"]'); if (b) await b.click(); }],
-        ['a value edited in place', async () => { await page.click('.vlist:not(.shut) [data-act="edit"]'); }], ['the history open', async () => { await page.click('[data-more="history"] > summary'); }]);
+      // how a call is read (#212): a long list shown in full, a name typed into a list of Call, a kind chosen for a program of Run
+      if (/^settings\/actions\/./.test(screen)) states.push(['a long list shown in full', async () => { const b = await page.$('.part.hit [data-fw="more"]'); if (b) await b.click(); }],
+        ['a value added', async () => { const k = screen.endsWith('/call') ? 'action:call|arg_command' : 'action:run|program';
+          await page.fill(`[data-fwin="add|${k}"]`, 'a_rather_long_name_that_somebody_might_add_to_this_list'); await page.click(`[data-fw="add-value"][data-key="${k.split('|')[0]}"][data-form="${k.split('|')[1]}"]`); await page.waitForSelector('.savebar b'); }]);
       // a rule's Settings tab (#198): its rows only, a severity changed and a new row
       if (/^rp-\d+\/settings$/.test(screen)) states.push(['its rows only', async () => {
         const seen = await page.evaluate(() => ({ tabs: document.querySelectorAll('main [data-fw="tab"]').length, rows: document.querySelectorAll('.fwrule tbody tr').length, pagetabs: !document.querySelector('#tabs').hidden }));
@@ -134,4 +136,4 @@ try {
   await page.close();
 } finally { await browser.close(); await server.close(); }
 assert.deepEqual(bad, [], 'layout');
-console.log(`ok: ${screens} screens at ${WIDTHS.join(', ')}px: nothing in the main column scrolls sideways or inside the page, Observed rows are one line, a finding's sentence keeps its row, a rule's Settings tab with its rows only, Shared settings with a list open and a value edited, the pages of the rule framework with no tabs of a rule, the first finding of the start page shows at 968 × 600, the Lineage tab shows the path of each rule as a frame or as a list`);
+console.log(`ok: ${screens} screens at ${WIDTHS.join(', ')}px: nothing in the main column scrolls sideways or inside the page, Observed rows are one line, a finding's sentence keeps its row, a rule's Settings tab with its rows only, how a call is read on Call and Run with a value added, the pages of the rule framework with no tabs of a rule, the first finding of the start page shows at 968 × 600, the Lineage tab shows the path of each rule as a frame or as a list`);

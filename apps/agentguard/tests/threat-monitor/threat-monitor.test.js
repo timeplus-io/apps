@@ -4,20 +4,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { q, ident, findingsSQL, statusSQL, setStatusSQL, contextSQL, agentsSQL, baselineSQL, observedSQL, actionContentSQL, configSQL, inForceSQL, saveSQL, viewsSQL,
+import { q, ident, findingsSQL, statusSQL, setStatusSQL, contextSQL, agentsSQL, baselineSQL, observedSQL, actionContentSQL, viewsSQL,
   EVENT_ID, evidenceSQL, resultSQL, rawEventSQL } from '../../web/threat-monitor/src/queries.js';
-import { Settings, patternError, valueError } from '../../web/threat-monitor/src/settings.js';
 import { ago, sentence, why, observedOf, observedSpec } from '../../web/threat-monitor/src/finding.js';
 import { observedList, midParts, gridVars, PAGE } from '../../web/threat-monitor/src/observed.js';
 import { esc, sentenceHTML, evidencePairs, findingRows, findingDetail, timeline, ROLES, eventText } from '../../web/threat-monitor/src/evidence.js';
 import { Framework } from '../../web/threat-monitor/src/fw/model.js';
 import { draw } from '../../web/threat-monitor/src/fw/view.js';
-import { RULES as SEED_RULES, rowsOf } from '../../rules/build.mjs';
 import * as A from '../../rules/actions.mjs';
 import * as P from '../../rules/patterns.mjs';
 import * as R from '../../rules/rules.mjs';
 
-const shipped = Object.fromEntries(SEED_RULES.map(m => [m.RULE_ID, rowsOf(m)]));
 const manifest = readFileSync(new URL('../../manifest.yaml', import.meta.url), 'utf8');
 const src = f => readFileSync(new URL(`../../web/threat-monitor/${f}`, import.meta.url), 'utf8');
 const fw = () => new Framework({
@@ -39,8 +36,6 @@ test('values are quoted, names are checked, reads are bounded', () => {
     assert.ok(!sql.includes("x' OR") && !sql.includes("fe'tch"), 'the agent filter and the actions are quoted');
   }
   assert.match(findingsSQL('ag', { hours: 99999 }), /add_hours\(now\(\), -720\)/, 'the range is capped');
-  assert.match(configSQL('ag', "shared'"), /rule_id IN \('shared\\'', 'shared'\)/);
-  assert.match(inForceSQL('ag', 'shared'), /FROM table\(ag\.agentguard_rule_config_current\) WHERE rule_id = 'shared'$/);
   assert.throws(() => viewsSQL('ag', ['x y']), /bad name/);
 });
 
@@ -80,57 +75,6 @@ test('a decision about a finding is one row, and only a known status', () => {
   assert.match(setStatusSQL('ag', 'x', ''), /VALUES \('x', '', '', 'console'\)$/, 'an empty status reopens');
   assert.throws(() => setStatusSQL('ag', 'x', 'blocked'), /unknown status/);
   assert.ok(manifest.includes('name: agentguard_finding_status\n'));
-});
-
-test('a save is one insert of the changed shared rows, and never a delete', () => {
-  const sql = saveSQL('ag', 'shared', [{ key: 'role_mcp_form', value: '^x__(.+)$', enabled: true, revision: 2, form: 'pattern' }, { rule_id: 'shared', key: 'arg_url', value: "it's", form: 'name', enabled: false }], 'console');
-  assert.equal(sql, "INSERT INTO ag.agentguard_rule_config (rule_id, key, value, value_num, value_text, form, enabled, note, revision, updated_by) VALUES " +
-    "('shared', 'role_mcp_form', '^x__(.+)$', 0, '', 'pattern', true, '', 3, 'console'), ('shared', 'arg_url', 'it\\'s', 0, '', 'name', false, '', 1, 'console')");
-  assert.throws(() => saveSQL('ag', 'rp-003', [{ key: 'a', value: '' }]), /only the shared lists/, 'the settings of a rule are rows of the framework, saved by its pages');
-  assert.throws(() => saveSQL('ag', 'shared', [{ rule_id: 'rp-001', key: 'a', value: '' }]), /cannot be saved from shared/);
-  assert.throws(() => saveSQL('ag', 'shared', [{ key: 'a', value: 'b', form: 'regex' }]), /unknown form/);
-  assert.throws(() => saveSQL('ag', 'shared', []), /nothing/);
-  assert.throws(() => saveSQL('ag', 'shared', [{ key: 'n', value: '', value_num: '1; DROP' }]), /not a number/);
-});
-
-test('the settings model keeps a draft over what is stored', () => {
-  const s = new Settings([{ key: 'arg_url', value: 'url', value_num: 0, value_text: '', enabled: true, revision: 1 }, { key: 'win', value: '', value_num: 10, value_text: '', enabled: true }]);
-  s.set('arg_url', 'url', { enabled: false }); s.set('arg_url', 'link', { enabled: true }); s.set('win', '', { value_num: 20 });
-  assert.deepEqual(s.changes().map(r => r.key + ':' + r.value).sort(), ['arg_url:link', 'arg_url:url', 'win:']);
-  s.set('arg_url', 'url', { enabled: true }); s.set('arg_url', 'link', { enabled: false }); s.set('win', '', { value_num: 10 });
-  assert.equal(s.dirty, false, 'changing everything back leaves nothing to save');
-  assert.equal(patternError('(?i)^ok$'), '');
-  assert.notEqual(patternError('bad('), '');
-});
-
-test('a list is one list of values: add, edit, delete with Undo, Reset to what ships (#163)', () => {
-  const T = 1_800_000_000_000, inst = (value, ts) => ({ rule_id: 'shared', key: 'arg_url', value, value_num: 0, value_text: '', form: 'name', enabled: true, revision: 1, updated_by: 'install', ts });
-  const defaults = ['url', 'href', 'uri'].map(v => ({ rule_id: 'shared', key: 'arg_url', value: v, value_num: 0, value_text: '', form: 'name', enabled: true }));
-  const stored = [inst('url', T - 86_400_000), { ...inst('href', T - 86_400_000), enabled: false, updated_by: 'me' }, { ...inst('link', T - 3_600_000), updated_by: 'me' }, inst('uri', T)];
-  const s = new Settings(stored, { defaults, ruleOf: () => 'shared' });
-  assert.deepEqual(s.items('arg_url').filter(r => r.enabled !== false).map(r => r.value), ['link', 'uri', 'url'], 'a value deleted and saved is out');
-  s.set('arg_url', 'url', { enabled: false }); assert.equal(s.state('arg_url', 'url'), 'deleted'); s.undo('arg_url', 'url'); assert.equal(s.dirty, false);
-  s.set('arg_url', 'xurl', { enabled: true, form: 'name' }); assert.equal(s.state('arg_url', 'xurl'), 'added'); assert.equal(s.changes()[0].rule_id, 'shared');
-  s.rename('arg_url', 'link', 'lnk'); assert.deepEqual(s.changes().map(r => `${r.value}:${r.enabled}:${r.form}`).sort(), ['link:false:name', 'lnk:true:name', 'xurl:true:name']);
-  s.reset('arg_url'); assert.ok(s.isShipped('arg_url'));
-  assert.deepEqual(s.items('arg_url').filter(r => r.enabled !== false).map(r => r.value), ['href', 'uri', 'url']);
-  // a list of kinds resets only its kind
-  const k = new Settings([{ key: 'role_run', value: 'bash', value_text: 'shell', enabled: true }, { key: 'role_run', value: 'mine', value_text: 'interpreter', enabled: true }],
-    { defaults: [{ key: 'role_run', value: 'bash', value_text: 'shell', enabled: true }] });
-  k.reset('role_run', 'shell'); assert.equal(k.dirty, false, 'the shell kind holds what ships; the interpreter kind is left alone');
-  assert.equal(k.count('role_run', 'interpreter'), 1);
-});
-
-test('a value is checked as it is written (#163)', () => {
-  assert.equal(valueError('xurl', 'name'), ''); assert.equal(valueError('', 'name'), 'empty'); assert.match(valueError(' x', 'name'), /space/);
-  assert.match(valueError('a|b', 'name'), /add it as a pattern/);
-  assert.equal(valueError('~/Downloads/**', 'path'), '');
-  assert.equal(valueError('^(sudo )?xurl ', 'pattern'), ''); assert.notEqual(valueError('bad(', 'pattern'), '');
-  assert.equal(valueError('(?i)key(?![A-Za-z0-9])', 'pattern'), '', 'a pattern is read in JavaScript: lookahead is allowed, (?i) is a flag');
-  assert.notEqual(valueError('(?i)(?i)x', 'pattern'), '', 'only a leading (?i) is a flag');
-  // every pattern AgentGuard ships passes the same check: the functions skip one that does not compile
-  const bad = Object.values(shipped).flat().filter(r => r.form === 'pattern').filter(r => valueError(r.value, 'pattern')).map(r => `${r.key}: ${r.value}`);
-  assert.deepEqual(bad, []);
 });
 
 test('a finding is a sentence in the user\'s words, for any rule of the framework (#198)', () => {
@@ -240,13 +184,14 @@ test('the page: no script from elsewhere, no response it cannot carry out, no ru
   assert.match(main, /#attention/); assert.match(main, /Needs attention/); assert.match(main, /Nothing needs your attention/);
   assert.equal(/id="agents"|data-agent=/.test(html + main), false, 'the agent list left the navigation: the header filter does that job');
   // the modules of the rules of 0.22 are gone, and nothing imports them
-  for (const f of [main, src('src/fw/controller.js'), src('src/settingsview.js')]) assert.doesNotMatch(f, /from '\.\.?\/(rules|unrecognised)\.js'/);
+  for (const f of [main, src('src/fw/controller.js')]) assert.doesNotMatch(f, /from '\.\.?\/(rules|unrecognised)\.js'/);
   assert.doesNotMatch(main, /exception|unrecognised|sinkByTime|SCREENS/i);
 });
 
-test('the routes: a rule by any id, the pages of the framework, Shared settings', () => {
+test('the routes: a rule by any id, the pages of the framework, an action of the Actions page', () => {
   const main = src('src/main.js');
-  assert.match(main, /\^#settings\(\?:\\\/\(test\|actions\|patterns\|rules\)\)\?\$/);
+  assert.match(main, /\^#settings\(\?:\\\/\(test\|actions\|patterns\|rules\)\)\?\(\?:\\\/\(\[a-z\]\[a-z0-9_\]\{0,39\}\)\)\?\$/);
+  assert.match(main, /if \(fp\[1\] === 'actions' && fp\[2\]\) fw\.open\('action:' \+ fp\[2\]\);/, '#settings/actions/call opens Call (#212)');
   assert.match(main, /\^#\(\[a-z\]\[a-z0-9-\]\{0,31\}\)\(\?:\\\/\(findings\|observed\|settings\|lineage\)\)\?/, 'a rule a deployment adds has a screen');
   assert.ok(!main.includes('replaceState'), 'no route of an earlier version is kept (#202)');
   // a rule's Settings tab is the framework's rules editor for that rule

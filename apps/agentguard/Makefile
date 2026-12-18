@@ -47,7 +47,7 @@ test-hook-events:
 	node tests/hook-events/replay.mjs
 
 # Live check of the tool-parameter layer (same settings): the installed ag_tool_extract gives the
-# golden results, every agent format gives the same agentguard_tool_event rows, settings roll up.
+# golden results, every agent format gives the same agentguard_tool_event rows, a program added to Run is read (#212).
 test-tool-extract:
 	node tests/tool-extract/replay.mjs
 

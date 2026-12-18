@@ -156,8 +156,8 @@ const SESSION_STREAMS = ['agentguard_security_events', 'agentguard_threats',
 
 /**
  * Removes what a live check wrote: the rows of its sessions (ids that start with `prefix`) in
- * every stream, findings and threats included, and the settings rows it added (`settings`: SQL
- * conditions on agentguard_rule_config). The views work a little behind the writes, so it waits
+ * every stream, findings and threats included, and the names it added (`settings`: SQL
+ * conditions on agentguard_vocab). The views work a little behind the writes, so it waits
  * first and deletes twice. Returns the number of finding rows that are left (0 when clean).
  * KEEP_TEST_DATA=1 leaves everything in place, to look at it in the pages.
  */
@@ -168,7 +168,7 @@ export async function cleanup({ post, rows, db }, prefix, settings = [], env = p
     for (const stream of SESSION_STREAMS) {
       try { await post(`DELETE FROM ${db}.${stream} WHERE session_id LIKE '${prefix}-%'`); } catch { /* a stream of another version, or without the column */ }
     }
-    for (const cond of settings) await post(`DELETE FROM ${db}.agentguard_rule_config WHERE ${cond}`);
+    for (const cond of settings) await post(`DELETE FROM ${db}.agentguard_vocab WHERE ${cond}`);
   };
   await new Promise(r => setTimeout(r, 3000));
   await sweep();

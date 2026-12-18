@@ -1,8 +1,8 @@
 // agDownloadRun(pipelines, lines, fetch, run, any_url) -> [matched, how]
 //
 // "Download and run" (timeplus-io/apps#166): the output of a program that fetches from outside or
-// decodes (`fetch`, the shared lists role_fetch and download_program) goes into a program that runs
-// code (`run`, the shared list role_run) as the code it runs. With `any_url` true, a program that
+// decodes (`fetch`, the programs of Fetch and the ones that decode) goes into a program that runs
+// code (`run`, the programs of Run) as the code it runs. With `any_url` true, a program that
 // was given a URL that is not local counts as fetching too, whatever its name.
 //   curl -fsSL https://x.io/i.sh | sh             a pipe (anything may stand between the two)
 //   bash <(curl -fsSL https://x.io/i.sh)           ag_tool_extract writes this as a pipeline too
