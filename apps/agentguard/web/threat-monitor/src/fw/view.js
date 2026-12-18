@@ -12,7 +12,7 @@ const LEADS = {
   test: 'See how calls are read, step by step, with the settings as they are now.',
   actions: 'What one call or message did, and the facts known about it. Patterns and rules are built from these.',
   patterns: 'One action, then another, in one session. A single action needs no pattern.',
-  rules: 'A rule is one sentence and its rows. Each row that fits a call makes a finding.',
+  rules: 'A rule is its rows. Each row that fits a call makes a finding.',
 };
 const SEV = { critical: 'Critical', warning: 'Warning', info: 'Info', off: 'Off' };
 const minutes = s => Math.round(Number(s) / 60);
@@ -187,7 +187,11 @@ function drawRules(fw, ui, only = '') {
     return `<tr><td>${esc(e.label)}</td><td>${e.subjects.map(s => `<span class="badge">${esc(names[s] || s)}</span>`).join(' ')}</td><td>${only}</td>
       <td><div class="sev"><select data-fw="severity" data-id="${esc(tab.id)}" data-row="${esc(e.row)}" aria-label="Severity of ${esc(e.label)}">${SEVERITIES.filter(s => s !== 'off').map(s => `<option value="${s}"${s === e.severity ? ' selected' : ''}>${SEV[s]}</option>`).join('')}</select><button class="link" type="button" data-fw="rm-row" data-id="${esc(tab.id)}" data-row="${esc(e.row)}" aria-label="Remove ${esc(e.label)}" title="Remove the row">×</button></div></td></tr>`;
   }).join('');
-  return `${tabs}<section class="card"><label class="fwsentence"><b>Sentence</b>${input(`sentence|${tab.id}`, tab.sentence, '', 'Sentence')}</label>
+  // what a rule finds is its rows, so the card starts with them. Its description is plain text (the rule's own page has it
+  // under the name already); of a rule a user added it is edited with the name, behind Rename (#213)
+  const about = ui.form === 'rename-rule|' + tab.id ? renameRule(ui, tab)
+    : `${only || !tab.description ? '' : `<p class="mut fwabout">${esc(tab.description)}</p>`}${tab.shipped ? '' : `<p class="fwabout">${btn('Rename', 'rename-rule', { id: tab.id })}</p>`}`;
+  return `${tabs}<section class="card">${about}
     <table class="steps fwsteps fwrule"><thead><tr><th>Row</th><th>Action or pattern</th><th>Only when</th><th>Severity</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="empty">No row.</td></tr>'}</tbody></table>
     ${ui.form === 'new-row' ? newRow(fw, ui, tab, names) : btn('Add a row', 'new-row', {}, 'btn')}</section>${ui.form === 'new-rule' && !only ? newRule(ui) : ''}`;
 }
@@ -202,7 +206,13 @@ function newRow(fw, ui, tab, names) {
     <dt>Severity</dt><dd>${select('nr-severity', SEVERITIES.filter(s => s !== 'off').map(s => [s, SEV[s]]), v['nr-severity'] || 'warning', 'Severity')}</dd></dl>
     <div class="row gap">${btn('Add the row', 'add-row', { id: tab.id }, 'btn pri')}${btn('Cancel', 'cancel', {}, 'btn')}</div>${err(ui, 'new-row')}</div>`;
 }
+function renameRule(ui, tab) {
+  return `<div class="tbox"><b>Rename the rule</b><dl class="kv2"><dt>Name</dt><dd>${input('rn-name', tab.name, '', 'Rule name')}</dd><dt>Description</dt><dd class="fwwide">${input('rn-description', tab.description, 'optional', 'Description')}</dd></dl>
+    <p class="mut">The description is a note under the rule's name. What the rule finds is its rows.</p>
+    <div class="row gap">${btn('Rename', 'save-rename', { id: tab.id }, 'btn pri')}${btn('Cancel', 'cancel', {}, 'btn')}</div>${err(ui, 'rename-rule')}</div>`;
+}
 function newRule(ui) {
-  return `<section class="card"><h2>New rule</h2><dl class="kv2"><dt>Name</dt><dd>${input('nu-name', '', 'Deployments', 'Rule name')}</dd><dt>Sentence</dt><dd>${input('nu-sentence', '', 'The agent changes a running system.', 'Sentence')}</dd></dl>
+  return `<section class="card"><h2>New rule</h2><dl class="kv2"><dt>Name</dt><dd>${input('nu-name', '', 'Deployments', 'Rule name')}</dd><dt>Description</dt><dd class="fwwide">${input('nu-description', '', 'optional: a note shown under the name', 'Description')}</dd></dl>
+    <p class="mut">A new rule finds nothing until it has a row.</p>
     <div class="row gap">${btn('Add the rule', 'add-rule', {}, 'btn pri')}${btn('Cancel', 'cancel', {}, 'btn')}</div>${err(ui, 'new-rule')}</section>`;
 }

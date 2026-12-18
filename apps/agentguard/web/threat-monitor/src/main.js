@@ -44,11 +44,11 @@ const fw = createController({ rows, db: cfg.db, render: () => render() });
 const FW = () => fw.st.fw;
 /** The rules to list: those of the settings that are on, and any rule a finding names that the settings do not. */
 function rules() {
-  const list = FW() ? FW().ruleList().filter(r => r.enabled).map(r => ({ id: r.id, name: r.name, sentence: r.sentence })) : [];
-  for (const id of new Set(state.findings.map(e => e.rule_id))) if (!list.some(r => r.id === id)) list.push({ id, name: id, sentence: '' });
+  const list = FW() ? FW().ruleList().filter(r => r.enabled).map(r => ({ id: r.id, name: r.name, description: r.description })) : [];
+  for (const id of new Set(state.findings.map(e => e.rule_id))) if (!list.some(r => r.id === id)) list.push({ id, name: id, description: '' });
   return list;
 }
-const ruleOf = id => rules().find(r => r.id === id) || { id, name: id, sentence: '' };
+const ruleOf = id => rules().find(r => r.id === id) || { id, name: id, description: '' };
 const names = () => ({ action: Object.fromEntries(FW() ? FW().actions().map(a => [a.name, a.label]) : []), pattern: Object.fromEntries(FW() ? FW().patternList().map(p => [p.pattern, p.label]) : []) });
 const isRule = () => !['attention', 'fw'].includes(state.page);
 
@@ -238,7 +238,7 @@ function drawRule() {
   const r = ruleOf(state.page), mine = state.findings.filter(e => e.rule_id === state.page), c = tally(state.page);
   const steps = [[state.base.actions, 'actions of its kind'], [c.total, 'became findings'], [c.review, 'need a look']];
   const funnel = steps.map(([n, words], i, a) => `<div class="fstep${i === a.length - 1 && Number(n) ? ' last' : ''}"><b class="num">${num(n)}</b><span>${esc(words)}</span></div>`).join('<span class="arrow" aria-hidden="true">→</span>');
-  $('head').innerHTML = `<h1>${esc(r.name)}</h1>${r.sentence ? `<p class="lead">${esc(r.sentence)}</p>` : ''}<div class="funnel" aria-label="How the findings narrow down">${funnel}${state.loaded ? `<span class="mut">in ${esc(sessions())}</span>` : ''}</div>`;
+  $('head').innerHTML = `<h1>${esc(r.name)}</h1>${r.description ? `<p class="lead">${esc(r.description)}</p>` : ''}<div class="funnel" aria-label="How the findings narrow down">${funnel}${state.loaded ? `<span class="mut">in ${esc(sessions())}</span>` : ''}</div>`;
   $('tabs').hidden = false;
   $('tabs').innerHTML = TABS.map(t => `<a role="tab" aria-selected="${t[0] === state.tab}" class="tab${t[0] === state.tab ? ' on' : ''}" href="#${esc(state.page)}/${t[0]}">${t[1]}${t[0] === 'findings' && c.review ? ` <span class="count">${num(c.review)}</span>` : ''}</a>`).join('');
   if (state.tab === 'lineage') { const x = getContext(), l = state.lineage;
@@ -297,10 +297,10 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => {
   const d = e.target.dataset || {};
   // Enter in a box of the framework's pages presses the button beside it
-  // (a box that is a value of its own, a rule's sentence or a pattern's minutes, is applied; code review of #199)
+  // (a box that is a value of its own, a pattern's minutes, is applied; code review of #199)
   if (e.key === 'Enter' && d.fwin && e.target.tagName === 'INPUT') {
     e.preventDefault(); fw.input(e.target);
-    if (/^(sentence|pwin)\|/.test(d.fwin)) { fw.change(e.target); return; }
+    if (/^pwin\|/.test(d.fwin)) { fw.change(e.target); return; }
     const n = e.target.closest('.add, .tbox'); const btn = n && n.querySelector('button[data-fw]:not([data-fw="cancel"])'); if (btn) fw.click(btn);
   }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('tr[data-find]')) { e.preventDefault(); const x = findingOf(e.target.dataset.find); if (x) openFinding(x); }

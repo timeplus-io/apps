@@ -78,7 +78,9 @@ try {
       if (screen === 'settings/actions') states.push(['Fetch open', async () => { await page.click('[data-fw="open"][data-id="action:fetch"]'); }], ['a long list in full', async () => { await page.click('[data-fw="more"]'); }],
         ['a fact open', async () => { await page.click('[data-fw="open"][data-id="action:install"]'); await page.click('[data-fw="open-fact"][data-id="registry"]'); }]);
       if (screen === 'settings/patterns') states.push(['a pattern open', async () => { await page.click('[data-fw="open"][data-id="pattern:after_outside_content"]'); }]);
-      if (screen === 'settings/rules') states.push(['a new row', async () => { await page.click('[data-fw="tab"][data-id="rp-002"]'); await page.click('[data-fw="new-row"]'); await page.selectOption('[data-fwin="nr-subject"]', 'after_outside_content'); }],
+      if (screen === 'settings/rules') states.push(['a rule added and Rename open (#213)', async () => { await page.click('[data-fw="new-rule"]'); await page.fill('[data-fwin="nu-name"]', 'Deployments of a running system'); await page.click('[data-fw="add-rule"]');
+          await page.click('[data-fw="rename-rule"]'); await page.fill('[data-fwin="rn-description"]', 'The agent changes a running system, with a description long enough to wrap at a narrow width of the page.'); await page.click('[data-fw="save-rename"]'); await page.waitForSelector('.fwabout'); await page.click('[data-fw="discard"]'); }],
+        ['a new row', async () => { await page.click('[data-fw="tab"][data-id="rp-002"]'); await page.click('[data-fw="new-row"]'); await page.selectOption('[data-fwin="nr-subject"]', 'after_outside_content'); }],
         ['a new rule', async () => { await page.click('[data-fw="new-rule"]'); }]);
       for (const [state, act] of states) {
         await act(); await page.waitForTimeout(80);

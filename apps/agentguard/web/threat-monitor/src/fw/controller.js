@@ -56,7 +56,7 @@ export function createController({ rows, db, render, user = 'console' }) {
     if (!fw && act !== 'cancel') return;
     ui.note = '';
     switch (act) {
-      case 'discard': fw.discard(); ui.errors = {}; break;
+      case 'discard': fw.discard(); ui.errors = {}; ui.form = ''; break;   // a form open on what is thrown away closes with it
       case 'open': ui.open = ui.open === d.id ? '' : d.id; break;
       case 'more': ui.more = { ...ui.more, [d.id]: !(ui.more || {})[d.id] }; break;
       case 'open-fact': ui.openFact = ui.openFact === d.id ? '' : d.id; break;
@@ -88,8 +88,10 @@ export function createController({ rows, db, render, user = 'console' }) {
         set('new-pattern', fw.patternList().some(p => p.pattern === slug(label)) && e === '' ? '' : e); if (!e) { ui.form = ''; ui.open = 'pattern:' + slug(label); } break; }
       // rules
       case 'rm-row': fw.setSeverity(d.id, d.row, 'off'); break;
-      case 'add-rule': { const name = String(val('nu-name')).trim(), id = slug(name).replace(/_/g, '-').slice(0, 31), e = fw.addRule(/^[a-z]/.test(id) ? id : 'r-' + id, name, val('nu-sentence'));
-        set('new-rule', e); if (!e) { ui.form = ''; ui.tab = /^[a-z]/.test(id) ? id : 'r-' + id; } break; }
+      case 'add-rule': { const name = String(val('nu-name')).trim(), id = slug(name).replace(/_/g, '-').slice(0, 31), e = fw.addRule(/^[a-z]/.test(id) ? id : 'r-' + id, name, val('nu-description'));
+        set('new-rule', e); if (!e) { ui.form = ''; ui.tab = /^[a-z]/.test(id) ? id : 'r-' + id; ui.values['nu-name'] = ui.values['nu-description'] = ''; } break; }
+      case 'rename-rule': { const r = fw.ruleList().find(x => x.id === d.id); if (r) { ui.form = 'rename-rule|' + d.id; ui.values['rn-name'] = r.name; ui.values['rn-description'] = r.description; set('rename-rule', ''); } break; }
+      case 'save-rename': { const e = fw.renameRule(d.id, val('rn-name'), val('rn-description')); set('rename-rule', e); if (!e) ui.form = ''; break; }
       case 'add-row': { const label = String(val('nr-label')).trim(), subject = val('nr-subject') || b.closest('.tbox').querySelector('[data-fwin="nr-subject"]').value;
         const pat = fw.patternList().find(p => p.pattern === subject), f = val('nr-fact'), v = String(val('nr-value')).trim();
         const e = f && !v ? 'Give the value the fact must have' : fw.addRow(d.id, { row: slug(label), label, subjects: [subject], actions: pat ? pat.then.filter(x => ui.values['nr-then|' + x]) : [],
@@ -114,7 +116,6 @@ export function createController({ rows, db, render, user = 'console' }) {
     const [k, name] = id.split('|');
     if (k === 'pfirst') { edit(name, p => ({ ...p, first: v })); render(); }
     else if (k === 'pwin') { const m = Number(v); edit(name, p => ({ ...p, window: Math.round(m * 60) })); render(); }
-    else if (k === 'sentence') { fw.setSentence(name, String(v).trim()); render(); }
     else if (k === 'nr-subject' || k === 'fform') render();
   }
   return {

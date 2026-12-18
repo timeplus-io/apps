@@ -71,12 +71,12 @@ export function renderRules() {
     if (!patterns.LINKS.includes(link)) throw new Error(`${id}: link ${link}`);
   }
   const head = `-- Generated from rules/rules.mjs by \`make seeds\`. Edit the source, not this file.\n`;
-  const rules = fwrules.RULES.map(r => `    (${lit(r.id)}, ${lit(r.name)}, ${lit(r.sentence)})`);
+  const rules = fwrules.RULES.map(r => `    (${lit(r.id)}, ${lit(r.name)}, ${lit(r.description)})`);
   const rows = fwrules.rows.map(([s, rule, row, label, bActs, link, named, where, sev]) =>
     `    (${lit(s)}, ${lit(rule)}, ${lit(row)}, ${lit(label)}, ${arrLit(bActs)}, ${lit(link)}, ${named}, ${mapLit(where)}, ${lit(sev)})`);
   return {
-    [RULE_FILE]: head + `INSERT INTO {{ .DB }}.agentguard_rule (rule_id, name, sentence, enabled, updated_by)\n` +
-      `SELECT s.1, s.2, s.3, true, 'install'\nFROM (SELECT array_join([\n${rules.join(',\n')}\n  ]) AS s)\n`,
+    [RULE_FILE]: head + `INSERT INTO {{ .DB }}.agentguard_rule (rule_id, name, description, shipped, enabled, updated_by)\n` +
+      `SELECT s.1, s.2, s.3, true, true, 'install'\nFROM (SELECT array_join([\n${rules.join(',\n')}\n  ]) AS s)\n`,
     [RULE_ROW_FILE]: head + `INSERT INTO {{ .DB }}.agentguard_rule_row (subject, rule_id, row_id, label, b_actions, link, named_by_content, b_where, severity, updated_by)\n` +
       `SELECT s.1, s.2, s.3, s.4, s.5, s.6, s.7, s.8, s.9, 'install'\nFROM (SELECT array_join([\n${rows.join(',\n')}\n  ]) AS s)\n`,
   };

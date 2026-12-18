@@ -20,7 +20,7 @@ const src = f => readFileSync(new URL(`../../web/threat-monitor/${f}`, import.me
 const fw = () => new Framework({
   vocab: A.rows.map(([key, value, form, value_text, note, enabled]) => ({ key, value, form, value_text, note, enabled })),
   patterns: P.rows.map(([then_action, pattern, label, first_action, first_where, then_where, window_s, link, note]) => ({ then_action, pattern, label, first_action, first_where, then_where, window_s, link, note, enabled: true })),
-  rules: R.RULES.map(r => ({ rule_id: r.id, name: r.name, sentence: r.sentence, enabled: true })),
+  rules: R.RULES.map(r => ({ rule_id: r.id, name: r.name, description: r.description, shipped: true, enabled: true })),
   rows: R.rows.map(([subject, rule_id, row_id, label, b_actions, link, named_by_content, b_where, severity]) => ({ subject, rule_id, row_id, label, b_actions, link, named_by_content, b_where, severity })),
 });
 const NAMES = { action: { fetch: 'Fetch', install: 'Install', deploy: 'Deploy' }, pattern: { after_outside_content: 'After outside content', download_then_run: 'Download then run' } };

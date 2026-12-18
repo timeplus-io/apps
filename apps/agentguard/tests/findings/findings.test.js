@@ -11,7 +11,7 @@ const ddl = f => readFileSync(new URL(`../../ddl/${f}`, import.meta.url), 'utf8'
 test('the four rules of the design, with the names the rules of 0.22 had', () => {
   assert.deepEqual(RULES.map(r => r.id), ['rp-001', 'rp-002', 'rp-003', 'rp-004']);
   assert.deepEqual(RULES.map(r => r.name), ['Injection chains', 'Sensitive data', 'Dangerous commands', 'Supply chain']);
-  for (const r of RULES) assert.ok(r.sentence && /[.]$/.test(r.sentence), `${r.id}: one sentence under its name`);
+  for (const r of RULES) assert.ok(r.description && /[.]$/.test(r.description), `${r.id}: a description under its name`);
   const count = id => RULES.find(r => r.id === id).rows.length;
   assert.deepEqual(['rp-001', 'rp-002', 'rp-003', 'rp-004'].map(count), [4, 6, 7, 5]);
   assert.equal(rows.length, 24, 'Secret sent is one row over Send, Post and Push');
