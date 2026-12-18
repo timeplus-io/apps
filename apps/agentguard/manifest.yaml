@@ -1,26 +1,23 @@
 package_format_version: 1
 id: io.timeplus.agentguard
 name: AgentGuard
-version: 0.26.0
+version: 0.26.1
 author: Timeplus
 icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJiZyIgeDE9IjAiIHkxPSIwIiB4Mj0iNDgiIHkyPSI0OCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiNENTNGOEMiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiM5RjJCQzAiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHJ4PSIxMSIgZmlsbD0idXJsKCNiZykiLz48cGF0aCBkPSJNMjQgMTEgTDM1IDE1LjUgVjI0IEMzNSAzMC41IDMwIDM2IDI0IDM4IEMxOCAzNiAxMyAzMC41IDEzIDI0IFYxNS41IFoiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PHBhdGggZD0iTTIxIDIwIEwxNy41IDI0LjUgTDIxIDI5IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PHBhdGggZD0iTTI3IDIwIEwzMC41IDI0LjUgTDI3IDI5IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIi8+PC9zdmc+"
 description: >
-  AgentGuard core telemetry pipeline for AI coding agents (Claude Code, Codex,
-  OpenClaw, Hermes, OpenInference/OTLP), with three live pages: Threat Monitoring (one
-  screen per detection rule, with its findings and its settings), Agent Monitor (what every
-  agent is doing now, with a trace of each session) and Agent Rooms 3D. Ingests OTLP traces/logs/metrics and agent hook
-  events, normalizes them into a Common Information Model (agentguard_cim_event),
-  computes per-call token/cost/latency metrics, and ships four Core Protection
-  detection rules (injection chains, sensitive data, dangerous commands, supply chain)
-  that run from install. Eight dashboards cover the overview, sessions and
-  activity, token usage, tool calls, a per-session trace, threats, usage by
-  agent, and latency and errors.
-  The pages are custom UIs, shown on Timeplus app server 3.5.2 or later;
-  older versions install the app without them. The rules are rows of a rule framework: what a call does (actions), two
-  actions in a row (patterns), and the rows of each rule, edited on the
-  Settings pages of Threat Monitoring; a change applies to the running views
-  within seconds. Until its official release every version is a clean install:
-  uninstall the app, then install the new version.
+  Security monitoring for AI coding agents: Claude Code, Codex, OpenClaw, Hermes,
+  and any agent that sends OpenInference/OTLP.
+  It collects their traces, logs, metrics and hook events, puts them in one common
+  format, and tracks tokens, cost and latency of every call.
+  Four detection rules run from install: injection chains, sensitive data,
+  dangerous commands and supply chain. You can change them on the Settings pages,
+  and a change applies within seconds.
+  Three live pages: Threat Monitoring (findings and settings of each rule),
+  Agent Monitor (what every agent is doing now, with a trace of each session)
+  and Agent Rooms 3D. Eight dashboards cover usage, sessions, tool calls,
+  threats, latency and errors.
+  The pages need Timeplus app server 3.5.2 or later. Until the official release,
+  uninstall the app before you install a new version.
 db_name: ag
 categories:
   - security
