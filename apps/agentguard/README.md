@@ -4,6 +4,8 @@ Installs the [AgentGuard](https://github.com/timeplus-io/AgentGuard) streaming p
 
 > The SQL in `ddl/` was first generated from the AgentGuard backend. That generator is gone (last in AgentGuard tag `v0.9.3`), so this directory is now the source.
 
+**Enterprise edition only.** The app creates mutable streams, which only the enterprise edition of the engine has, so the manifest declares `editions: [enterprise]` and the app server refuses it on another edition. See [Requirements](../../readme.md#requirements).
+
 ## Installing a new version
 
 Until AgentGuard is officially released, every version is a clean install: uninstall the app (its streams and the data in them go with it), then install the new package. There is no upgrade path, and the files in `ddl/` create the current resources only ([#202](https://github.com/timeplus-io/apps/issues/202)). Upgrades will be supported from the official release on.

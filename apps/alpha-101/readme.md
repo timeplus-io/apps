@@ -10,6 +10,8 @@ Three config knobs:
 | `num_stocks` | integer | `3` | `2`–`10` | Number of simulated stocks (mean-zero alpha needs N ≥ 2) |
 | `strategy` | choice | `linear` | `linear` / `sign` | How alpha maps to a position in the backtest (see below) |
 
+**Enterprise edition only.** The app creates mutable streams, which only the enterprise edition of the engine has, so the manifest declares `editions: [enterprise]` and the app server refuses it on another edition. See [Requirements](../../readme.md#requirements).
+
 ## Alphas implemented
 
 Each row links the formula to the streaming-SQL pattern it demonstrates.

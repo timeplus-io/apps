@@ -1,7 +1,7 @@
 package_format_version: 1
 id: io.timeplus.aws-cost
 name: AWS Resource Cost Monitor
-version: 0.3.1
+version: 0.3.2
 author: Timeplus
 description: >
   Realtime AWS resource usage and cost monitoring. Polls EC2 instances,
@@ -16,6 +16,11 @@ icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9
 categories:
   - observability
   - finops
+
+# Creates mutable streams, which only the enterprise edition of the engine has; the
+# installer and the console refuse the package up front on another edition.
+editions:
+  - enterprise
 
 config:
   - key: aws_access_key_id

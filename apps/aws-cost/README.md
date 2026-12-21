@@ -2,6 +2,8 @@
 
 A Timeplus app that polls AWS for live resource inventory and pricing, joins them in realtime, and surfaces hourly spend by **service**, **region**, and **creator**.
 
+**Enterprise edition only.** The app creates mutable streams, which only the enterprise edition of the engine has, so the manifest declares `editions: [enterprise]` and the app server refuses it on another edition. See [Requirements](../../readme.md#requirements).
+
 ## What it monitors
 
 - **EC2 instances** — priced per `instance-hour`

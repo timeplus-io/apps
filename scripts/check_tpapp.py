@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-Check a Timeplus app package before it is installed: its custom UIs, and that a
-package with a Python UDF in its DDL declares `requires: [python]`.
+Check a Timeplus app package before it is installed: its custom UIs, that a
+package with a Python UDF in its DDL declares `requires: [python]`, and that a
+package with a mutable stream in its DDL declares `editions: [enterprise]`.
 
   check_tpapp.py <app>.tpapp           validate a built package
   check_tpapp.py --ui-dirs <manifest>  print the `dir` of every UI in a manifest,
@@ -45,6 +46,11 @@ EXTERNAL_REF = re.compile(rb"<(?:script|link|img|iframe|source)\b[^>]*\b(?:src|h
 # pre-flight (neutron, internal/app/installer/python.go, pythonDDLRe).
 PYTHON_DDL = re.compile(r"\bLANGUAGE\s+PYTHON\b|\bpython_table\s*\(", re.I)
 KNOWN_REQUIRES = ("python",)
+
+# A resource that needs an engine feature only the enterprise edition has. Mutable streams
+# are the one such feature the apps use; the open-source engine refuses CREATE MUTABLE STREAM.
+ENTERPRISE_DDL = re.compile(r"\bCREATE\s+(?:OR\s+REPLACE\s+)?MUTABLE\s+STREAM\b", re.I)
+KNOWN_EDITIONS = ("enterprise", "oss")
 
 
 class Invalid(Exception):
@@ -117,9 +123,9 @@ def parse_requires(manifest):
     return out
 
 
-def python_resources(manifest, read):
-    """Names of the resources whose DDL needs Python UDF support. `read(path)` returns the
-    file's text, or None when the package does not hold it."""
+def matching_resources(manifest, read, pattern):
+    """Names of the resources whose DDL matches `pattern`. `read(path)` returns the file's
+    text, or None when the package does not hold it."""
     found = []
     for r in manifest.get("resources") or []:
         if not isinstance(r, dict) or not isinstance(r.get("file"), str):
@@ -128,9 +134,14 @@ def python_resources(manifest, read):
         text = read(r["file"])
         if text is None:
             raise Invalid(f'resource "{name}": file "{r["file"]}" not found in the package')
-        if PYTHON_DDL.search(text) and name not in found:
+        if pattern.search(text) and name not in found:
             found.append(name)
     return found
+
+
+def python_resources(manifest, read):
+    """Names of the resources whose DDL needs Python UDF support."""
+    return matching_resources(manifest, read, PYTHON_DDL)
 
 
 def python_reasons(manifest, read):
@@ -155,6 +166,47 @@ def check_requires(manifest, read):
     if (found or manifest.get("python_packages")) and "python" not in requires:
         requires.append("python")
     return requires
+
+
+def parse_editions(manifest):
+    """Validate `editions:`. Returns the values, lower-cased, each once, in order; empty means
+    every edition."""
+    eds = manifest.get("editions") or []
+    if not isinstance(eds, list) or not all(isinstance(v, str) for v in eds):
+        raise Invalid("editions must be a list of strings, e.g. editions: [enterprise]")
+    out = []
+    for v in eds:
+        v = v.strip().lower()
+        if v not in KNOWN_EDITIONS:
+            raise Invalid(f'unknown value "{v}" in editions (known: {", ".join(KNOWN_EDITIONS)})')
+        if v not in out:
+            out.append(v)
+    return out
+
+
+def enterprise_resources(manifest, read):
+    """Names of the resources whose DDL needs the enterprise edition (CREATE MUTABLE STREAM)."""
+    return matching_resources(manifest, read, ENTERPRISE_DDL)
+
+
+def check_editions(manifest, read):
+    """Validate `editions:` and that a package with a mutable stream in its DDL is offered
+    on the enterprise edition only. Returns the editions the registry should list (empty:
+    every edition)."""
+    editions = parse_editions(manifest)
+    found = enterprise_resources(manifest, read)
+    if found and editions != ["enterprise"]:
+        names = ", ".join(found[:3]) + (f" and {len(found) - 3} more" if len(found) > 3 else "")
+        what = f'{names} {"creates a mutable stream" if len(found) == 1 else "create mutable streams"}'
+        if not editions:
+            raise Invalid(
+                f"{what}, which only the enterprise edition has; add `editions: [enterprise]` to "
+                "manifest.yaml so the installer and the console refuse the package up front on "
+                "another edition")
+        raise Invalid(
+            f'{what}, which only the enterprise edition has, but editions lists '
+            f'{", ".join(e for e in editions if e != "enterprise")}; set `editions: [enterprise]`')
+    return editions
 
 
 def load_manifest(text):
@@ -184,7 +236,9 @@ def check_package(path):
 
         files = [i for i in infos if not i.is_dir()]
         names = {i.filename for i in files}
-        check_requires(manifest, lambda p: z.read(p).decode("utf-8", "replace") if p in names else None)
+        read = lambda p: z.read(p).decode("utf-8", "replace") if p in names else None  # noqa: E731
+        check_requires(manifest, read)
+        check_editions(manifest, read)
         uis, warnings = parse_uis(manifest), []
         for ui in uis:
             name, prefix = ui["name"], ui["dir"] + "/"

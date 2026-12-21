@@ -2,6 +2,8 @@
 
 Real-time DDoS detection from simulated Cisco ASA firewall logs. Generates background traffic and a controllable attack stream, parses raw syslog into structured fields, then applies dynamic per-IP baselines (overall and hourly) to flag spike ratios in real time.
 
+**Enterprise edition only.** The app creates mutable streams, which only the enterprise edition of the engine has, so the manifest declares `editions: [enterprise]` and the app server refuses it on another edition. See [Requirements](../../readme.md#requirements).
+
 ## How it works
 
 Random streams produce background syslog traffic and attacker traffic at configurable rates. A parser MV extracts structured fields from raw ASA logs. Two mutable streams hold per-source-IP baselines — one overall, one hourly — that the spike-detection logic compares incoming rates against. Alerts fire when a source IP's current rate exceeds its baseline by more than `spike_threshold`×.

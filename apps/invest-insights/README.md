@@ -2,6 +2,8 @@
 
 A trading-monitoring demo — order management, position tracking, market quotes, continuous auction participation rate, and live P&L. Data is generated internally via random streams, so the app runs without any external market data feed.
 
+**Enterprise edition only.** The app creates mutable streams, which only the enterprise edition of the engine has, so the manifest declares `editions: [enterprise]` and the app server refuses it on another edition. See [Requirements](../../readme.md#requirements).
+
 ## How it works
 
 Two random streams produce orders and quotes at configurable rates. Materialized views derive executions, positions, and live P&L. A scheduled task recomputes the portfolio baseline (`pre_value`) periodically so P&L can be expressed as a delta from a known starting point.

@@ -1,7 +1,7 @@
 package_format_version: 1
 id: io.timeplus.geo-ip-lookup
 name: Geo IP Lookup
-version: 0.1.0
+version: 0.1.1
 author: Timeplus
 description: >
   Interactive IPv4 to city geo lookup powered by the dbip IPv4 dataset.
@@ -14,6 +14,11 @@ categories:
   - observability
   - utilities
   - demo
+
+# Creates mutable streams, which only the enterprise edition of the engine has; the
+# installer and the console refuse the package up front on another edition.
+editions:
+  - enterprise
 
 config:
   - key: dict_user

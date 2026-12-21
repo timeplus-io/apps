@@ -129,6 +129,42 @@ class CheckTpapp(unittest.TestCase):
         m = c.load_manifest(self.resources("f", "g") + "requires: [python]\npython_packages: [requests]\n")
         self.assertEqual(c.python_reasons(m, read), ["python_packages", "requires: python", "resource f"])
 
+    MUTABLE = "CREATE MUTABLE STREAM IF NOT EXISTS {{ .DB }}.m (k string, v int64) PRIMARY KEY k"
+
+    def streams(self, *names):
+        return self.PLAIN + "resources:\n" + "".join(f"  - file: ddl/{n}.sql\n    type: mutable_stream\n    name: {n}\n" for n in names)
+
+    def test_mutable_stream_needs_enterprise(self):
+        self.bad("m creates a mutable stream, which only the enterprise edition has; add `editions: [enterprise]`",
+                 {"ddl/m.sql": self.MUTABLE}, manifest=self.streams("m"))
+        files = {f"ddl/{n}.sql": self.MUTABLE.replace(" m ", f" {n} ") for n in "abcde"}
+        self.bad("a, b, c and 2 more create mutable streams", files, manifest=self.streams(*"abcde"))
+        for eds in ["[oss]", "[enterprise, oss]", "[]"]:
+            with self.assertRaises(c.Invalid, msg=eds) as cm:
+                c.check_package(self.pkg({"ddl/m.sql": self.MUTABLE}, manifest=self.streams("m") + f"editions: {eds}\n"))
+            self.assertIn("enterprise", str(cm.exception))
+        self.bad("but editions lists oss; set `editions: [enterprise]`", {"ddl/m.sql": self.MUTABLE}, manifest=self.streams("m") + "editions: [Enterprise, OSS]\n")
+
+    def test_mutable_stream_declared_passes(self):
+        for eds in ["editions: [enterprise]\n", "editions:\n  - Enterprise\n  - ' enterprise '\n"]:
+            self.assertEqual(c.check_package(self.pkg({"ddl/m.sql": self.MUTABLE}, manifest=self.streams("m") + eds)), ([], []))
+        for ddl in ["create or replace\n  mutable  stream x (k string) primary key k", "CREATE MUTABLE STREAM x (k string) PRIMARY KEY k"]:
+            self.assertEqual(c.enterprise_resources(c.load_manifest(self.streams("m")), {"ddl/m.sql": ddl}.get), ["m"], ddl)
+
+    def test_plain_stream_needs_no_edition(self):
+        read = {"ddl/m.sql": "CREATE STREAM IF NOT EXISTS {{ .DB }}.mutable_streams (x int)", "ddl/f.sql": self.JS_UDF}.get
+        self.assertEqual(c.check_editions(c.load_manifest(self.streams("m")), read), [])
+        # Any app may restrict itself to an edition without a mutable stream.
+        self.assertEqual(c.check_editions(c.load_manifest(self.resources("f") + "editions: [OSS, oss]\n"), read), ["oss"])
+        self.assertEqual(c.check_editions(c.load_manifest(self.resources("f") + "editions: [enterprise, oss]\n"), read), ["enterprise", "oss"])
+
+    def test_editions_rules(self):
+        self.bad('unknown value "cloud" in editions (known: enterprise, oss)', {}, manifest=self.PLAIN + "editions: [cloud]\n")
+        self.bad("editions must be a list", {}, manifest=self.PLAIN + "editions: enterprise\n")
+        self.bad("editions must be a list", {}, manifest=self.PLAIN + "editions: [1]\n")
+        # `enterprise` is an edition, not a capability: requires stays python only.
+        self.bad('unknown value "enterprise" in requires', {}, manifest=self.PLAIN + "requires: [enterprise]\n")
+
     def test_ui_dirs(self):
         self.assertEqual([u["dir"] for u in c.parse_uis(c.load_manifest(MANIFEST))], ["web/live"])
 

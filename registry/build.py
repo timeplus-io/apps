@@ -18,6 +18,14 @@ Each entry's `requires` lists `python` when the app needs the engine's Python UD
 runtime: `python_packages`, `requires: [python]`, or a resource DDL with
 LANGUAGE PYTHON / python_table(. An app whose DDL has a Python UDF but whose
 manifest does not declare `requires: [python]` fails the build.
+
+Each entry's `editions` lists the Timeplus editions the app is offered on
+(enterprise, oss; lower-cased), as the manifest declares it, and is left out when
+the app runs on every edition. An app whose DDL has CREATE MUTABLE STREAM (an
+enterprise-only engine feature) must declare `editions: [enterprise]`, or the
+build fails. The app server reads it into the catalog (`editions`,
+`edition_supported`) and refuses install and upgrade on another edition
+(timeplus-io/neutron#2420, #2421); older app servers ignore it.
 """
 
 import json
@@ -32,7 +40,7 @@ APPS_DIR = os.path.join(ROOT, "apps")
 OUT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
-from check_tpapp import Invalid, check_requires, python_reasons  # noqa: E402
+from check_tpapp import Invalid, check_editions, check_requires, enterprise_resources, python_reasons  # noqa: E402
 
 GITHUB_REPO = os.environ.get("GITHUB_REPO", "").strip()
 GITHUB_RELEASE_TAG = os.environ.get("GITHUB_RELEASE_TAG", "").strip()
@@ -53,53 +61,77 @@ def github_download_url(repo: str, release_tag: str, app_name: str) -> str:
     return f"https://github.com/{repo}/releases/download/{release_tag}/{app_name}.tpapp"
 
 
-entries = []
-errors = []
-
-for name in sorted(os.listdir(APPS_DIR)):
-    manifest_path = os.path.join(APPS_DIR, name, "manifest.yaml")
-    tpapp_src = os.path.join(APPS_DIR, name, f"{name}.tpapp")
-
-    if not os.path.exists(manifest_path):
-        continue
-
-    with open(manifest_path) as f:
-        manifest = yaml.safe_load(f)
-
-    read = read_from(os.path.join(APPS_DIR, name))
-    try:
-        requires = check_requires(manifest, read)
-    except Invalid as e:
-        errors.append(f"{name}: {e}")
-        continue
+def registry_fields(name, manifest, read):
+    """Validate the requirements of one app and set the derived `requires` and `editions` on
+    its manifest, as written to index.json. Raises Invalid."""
+    requires = check_requires(manifest, read)
     if "python" in requires:
         print(f"  {name}: requires python ({', '.join(python_reasons(manifest, read))})")
     if requires:
         manifest["requires"] = requires
-
-    version = manifest.get("version", "0.0.0")
-    tpapp_filename = f"{name}.tpapp"
-
-    if GITHUB_REPO and GITHUB_RELEASE_TAG:
-        manifest["download_url"] = github_download_url(GITHUB_REPO, GITHUB_RELEASE_TAG, name)
-        print(f"  {name} v{version} → {manifest['download_url']}")
+    editions = check_editions(manifest, read)
+    if editions:
+        why = enterprise_resources(manifest, read)
+        print(f"  {name}: editions {', '.join(editions)}" + (f" (mutable streams: {len(why)})" if why else ""))
+        manifest["editions"] = editions
     else:
-        if not os.path.exists(tpapp_src):
-            print(f"  skip {name}: {tpapp_filename} not found (run 'make build-all' first)")
+        manifest.pop("editions", None)
+    return manifest
+
+
+def build(apps_dir=APPS_DIR, out_dir=OUT_DIR):
+    """Collect the index entries. Returns (entries, errors)."""
+    entries = []
+    errors = []
+
+    for name in sorted(os.listdir(apps_dir)):
+        manifest_path = os.path.join(apps_dir, name, "manifest.yaml")
+        tpapp_src = os.path.join(apps_dir, name, f"{name}.tpapp")
+
+        if not os.path.exists(manifest_path):
             continue
-        manifest["download_url"] = f"{BASE_URL}/{tpapp_filename}"
-        shutil.copy2(tpapp_src, os.path.join(OUT_DIR, tpapp_filename))
-        print(f"  {name} v{version} → {manifest['download_url']}")
 
-    entries.append(manifest)
+        with open(manifest_path) as f:
+            manifest = yaml.safe_load(f)
 
-if errors:
-    for e in errors:
-        print(f"error: {e}", file=sys.stderr)
-    sys.exit(1)
+        try:
+            registry_fields(name, manifest, read_from(os.path.join(apps_dir, name)))
+        except Invalid as e:
+            errors.append(f"{name}: {e}")
+            continue
 
-index_path = os.path.join(OUT_DIR, "index.json")
-with open(index_path, "w") as f:
-    json.dump(entries, f, indent=2)
+        version = manifest.get("version", "0.0.0")
+        tpapp_filename = f"{name}.tpapp"
 
-print(f"\nWrote {index_path} ({len(entries)} apps)")
+        if GITHUB_REPO and GITHUB_RELEASE_TAG:
+            manifest["download_url"] = github_download_url(GITHUB_REPO, GITHUB_RELEASE_TAG, name)
+            print(f"  {name} v{version} → {manifest['download_url']}")
+        else:
+            if not os.path.exists(tpapp_src):
+                print(f"  skip {name}: {tpapp_filename} not found (run 'make build-all' first)")
+                continue
+            manifest["download_url"] = f"{BASE_URL}/{tpapp_filename}"
+            shutil.copy2(tpapp_src, os.path.join(out_dir, tpapp_filename))
+            print(f"  {name} v{version} → {manifest['download_url']}")
+
+        entries.append(manifest)
+
+    return entries, errors
+
+
+def main():
+    entries, errors = build()
+    if errors:
+        for e in errors:
+            print(f"error: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    index_path = os.path.join(OUT_DIR, "index.json")
+    with open(index_path, "w") as f:
+        json.dump(entries, f, indent=2)
+
+    print(f"\nWrote {index_path} ({len(entries)} apps)")
+
+
+if __name__ == "__main__":
+    main()
