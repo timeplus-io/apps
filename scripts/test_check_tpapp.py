@@ -102,7 +102,7 @@ class CheckTpapp(unittest.TestCase):
         self.bad("f needs Python UDF support", {"ddl/f.sql": self.PY_UDF}, manifest=self.resources("f"))
         self.bad("a, b need Python UDF support", {"ddl/a.sql": self.PY_UDF, "ddl/b.sql": "SELECT * FROM python_table ( 'x' )"}, manifest=self.resources("a", "b"))
         # python_packages alone does not stand in for the declaration: the lint is about the DDL.
-        self.bad("add `requires: [python]`", {"ddl/f.sql": self.PY_UDF}, manifest=self.resources("f") + "python_packages:\n  - requests\n")
+        self.bad(f"add {c.declaration('python')}", {"ddl/f.sql": self.PY_UDF}, manifest=self.resources("f") + "python_packages:\n  - requests\n")
 
     def test_python_udf_declared_passes(self):
         for req in ["requires: [python]\n", "requires:\n  - Python\n  - python\n"]:
@@ -110,60 +110,68 @@ class CheckTpapp(unittest.TestCase):
 
     def test_javascript_udf_needs_nothing(self):
         m = self.resources("f")
-        self.assertEqual(c.check_requires(c.load_manifest(m), {"ddl/f.sql": self.JS_UDF}.get), [])
+        self.assertEqual(c.check_features(c.load_manifest(m), {"ddl/f.sql": self.JS_UDF}.get), [])
         c.check_package(self.pkg({"ddl/f.sql": self.JS_UDF}, manifest=m))
 
-    def test_requires_rules(self):
-        self.bad('unknown value "rust" in requires (known: python)', {}, manifest=self.PLAIN + "requires: [rust]\n")
+    def test_field_rules(self):
         self.bad("requires must be a list", {}, manifest=self.PLAIN + "requires: python\n")
         self.bad('resource "f": file "ddl/f.sql" not found', {}, manifest=self.resources("f"))
+        for field, known in c.FIELDS.items():
+            self.bad(f'unknown value "nope" in {field} (known: {", ".join(known)})', {}, manifest=self.PLAIN + f"{field}: [nope]\n")
+            self.bad(f"{field} must be a list", {}, manifest=self.PLAIN + f"{field}: [1]\n")
+        # Guard on the shared registry: app servers 3.5.11 to 3.5.15 refuse any other value in
+        # requires. Changing this is a deliberate choice (option A of neutron #2420/#2421).
+        self.assertEqual(c.FIELDS["requires"], ("python",))
 
     def test_derived_requires(self):
         read = {"ddl/f.sql": self.PY_UDF, "ddl/g.sql": self.JS_UDF}.get
         for manifest, want in [
-            (self.PLAIN, []),
-            (self.resources("g") + "python_packages:\n  - requests\n", ["python"]),
-            (self.resources("f") + "requires: [python]\n", ["python"]),
+            (self.PLAIN, {}),
+            (self.resources("g") + "python_packages:\n  - requests\n", {f: [v] for f, v in c.DECLARED_BY["python"]}),
         ]:
-            self.assertEqual(c.check_requires(c.load_manifest(manifest), read), want, manifest)
+            self.assertEqual(c.registry_fields(c.load_manifest(manifest), read), want, manifest)
+        # Every declaration that counts is written, so a server reading only one field sees it.
+        fields = c.registry_fields(c.load_manifest(self.resources("f") + "requires: [python]\n"), read)
+        for field, value in c.DECLARED_BY["python"]:
+            self.assertIn(value, fields[field])
         m = c.load_manifest(self.resources("f", "g") + "requires: [python]\npython_packages: [requests]\n")
-        self.assertEqual(c.python_reasons(m, read), ["python_packages", "requires: python", "resource f"])
+        self.assertEqual(c.feature_reasons(m, read)["python"][0], "python_packages")
+        self.assertIn("requires: python", c.feature_reasons(m, read)["python"])
+        self.assertEqual(c.feature_reasons(m, read)["python"][-1], "resource f")
 
     MUTABLE = "CREATE MUTABLE STREAM IF NOT EXISTS {{ .DB }}.m (k string, v int64) PRIMARY KEY k"
 
     def streams(self, *names):
         return self.PLAIN + "resources:\n" + "".join(f"  - file: ddl/{n}.sql\n    type: mutable_stream\n    name: {n}\n" for n in names)
 
-    def test_mutable_stream_needs_enterprise(self):
-        self.bad("m creates a mutable stream, which only the enterprise edition has; add `editions: [enterprise]`",
-                 {"ddl/m.sql": self.MUTABLE}, manifest=self.streams("m"))
+    def test_mutable_stream_needs_declaring(self):
+        decl = c.declaration("mutable_stream")
+        self.bad(f"m needs mutable streams (CREATE MUTABLE STREAM); add {decl}", {"ddl/m.sql": self.MUTABLE}, manifest=self.streams("m"))
         files = {f"ddl/{n}.sql": self.MUTABLE.replace(" m ", f" {n} ") for n in "abcde"}
-        self.bad("a, b, c and 2 more create mutable streams", files, manifest=self.streams(*"abcde"))
-        for eds in ["[oss]", "[enterprise, oss]", "[]"]:
-            with self.assertRaises(c.Invalid, msg=eds) as cm:
-                c.check_package(self.pkg({"ddl/m.sql": self.MUTABLE}, manifest=self.streams("m") + f"editions: {eds}\n"))
-            self.assertIn("enterprise", str(cm.exception))
-        self.bad("but editions lists oss; set `editions: [enterprise]`", {"ddl/m.sql": self.MUTABLE}, manifest=self.streams("m") + "editions: [Enterprise, OSS]\n")
+        self.bad("a, b, c and 2 more need mutable streams", files, manifest=self.streams(*"abcde"))
 
     def test_mutable_stream_declared_passes(self):
-        for eds in ["editions: [enterprise]\n", "editions:\n  - Enterprise\n  - ' enterprise '\n"]:
-            self.assertEqual(c.check_package(self.pkg({"ddl/m.sql": self.MUTABLE}, manifest=self.streams("m") + eds)), ([], []))
+        field, value = c.DECLARED_BY["mutable_stream"][0]
+        for decl in [f"{field}: [{value}]\n", f"{field}:\n  - ' {value.upper()} '\n"]:
+            self.assertEqual(c.check_package(self.pkg({"ddl/m.sql": self.MUTABLE}, manifest=self.streams("m") + decl)), ([], []))
+        m = c.load_manifest(self.streams("m") + f"{field}: [{value}]\n")
+        self.assertEqual(c.check_features(m, {"ddl/m.sql": self.MUTABLE}.get), ["mutable_stream"])
+        self.assertEqual(c.registry_fields(m, {"ddl/m.sql": self.MUTABLE}.get), {field: [value]})
         for ddl in ["create or replace\n  mutable  stream x (k string) primary key k", "CREATE MUTABLE STREAM x (k string) PRIMARY KEY k"]:
-            self.assertEqual(c.enterprise_resources(c.load_manifest(self.streams("m")), {"ddl/m.sql": ddl}.get), ["m"], ddl)
+            self.assertEqual(c.matching_resources(m, {"ddl/m.sql": ddl}.get, c.MUTABLE_STREAM_DDL), ["m"], ddl)
 
-    def test_plain_stream_needs_no_edition(self):
-        read = {"ddl/m.sql": "CREATE STREAM IF NOT EXISTS {{ .DB }}.mutable_streams (x int)", "ddl/f.sql": self.JS_UDF}.get
-        self.assertEqual(c.check_editions(c.load_manifest(self.streams("m")), read), [])
-        # Any app may restrict itself to an edition without a mutable stream.
-        self.assertEqual(c.check_editions(c.load_manifest(self.resources("f") + "editions: [OSS, oss]\n"), read), ["oss"])
-        self.assertEqual(c.check_editions(c.load_manifest(self.resources("f") + "editions: [enterprise, oss]\n"), read), ["enterprise", "oss"])
+    def test_both_features(self):
+        decl = {}
+        for feature in ("python", "mutable_stream"):
+            field, value = c.DECLARED_BY[feature][0]
+            decl.setdefault(field, []).append(value)
+        m = c.load_manifest(self.resources("f", "m") + "".join(f"{k}: [{', '.join(v)}]\n" for k, v in decl.items()))
+        read = {"ddl/f.sql": self.PY_UDF, "ddl/m.sql": self.MUTABLE}.get
+        self.assertEqual(c.check_features(m, read), ["python", "mutable_stream"])
 
-    def test_editions_rules(self):
-        self.bad('unknown value "cloud" in editions (known: enterprise, oss)', {}, manifest=self.PLAIN + "editions: [cloud]\n")
-        self.bad("editions must be a list", {}, manifest=self.PLAIN + "editions: enterprise\n")
-        self.bad("editions must be a list", {}, manifest=self.PLAIN + "editions: [1]\n")
-        # `enterprise` is an edition, not a capability: requires stays python only.
-        self.bad('unknown value "enterprise" in requires', {}, manifest=self.PLAIN + "requires: [enterprise]\n")
+    def test_plain_stream_needs_nothing(self):
+        read = {"ddl/m.sql": "CREATE STREAM IF NOT EXISTS {{ .DB }}.mutable_streams (x int)"}.get
+        self.assertEqual(c.check_features(c.load_manifest(self.streams("m")), read), [])
 
     def test_ui_dirs(self):
         self.assertEqual([u["dir"] for u in c.parse_uis(c.load_manifest(MANIFEST))], ["web/live"])

@@ -9,6 +9,9 @@ import tempfile
 import unittest
 
 import build
+from check_tpapp import DECLARED_BY, MUTABLE_STREAM_DDL, matching_resources
+
+FIELD, VALUE = DECLARED_BY["mutable_stream"][0]  # the declaration, wherever it ends up
 
 PLAIN = "package_format_version: 1\nid: io.example.{name}\nname: {name}\nversion: 1.0.0\ndb_name: x\n"
 MUTABLE = "CREATE MUTABLE STREAM IF NOT EXISTS {{ .DB }}.m (k string) PRIMARY KEY k"
@@ -39,38 +42,40 @@ class Build(unittest.TestCase):
         return {e["name"]: e for e in entries}, errors
 
     def test_editions_copied_and_derived(self):
-        self.app("ent", "editions: [Enterprise]\n", MUTABLE)
+        self.app("ent", f"{FIELD}: [{VALUE.title()}]\n", MUTABLE)
         self.app("plain", "", "CREATE STREAM IF NOT EXISTS {{ .DB }}.s (x int)")
-        self.app("empty", "editions: []\n")
-        self.app("oss", "editions: [oss]\n")
+        self.app("empty", f"{FIELD}: []\nrequires: []\n")
+        self.app("pkgs", "python_packages: [requests]\n")
         entries, errors = self.run_build()
         self.assertEqual(errors, [])
-        self.assertEqual(entries["ent"]["editions"], ["enterprise"])
-        self.assertEqual(entries["oss"]["editions"], ["oss"])
-        # Every edition: the key is left out of index.json, not written empty.
-        self.assertNotIn("editions", entries["plain"])
-        self.assertNotIn("editions", entries["empty"])
+        self.assertEqual(entries["ent"][FIELD], [VALUE])
+        self.assertEqual(entries["pkgs"]["requires"], ["python"])
+        # Nothing needed: the keys are left out of index.json, not written empty.
+        for name in ("plain", "empty"):
+            self.assertNotIn(FIELD, entries[name])
+            self.assertNotIn("requires", entries[name])
         self.assertEqual(entries["ent"]["download_url"], f"{build.BASE_URL}/ent.tpapp")
 
     def test_undeclared_mutable_stream_fails(self):
         self.app("ent", "", MUTABLE)
-        self.app("both", "editions: [enterprise, oss]\n", MUTABLE)
+        self.app("py", "", PY_UDF)
         self.app("ok", "")
         entries, errors = self.run_build()
         self.assertEqual(list(entries), ["ok"])
-        self.assertEqual(len(errors), 2)
-        self.assertTrue(errors[0].startswith("both: r creates a mutable stream"), errors[0])
-        self.assertIn("add `editions: [enterprise]`", errors[1])
+        self.assertEqual(errors, [
+            f"ent: r needs mutable streams (CREATE MUTABLE STREAM); add `{FIELD}: [{VALUE}]` to manifest.yaml so the installer and the console refuse the package up front on an engine without it",
+            "py: r needs Python UDF support (LANGUAGE PYTHON or python_table); add `requires: [python]` to manifest.yaml so the installer and the console refuse the package up front on an engine without it",
+        ])
 
     def test_requires_and_editions_together(self):
-        self.app("py", "requires: [python]\neditions: [enterprise]\n", PY_UDF + "\n-- " + MUTABLE)
-        self.app("bad", "editions: [cloud]\n")
+        self.app("py", f"requires: [python]\n{FIELD}: [{VALUE}]\n", PY_UDF + "\n-- " + MUTABLE)
+        self.app("bad", "requires: [cloud]\n")
         entries, errors = self.run_build()
-        self.assertEqual((entries["py"]["requires"], entries["py"]["editions"]), (["python"], ["enterprise"]))
-        self.assertEqual(errors, ['bad: unknown value "cloud" in editions (known: enterprise, oss)'])
+        self.assertEqual((entries["py"]["requires"], entries["py"][FIELD]), (["python"], [VALUE]))
+        self.assertEqual(errors, ['bad: unknown value "cloud" in requires (known: python)'])
 
     def test_repo_apps(self):
-        """Every app in the repository passes, and the enterprise ones are the ones with mutable streams."""
+        """Every app in the repository passes, and the ones declaring mutable streams are the ones with one."""
         with contextlib.redirect_stdout(io.StringIO()):
             entries, errors = [], []
             for name in sorted(os.listdir(build.APPS_DIR)):
@@ -86,7 +91,8 @@ class Build(unittest.TestCase):
                     errors.append(f"{name}: {e}")
         self.assertEqual(errors, [])
         for name, m, read in entries:
-            self.assertEqual(m.get("editions"), ["enterprise"] if build.enterprise_resources(m, read) else None, name)
+            has = bool(matching_resources(m, read, MUTABLE_STREAM_DDL))
+            self.assertEqual(VALUE in (m.get(FIELD) or []), has, name)
 
 
 if __name__ == "__main__":

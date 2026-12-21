@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 Check a Timeplus app package before it is installed: its custom UIs, that a
-package with a Python UDF in its DDL declares `requires: [python]`, and that a
-package with a mutable stream in its DDL declares `editions: [enterprise]`.
+package declares every engine feature its DDL needs (FEATURES: Python UDFs,
+mutable streams).
 
   check_tpapp.py <app>.tpapp           validate a built package
   check_tpapp.py --ui-dirs <manifest>  print the `dir` of every UI in a manifest,
@@ -42,15 +42,32 @@ CONSOLE_STORAGE = re.compile(rb"""localStorage\s*(?:\.\s*(?:theme|i18nextLng)\b|
 EXTERNAL_REF = re.compile(rb"<(?:script|link|img|iframe|source)\b[^>]*\b(?:src|href)\s*=\s*[\"']?(?:https?:)?//", re.I)
 
 
-# A resource that needs the engine's Python UDF runtime. Same pattern as the installer's
-# pre-flight (neutron, internal/app/installer/python.go, pythonDDLRe).
-PYTHON_DDL = re.compile(r"\bLANGUAGE\s+PYTHON\b|\bpython_table\s*\(", re.I)
-KNOWN_REQUIRES = ("python",)
+# Engine features an app can need, and how its DDL shows that it needs them. Whether the
+# running engine has a feature is the app server's call at install time (neutron), not the
+# package's: a manifest names the feature, never the edition or build that has it today.
+PYTHON_DDL = re.compile(r"\bLANGUAGE\s+PYTHON\b|\bpython_table\s*\(", re.I)  # neutron installer/python.go, pythonDDLRe
+MUTABLE_STREAM_DDL = re.compile(r"\bCREATE\s+(?:OR\s+REPLACE\s+)?MUTABLE\s+STREAM\b", re.I)
+FEATURES = {
+    # feature: (what it is, the DDL pattern, how the pattern reads in a message, manifest keys that imply it)
+    "python": ("Python UDF support", PYTHON_DDL, "LANGUAGE PYTHON or python_table", ("python_packages",)),
+    "mutable_stream": ("mutable streams", MUTABLE_STREAM_DDL, "CREATE MUTABLE STREAM", ()),
+}
 
-# A resource that needs an engine feature only the enterprise edition has. Mutable streams
-# are the one such feature the apps use; the open-source engine refuses CREATE MUTABLE STREAM.
-ENTERPRISE_DDL = re.compile(r"\bCREATE\s+(?:OR\s+REPLACE\s+)?MUTABLE\s+STREAM\b", re.I)
-KNOWN_EDITIONS = ("enterprise", "oss")
+# How a manifest declares each feature: the (field, value) pairs that count, the first one
+# being the one to write. THE FIELD NAME FOR mutable_stream IS NOT SETTLED (neutron #2420,
+# #2421); this table and FIELDS are the only places to change.
+#   option A: "mutable_stream": [("requires", "mutable_stream")]
+#   option B: "python": [("features", "python"), ("requires", "python")],
+#             "mutable_stream": [("features", "mutable_stream")]
+DECLARED_BY = {
+    "python": [("requires", "python")],
+    "mutable_stream": [("editions", "enterprise")],  # interim, until the name is settled
+}
+# Manifest list fields and the values each accepts (lower-cased).
+FIELDS = {
+    "requires": ("python",),            # app servers 3.5.11 to 3.5.15 refuse any other value
+    "editions": ("enterprise", "oss"),  # interim
+}
 
 
 class Invalid(Exception):
@@ -108,16 +125,17 @@ def parse_uis(manifest):
     return out
 
 
-def parse_requires(manifest):
-    """Validate `requires:`. Returns the values, lower-cased, each once, in order."""
-    req = manifest.get("requires") or []
-    if not isinstance(req, list) or not all(isinstance(v, str) for v in req):
-        raise Invalid("requires must be a list of strings, e.g. requires: [python]")
+def parse_field(manifest, field):
+    """Validate one list field of FIELDS. Returns the values, lower-cased, each once, in order."""
+    known = FIELDS[field]
+    vals = manifest.get(field) or []
+    if not isinstance(vals, list) or not all(isinstance(v, str) for v in vals):
+        raise Invalid(f"{field} must be a list of strings, e.g. {field}: [{known[0]}]")
     out = []
-    for v in req:
+    for v in vals:
         v = v.strip().lower()
-        if v not in KNOWN_REQUIRES:
-            raise Invalid(f'unknown value "{v}" in requires (known: {", ".join(KNOWN_REQUIRES)})')
+        if v not in known:
+            raise Invalid(f'unknown value "{v}" in {field} (known: {", ".join(known)})')
         if v not in out:
             out.append(v)
     return out
@@ -139,74 +157,57 @@ def matching_resources(manifest, read, pattern):
     return found
 
 
-def python_resources(manifest, read):
-    """Names of the resources whose DDL needs Python UDF support."""
-    return matching_resources(manifest, read, PYTHON_DDL)
+def declaration(feature):
+    field, value = DECLARED_BY[feature][0]
+    return f"`{field}: [{value}]`"
 
 
-def python_reasons(manifest, read):
-    """Why the package needs Python UDF support, in the installer's order; empty if it does not."""
-    reasons = ["python_packages"] if manifest.get("python_packages") else []
-    if "python" in parse_requires(manifest):
-        reasons.append("requires: python")
-    return reasons + [f"resource {n}" for n in python_resources(manifest, read)]
+def is_declared(manifest, feature):
+    return any(value in parse_field(manifest, field) for field, value in DECLARED_BY[feature])
 
 
-def check_requires(manifest, read):
-    """Validate `requires:` and that a package with a Python UDF in its DDL declares it.
-    Returns the requirements the registry should list: the declared ones plus `python` when
-    `python_packages` or a resource needs it."""
-    requires = parse_requires(manifest)
-    found = python_resources(manifest, read)
-    if found and "python" not in requires:
-        raise Invalid(
-            f'{", ".join(found)} {"needs" if len(found) == 1 else "need"} Python UDF support '
-            "(LANGUAGE PYTHON or python_table); add `requires: [python]` to manifest.yaml so the "
-            "installer and the console refuse the package up front on an engine without Python")
-    if (found or manifest.get("python_packages")) and "python" not in requires:
-        requires.append("python")
-    return requires
-
-
-def parse_editions(manifest):
-    """Validate `editions:`. Returns the values, lower-cased, each once, in order; empty means
-    every edition."""
-    eds = manifest.get("editions") or []
-    if not isinstance(eds, list) or not all(isinstance(v, str) for v in eds):
-        raise Invalid("editions must be a list of strings, e.g. editions: [enterprise]")
-    out = []
-    for v in eds:
-        v = v.strip().lower()
-        if v not in KNOWN_EDITIONS:
-            raise Invalid(f'unknown value "{v}" in editions (known: {", ".join(KNOWN_EDITIONS)})')
-        if v not in out:
-            out.append(v)
+def feature_reasons(manifest, read):
+    """Why the package needs each feature: {feature: [reason, ...]}, in FEATURES order, only
+    the features it needs. Reasons are the implying manifest keys, the declaration, and the
+    resources whose DDL needs it."""
+    out = {}
+    for feature, (_, pattern, _, implied_by) in FEATURES.items():
+        reasons = [k for k in implied_by if manifest.get(k)]
+        reasons += [f"{f}: {v}" for f, v in DECLARED_BY[feature] if v in parse_field(manifest, f)]
+        reasons += [f"resource {n}" for n in matching_resources(manifest, read, pattern)]
+        if reasons:
+            out[feature] = reasons
     return out
 
 
-def enterprise_resources(manifest, read):
-    """Names of the resources whose DDL needs the enterprise edition (CREATE MUTABLE STREAM)."""
-    return matching_resources(manifest, read, ENTERPRISE_DDL)
-
-
-def check_editions(manifest, read):
-    """Validate `editions:` and that a package with a mutable stream in its DDL is offered
-    on the enterprise edition only. Returns the editions the registry should list (empty:
-    every edition)."""
-    editions = parse_editions(manifest)
-    found = enterprise_resources(manifest, read)
-    if found and editions != ["enterprise"]:
-        names = ", ".join(found[:3]) + (f" and {len(found) - 3} more" if len(found) > 3 else "")
-        what = f'{names} {"creates a mutable stream" if len(found) == 1 else "create mutable streams"}'
-        if not editions:
+def check_features(manifest, read):
+    """Validate the declaration fields, and that every feature the DDL needs is declared.
+    Returns the features the package needs, in FEATURES order."""
+    for field in FIELDS:
+        parse_field(manifest, field)
+    for feature, (what, pattern, hint, _) in FEATURES.items():
+        found = matching_resources(manifest, read, pattern)
+        if found and not is_declared(manifest, feature):
+            names = ", ".join(found[:3]) + (f" and {len(found) - 3} more" if len(found) > 3 else "")
             raise Invalid(
-                f"{what}, which only the enterprise edition has; add `editions: [enterprise]` to "
-                "manifest.yaml so the installer and the console refuse the package up front on "
-                "another edition")
-        raise Invalid(
-            f'{what}, which only the enterprise edition has, but editions lists '
-            f'{", ".join(e for e in editions if e != "enterprise")}; set `editions: [enterprise]`')
-    return editions
+                f'{names} {"needs" if len(found) == 1 else "need"} {what} ({hint}); add '
+                f"{declaration(feature)} to manifest.yaml so the installer and the console "
+                "refuse the package up front on an engine without it")
+    return list(feature_reasons(manifest, read))
+
+
+def registry_fields(manifest, read):
+    """The declaration fields as the registry index should carry them: each declared field
+    normalized, plus every declaration of every feature the package needs, so an app server
+    that reads only one of the fields (an older one reads only `requires`) still sees it; e.g.
+    `requires: [python]` for an app with only `python_packages`. Empty fields are omitted."""
+    features = check_features(manifest, read)
+    out = {field: parse_field(manifest, field) for field in FIELDS}
+    for feature in features:
+        for field, value in DECLARED_BY[feature]:
+            if value not in out[field]:
+                out[field].append(value)
+    return {k: v for k, v in out.items() if v}
 
 
 def load_manifest(text):
@@ -237,8 +238,7 @@ def check_package(path):
         files = [i for i in infos if not i.is_dir()]
         names = {i.filename for i in files}
         read = lambda p: z.read(p).decode("utf-8", "replace") if p in names else None  # noqa: E731
-        check_requires(manifest, read)
-        check_editions(manifest, read)
+        check_features(manifest, read)
         uis, warnings = parse_uis(manifest), []
         for ui in uis:
             name, prefix = ui["name"], ui["dir"] + "/"

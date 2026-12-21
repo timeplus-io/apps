@@ -14,18 +14,14 @@ Two modes:
     download_url = https://github.com/{GITHUB_REPO}/releases/download/{GITHUB_RELEASE_TAG}/{app}.tpapp
     Does NOT copy .tpapp files (they are uploaded by the CI workflow).
 
-Each entry's `requires` lists `python` when the app needs the engine's Python UDF
-runtime: `python_packages`, `requires: [python]`, or a resource DDL with
-LANGUAGE PYTHON / python_table(. An app whose DDL has a Python UDF but whose
-manifest does not declare `requires: [python]` fails the build.
-
-Each entry's `editions` lists the Timeplus editions the app is offered on
-(enterprise, oss; lower-cased), as the manifest declares it, and is left out when
-the app runs on every edition. An app whose DDL has CREATE MUTABLE STREAM (an
-enterprise-only engine feature) must declare `editions: [enterprise]`, or the
-build fails. The app server reads it into the catalog (`editions`,
-`edition_supported`) and refuses install and upgrade on another edition
-(timeplus-io/neutron#2420, #2421); older app servers ignore it.
+Each entry carries the app's engine-feature declarations (check_tpapp.FIELDS),
+normalized, plus the declaration of every feature the app needs that it only
+implies: `requires: [python]` for an app with `python_packages`. A feature is
+needed when the manifest declares or implies it, or a resource DDL shows it
+(check_tpapp.FEATURES: LANGUAGE PYTHON / python_table(, CREATE MUTABLE STREAM).
+An app whose DDL needs a feature its manifest does not declare fails the build.
+The app server decides at install whether the running engine has each feature
+(timeplus-io/neutron#2391, #2420, #2421).
 """
 
 import json
@@ -40,7 +36,7 @@ APPS_DIR = os.path.join(ROOT, "apps")
 OUT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
-from check_tpapp import Invalid, check_editions, check_requires, enterprise_resources, python_reasons  # noqa: E402
+from check_tpapp import FIELDS, Invalid, feature_reasons, registry_fields as declared_fields  # noqa: E402
 
 GITHUB_REPO = os.environ.get("GITHUB_REPO", "").strip()
 GITHUB_RELEASE_TAG = os.environ.get("GITHUB_RELEASE_TAG", "").strip()
@@ -62,20 +58,16 @@ def github_download_url(repo: str, release_tag: str, app_name: str) -> str:
 
 
 def registry_fields(name, manifest, read):
-    """Validate the requirements of one app and set the derived `requires` and `editions` on
-    its manifest, as written to index.json. Raises Invalid."""
-    requires = check_requires(manifest, read)
-    if "python" in requires:
-        print(f"  {name}: requires python ({', '.join(python_reasons(manifest, read))})")
-    if requires:
-        manifest["requires"] = requires
-    editions = check_editions(manifest, read)
-    if editions:
-        why = enterprise_resources(manifest, read)
-        print(f"  {name}: editions {', '.join(editions)}" + (f" (mutable streams: {len(why)})" if why else ""))
-        manifest["editions"] = editions
-    else:
-        manifest.pop("editions", None)
+    """Validate the engine features one app needs and set its declaration fields as written to
+    index.json (see check_tpapp.FIELDS and DECLARED_BY). Raises Invalid."""
+    fields = declared_fields(manifest, read)
+    for feature, reasons in feature_reasons(manifest, read).items():
+        print(f"  {name}: needs {feature} ({', '.join(reasons[:4])}{', ...' if len(reasons) > 4 else ''})")
+    for field in FIELDS:
+        if field in fields:
+            manifest[field] = fields[field]
+        else:
+            manifest.pop(field, None)
     return manifest
 
 
