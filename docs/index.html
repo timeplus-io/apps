@@ -302,7 +302,7 @@
     color: #be3079;
   }
   .ui-badge svg { width: 11px; height: 11px; }
-  .python-badge {
+  .feature-badge {
     display: inline-flex;
     align-items: center;
     padding: 1px 6px;
@@ -314,6 +314,11 @@
     letter-spacing: 0.05em;
     background: #fef3c7;
     color: #b45309;
+  }
+  .feature-badge.feature-mutable-stream {
+    border-color: #c4b5fd;
+    background: #ede9fe;
+    color: #6d28d9;
   }
   .ui-item-main {
     display: flex;
@@ -1045,21 +1050,49 @@ function renderUIBadge(app) {
   return `<span class="ui-badge" title="${escapeHTML(label)}">${CUSTOM_UI_ICON_SVG}Custom UI</span>`;
 }
 
-// An app needs the engine's Python UDF runtime when its manifest declares
-// `requires: [python]` (registry/build.py also derives it from the DDL) or lists
-// `python_packages`; the same rule the app server applies (`requires_python`).
-const PYTHON_UDF_DOCS = "https://docs.timeplus.com/py-udf";
-const PYTHON_REQUIREMENT = "Needs a Timeplus engine with Python UDF support. The linux/arm64 Proton image and some enterprise builds have none; there the app server refuses the install before creating anything.";
+// Engine features an app needs, read from its registry entry: `features` (python,
+// mutable_stream), plus python for the legacy `requires: [python]` and for `python_packages`,
+// the same merge the app server makes (neutron #2420). The page decides nothing about the
+// viewer's engine; the app server checks each feature at install. A label is just the
+// feature name; an unknown feature shows its raw name.
+const FEATURES = {
+  python: {
+    label: "Python",
+    note: "Needs a Timeplus engine with Python UDF support. The linux/arm64 Proton image and some enterprise builds have none; there the app server refuses the install before creating anything.",
+    docs: { href: "https://docs.timeplus.com/py-udf", text: "About Python UDFs" },
+  },
+  mutable_stream: {
+    label: "Mutable stream",
+    note: "Needs mutable streams, which are available in Timeplus Enterprise and not yet in open-source Proton. On an engine without them the app server refuses the install before creating anything.",
+  },
+};
 
-function appRequiresPython(app) {
-  const requires = Array.isArray(app.requires) ? app.requires : [];
-  return requires.some((r) => String(r).trim().toLowerCase() === "python")
-    || (Array.isArray(app.python_packages) && app.python_packages.length > 0);
+function featureInfo(feature) {
+  return FEATURES[feature] || {
+    label: feature,
+    note: `Needs the "${feature}" engine feature. An app server that does not know it refuses the install; upgrade it.`,
+  };
 }
 
-function renderPythonBadge(app) {
-  if (!appRequiresPython(app)) return "";
-  return `<span class="python-badge" title="${escapeHTML(PYTHON_REQUIREMENT)}">Requires Python</span>`;
+function appFeatures(app) {
+  const norm = (list) => (Array.isArray(list) ? list : []).map((v) => String(v).trim().toLowerCase()).filter(Boolean);
+  const out = norm(app.features);
+  if (norm(app.requires).includes("python") || norm(app.python_packages).length) out.push("python");
+  return [...new Set(out)];
+}
+
+function renderFeatureBadges(app) {
+  return appFeatures(app).map((f) => {
+    const { label, note } = featureInfo(f);
+    return `<span class="feature-badge feature-${f.replace(/[^a-z0-9]+/g, "-")}" title="${escapeHTML(note)}">${escapeHTML(label)}</span>`;
+  }).join("");
+}
+
+function renderFeatureNotes(app) {
+  return appFeatures(app).map((f) => {
+    const { note, docs } = featureInfo(f);
+    return `<p class="ui-note">${escapeHTML(note)}${docs ? ` <a href="${docs.href}" target="_blank" rel="noopener">${escapeHTML(docs.text)}</a>` : ""}</p>`;
+  }).join("");
 }
 
 function renderCustomUIs(app) {
@@ -1107,7 +1140,7 @@ function renderCard(app) {
         <span class="support-badge">${supportTypeOf(app) === "Timeplus" ? "TIMEPLUS" : "COMMUNITY"}</span>
         <span class="version">v${escapeHTML(app.version || "")}</span>
         ${renderUIBadge(app)}
-        ${renderPythonBadge(app)}
+        ${renderFeatureBadges(app)}
       </div>
       ${appDescription ? `<p class="card-desc">${escapeHTML(appDescription)}</p>` : ""}
       ${cats ? `<p class="card-categories">${escapeHTML(cats)}</p>` : ""}
@@ -1497,7 +1530,7 @@ function renderDetail(app) {
           <div class="card-meta">
             ${categories.map((category) => `<span class="chip">${escapeHTML(category)}</span>`).join("")}
             ${renderUIBadge(app)}
-            ${renderPythonBadge(app)}
+            ${renderFeatureBadges(app)}
           </div>
         </div>
       </div>
@@ -1534,7 +1567,7 @@ function renderDetail(app) {
                 ${COPY_ICON_SVG}
               </button>
             </div>
-            ${appRequiresPython(app) ? `<p class="ui-note">${escapeHTML(PYTHON_REQUIREMENT)} <a href="${PYTHON_UDF_DOCS}" target="_blank" rel="noopener">About Python UDFs</a></p>` : ""}
+            ${renderFeatureNotes(app)}
           </section>
         </section>
         <section class="detail-panel" role="tabpanel" id="resources-panel" aria-labelledby="resources-tab" data-detail-panel="resources" hidden>
@@ -1561,7 +1594,7 @@ function renderDetail(app) {
               { label: "Support", value: supportTypeOf(app) },
               { label: "Version", value: app.version },
               { label: "Custom UI", value: uis.map((ui) => ui.title).join(", ") },
-              { label: "Requires", value: appRequiresPython(app) ? "Python UDF support" : "" },
+              { label: "Features", value: appFeatures(app).map((f) => featureInfo(f).label).join(", ") },
             ])}
           </div>
         </section>

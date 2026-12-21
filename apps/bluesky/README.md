@@ -2,6 +2,8 @@
 
 Real-time analytics from Bluesky's Jetstream firehose — post volume, engagement metrics, language breakdown, top posters, and a live activity feed.
 
+**Needs mutable streams.** The app creates mutable streams, so the manifest declares `features: [mutable_stream]`. On an engine without them (today open-source Proton; they are in Timeplus Enterprise) the app server refuses it before creating anything. See [Requirements](../../readme.md#requirements).
+
 ## How it works
 
 Subscribes to the Bluesky Jetstream WebSocket (`wss://jetstream2.us-west.bsky.network/subscribe`) and ingests every commit event in the configured AT Protocol collections. Posts and activity are split into separate streams; a 1-minute mutable stream holds rolling stats for the dashboard.

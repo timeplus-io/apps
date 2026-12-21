@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-Check a Timeplus app package before it is installed: its custom UIs, and that a
-package with a Python UDF in its DDL declares `requires: [python]`.
+Check a Timeplus app package before it is installed: its custom UIs, that a
+package declares every engine feature its DDL needs (FEATURES: Python UDFs,
+mutable streams).
 
   check_tpapp.py <app>.tpapp           validate a built package
   check_tpapp.py --ui-dirs <manifest>  print the `dir` of every UI in a manifest,
@@ -41,10 +42,31 @@ CONSOLE_STORAGE = re.compile(rb"""localStorage\s*(?:\.\s*(?:theme|i18nextLng)\b|
 EXTERNAL_REF = re.compile(rb"<(?:script|link|img|iframe|source)\b[^>]*\b(?:src|href)\s*=\s*[\"']?(?:https?:)?//", re.I)
 
 
-# A resource that needs the engine's Python UDF runtime. Same pattern as the installer's
-# pre-flight (neutron, internal/app/installer/python.go, pythonDDLRe).
-PYTHON_DDL = re.compile(r"\bLANGUAGE\s+PYTHON\b|\bpython_table\s*\(", re.I)
-KNOWN_REQUIRES = ("python",)
+# Engine features an app can need, and how its DDL shows that it needs them. Whether the
+# running engine has a feature is the app server's call at install time (neutron), not the
+# package's: a manifest names the feature, never the edition or build that has it today.
+PYTHON_DDL = re.compile(r"\bLANGUAGE\s+PYTHON\b|\bpython_table\s*\(", re.I)  # neutron installer/python.go, pythonDDLRe
+MUTABLE_STREAM_DDL = re.compile(r"\bCREATE\s+(?:OR\s+REPLACE\s+)?MUTABLE\s+STREAM\b", re.I)
+FEATURES = {
+    # feature: (what it is, the DDL pattern, how the pattern reads in a message, manifest keys that imply it)
+    "python": ("Python UDF support", PYTHON_DDL, "LANGUAGE PYTHON or python_table", ("python_packages",)),
+    "mutable_stream": ("mutable streams", MUTABLE_STREAM_DDL, "CREATE MUTABLE STREAM", ()),
+}
+
+# How a manifest declares each feature (neutron #2420/#2421, PR #2436): every (field, value)
+# pair listed here must be in the manifest of a package that needs the feature. Python is
+# declared twice: `features` for current app servers, and `requires` for app servers 3.5.11
+# to 3.5.15, which read only `requires` and `python_packages`.
+DECLARED_BY = {
+    "python": [("features", "python"), ("requires", "python")],
+    "mutable_stream": [("features", "mutable_stream")],
+}
+# Manifest list fields and the values each accepts (lower-cased). Never add mutable_stream to
+# requires: app servers 3.5.11 to 3.5.15 refuse any value but python there, even on enterprise.
+FIELDS = {
+    "features": ("python", "mutable_stream"),
+    "requires": ("python",),
+}
 
 
 class Invalid(Exception):
@@ -102,24 +124,25 @@ def parse_uis(manifest):
     return out
 
 
-def parse_requires(manifest):
-    """Validate `requires:`. Returns the values, lower-cased, each once, in order."""
-    req = manifest.get("requires") or []
-    if not isinstance(req, list) or not all(isinstance(v, str) for v in req):
-        raise Invalid("requires must be a list of strings, e.g. requires: [python]")
+def parse_field(manifest, field):
+    """Validate one list field of FIELDS. Returns the values, lower-cased, each once, in order."""
+    known = FIELDS[field]
+    vals = manifest.get(field) or []
+    if not isinstance(vals, list) or not all(isinstance(v, str) for v in vals):
+        raise Invalid(f"{field} must be a list of strings, e.g. {field}: [{known[0]}]")
     out = []
-    for v in req:
+    for v in vals:
         v = v.strip().lower()
-        if v not in KNOWN_REQUIRES:
-            raise Invalid(f'unknown value "{v}" in requires (known: {", ".join(KNOWN_REQUIRES)})')
+        if v not in known:
+            raise Invalid(f'unknown value "{v}" in {field} (known: {", ".join(known)})')
         if v not in out:
             out.append(v)
     return out
 
 
-def python_resources(manifest, read):
-    """Names of the resources whose DDL needs Python UDF support. `read(path)` returns the
-    file's text, or None when the package does not hold it."""
+def matching_resources(manifest, read, pattern):
+    """Names of the resources whose DDL matches `pattern`. `read(path)` returns the file's
+    text, or None when the package does not hold it."""
     found = []
     for r in manifest.get("resources") or []:
         if not isinstance(r, dict) or not isinstance(r.get("file"), str):
@@ -128,33 +151,72 @@ def python_resources(manifest, read):
         text = read(r["file"])
         if text is None:
             raise Invalid(f'resource "{name}": file "{r["file"]}" not found in the package')
-        if PYTHON_DDL.search(text) and name not in found:
+        if pattern.search(text) and name not in found:
             found.append(name)
     return found
 
 
-def python_reasons(manifest, read):
-    """Why the package needs Python UDF support, in the installer's order; empty if it does not."""
-    reasons = ["python_packages"] if manifest.get("python_packages") else []
-    if "python" in parse_requires(manifest):
-        reasons.append("requires: python")
-    return reasons + [f"resource {n}" for n in python_resources(manifest, read)]
+def missing_declarations(manifest, feature):
+    """The (field, value) declarations of `feature` the manifest lacks."""
+    return [(f, v) for f, v in DECLARED_BY[feature] if v not in parse_field(manifest, f)]
 
 
-def check_requires(manifest, read):
-    """Validate `requires:` and that a package with a Python UDF in its DDL declares it.
-    Returns the requirements the registry should list: the declared ones plus `python` when
-    `python_packages` or a resource needs it."""
-    requires = parse_requires(manifest)
-    found = python_resources(manifest, read)
-    if found and "python" not in requires:
+def declaration(feature, pairs=None):
+    """How to write the declarations, e.g. "`features: [python]` and `requires: [python]`"."""
+    return " and ".join(f"`{f}: [{v}]`" for f, v in (DECLARED_BY[feature] if pairs is None else pairs))
+
+
+def feature_reasons(manifest, read):
+    """Why the package needs each feature: {feature: [source, ...]}, in FEATURES order, only
+    the features it needs. Sources are named as the app server names them in its refusal:
+    the declaring fields (features, requires), the implying keys (python_packages), and
+    `resource <name>` for each resource whose DDL needs it."""
+    out = {}
+    for feature, (_, pattern, _, implied_by) in FEATURES.items():
+        reasons = [f for f, v in DECLARED_BY[feature] if v in parse_field(manifest, f)]
+        reasons += [k for k in implied_by if manifest.get(k)]
+        reasons += [f"resource {n}" for n in matching_resources(manifest, read, pattern)]
+        if reasons:
+            out[feature] = reasons
+    return out
+
+
+def check_features(manifest, read):
+    """Validate the declaration fields, and that every feature the package needs (by its DDL,
+    an implying key, or any one declaration) carries all of its declarations. Returns the
+    features the package needs, in FEATURES order."""
+    for field in FIELDS:
+        parse_field(manifest, field)
+    needed = feature_reasons(manifest, read)
+    for feature, (what, pattern, hint, _) in FEATURES.items():
+        if feature not in needed:
+            continue
+        missing = missing_declarations(manifest, feature)
+        if not missing:
+            continue
+        found = matching_resources(manifest, read, pattern)
+        if found:
+            names = ", ".join(found[:3]) + (f" and {len(found) - 3} more" if len(found) > 3 else "")
+            who = f'{names} {"needs" if len(found) == 1 else "need"} {what} ({hint})'
+        else:
+            who = f"the package needs {what} ({', '.join(needed[feature])})"
         raise Invalid(
-            f'{", ".join(found)} {"needs" if len(found) == 1 else "need"} Python UDF support '
-            "(LANGUAGE PYTHON or python_table); add `requires: [python]` to manifest.yaml so the "
-            "installer and the console refuse the package up front on an engine without Python")
-    if (found or manifest.get("python_packages")) and "python" not in requires:
-        requires.append("python")
-    return requires
+            f"{who}; add {declaration(feature, missing)} to manifest.yaml so the installer "
+            "and the console refuse the package up front on an engine without it")
+    return list(needed)
+
+
+def registry_fields(manifest, read):
+    """The declaration fields (`features`, `requires`) as the registry index carries them,
+    normalized, each value once. check_features has made sure every needed feature is
+    declared in all its fields. Empty fields are omitted."""
+    features = check_features(manifest, read)
+    out = {field: parse_field(manifest, field) for field in FIELDS}
+    for feature in features:
+        for field, value in DECLARED_BY[feature]:
+            if value not in out[field]:
+                out[field].append(value)
+    return {k: v for k, v in out.items() if v}
 
 
 def load_manifest(text):
@@ -184,7 +246,8 @@ def check_package(path):
 
         files = [i for i in infos if not i.is_dir()]
         names = {i.filename for i in files}
-        check_requires(manifest, lambda p: z.read(p).decode("utf-8", "replace") if p in names else None)
+        read = lambda p: z.read(p).decode("utf-8", "replace") if p in names else None  # noqa: E731
+        check_features(manifest, read)
         uis, warnings = parse_uis(manifest), []
         for ui in uis:
             name, prefix = ui["name"], ui["dir"] + "/"

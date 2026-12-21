@@ -10,6 +10,8 @@ Three config knobs:
 | `num_stocks` | integer | `3` | `2`–`10` | Number of simulated stocks (mean-zero alpha needs N ≥ 2) |
 | `strategy` | choice | `linear` | `linear` / `sign` | How alpha maps to a position in the backtest (see below) |
 
+**Needs mutable streams.** The app creates mutable streams, so the manifest declares `features: [mutable_stream]`. On an engine without them (today open-source Proton; they are in Timeplus Enterprise) the app server refuses it before creating anything. See [Requirements](../../readme.md#requirements).
+
 ## Alphas implemented
 
 Each row links the formula to the streaming-SQL pattern it demonstrates.

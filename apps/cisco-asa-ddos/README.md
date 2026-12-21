@@ -2,13 +2,15 @@
 
 Real-time DDoS detection from simulated Cisco ASA firewall logs. Generates background traffic and a controllable attack stream, parses raw syslog into structured fields, then applies dynamic per-IP baselines (overall and hourly) to flag spike ratios in real time.
 
+**Needs mutable streams.** The app creates mutable streams, so the manifest declares `features: [mutable_stream]`. On an engine without them (today open-source Proton; they are in Timeplus Enterprise) the app server refuses it before creating anything. See [Requirements](../../readme.md#requirements).
+
 ## How it works
 
 Random streams produce background syslog traffic and attacker traffic at configurable rates. A parser MV extracts structured fields from raw ASA logs. Two mutable streams hold per-source-IP baselines — one overall, one hourly — that the spike-detection logic compares incoming rates against. Alerts fire when a source IP's current rate exceeds its baseline by more than `spike_threshold`×.
 
 ## Build & install
 
-**Requires an engine with Python UDF support.** The webhook alert (`send_ddos_alert`, `ddl/023_udf_send_alert.sql`) is a Python UDF, so the manifest declares `requires: [python]`. On an engine build without Python (the linux/arm64 Proton image, some enterprise builds, or `enable_python_udf` off) the installer refuses the package before it creates anything, and the console marks it "Requires Python". See [Requirements](../../readme.md#requirements).
+**Needs Python UDF support.** The webhook alert (`send_ddos_alert`, `ddl/023_udf_send_alert.sql`) is a Python UDF, so the manifest declares `features: [python]`, and `requires: [python]` for app servers 3.5.11 to 3.5.15. On an engine build without Python (the linux/arm64 Proton image, some enterprise builds, or `enable_python_udf` off) the app server refuses the package before it creates anything, and the console marks it "Python". See [Requirements](../../readme.md#requirements).
 
 ```bash
 make build

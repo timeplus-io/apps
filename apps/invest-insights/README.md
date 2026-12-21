@@ -2,6 +2,8 @@
 
 A trading-monitoring demo — order management, position tracking, market quotes, continuous auction participation rate, and live P&L. Data is generated internally via random streams, so the app runs without any external market data feed.
 
+**Needs mutable streams.** The app creates mutable streams, so the manifest declares `features: [mutable_stream]`. On an engine without them (today open-source Proton; they are in Timeplus Enterprise) the app server refuses it before creating anything. See [Requirements](../../readme.md#requirements).
+
 ## How it works
 
 Two random streams produce orders and quotes at configurable rates. Materialized views derive executions, positions, and live P&L. A scheduled task recomputes the portfolio baseline (`pre_value`) periodically so P&L can be expressed as a delta from a known starting point.

@@ -1,7 +1,7 @@
 package_format_version: 1
 id: io.timeplus.ocsf
 name: OCSF Security Event Analytics
-version: 1.0.0
+version: 1.0.1
 author: Timeplus
 icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJiZyIgeDE9IjAiIHkxPSIwIiB4Mj0iNDgiIHkyPSI0OCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPjxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiNENTNGOEMiLz48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiM5RjJCQzAiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHJ4PSIxMSIgZmlsbD0idXJsKCNiZykiLz48cGF0aCBkPSJNMjQgMTAgTDM2IDE0Ljc1IFYyNCBDMzYgMzEgMzAuNSAzNyAyNCAzOSBDMTcuNSAzNyAxMiAzMSAxMiAyNCBWMTQuNzUgWiIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIGZpbGw9Im5vbmUiLz48Y2lyY2xlIGN4PSIyNCIgY3k9IjI0IiByPSI0LjUiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMS41IiBmaWxsPSJub25lIi8+PGNpcmNsZSBjeD0iMjQiIGN5PSIyNCIgcj0iMS42IiBmaWxsPSJ3aGl0ZSIvPjwvc3ZnPg=="
 description: >
@@ -14,6 +14,14 @@ categories:
   - security
   - observability
   - demo
+
+# Engine features the app needs; the app server refuses it up front on an engine without
+# one (neutron #2420). Python is also in requires for app servers 3.5.11 to 3.5.15.
+features:
+  - python
+
+requires:
+  - python
 
 python_packages:
   - timeplus-ocsf-simulator

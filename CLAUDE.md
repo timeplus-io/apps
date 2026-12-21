@@ -19,7 +19,7 @@ apps/
 │       ├── ddl/
 │       └── dashboards/
 ├── skill/                 # Claude Code skill for creating Timeplus apps (assets/tp-context.js: custom UI helper; assets/tp-brief.js: hand-off to Tabby)
-├── scripts/               # check_tpapp.py — package check (custom UIs, requires: [python])
+├── scripts/               # check_tpapp.py — package check (custom UIs, engine features: features / requires)
 ├── Makefile               # root delegate — use APP=<name> to target an app
 └── CLAUDE.md
 ```
@@ -77,7 +77,8 @@ The built `.tpapp` file is output to the app's own directory (`apps/my-app/my-ap
 - `resources` — list of DDL files with `file`, `type`, and `name`; executed in listed order
 - `config` — optional user-supplied parameters with `key`, `type`, `required`, `default`
 - `uis` — optional custom web pages with `name`, `title`, `dir`, `entry`, `icon` (see "Custom App UI")
-- `requires` — optional engine capabilities; the one known value is `python`. **Declare `requires: [python]` when any DDL file has `LANGUAGE PYTHON` or `python_table(`**: Python UDF support depends on the engine build (none on the linux/arm64 Proton image), and with the declaration the app server (timeplus-io/neutron#2391) refuses the package before creating anything and the console shows "Requires Python". `python_packages` implies it. `scripts/check_tpapp.py` and `registry/build.py` fail a package whose DDL needs Python without it; `registry/build.py` writes the derived `requires` into each `index.json` entry (#177).
+- `features` — optional engine features the app needs; known values `python` and `mutable_stream` (case-insensitive). **Declare a feature when the DDL needs it**: `python` for `LANGUAGE PYTHON` or `python_table(` (or `python_packages`), `mutable_stream` for `CREATE [OR REPLACE] MUTABLE STREAM`. The app server (timeplus-io/neutron#2420, PR #2436) merges `features`, `requires`, `python_packages` and a scan of the rendered DDL, checks each feature against its engine (Python: the python_status probe; mutable streams: the engine edition, today enterprise only), reports `features`, `missing_features` and `supported` in its catalog, and refuses install and upgrade up front with 409 (`app "<id>" needs features this server does not have: …`). A manifest names the feature, never the edition. `scripts/check_tpapp.py` and `registry/build.py` fail a package whose DDL needs an undeclared feature and accept only the known values; `registry/build.py` copies `features` and `requires` into `index.json`.
+- `requires` — the legacy field; its one value is `python`. **A Python app declares both `features: [python]` and `requires: [python]`**: app servers 3.5.11 to 3.5.15 read only `requires` and `python_packages`, and the package check asks for both. **Never put `mutable_stream` (or anything but `python`) in `requires`**: those servers refuse an unknown `requires` value, even on enterprise, and the registry is shared by every app server.
 
 Resource types: `stream`, `external_stream`, `mutable_stream`, `materialized_view`, `view`, `external_table`, `udf`, `task`, `system`.
 
@@ -145,6 +146,7 @@ An app can ship static web bundles that Timeplus serves on the console's origin 
 
 ```bash
 python3 -m unittest discover -s scripts -p 'test_*.py'   # tests for the package check
+python3 -m unittest discover -s registry -p 'test_*.py'  # tests for the registry index build
 make -C apps/agentguard test                             # unit tests: the two custom UI pages, dashboards, session simulator
 make -C apps/agentguard test-layout                      # browser: the Threat Monitoring page at three widths, served by a stub (npm install once)
 make -C apps/agentguard test-monitor-ui                  # browser: what the Agent Monitor shows before and after a selection, served by a stub
@@ -184,7 +186,10 @@ Alpha signals (all views over `coinbase_1s`, partitioned by `product_id`): momen
 | `Column window_start is reserved` | Using `window_start` as a stream column | Rename to `time`; alias in MV |
 | `No module named 'X'` | Python package not yet installed | Wait for `status = 'installed'` in `system.python_packages` |
 | `provision <name>: ...` | DDL failed for named resource | The prefix identifies which file failed |
-| `app "<id>" needs Python UDF support (…) but this engine build has none` (409) | The engine build has no Python UDFs (e.g. linux/arm64 Proton image) | Install on an engine with Python (on Apple silicon, the linux/amd64 image under Rosetta), or replace the Python UDF with a JavaScript one |
-| `<name> needs Python UDF support (LANGUAGE PYTHON or python_table); add …` (package check) | A DDL file has `LANGUAGE PYTHON` or `python_table(` and the manifest does not declare it | Add `requires: [python]` to `manifest.yaml` |
+| `app "<id>" needs features this server does not have: Python (…): …` (409; `needs Python UDF support (…) but this engine build has none` on app servers 3.5.11 to 3.5.15) | The engine build has no Python UDFs (e.g. linux/arm64 Proton image) | Install on an engine with Python (on Apple silicon, the linux/amd64 image under Rosetta), or replace the Python UDF with a JavaScript one |
+| `app "<id>" needs features this server does not have: Mutable stream (…): …` (409) | The engine has no mutable streams (today open-source Proton) | Install on Timeplus Enterprise, or keep the state in a plain stream or a view and drop `mutable_stream` |
+| `… not known to this server; upgrade it` (409) | `features` lists a feature this app server does not know | Upgrade the app server |
+| `<name> needs Python UDF support (LANGUAGE PYTHON or python_table); add …` (package check) | A DDL file has `LANGUAGE PYTHON` or `python_table(` (or the manifest has `python_packages`) and the manifest lacks `features: [python]` or `requires: [python]` | Add the ones the message names to `manifest.yaml` |
+| `<name> needs mutable streams (CREATE MUTABLE STREAM); add …` (package check) | A DDL file has `CREATE MUTABLE STREAM` and the manifest lacks `features: [mutable_stream]` | Add `features: [mutable_stream]` to `manifest.yaml` |
 | `ui "<name>": entry file "index.html" not found in <dir>` | UI directory missing from the zip, or wrong `entry` | Zip every `uis[].dir`; run `scripts/check_tpapp.py` on the package |
 | `ui "<name>": file "…" has characters outside …` | Space or non-ASCII character in a bundle file name | Rename the file |
