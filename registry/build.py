@@ -14,14 +14,14 @@ Two modes:
     download_url = https://github.com/{GITHUB_REPO}/releases/download/{GITHUB_RELEASE_TAG}/{app}.tpapp
     Does NOT copy .tpapp files (they are uploaded by the CI workflow).
 
-Each entry carries the app's engine-feature declarations (check_tpapp.FIELDS),
-normalized, plus the declaration of every feature the app needs that it only
-implies: `requires: [python]` for an app with `python_packages`. A feature is
-needed when the manifest declares or implies it, or a resource DDL shows it
-(check_tpapp.FEATURES: LANGUAGE PYTHON / python_table(, CREATE MUTABLE STREAM).
-An app whose DDL needs a feature its manifest does not declare fails the build.
-The app server decides at install whether the running engine has each feature
-(timeplus-io/neutron#2391, #2420, #2421).
+Each entry carries the engine features the app needs, as its manifest declares
+them: `features` (python, mutable_stream) and, for a Python app, the legacy
+`requires: [python]` that app servers 3.5.11 to 3.5.15 read; both lower-cased
+and left out when empty. An app fails the build when a feature its DDL or
+`python_packages` shows (LANGUAGE PYTHON / python_table(, CREATE MUTABLE
+STREAM) is not declared in all its fields, or a value is unknown. The app
+server decides at install whether its engine has each feature
+(timeplus-io/neutron#2420, #2421, PR #2436).
 """
 
 import json

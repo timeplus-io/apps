@@ -6,7 +6,7 @@
 
 Real-time crypto market data from the Coinbase WebSocket feed. Provides OHLC candlesticks, RSI, a mutable OHLC key-value stream, 1-second bars, and ten quantitative alpha signals.
 
-**Enterprise edition only.** The app creates mutable streams, which only the enterprise edition of the engine has, so the manifest declares `editions: [enterprise]` and the app server refuses it on another edition. See [Requirements](../../readme.md#requirements).
+**Needs mutable streams.** The app creates mutable streams, so the manifest declares `features: [mutable_stream]`. On an engine without them (today open-source Proton; they are in Timeplus Enterprise) the app server refuses it before creating anything. See [Requirements](../../readme.md#requirements).
 
 ## Directory structure
 

@@ -4,7 +4,7 @@ Installs the [AgentGuard](https://github.com/timeplus-io/AgentGuard) streaming p
 
 > The SQL in `ddl/` was first generated from the AgentGuard backend. That generator is gone (last in AgentGuard tag `v0.9.3`), so this directory is now the source.
 
-**Enterprise edition only.** The app creates mutable streams, which only the enterprise edition of the engine has, so the manifest declares `editions: [enterprise]` and the app server refuses it on another edition. See [Requirements](../../readme.md#requirements).
+**Needs mutable streams.** The app creates mutable streams, so the manifest declares `features: [mutable_stream]`. On an engine without them (today open-source Proton; they are in Timeplus Enterprise) the app server refuses it before creating anything. See [Requirements](../../readme.md#requirements).
 
 ## Installing a new version
 

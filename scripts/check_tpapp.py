@@ -53,20 +53,19 @@ FEATURES = {
     "mutable_stream": ("mutable streams", MUTABLE_STREAM_DDL, "CREATE MUTABLE STREAM", ()),
 }
 
-# How a manifest declares each feature: the (field, value) pairs that count, the first one
-# being the one to write. THE FIELD NAME FOR mutable_stream IS NOT SETTLED (neutron #2420,
-# #2421); this table and FIELDS are the only places to change.
-#   option A: "mutable_stream": [("requires", "mutable_stream")]
-#   option B: "python": [("features", "python"), ("requires", "python")],
-#             "mutable_stream": [("features", "mutable_stream")]
+# How a manifest declares each feature (neutron #2420/#2421, PR #2436): every (field, value)
+# pair listed here must be in the manifest of a package that needs the feature. Python is
+# declared twice: `features` for current app servers, and `requires` for app servers 3.5.11
+# to 3.5.15, which read only `requires` and `python_packages`.
 DECLARED_BY = {
-    "python": [("requires", "python")],
-    "mutable_stream": [("editions", "enterprise")],  # interim, until the name is settled
+    "python": [("features", "python"), ("requires", "python")],
+    "mutable_stream": [("features", "mutable_stream")],
 }
-# Manifest list fields and the values each accepts (lower-cased).
+# Manifest list fields and the values each accepts (lower-cased). Never add mutable_stream to
+# requires: app servers 3.5.11 to 3.5.15 refuse any value but python there, even on enterprise.
 FIELDS = {
-    "requires": ("python",),            # app servers 3.5.11 to 3.5.15 refuse any other value
-    "editions": ("enterprise", "oss"),  # interim
+    "features": ("python", "mutable_stream"),
+    "requires": ("python",),
 }
 
 
@@ -157,23 +156,25 @@ def matching_resources(manifest, read, pattern):
     return found
 
 
-def declaration(feature):
-    field, value = DECLARED_BY[feature][0]
-    return f"`{field}: [{value}]`"
+def missing_declarations(manifest, feature):
+    """The (field, value) declarations of `feature` the manifest lacks."""
+    return [(f, v) for f, v in DECLARED_BY[feature] if v not in parse_field(manifest, f)]
 
 
-def is_declared(manifest, feature):
-    return any(value in parse_field(manifest, field) for field, value in DECLARED_BY[feature])
+def declaration(feature, pairs=None):
+    """How to write the declarations, e.g. "`features: [python]` and `requires: [python]`"."""
+    return " and ".join(f"`{f}: [{v}]`" for f, v in (DECLARED_BY[feature] if pairs is None else pairs))
 
 
 def feature_reasons(manifest, read):
-    """Why the package needs each feature: {feature: [reason, ...]}, in FEATURES order, only
-    the features it needs. Reasons are the implying manifest keys, the declaration, and the
-    resources whose DDL needs it."""
+    """Why the package needs each feature: {feature: [source, ...]}, in FEATURES order, only
+    the features it needs. Sources are named as the app server names them in its refusal:
+    the declaring fields (features, requires), the implying keys (python_packages), and
+    `resource <name>` for each resource whose DDL needs it."""
     out = {}
     for feature, (_, pattern, _, implied_by) in FEATURES.items():
-        reasons = [k for k in implied_by if manifest.get(k)]
-        reasons += [f"{f}: {v}" for f, v in DECLARED_BY[feature] if v in parse_field(manifest, f)]
+        reasons = [f for f, v in DECLARED_BY[feature] if v in parse_field(manifest, f)]
+        reasons += [k for k in implied_by if manifest.get(k)]
         reasons += [f"resource {n}" for n in matching_resources(manifest, read, pattern)]
         if reasons:
             out[feature] = reasons
@@ -181,26 +182,34 @@ def feature_reasons(manifest, read):
 
 
 def check_features(manifest, read):
-    """Validate the declaration fields, and that every feature the DDL needs is declared.
-    Returns the features the package needs, in FEATURES order."""
+    """Validate the declaration fields, and that every feature the package needs (by its DDL,
+    an implying key, or any one declaration) carries all of its declarations. Returns the
+    features the package needs, in FEATURES order."""
     for field in FIELDS:
         parse_field(manifest, field)
+    needed = feature_reasons(manifest, read)
     for feature, (what, pattern, hint, _) in FEATURES.items():
+        if feature not in needed:
+            continue
+        missing = missing_declarations(manifest, feature)
+        if not missing:
+            continue
         found = matching_resources(manifest, read, pattern)
-        if found and not is_declared(manifest, feature):
+        if found:
             names = ", ".join(found[:3]) + (f" and {len(found) - 3} more" if len(found) > 3 else "")
-            raise Invalid(
-                f'{names} {"needs" if len(found) == 1 else "need"} {what} ({hint}); add '
-                f"{declaration(feature)} to manifest.yaml so the installer and the console "
-                "refuse the package up front on an engine without it")
-    return list(feature_reasons(manifest, read))
+            who = f'{names} {"needs" if len(found) == 1 else "need"} {what} ({hint})'
+        else:
+            who = f"the package needs {what} ({', '.join(needed[feature])})"
+        raise Invalid(
+            f"{who}; add {declaration(feature, missing)} to manifest.yaml so the installer "
+            "and the console refuse the package up front on an engine without it")
+    return list(needed)
 
 
 def registry_fields(manifest, read):
-    """The declaration fields as the registry index should carry them: each declared field
-    normalized, plus every declaration of every feature the package needs, so an app server
-    that reads only one of the fields (an older one reads only `requires`) still sees it; e.g.
-    `requires: [python]` for an app with only `python_packages`. Empty fields are omitted."""
+    """The declaration fields (`features`, `requires`) as the registry index carries them,
+    normalized, each value once. check_features has made sure every needed feature is
+    declared in all its fields. Empty fields are omitted."""
     features = check_features(manifest, read)
     out = {field: parse_field(manifest, field) for field in FIELDS}
     for feature in features:

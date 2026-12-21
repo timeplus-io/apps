@@ -15,10 +15,10 @@ categories:
   - utilities
   - demo
 
-# Creates mutable streams, which only the enterprise edition of the engine has; the
-# installer and the console refuse the package up front on another edition.
-editions:
-  - enterprise
+# Engine features the app needs; the app server refuses it up front on an engine without
+# one (neutron #2420).
+features:
+  - mutable_stream
 
 config:
   - key: dict_user

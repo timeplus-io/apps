@@ -1050,47 +1050,47 @@ function renderUIBadge(app) {
   return `<span class="ui-badge" title="${escapeHTML(label)}">${CUSTOM_UI_ICON_SVG}Custom UI</span>`;
 }
 
-// Engine features an app needs, read from its registry entry. The page decides nothing about
-// the viewer's engine; the app server checks each feature at install. One table says which
-// manifest fields declare which feature (the same as DECLARED_BY in scripts/check_tpapp.py);
-// a field with value null counts when it is a non-empty list.
-const FEATURE_DECLARATIONS = [
-  { field: "requires", value: "python", feature: "python" },
-  { field: "python_packages", value: null, feature: "python" },
-  { field: "editions", value: "enterprise", feature: "mutable_stream" }, // interim name, neutron #2420/#2421
-];
+// Engine features an app needs, read from its registry entry: `features` (python,
+// mutable_stream), plus python for the legacy `requires: [python]` and for `python_packages`,
+// the same merge the app server makes (neutron #2420). The page decides nothing about the
+// viewer's engine; the app server checks each feature at install. A label is just the
+// feature name; an unknown feature shows its raw name.
 const FEATURES = {
   python: {
-    badge: "Python",
-    row: "Python",
+    label: "Python",
     note: "Needs a Timeplus engine with Python UDF support. The linux/arm64 Proton image and some enterprise builds have none; there the app server refuses the install before creating anything.",
     docs: { href: "https://docs.timeplus.com/py-udf", text: "About Python UDFs" },
   },
   mutable_stream: {
-    badge: "Mutable stream",
-    row: "Mutable stream",
-    note: "Needs a Timeplus engine with mutable streams (today the enterprise edition). On an engine without them the app server refuses the install before creating anything.",
+    label: "Mutable stream",
+    note: "Needs mutable streams, which are available in Timeplus Enterprise and not yet in open-source Proton. On an engine without them the app server refuses the install before creating anything.",
   },
 };
 
+function featureInfo(feature) {
+  return FEATURES[feature] || {
+    label: feature,
+    note: `Needs the "${feature}" engine feature. An app server that does not know it refuses the install; upgrade it.`,
+  };
+}
+
 function appFeatures(app) {
-  const out = [];
-  for (const { field, value, feature } of FEATURE_DECLARATIONS) {
-    const list = Array.isArray(app[field]) ? app[field] : [];
-    const hit = value === null ? list.length > 0 : list.some((v) => String(v).trim().toLowerCase() === value);
-    if (hit && FEATURES[feature] && !out.includes(feature)) out.push(feature);
-  }
-  return out;
+  const norm = (list) => (Array.isArray(list) ? list : []).map((v) => String(v).trim().toLowerCase()).filter(Boolean);
+  const out = norm(app.features);
+  if (norm(app.requires).includes("python") || norm(app.python_packages).length) out.push("python");
+  return [...new Set(out)];
 }
 
 function renderFeatureBadges(app) {
-  return appFeatures(app).map((f) =>
-    `<span class="feature-badge feature-${f.replace(/_/g, "-")}" title="${escapeHTML(FEATURES[f].note)}">${escapeHTML(FEATURES[f].badge)}</span>`).join("");
+  return appFeatures(app).map((f) => {
+    const { label, note } = featureInfo(f);
+    return `<span class="feature-badge feature-${f.replace(/[^a-z0-9]+/g, "-")}" title="${escapeHTML(note)}">${escapeHTML(label)}</span>`;
+  }).join("");
 }
 
 function renderFeatureNotes(app) {
   return appFeatures(app).map((f) => {
-    const { note, docs } = FEATURES[f];
+    const { note, docs } = featureInfo(f);
     return `<p class="ui-note">${escapeHTML(note)}${docs ? ` <a href="${docs.href}" target="_blank" rel="noopener">${escapeHTML(docs.text)}</a>` : ""}</p>`;
   }).join("");
 }
@@ -1594,7 +1594,7 @@ function renderDetail(app) {
               { label: "Support", value: supportTypeOf(app) },
               { label: "Version", value: app.version },
               { label: "Custom UI", value: uis.map((ui) => ui.title).join(", ") },
-              { label: "Requires", value: appFeatures(app).map((f) => FEATURES[f].row).join(", ") },
+              { label: "Features", value: appFeatures(app).map((f) => featureInfo(f).label).join(", ") },
             ])}
           </div>
         </section>

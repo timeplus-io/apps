@@ -2,7 +2,7 @@
 
 A Timeplus app that polls AWS for live resource inventory and pricing, joins them in realtime, and surfaces hourly spend by **service**, **region**, and **creator**.
 
-**Enterprise edition only.** The app creates mutable streams, which only the enterprise edition of the engine has, so the manifest declares `editions: [enterprise]` and the app server refuses it on another edition. See [Requirements](../../readme.md#requirements).
+**Needs mutable streams.** The app creates mutable streams, so the manifest declares `features: [mutable_stream]`. On an engine without them (today open-source Proton; they are in Timeplus Enterprise) the app server refuses it before creating anything. See [Requirements](../../readme.md#requirements).
 
 ## What it monitors
 

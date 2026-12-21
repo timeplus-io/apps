@@ -9,7 +9,7 @@ CHECK       := python3 ../../scripts/check_tpapp.py
 .PHONY: build install
 
 # Built under a temporary name; it becomes $(OUT) only once the package check passes
-# (for this app: its mutable streams are declared with `editions: [enterprise]`).
+# (the engine features its DDL needs are declared in `features:`).
 build:
 	zip -r -X -FS $(OUT).tmp manifest.yaml ddl/ dashboards/ -x '*.DS_Store'
 	$(CHECK) $(OUT).tmp

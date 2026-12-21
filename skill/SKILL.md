@@ -106,11 +106,12 @@ config:                            # optional — user-supplied parameters
       - tracing
       - alerting
 
-requires:                          # optional — engine capabilities the app needs; known value: python
-  - python                         # required when a DDL file has LANGUAGE PYTHON or python_table(
+features:                          # optional — engine features the app needs: python, mutable_stream
+  - mutable_stream                 # required when a DDL file has CREATE MUTABLE STREAM
+  - python                         # required when a DDL file has LANGUAGE PYTHON or python_table(, or python_packages is set
 
-editions:                          # optional — Timeplus editions the app is offered on: enterprise, oss
-  - enterprise                     # required when a DDL file has CREATE MUTABLE STREAM; absent = every edition
+requires:                          # legacy, python only — a Python app also lists it here
+  - python                         # for app servers 3.5.11 to 3.5.15; never put mutable_stream here
 
 python_packages:                   # optional — installed before any DDL runs (implies requires: python)
   - json5>=0.9.6
@@ -661,15 +662,10 @@ SELECT window_start AS time, product_id, ...
 ### Python packages not available at DDL time
 **Fix:** Declare packages in `python_packages` in the manifest — the installer installs them and waits for completion before running any DDL. Do not use `SYSTEM INSTALL PYTHON PACKAGE` as a DDL resource; it is not needed and has no rollback.
 
-### Install fails half-way, or is refused, on an engine without Python
-**Error:** a syntax error at `LANGUAGE PYTHON` and a rollback (older servers), or `409 app "<id>" needs Python UDF support (<reasons>) but this engine build has none` (app server with timeplus-io/neutron#2391).
-**Cause:** Python UDF support depends on the engine build, not the edition: the linux/arm64 Proton image has none, some enterprise builds turn it off, and `enable_python_udf` can be disabled.
-**Fix:** Declare `requires: [python]` in the manifest of any app whose DDL has `LANGUAGE PYTHON` or `python_table(`. The installer then refuses the package before it creates anything, and the console shows a "Requires Python" badge and disables Install. `python_packages` implies the requirement, so an app that needs Python only for its packages does not have to repeat it. `scripts/check_tpapp.py` (run by `make build` and the release) and `registry/build.py` fail a package whose DDL needs Python without the declaration; the registry entry's `requires` lists `python` for either reason. Unknown `requires` values are a package error. Prefer a JavaScript UDF where it can do the job, so the app installs everywhere.
-
-### App with a mutable stream offered on the open-source edition
-**Error:** a syntax error at `CREATE MUTABLE STREAM` and a rollback (older servers), or a 409 refusing the app on this edition (app server with timeplus-io/neutron#2421).
-**Cause:** mutable streams exist only in the enterprise edition of the engine.
-**Fix:** Declare `editions: [enterprise]` in the manifest of any app whose DDL has `CREATE MUTABLE STREAM`. The app server then lists the app as unsupported on other editions (`edition_supported: false` in its catalog) and refuses install and upgrade up front. `scripts/check_tpapp.py` (run by `make build` and the release) and `registry/build.py` fail a package with a mutable stream that is not `editions: [enterprise]`; the registry entry carries `editions` as declared (left out when it is every edition). Values are `enterprise` and `oss`, case-insensitive; unknown values are a package error. Do not put `enterprise` in `requires`: app servers 3.5.11 to 3.5.15 refuse unknown `requires` values. To make an app install everywhere, keep state in a plain stream or a view instead of a mutable stream and leave `editions` out.
+### Install fails half-way, or is refused, on an engine without a feature the app needs
+**Error:** a syntax error at `LANGUAGE PYTHON` or `CREATE MUTABLE STREAM` and a rollback (older servers), or `409 app "<id>" needs features this server does not have: Mutable stream (features, resource <name>): <reason>` (app server with timeplus-io/neutron#2420). App servers 3.5.11 to 3.5.15 say `needs Python UDF support (<reasons>) but this engine build has none` for Python.
+**Cause:** an engine does not have every feature. Python UDF support depends on the engine build, not the edition: the linux/arm64 Proton image has none, some enterprise builds turn it off, and `enable_python_udf` can be disabled. Mutable streams are in Timeplus Enterprise and not yet in open-source Proton.
+**Fix:** List the engine features the app needs in `features:` — `python` for `LANGUAGE PYTHON`, `python_table(` or `python_packages`; `mutable_stream` for `CREATE [OR REPLACE] MUTABLE STREAM`. Name the feature, never the edition: the app server decides at install whether its engine has it, so the manifest does not change when an edition gains a feature. A Python app also keeps `requires: [python]`, the field app servers 3.5.11 to 3.5.15 read. Never put `mutable_stream` in `requires`: those servers refuse any value but `python` there, even on enterprise. The app server then refuses the package before it creates anything, and the console shows the missing feature by name ("Python", "Mutable stream") with the reason as tooltip. `scripts/check_tpapp.py` (run by `make build` and the release) and `registry/build.py` fail a package whose DDL needs a feature it does not declare, and any unknown value; the registry entry carries `features` and `requires`. To make an app install everywhere, prefer a JavaScript UDF to a Python one, and keep state in a plain stream or a view instead of a mutable stream.
 
 ### Wrong template delimiter in dashboards
 **Fix:** Use `[[ .DB ]]` in dashboard JSON, not `{{ .DB }}`. The `{{ }}` delimiter is reserved for frontend filter variables like `{{filter_product}}`.

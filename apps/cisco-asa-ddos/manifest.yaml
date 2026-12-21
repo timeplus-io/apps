@@ -19,13 +19,12 @@ categories:
   - observability
   - demo
 
-# Creates mutable streams, which only the enterprise edition of the engine has; the
-# installer and the console refuse the package up front on another edition.
-editions:
-  - enterprise
+# Engine features the app needs; the app server refuses it up front on an engine without
+# one (neutron #2420). Python is also in requires for app servers 3.5.11 to 3.5.15.
+features:
+  - mutable_stream
+  - python
 
-# Needs an engine build with Python UDF support (not the linux/arm64 Proton image);
-# the installer and the console refuse the package up front on one without it.
 requires:
   - python
 
