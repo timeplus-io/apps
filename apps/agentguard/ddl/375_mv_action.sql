@@ -28,7 +28,12 @@ SELECT event_time, session_id, agent_type, agent_id, deployment_id, run_id, even
     -- facts found by rows: those of the segment and of the whole event; a row for the whole event has all of them;
     -- a fact that belongs to an action lands only on that action, and on the Result of its call
     array_map(f -> (substring(f.2, 1, position(f.2, '=') - 1), substring(f.2, position(f.2, '=') + 1)),
-              array_filter(f -> (h.2 = 0 OR f.1 = h.2 OR f.1 = 0) AND (f.3 = '' OR f.3 = h.1 OR (is_result AND has(of_actions, f.3))), F)),
+              array_filter(f -> (h.2 = 0 OR f.1 = h.2 OR f.1 = 0) AND (f.3 = '' OR f.3 = h.1 OR (is_result AND has(of_actions, f.3)))
+                -- a page does not name what the tool that read it is called (#198: the Playwright tool and `npm install playwright`):
+                -- a whole part of the tool's name, `-` and `_` the same, without what every MCP tool starts with
+                AND NOT (is_result AND starts_with(f.2, 'names=')
+                  AND position(concat('_', replace_regexp_all(replace_regexp_one(lower(tool_name), '^mcp_+(plugin_)?', ''), '[^a-z0-9]+', '_'), '_'),
+                               concat('_', replace_regexp_all(lower(substring(f.2, 7)), '[-_]+', '_'), '_')) > 0), F)),
     -- kind: of every row of this action that fits this segment, so the order of the rows does not matter
     array_map(k -> ('kind', k.4), array_filter(k -> k.1 = h.1 AND k.2 = h.2 AND k.4 NOT IN ('', 'of'), H0)),
     array_map(f -> (substring(f, 1, position(f, '=') - 1), substring(f, position(f, '=') + 1)), h.7),
