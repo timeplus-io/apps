@@ -51,6 +51,7 @@ function rules() {
 const ruleOf = id => rules().find(r => r.id === id) || { id, name: id, description: '' };
 const names = () => ({ action: Object.fromEntries(FW() ? FW().actions().map(a => [a.name, a.label]) : []), pattern: Object.fromEntries(FW() ? FW().patternList().map(p => [p.pattern, p.label]) : []) });
 const isRule = () => !['attention', 'fw'].includes(state.page);
+const parseFacts = f => typeof f === 'string' ? (() => { try { return JSON.parse(f); } catch { return {}; } })() : f || {};
 
 function when(ts) {
   const d = new Date(Number(ts)), now = new Date(), p = n => String(n).padStart(2, '0'), t = p(d.getHours()) + ':' + p(d.getMinutes());
@@ -68,7 +69,8 @@ function failRead(e) { fail(e); stale(); }
 function readHash() {
   const fp = /^#settings(?:\/(test|actions|patterns|rules))?(?:\/([a-z][a-z0-9_]{0,39}))?$/.exec(location.hash);
   if (fp) {
-    state.page = 'fw'; state.fwPage = fp[1] || 'test'; state.tab = 'settings'; state.want = '';
+    // the Test page of 0.26.2 is gone (#217): an old link to it opens Actions
+    state.page = 'fw'; state.fwPage = !fp[1] || fp[1] === 'test' ? 'actions' : fp[1]; state.tab = 'settings'; state.want = '';
     if (fp[1] === 'actions' && fp[2]) fw.open('action:' + fp[2]);
     return;
   }
@@ -163,7 +165,7 @@ async function openSeen(id) {
   if (!r) return;
   const mine = state.seen[id] = { loading: true };
   render();
-  try { const [m] = await rows(actionContentSQL(cfg.db, r)); Object.assign(mine, { loading: false }, m || {}); }
+  try { const [m] = await rows(actionContentSQL(cfg.db, r)); Object.assign(mine, { loading: false, marked: ((parseFacts(r.facts).instructions) || []).includes('yes') }, m || {}); }
   catch (e) { Object.assign(mine, { loading: false, note: 'The content could not be read: ' + (e.message || e) }); }
   if (state.seen[id] === mine) render();
 }
@@ -228,10 +230,10 @@ function drawObserved() {
   const spec = observedSpec(names());
   return `<section class="card"><p class="lead">${esc(spec.says)}</p>${observedList(spec, state.observed, { open: state.seen, shown: state.shown.observed, listKey: 'observed', when, agentKind, sessionLink })}</section>`;
 }
-// A rule's Settings tab: its rows, edited as on Settings › Rules, under the state of the views that run it
+// A rule's Settings tab: its patterns and their severity, as on Settings › Rules, under the state of the views that run it
 function drawRuleSettings() {
   return `${viewNotice(state.page, state.views && viewState(state.page, state.views))}${fw.draw('rules', state.page)}
-    <p class="mut">What a call does and the facts known about it are set on <a href="#settings/actions">Actions</a>, two actions in a row on <a href="#settings/patterns">Patterns</a>. <a href="#settings/test">Test</a> shows what the rules make of a call.</p>`;
+    <p class="mut">What a call does and the facts known about it are on <a href="#settings/actions">Actions</a>, what a pattern looks for on <a href="#settings/patterns">Patterns</a>.</p>`;
 }
 
 function drawRule() {
@@ -254,9 +256,9 @@ function render() {
   if (!isRule()) $('tabs').hidden = true;
   if (state.page === 'fw') $('head').innerHTML = fw.head(state.fwPage);
   const body = state.page === 'attention' ? drawAttention() : state.page === 'fw' ? fw.draw(state.fwPage) : drawRule();
-  // an input the viewer is typing in keeps its text and the focus when the page is drawn again
-  const el = $('body'), a = document.activeElement, typed = a && el.contains(a) && a.dataset.fwin !== undefined;
-  const keep = typed ? { sel: `[data-fwin="${CSS.escape(a.dataset.fwin)}"]`, at: a.selectionStart } : null;
+  // a control of the framework's pages that was used keeps the focus when the page is drawn again
+  const el = $('body'), a = document.activeElement, used = a && el.contains(a) && a.dataset.fw;
+  const keep = used ? `[data-fw="${CSS.escape(a.dataset.fw)}"][data-id="${CSS.escape(a.dataset.id || '')}"]` : '';
   if (el._h !== body) {
     // a list keeps its place when a finding opens or the page reads again
     const focus = a && el.contains(a) && a.dataset.find, seen = a && el.contains(a) && a.dataset.seen, y = window.scrollY;
@@ -267,16 +269,15 @@ function render() {
     if (seen) { const n = [...el.querySelectorAll('[data-seen]')].find(t => t.dataset.seen === seen); if (n) n.focus({ preventScroll: true }); }
     window.scrollTo(0, y);
   }
-  // a box of the framework's pages takes its text from the page's state (it is emptied after an Add)
-  if (keep) { const n = el.querySelector(keep.sel); if (n) { n.focus(); try { n.setSelectionRange(keep.at, keep.at); } catch { /* not a text input */ } } }
+  if (keep && document.activeElement !== el.querySelector(keep)) { const n = el.querySelector(keep); if (n) n.focus({ preventScroll: true }); }
 }
 
 // ---- events ----
 const findingOf = key => state.findings.find(x => findingId(x) === key);
 document.addEventListener('click', e => {
-  // the framework's pages and a rule's rows: buttons and switches; a select or a text box acts on change
+  // the framework's pages (read only, #217): a part opened or closed, a rule's tab
   const f = e.target.closest('[data-fw]');
-  if (f && (f.tagName === 'BUTTON' || f.type === 'checkbox')) { fw.click(f); return; }
+  if (f && f.tagName === 'BUTTON') { fw.click(f); return; }
   const b = e.target.closest('[data-act]');
   if (!b) {
     // a click on a finding's row opens or closes it; one inside its detail, or on a link, does not
@@ -295,21 +296,11 @@ document.addEventListener('click', e => {
   else if (act === 'lineage') loadLineage();
 });
 document.addEventListener('keydown', e => {
-  const d = e.target.dataset || {};
-  // Enter in a box of the framework's pages presses the button beside it
-  // (a box that is a value of its own, a pattern's minutes, is applied; code review of #199)
-  if (e.key === 'Enter' && d.fwin && e.target.tagName === 'INPUT') {
-    e.preventDefault(); fw.input(e.target);
-    if (/^pwin\|/.test(d.fwin)) { fw.change(e.target); return; }
-    const n = e.target.closest('.add, .tbox'); const btn = n && n.querySelector('button[data-fw]:not([data-fw="cancel"])'); if (btn) fw.click(btn);
-  }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('tr[data-find]')) { e.preventDefault(); const x = findingOf(e.target.dataset.find); if (x) openFinding(x); }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-seen]')) { e.preventDefault(); openSeen(e.target.dataset.seen); }
 });
-document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.fwin) fw.input(e.target); });
 document.addEventListener('change', e => {
   const t = e.target;
-  if (t.dataset && (t.dataset.fwin || (t.dataset.fw && t.tagName === 'SELECT'))) { fw.change(t); return; }
   if (t.id === 'range') { state.hours = Number(t.value); load(); return; }
   if (t.id === 'agent') { state.agent = t.value; load(); return; }
 });
@@ -319,7 +310,6 @@ window.addEventListener('hashchange', () => {
   enter();
   render(); load();
 });
-window.addEventListener('beforeunload', e => { if (fw.dirty) e.preventDefault(); });
 
 $('range').innerHTML = RANGES.map(r => `<option value="${r[0]}" ${r[0] === state.hours ? 'selected' : ''}>${r[1]}</option>`).join('');
 $('monitor').href = '../agent-monitor/' + location.search;

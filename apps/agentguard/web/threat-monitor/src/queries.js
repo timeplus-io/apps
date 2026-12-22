@@ -61,15 +61,23 @@ export function setStatusSQL(db, findingId, status, note = '', user = 'console')
 /** Sessions seen in the range, for the one line of context. */
 export const contextSQL = (db, f) => `SELECT count_distinct(session_id) AS sessions, count_distinct(agent_id) AS agents FROM table(${ident(db)}.agentguard_tool_event) WHERE ${where('event_time', f)}`;
 
-// The actions a rule is about (finding.js observedOf): an action, with the facts it must have, or only its call.
-const actionsWhere = list => list.length ? '(' + list.map(o => `(action = ${q(o.action)}${o.invoke ? " AND phase != 'complete'" : ''}${Object.entries(o.where || {}).map(([k, v]) => ` AND has(facts[${q(k)}], ${q(v)})`).join('')})`).join(' OR ') + ')' : 'false';
+// The actions a rule is about (finding.js observedOf): what each of its patterns starts from, an action or a group
+// (`any` is every action; `call` and the others are in `groups`), with the facts it needs ('fact=value' or 'fact!=value').
+const need = c => { const ne = c.includes('!='), i = c.indexOf(ne ? '!=' : '='), f = c.slice(0, i), v = c.slice(i + (ne ? 2 : 1));
+  return `${ne ? 'NOT ' : ''}has(facts[${q(f)}], ${q(v)})`; };
+const actionsWhere = list => list.length ? '(' + list.map(o => `(${o.action === 'any' ? 'true' : `(action = ${q(o.action)} OR has(groups, ${q(o.action)}))`}${(o.needs || []).filter(c => c.includes('=')).map(c => ' AND ' + need(c)).join('')})`).join(' OR ') + ')' : 'false';
 /** How many of those actions the range has: the first number of a rule's funnel. One row. */
 export const baselineSQL = (db, list, f) => `SELECT count() AS actions, count_distinct(session_id) AS sessions FROM table(${ident(db)}.agentguard_action) WHERE ${actionsWhere(list)} AND ${where('event_time', f)}`;
-/** The Observed list of a rule: the latest of those actions. */
-export const observedSQL = (db, list, f) => `SELECT ${ms('event_time')}, event_id, action, substring_utf8(target, 1, 300) AS target, tool_name, matched_by, facts, agent_id, session_id FROM table(${ident(db)}.agentguard_action) WHERE ${actionsWhere(list)} AND ${where('event_time', f)} ORDER BY event_time DESC LIMIT 200`;
+/** The Observed list of a rule: the latest of those actions. Its target is the fact `target` (#217). */
+export const observedSQL = (db, list, f) => `SELECT ${ms('event_time')}, event_id, action, segment, substring_utf8(array_string_concat(facts['target'], ', '), 1, 300) AS target, tool_name, matched_by, facts, agent_id, session_id FROM table(${ident(db)}.agentguard_action) WHERE ${actionsWhere(list)} AND ${where('event_time', f)} ORDER BY event_time DESC LIMIT 200`;
 
-/** What an opened row of the Observed list adds: the first lines of the content its action read, if any. */
-export const actionContentSQL = (db, r) => `SELECT substring_utf8(content, 1, 1200) AS excerpt, has(facts['instructions'], 'yes') AS marked FROM table(${ident(db)}.agentguard_action) WHERE ${within(r.session_id, Number(r.ts) - 1000, Number(r.ts) + 1000)} AND event_id = ${q(r.event_id)} AND action = ${q(r.action)} AND content != '' LIMIT 1`;
+/**
+ * What an opened row of the Observed list adds: the first lines of the text of its event, from agentguard_tool_event
+ * by event_id (#217): what a call returned on a Result, else its command, the text it wrote or sent, or its arguments.
+ * None for a message.
+ */
+const EVENT_TEXT = "multi_if(event_type = 'tool_complete', result_text, command != '', command, content != '', content, tool_args_flat)";
+export const actionContentSQL = (db, r) => `SELECT substring_utf8(${EVENT_TEXT}, 1, 1200) AS excerpt, event_type FROM table(${ident(db)}.agentguard_tool_event) WHERE ${within(r.session_id, Number(r.ts) - 1000, Number(r.ts) + 1000)} AND event_id = ${q(r.event_id)} AND ${EVENT_TEXT} != '' LIMIT 1`;
 
 const names = list => list.map(n => q(ident(n))).join(', ');
 /** The queries of running views, as the server holds them: one row per view that exists. */

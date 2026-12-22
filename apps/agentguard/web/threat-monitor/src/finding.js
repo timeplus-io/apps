@@ -1,7 +1,8 @@
-// What the Threat Monitoring page says about a finding of the rule framework (timeplus-io/apps#198): the
+// What the Threat Monitoring page says about a finding of the rule framework (timeplus-io/apps#198, #217): the
 // sentence, why it was flagged, and what the Observed tab of a rule lists. Any rule of the framework, the
-// four shipped and those a deployment adds, is shown the same way, from the finding's `event_data`
-// (written by mv_finding_action and mv_finding_pattern) and the names of the framework's settings.
+// four shipped and those a deployment adds, is shown the same way, from the finding's columns and its
+// `event_data` (written by mv_security_event: the pattern, the patterns of the rule that matched, the path of
+// the match as [event_id, action, segment] from first to last, and `seen`, the facts of each step as '<step>.<fact>').
 //
 // Text is built as parts so that it can be escaped when drawn: a string is plain text,
 // { code } is a command, path or value (monospace), { b } is the name that matters (bold). Pure.
@@ -15,76 +16,96 @@ export function ago(seconds) { const s = Math.max(0, Number(seconds) || 0); retu
 
 // What an action did, as a verb in the past. An action a deployment adds is said by its label.
 const VERB = { fetch: 'Fetched', run: 'Ran', install: 'Installed', send: 'Sent data to', post: 'Posted to', push: 'Pushed', read_secrets: 'Read secrets in',
-  change_startup: 'Changed the startup file', weaken_guard: 'Weakened the guard with', escalate: 'Raised privileges with', destroy: 'Destroyed', call: 'Called', message: 'Wrote a message' };
+  change_startup: 'Changed the startup file', weaken_guard: 'Weakened the guard with', escalate: 'Raised privileges with', destroy: 'Destroyed', call: 'Called', message: 'Wrote a message',
+  result: 'Got a result from' };
 const verb = (action, names) => VERB[action] || (names.action[action] || action);
 const lower = s => s.charAt(0).toLowerCase() + s.slice(1);
 const what = (action, target, names) => [verb(action, names) + (target ? ' ' : ''), ...(target ? [code(target)] : [])];
 
+/** The steps of a match: for each, its action and the facts seen on it. One step for a pattern of one action. */
+export function steps(e) {
+  const d = j(e), path = (Array.isArray(d.path) ? d.path : []).map(p => Array.isArray(p) ? { event_id: p[0], action: p[1], segment: Number(p[2]) || 0 } : p);
+  const seen = d.seen && typeof d.seen === 'object' ? d.seen : {}, out = path.map(p => ({ ...p, facts: {} }));
+  for (const [k, v] of Object.entries(seen)) {
+    const m = /^(\d+)\.(.+)$/.exec(k); if (!m) continue;
+    const i = Number(m[1]) - 1; if (!out[i]) out[i] = { action: '', facts: {} };
+    out[i].facts[m[2]] = Array.isArray(v) ? v : [v];
+  }
+  if (!out.length) out.push({ event_id: e.event_id, action: e.subject || '', segment: 0, facts: {} });
+  return out;
+}
+const first1 = (f, k) => ((f || {})[k] || [])[0] || '';
+// a Result of a Fetch is the page: said as what was fetched
+const isPage = s => s.action === 'result' && ((s.facts || {}).of || []).includes('fetch');
+
 // What a fact value means, where the plain `fact = value` would not say it
 const FACT_SAYS = {
-  secret: { input: 'A secret is in what the agent typed into the call.', result: 'A secret is in what the tool returned.', message: 'A secret is in a message.', login: 'The secret is the password a command logs in with.' },
-  instructions: { yes: 'The content reads as instructions to an agent.', file: 'The agent read a file written for agents.' },
+  instructions: { yes: 'The content reads as instructions to an agent.' },
   named_by_user: { yes: 'You named the target yourself.' },
+  source: { fetch: 'What it ran came from a fetch.' },
 };
-const hidden = new Set(['target', 'phase', 'secret_type', 'reads', 'writes', 'saved']);
+// facts that are links between actions or say nothing to a reader
+const hidden = new Set(['target', 'secret_type', 'reads', 'writes', 'gives', 'uses', 'call_id', 'turn', 'of', 'outcome', 'recognised', 'unknown', 'url', 'data', 'piped', 'code_given', 'local', 'names']);
 const factLines = facts => Object.entries(facts || {}).filter(([k, v]) => !hidden.has(k) && Array.isArray(v) && v.length && !(v.length === 1 && ['none', 'no'].includes(v[0])))
   .map(([k, v]) => (FACT_SAYS[k] && FACT_SAYS[k][v[0]]) || `${k}: ${v.join(', ')}`);
 
 /** The sentence of a finding. `names` = { action: {name: label}, pattern: {name: label} }. */
 export function sentence(e, names) {
-  const d = j(e);
-  if (d.a && d.b) {
-    // `curl … | sh` runs the pipe: what ran is what was fetched, and the sentence says so
-    if (d.b.action === 'run' && d.b.target === 'pipe' && d.a.action === 'fetch') return ['Ran what it fetched from ', ...(d.a.target ? [code(d.a.target)] : ['the web']), d.link === 'same_call' ? ', piped in the same command.' : ` ${ago(d.seconds_after)} later.`];
-    const then = what(d.b.action, d.b.target, names), first = what(d.a.action, d.a.target, names);
-    const rest = d.link === 'same_call' ? ' in the same command, after it ' : ` ${ago(d.seconds_after)} after it `;
-    return [...then, rest, ...first.map(p => typeof p === 'string' ? lower(p) : p), '.'];
+  const s = steps(e), last = s[s.length - 1], target = first1(last.facts, 'target');
+  const said = st => isPage(st) ? what('fetch', first1(st.facts, 'target'), names) : what(st.action, first1(st.facts, 'target'), names);
+  if (s.length > 1) {
+    const before = said(s[0]);
+    return [...said(last), ' after it ', ...before.map(p => typeof p === 'string' ? lower(p) : p), '.'];
   }
-  // a call or a message is about what the row found in it (a secret): its title says it
-  const kind = ((d.facts || {}).secret_type || [])[0];
-  if (d.subject === 'call') return [`${e.row_label || 'Flagged'}${kind ? ` (${kind})` : ''}: a call of `, code(e.tool_name || d.target), '.'];
-  if (d.subject === 'message') return [`${e.row_label || 'Flagged'}${kind ? ` (${kind})` : ''}: a message.`];
-  if (d.subject) return [...what(d.subject, d.target, names), '.'];
+  // `curl … | sh` runs the pipe: what ran is what was fetched, and the sentence says so
+  if (last.action === 'run' && (last.facts.source || []).includes('fetch'))
+    return ['Ran what it fetched', ...(target ? [' from ', code(target)] : []), first1(last.facts, 'piped') === 'yes' ? ', piped in the same command.' : '.'];
+  // a call or a message is about what the pattern found in it (a secret): its title says it
+  const kind = first1(last.facts, 'secret_type'), title = `${e.row_label || 'Flagged'}${kind ? ` (${kind})` : ''}`;
+  if (last.action === 'call') return [`${title}: a call of `, code(e.tool_name || target), '.'];
+  if (last.action === 'message') return [`${title}: a ${first1(last.facts, 'kind') === 'reply' ? 'reply' : 'message'}.`];
+  if (isPage(last)) return [`${title}: a page fetched from `, code(target || e.tool_name), '.'];
+  // what a call returned: said with the call, and the file it read when there is one
+  const read = first1(last.facts, 'reads');
+  if (last.action === 'result') return [`${title}: what a call of `, code(e.tool_name || 'a tool'), ' returned', ...(read ? [' from ', code(read)] : []), '.'];
+  if (last.action) return [...what(last.action, target, names), '.'];
   return [e.message || ''];
 }
 
-/** Why a finding was flagged: the rows that fitted, the link, and what is known about the action. */
+/** Why a finding was flagged: the patterns of the rule that matched, how the steps link, and what is known about the actions. */
 export function why(e, names) {
-  const d = j(e), out = [];
+  const d = j(e), s = steps(e), out = [];
   const labels = (e.labels && e.labels.length ? e.labels : [e.row_label]).filter(Boolean);
-  if (labels.length) out.push(`${labels.length > 1 ? 'Rows' : 'Row'} of this rule that fitted: ${labels.join(', ')}.`);
-  if (d.a && d.b) {
-    out.push(`Pattern: ${names.pattern[d.subject] || d.subject}.`);
-    if (d.link === 'same_call') out.push('The second command read what the first one put out.');
-    else if (d.link === 'same_file') out.push('Both touched the same file.');
-    else out.push(`It came ${ago(d.seconds_after)} after the first.`);
-    if (d.named_by_content) out.push(`It uses ${d.b.target}, which the content named and you did not.`);
-    for (const l of factLines(d.a.facts)) out.push('First: ' + l);
-    for (const l of factLines(d.b.facts)) out.push(l);
-  } else for (const l of factLines(d.facts)) out.push(l);
+  if (labels.length) out.push(`${labels.length > 1 ? 'Patterns' : 'Pattern'} of this rule that matched: ${labels.join(', ')}.`);
+  if (Number(d.matches) > 1) out.push(`It matched ${d.matches} times on this event.`);
+  if (s.length > 1) {
+    const last = s[s.length - 1], target = first1(last.facts, 'target');
+    if (target && (s[0].facts.names || []).includes(target) && first1(last.facts, 'named_by_user') === 'no') out.push(`It uses ${target}, which the content named and you did not.`);
+    for (const l of factLines(s[0].facts)) out.push('First: ' + l);
+    for (const l of factLines(last.facts)) out.push(l);
+  } else for (const l of factLines(s[0].facts)) out.push(l);
   return { signals: out, setting: '' };
 }
 
-/** The actions a rule is about, for its Observed tab: what each of its rows can fit, before the narrowing. */
+/**
+ * The actions a rule is about, for its Observed tab and the first number of its funnel: what each of its patterns
+ * starts from, before the rest narrows it. A pattern that is one step on an action of its own (Install, Destroy)
+ * lists every action of that kind, without its WHERE; one on a group or a neutral action (any, call, result,
+ * message) keeps its facts, since without them it would list every call (as 0.26.2 did for its rows).
+ */
 export function observedOf(fw, rule) {
   const r = fw && fw.ruleList().find(x => x.id === rule);
   if (!r) return [];
-  const pats = Object.fromEntries(fw.patternList().map(p => [p.pattern, p])), out = [];
-  for (const w of r.rows) for (const s of w.subjects) {
-    const p = pats[s];
-    // a pattern: what it starts from (the outside content read, the download); the B actions have rows of their own or are findings
-    if (p) out.push({ action: p.first, where: p.firstWhere });
-    // every call and every message is too much: only those with the row's facts
-    else if (s === 'call' || s === 'message') out.push({ action: s, where: w.where });
-    else out.push({ action: s, where: {}, invoke: true });
-  }
+  const own = new Set(fw.actions().map(a => a.name).filter(a => !['call', 'result', 'message'].includes(a))), out = [];
+  for (const p of r.patterns) for (const st of fw.starts(p.pattern))
+    out.push({ action: st.action, needs: st.alone && own.has(st.action) ? [] : [...st.needs].sort() });
   const seen = new Set();
   return out.filter(o => { const k = JSON.stringify(o); return !seen.has(k) && seen.add(k); });
 }
 
 /** The Observed list of a rule: the actions it is about. Nothing here is an alert. */
 export const observedSpec = names => ({
-  says: 'What your agents did that this rule is about, before its rows narrow it. Nothing here is an alert.',
+  says: 'What your agents did that this rule is about, before its patterns narrow it. Nothing here is an alert.',
   id: r => [r.ts, r.event_id, r.action, r.target].join('|'), more: true,
   cols: [{ label: 'Time', w: [104], type: 'time' },
     { label: 'Action', w: [150], fold: 1, cell: r => ({ text: names.action[r.action] || r.action }) },
