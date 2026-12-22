@@ -257,6 +257,9 @@ resources:
   - file: ddl/385_agentguard_pattern.sql
     type: mutable_stream
     name: agentguard_pattern
+  - file: ddl/387_seed_pattern_source.sql
+    type: system
+    name: seed_pattern_source
   - file: ddl/390_seed_patterns.sql
     type: system
     name: seed_patterns
@@ -275,9 +278,9 @@ resources:
   - file: ddl/415_seed_rules.sql
     type: system
     name: seed_rules
-  - file: ddl/420_seed_rule_rows.sql
+  - file: ddl/420_seed_rule_patterns.sql
     type: system
-    name: seed_rule_rows
+    name: seed_rule_patterns
   - file: ddl/425_mv_finding_action.sql
     type: materialized_view
     name: mv_finding_action

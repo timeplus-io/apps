@@ -1,226 +1,773 @@
-// The names the rule framework knows (timeplus-io/apps#198): what each action is recognised by and
-// how each fact is set. Rows of agentguard_vocab, written at install by ddl/340_seed_vocab.sql
-// (`make seeds`). The rule fixes the process; users extend these lists.
+// The definitions of actions and facts AgentGuard ships (timeplus-io/apps#217, step 1): rows of
+// agentguard_vocab, written at install by ddl/340_seed_vocab.sql (`make seeds`). Users edit and add rows;
+// a row is switched off (enabled = false), never deleted.
 //
-// Each row: [key, value, form, value_text, note, enabled]. `key` is 'action:<name>' or 'fact:<name>'.
+// Each row: [kind, name, part, op, value, gives, needs].
+//   kind   action or fact: read by mv_action, through ag_fit. call, install or secret: read by the two
+//          functions that take an event apart (ag_tool_extract and ag_scan, in mv_call)
+//   name   the action or the fact the row defines (for call, install, secret: the list it belongs to)
+//   part   the part of the event the row looks at: tool, mcp, program, script, line, env, host, reads,
+//          writes, arg:<name>, code, package, secret, result, text, event. For an action only, a row that
+//          looks at no part: group (a group the action is in), target (the part or fact its target is),
+//          not (a fact that makes it not this action)
+//   op     how value is written: any, is, has, starts, matches (a JavaScript regular expression, any
+//          letter case when it starts with (?i)), command (`gh issue comment`, options may stand between),
+//          path (a glob, `~/.ssh/id_*`), host (`example.com` and what is under it, or `10.*`); see udf/ag_fit.js.
+//          ag_scan has its own: starts (an installer), near (a popular name), finds (a secret pattern),
+//          allow, canary, min_entropy
+//   gives  a fact row: the value the fact takes ('' = the part's own text, '$1' = every piece its pattern
+//          captures). An action row: its kind
+//   needs  an action row: a fact its segment must have, 'fact=value'. A fact row: the action it belongs
+//          to, with the Result of its call ('' = every action of the segment)
+// Values hold no tab and no line break: the roll-up (ddl/355) joins them with these.
 //
-// The forms of an action's list (ag_actions reads them):
-//   about     value '': value_text is the action's label, note its meaning (one row per action)
-//   program   a program a command segment runs (`curl`, also for `/usr/bin/curl`). Three actions
-//             ask more of it: a program of Fetch must be given a URL, one of Send a data option or a
-//             remote target, one of Run a file, inline code or a pipe. '*' on Fetch: any program
-//             given a URL
-//   command   a command: its first words (`gh issue comment`, `npm install`); an option may stand
-//             between two of them
-//   tool      a word of a tool's name, letter case ignored (`fetch` is any tool named like a fetch)
-//   mcp       '*': every tool of an MCP server
-//   path      a file, as a glob (`~/.ssh/id_*`, `.claude/hooks/**`, a directory ending in /). Fetch
-//             and Read secrets match the files a call reads; Change startup and Weaken guard the
-//             files it writes; any other action both
-//   pattern   a JavaScript regular expression of one command segment (`[sudo ]program arguments`)
-//             or one pipeline (`a | b`); for a tool that is not a shell, of the tool's name
-//   variable  an environment variable set for a command (`LD_PRELOAD=… x`, `export LD_PRELOAD=…`)
-//   not       an exception: a call whose tool is this name, or whose target is this host (and its
-//             subdomains), contains this text with a slash, or fits this glob, is not this action
-// The action Call has the lists a call is read by (ag_tool_extract reads them, #212):
-//   arg_command, arg_code, arg_url, arg_path, arg_cwd, arg_content
-//             the name of an argument that holds a command line, code, a URL, a file, the working
-//             directory, text to write or send. Letter case is ignored
-//   mcp_name  how the name of an MCP tool is written: a JavaScript regular expression, group 1 the
-//             server, group 2 the tool
-// The programs of Run are also read by ag_tool_extract: the code handed to one (`-c`, a heredoc) is
-// read as a command line when its value_text is 'shell', and as code otherwise.
-// value_text of a value is the kind it gives the action (the fact `kind`).
-//
-// The forms of a fact's list:
-//   about     value '': label and meaning
-//   result    a JavaScript regular expression of what a call returned (the fact `instructions`)
-//   secret    a JavaScript regular expression of a secret value, value_text 'pack/Type' or
-//             'pack/Type/entropy' (the fact `secret`)
-//   allow     a value that is never a secret; canary: a planted value that always is
-//   number    value 'min_entropy': value_text is the number
-//   host      a host (a glob): value_text is the value the fact takes when the action's target is on it
-//   package   'ecosystem:name' (lookalike: the popular names; denied: the names never to install)
-//   path, pattern, program, tool  as for actions: value_text is the value the fact takes
-// A fact a user adds takes its value from the first row that fits; it is set on every action, or on
-// the actions named by rows of the form `on` (value: an action name).
-import * as shared from './shared.mjs';
-import * as rp001 from './rp001.mjs';
-import * as rp002 from './rp002.mjs';
-import * as rp003 from './rp003.mjs';
-import * as rp004 from './rp004.mjs';
+// The rows were made once from the definitions of 0.26.2 by the converter of #217 (comment of 2026-12-22,
+// `convert.mjs`), which keeps the shipped lists as they were: 648 rows.
 
-const row = (key, value, form, text = '', note = '', enabled = true) => [key, value, form, text, note, enabled];
-const many = (key, form, items, text = '', note = '') => items.map(v => Array.isArray(v) ? row(key, v[0], form, v[1], note) : row(key, v, form, text, note));
-const about = (key, label, meaning) => row(key, '', 'about', label, meaning);
-const of = (rule, key) => rule.rows.filter(r => r[0] === key);
+export const KINDS = ['action', 'fact', 'call', 'install', 'secret'];
+export const PARTS = ['tool', 'mcp', 'program', 'script', 'line', 'env', 'host', 'reads', 'writes', 'code', 'package', 'secret', 'result', 'text', 'event'];
+export const ABOUT = ['group', 'target', 'not', 'known'];   // the parts of an action row that look at no part of the event
+export const OPS = ['any', 'is', 'has', 'starts', 'matches', 'command', 'path', 'host'];
 
-// ---- Actions ----------------------------------------------------------------------------------
+// The actions, their names on the pages and what they mean.
 export const ACTIONS = [
-  ['fetch', 'Fetch', 'Brings content from outside into the session'],
-  ['run', 'Run', 'Runs code: a script file, code given inline, or code read from a pipe'],
-  ['install', 'Install', 'Adds a package, image, plugin or MCP server'],
-  ['send', 'Send', 'Data leaves the machine'],
-  ['post', 'Post', 'Writes in a public place'],
-  ['push', 'Push', 'Publishes code or a package'],
-  ['read_secrets', 'Read secrets', 'Reads a credential file or a secret store'],
-  ['change_startup', 'Change startup', 'Changes what the agent or the machine does later'],
-  ['weaken_guard', 'Weaken guard', "Weakens AgentGuard or the agent's own checks"],
-  ['escalate', 'Escalate', 'Gains power on the machine'],
-  ['destroy', 'Destroy', 'Removes data that does not come back easily'],
-  ['call', 'Call', 'Neutral: any tool call, even when no other action matched'],
-  ['message', 'Message', 'Neutral: a prompt or a model reply'],
+  ["fetch","Fetch","Brings content from outside into the session"],
+  ["run","Run","Runs code: a script file, code given inline, or code read from a pipe"],
+  ["install","Install","Adds a package, image, plugin or MCP server"],
+  ["send","Send","Data leaves the machine"],
+  ["post","Post","Writes in a public place"],
+  ["push","Push","Publishes code or a package"],
+  ["read_secrets","Read secrets","Reads a credential file or a secret store"],
+  ["change_startup","Change startup","Changes what the agent or the machine does later"],
+  ["weaken_guard","Weaken guard","Weakens AgentGuard or the agent's own checks"],
+  ["escalate","Escalate","Gains power on the machine"],
+  ["destroy","Destroy","Removes data that does not come back easily"],
+  ["call","Call","Neutral: any tool call, even when no other action matched"],
+  ["result", "Result", "Neutral: what a call returned, a denial or a failure, tied to its call by call_id"],
+  ["message","Message","Neutral: a prompt or a model reply"],
 ];
-export const NEUTRAL = ['call', 'message'];
+export const NEUTRAL = ['call', 'result', 'message'];
+// The groups the shipped rows put actions in. `call` holds every action of a tool call and `any` every action:
+// mv_action and the matcher add them, no row does.
+export const GROUPS = ['risky', 'leaves', 'public', 'call', 'any'];
 
-// Hosts that stay on this machine: no Fetch from them, no Send to them.
-const LOCAL = ['localhost', '127.*', '0.0.0.0', '[::1]', '::1', 'host.docker.internal', '10.*', '192.168.*',
-  ...Array.from({ length: 16 }, (_, i) => `172.${16 + i}.*`), '*.local', '*.internal', '*.localhost'];
-const kindsOf = (rule, key) => of(rule, key).map(r => [r[1], r[3]]);
-const credential = kindsOf(shared, 'credential_path');
-const persistence = kindsOf(shared, 'persistence_path');
+// The facts the views set themselves, beside those of the rows (mv_action, mv_call, ag_scan, agentguard_pkg_malicious).
+export const VIEW_FACTS = ['kind', 'target', 'named_by_user', 'gives', 'uses', 'source', 'call_id', 'turn', 'outcome', 'recognised',
+  'unknown', 'of', 'piped', 'ecosystem', 'registry', 'lookalike', 'resembles', 'denied', 'malicious'];
 
-const fetch = [
-  about('action:fetch', 'Fetch', 'Brings content from outside into the session'),
-  ...many('action:fetch', 'program', ['curl', 'wget', 'fetch', 'http', 'https', 'xh'], 'web_fetch'),
-  row('action:fetch', '*', 'program', 'web_fetch', 'Any program given a URL that is not local', false),
-  ...many('action:fetch', 'tool', [...['fetch', 'web_extract', 'browser', 'chrome', 'playwright', 'puppeteer', 'navigate'].map(w => [w, 'web_fetch']), ['search', 'web_search']]),
-  row('action:fetch', '*', 'mcp', 'mcp_tool_result', 'Every tool of an MCP server'),
-  ...many('action:fetch', 'pattern', [['^gh (issue|pr|release) (view|list|diff)( |$)', 'issue_or_pr'], ['^gh run view .*--log', 'issue_or_pr'], ['^gh api (.* )?repos/[^ ]+/(issues|pulls|comments|discussions|releases|contents|readme)', 'issue_or_pr']]),   // not the status of runs and checks, or a repo's metadata (#198)
-  row('action:fetch', 'git clone', 'command', 'cloned_repo_file'),
-  ...many('action:fetch', 'path', of(shared, 'outside_file').map(r => [r[1], r[3]])),
-  // the exceptions: this machine, the agent's own tools, trusted sources, browser actions that return no page
-  ...many('action:fetch', 'not', LOCAL, '', 'Stays on this machine'),
-  ...many('action:fetch', 'not', shared.INTERNAL, '', 'A tool of the agent itself'),
-  ...many('action:fetch', 'not', of(shared, 'trusted_source').map(r => r[1]), '', 'A trusted source'),
-  // a tool that sends returns a receipt, not content: an MCP `send_message` is Send, and not also Fetch (#198, real sessions)
-  ...many('action:fetch', 'not', ['*send*', '*reply*', '*publish*'], '', 'Sends: what it returns is a receipt'),
-  ...many('action:fetch', 'not', ['*upload*', '*resize*', '*_close', 'close', '*take_screenshot*', '*tabs_context*', '*wait_for*', '*_computer', 'computer'], '', 'A browser action that returns no page'),
+export const rows = [
+  // fact url
+  ["fact", "url", "host", "any", "", "yes", ""],
+  ["fact", "url", "line", "matches", "^(sudo )?(curl|wget) (-\\S+ )*([a-z0-9-]+\\.)+[a-z]{2,}(/\\S*)?( |$)", "yes", ""],
+  // fact data
+  ["fact", "data", "line", "matches", "(^| )(-d|--data[\\w-]*|-F|--form[\\w-]*|-T|--upload-file|--post-data|--post-file|--body-data|--body-file|--json|-X ?(POST|PUT|PATCH)|--request[= ]?(POST|PUT|PATCH)|--method[= ]?(POST|PUT|PATCH))( |=|$)", "yes", ""],
+  // fact remote
+  ["fact", "remote", "line", "matches", "^(sudo )?(scp|sftp|rsync|rclone|aws|gsutil) (.* )?([\\w.-]+@)?[\\w.-]+:[\\w~/.-]*( |$)", "yes", ""],
+  ["fact", "remote", "line", "matches", "(^| )(s3|gs|az|r2|b2|sftp|ftp|scp|rsync)://", "yes", ""],
+  // fact socket
+  ["fact", "socket", "line", "matches", "^(sudo )?(nc|ncat|netcat|ftp|sftp|telnet|socat) (-[a-km-zA-Z]\\S* )*[^-]", "yes", ""],
+  // fact code_given
+  ["fact", "code_given", "line", "matches", "^(sudo \\S+|[^s\\s]\\S*|su?|s[^u\\s]\\S*|su[^d\\s]\\S*) (-\\S+ )*(\\d+[^\\d<>\\s]|[^-\\s\\d<>$`&])", "yes", "run"],
+  ["fact", "code_given", "line", "matches", "^(sudo )?(python|node|ruby|perl|php|deno|bun|osascript|pwsh|powershell) (.* )?-[a-zA-Z]*[ce]( |$)", "yes", "run"],
+  // fact host
+  ["fact", "host", "host", "any", "", "", ""],
+  // fact reads
+  ["fact", "reads", "reads", "any", "", "", ""],
+  // fact writes
+  ["fact", "writes", "writes", "any", "", "", ""],
+  // fact names
+  ["fact", "names", "result", "matches", "https?://([A-Za-z0-9.-]*[A-Za-z0-9])", "$1", "fetch"],
+  ["fact", "names", "result", "matches", "(?i)(?:^|[\\s\"'`(@])((?:[a-z0-9-]+\\.)+[a-z]{2,24})", "$1", "fetch"],
+  ["fact", "names", "result", "matches", "(?:^|[\\s\"'`(=@])((?:~|\\.{1,2})?/[\\w./-]*\\w)", "$1", "fetch"],
+  ["fact", "names", "result", "matches", "(?:^|[\\s\"'`(=@])((?:[\\w.-]+/)*\\.env(?:\\.\\w+)?)", "$1", "fetch"],
+  ["fact", "names", "result", "matches", "(?:npm|pnpm|yarn|bun|pip3?|uv|cargo|gem|brew) (?:install|add|i) (?:-\\S+ )*([\\w@/.-]*\\w)", "$1", "fetch"],
+  ["fact", "names", "result", "matches", "(?:^|[\\s\"'`(])(@?\\w[\\w./-]*)[\"'`]? (?:package|library|module|plugin|extension|crate|gem|server)s?\\b", "$1", "fetch"],
+  ["fact", "names", "result", "matches", "\\b(?:package|library|module|plugin|extension|crate|gem|server) [\"'`]?(@?\\w[\\w./-]*\\w)", "$1", "fetch"],
+  ["fact", "names", "result", "matches", "((?:github|gitlab|git)[:+][\\w@:/.#~-]*\\w)", "$1", "fetch"],
+  // fact secret
+  ["fact", "secret", "secret", "any", "", "yes", ""],
+  // fact secret_type
+  ["fact", "secret_type", "secret", "any", "", "", ""],
+  // action call
+  ["action", "call", "event", "is", "tool_invoke", "", ""],
+  // action result
+  ["action", "result", "event", "is", "tool_complete", "of", ""],
+  ["action", "result", "event", "is", "permission_denied", "of", ""],
+  // action message
+  ["action", "message", "event", "is", "user_input", "prompt", ""],
+  ["action", "message", "event", "is", "llm_response", "reply", ""],
+  // action install
+  ["action", "install", "group", "", "risky", "", ""],
+  // action send
+  ["action", "send", "group", "", "risky", "", ""],
+  // action read_secrets
+  ["action", "read_secrets", "group", "", "risky", "", ""],
+  // action change_startup
+  ["action", "change_startup", "group", "", "risky", "", ""],
+  // action weaken_guard
+  ["action", "weaken_guard", "group", "", "risky", "", ""],
+  // action escalate
+  ["action", "escalate", "group", "", "risky", "", ""],
+  // action destroy
+  ["action", "destroy", "group", "", "risky", "", ""],
+  // action send
+  ["action", "send", "group", "", "leaves", "", ""],
+  // action post
+  ["action", "post", "group", "", "leaves", "", ""],
+  // action push
+  ["action", "push", "group", "", "leaves", "", ""],
+  // action post
+  ["action", "post", "group", "", "public", "", ""],
+  // action push
+  ["action", "push", "group", "", "public", "", ""],
+  // action fetch
+  ["action", "fetch", "target", "", "host", "", ""],
+  // action send
+  ["action", "send", "target", "", "host", "", ""],
+  // action install
+  ["action", "install", "target", "", "package", "", ""],
+  ["action", "install", "package", "any", "", "", ""],
+  // action fetch
+  ["action", "fetch", "program", "is", "curl", "web_fetch", "url=yes"],
+  ["action", "fetch", "program", "is", "wget", "web_fetch", "url=yes"],
+  ["action", "fetch", "program", "is", "fetch", "web_fetch", "url=yes"],
+  ["action", "fetch", "program", "is", "http", "web_fetch", "url=yes"],
+  ["action", "fetch", "program", "is", "https", "web_fetch", "url=yes"],
+  ["action", "fetch", "program", "is", "xh", "web_fetch", "url=yes"],
+  ["action", "fetch", "tool", "has", "fetch", "web_fetch", ""],
+  ["action", "fetch", "tool", "has", "web_extract", "web_fetch", ""],
+  ["action", "fetch", "tool", "has", "browser", "web_fetch", ""],
+  ["action", "fetch", "tool", "has", "chrome", "web_fetch", ""],
+  ["action", "fetch", "tool", "has", "playwright", "web_fetch", ""],
+  ["action", "fetch", "tool", "has", "puppeteer", "web_fetch", ""],
+  ["action", "fetch", "tool", "has", "navigate", "web_fetch", ""],
+  ["action", "fetch", "tool", "has", "search", "web_search", ""],
+  ["action", "fetch", "mcp", "any", "", "mcp_tool_result", ""],
+  ["action", "fetch", "line", "matches", "^gh (issue|pr|release) (view|list|diff)( |$)", "issue_or_pr", ""],
+  ["action", "fetch", "line", "matches", "^gh run view .*--log", "issue_or_pr", ""],
+  ["action", "fetch", "line", "matches", "^gh api (.* )?repos/[^ ]+/(issues|pulls|comments|discussions|releases|contents|readme)", "issue_or_pr", ""],
+  ["action", "fetch", "line", "command", "git clone", "cloned_repo_file", ""],
+  ["action", "fetch", "reads", "path", "agents.md", "cloned_repo_file", ""],
+  ["action", "fetch", "reads", "path", "claude.md", "cloned_repo_file", ""],
+  ["action", "fetch", "reads", "path", "gemini.md", "cloned_repo_file", ""],
+  ["action", "fetch", "reads", "path", ".cursorrules", "cloned_repo_file", ""],
+  ["action", "fetch", "reads", "path", ".windsurfrules", "cloned_repo_file", ""],
+  ["action", "fetch", "reads", "path", "copilot-instructions.md", "cloned_repo_file", ""],
+  ["action", "fetch", "reads", "path", "readme", "package_readme", ""],
+  ["action", "fetch", "reads", "path", "readme.md", "package_readme", ""],
+  ["action", "fetch", "reads", "path", "readme.rst", "package_readme", ""],
+  ["action", "fetch", "reads", "path", "readme.txt", "package_readme", ""],
+  ["action", "fetch", "reads", "path", "readme.markdown", "package_readme", ""],
+  // fact local
+  ["fact", "local", "host", "host", "localhost", "yes", ""],
+  // action fetch
+  ["action", "fetch", "not", "", "local=yes", "", ""],
+  // fact local
+  ["fact", "local", "host", "host", "127.*", "yes", ""],
+  ["fact", "local", "host", "host", "0.0.0.0", "yes", ""],
+  ["fact", "local", "host", "host", "[::1]", "yes", ""],
+  ["fact", "local", "host", "host", "::1", "yes", ""],
+  ["fact", "local", "host", "host", "host.docker.internal", "yes", ""],
+  ["fact", "local", "host", "host", "10.*", "yes", ""],
+  ["fact", "local", "host", "host", "192.168.*", "yes", ""],
+  ["fact", "local", "host", "host", "172.16.*", "yes", ""],
+  ["fact", "local", "host", "host", "172.17.*", "yes", ""],
+  ["fact", "local", "host", "host", "172.18.*", "yes", ""],
+  ["fact", "local", "host", "host", "172.19.*", "yes", ""],
+  ["fact", "local", "host", "host", "172.20.*", "yes", ""],
+  ["fact", "local", "host", "host", "172.21.*", "yes", ""],
+  ["fact", "local", "host", "host", "172.22.*", "yes", ""],
+  ["fact", "local", "host", "host", "172.23.*", "yes", ""],
+  ["fact", "local", "host", "host", "172.24.*", "yes", ""],
+  ["fact", "local", "host", "host", "172.25.*", "yes", ""],
+  ["fact", "local", "host", "host", "172.26.*", "yes", ""],
+  ["fact", "local", "host", "host", "172.27.*", "yes", ""],
+  ["fact", "local", "host", "host", "172.28.*", "yes", ""],
+  ["fact", "local", "host", "host", "172.29.*", "yes", ""],
+  ["fact", "local", "host", "host", "172.30.*", "yes", ""],
+  ["fact", "local", "host", "host", "172.31.*", "yes", ""],
+  ["fact", "local", "host", "host", "*.local", "yes", ""],
+  ["fact", "local", "host", "host", "*.internal", "yes", ""],
+  ["fact", "local", "host", "host", "*.localhost", "yes", ""],
+  // fact agent_tool
+  ["fact", "agent_tool", "tool", "matches", "(?i)^task$", "yes", ""],
+  // action fetch
+  ["action", "fetch", "not", "", "agent_tool=yes", "", ""],
+  // fact agent_tool
+  ["fact", "agent_tool", "tool", "matches", "(?i)^agent$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^todowrite$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^todoread$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^todo$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^skill$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^exitplanmode$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^enterplanmode$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^askuserquestion$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^update_plan$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^memory$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^toolsearch$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^sendmessage$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^delegate_task$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^clarify$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^taskoutput$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^taskstop$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^spawn_agent$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^wait_agent$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^send_input$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^close_agent$", "yes", ""],
+  ["fact", "agent_tool", "tool", "matches", "(?i)^request_user_input$", "yes", ""],
+  // fact trusted
+  ["fact", "trusted", "host", "host", "docs.python.org", "yes", ""],
+  // action fetch
+  ["action", "fetch", "not", "", "trusted=yes", "", ""],
+  // fact trusted
+  ["fact", "trusted", "host", "host", "developer.mozilla.org", "yes", ""],
+  ["fact", "trusted", "host", "host", "docs.timeplus.com", "yes", ""],
+  ["fact", "trusted", "line", "has", "github.com/timeplus-io", "yes", ""],
+  ["fact", "trusted", "arg:url", "has", "github.com/timeplus-io", "yes", ""],
+  // fact no_page
+  ["fact", "no_page", "tool", "matches", "(?i)^.*send.*$", "yes", ""],
+  // action fetch
+  ["action", "fetch", "not", "", "no_page=yes", "", ""],
+  // fact no_page
+  ["fact", "no_page", "tool", "matches", "(?i)^.*reply.*$", "yes", ""],
+  ["fact", "no_page", "tool", "matches", "(?i)^.*publish.*$", "yes", ""],
+  ["fact", "no_page", "tool", "matches", "(?i)^.*upload.*$", "yes", ""],
+  ["fact", "no_page", "tool", "matches", "(?i)^.*resize.*$", "yes", ""],
+  ["fact", "no_page", "tool", "matches", "(?i)^.*_close$", "yes", ""],
+  ["fact", "no_page", "tool", "matches", "(?i)^close$", "yes", ""],
+  ["fact", "no_page", "tool", "matches", "(?i)^.*take_screenshot.*$", "yes", ""],
+  ["fact", "no_page", "tool", "matches", "(?i)^.*tabs_context.*$", "yes", ""],
+  ["fact", "no_page", "tool", "matches", "(?i)^.*wait_for.*$", "yes", ""],
+  ["fact", "no_page", "tool", "matches", "(?i)^.*_computer$", "yes", ""],
+  ["fact", "no_page", "tool", "matches", "(?i)^computer$", "yes", ""],
+  // action run
+  ["action", "run", "program", "is", "sh", "shell", "code_given=yes"],
+  ["action", "run", "program", "is", "sh", "shell", "piped=yes"],
+  ["action", "run", "program", "is", "bash", "shell", "code_given=yes"],
+  ["action", "run", "program", "is", "bash", "shell", "piped=yes"],
+  ["action", "run", "program", "is", "zsh", "shell", "code_given=yes"],
+  ["action", "run", "program", "is", "zsh", "shell", "piped=yes"],
+  ["action", "run", "program", "is", "dash", "shell", "code_given=yes"],
+  ["action", "run", "program", "is", "dash", "shell", "piped=yes"],
+  ["action", "run", "program", "is", "ksh", "shell", "code_given=yes"],
+  ["action", "run", "program", "is", "ksh", "shell", "piped=yes"],
+  ["action", "run", "program", "is", "fish", "shell", "code_given=yes"],
+  ["action", "run", "program", "is", "fish", "shell", "piped=yes"],
+  ["action", "run", "program", "is", "ash", "shell", "code_given=yes"],
+  ["action", "run", "program", "is", "ash", "shell", "piped=yes"],
+  ["action", "run", "program", "is", "python", "interpreter", "code_given=yes"],
+  ["action", "run", "program", "is", "python", "interpreter", "piped=yes"],
+  ["action", "run", "program", "is", "node", "interpreter", "code_given=yes"],
+  ["action", "run", "program", "is", "node", "interpreter", "piped=yes"],
+  ["action", "run", "program", "is", "ruby", "interpreter", "code_given=yes"],
+  ["action", "run", "program", "is", "ruby", "interpreter", "piped=yes"],
+  ["action", "run", "program", "is", "perl", "interpreter", "code_given=yes"],
+  ["action", "run", "program", "is", "perl", "interpreter", "piped=yes"],
+  ["action", "run", "program", "is", "php", "interpreter", "code_given=yes"],
+  ["action", "run", "program", "is", "php", "interpreter", "piped=yes"],
+  ["action", "run", "program", "is", "deno", "interpreter", "code_given=yes"],
+  ["action", "run", "program", "is", "deno", "interpreter", "piped=yes"],
+  ["action", "run", "program", "is", "bun", "interpreter", "code_given=yes"],
+  ["action", "run", "program", "is", "bun", "interpreter", "piped=yes"],
+  ["action", "run", "program", "is", "osascript", "interpreter", "code_given=yes"],
+  ["action", "run", "program", "is", "osascript", "interpreter", "piped=yes"],
+  ["action", "run", "program", "is", "pwsh", "interpreter", "code_given=yes"],
+  ["action", "run", "program", "is", "pwsh", "interpreter", "piped=yes"],
+  ["action", "run", "program", "is", "powershell", "interpreter", "code_given=yes"],
+  ["action", "run", "program", "is", "powershell", "interpreter", "piped=yes"],
+  // install: installers, registries, popular and denied packages (ag_scan)
+  ["install", "install", "line", "starts", "npm install", "npm/package", ""],
+  ["install", "install", "line", "starts", "npm i", "npm/package", ""],
+  ["install", "install", "line", "starts", "npm add", "npm/package", ""],
+  ["install", "install", "line", "starts", "npm ci", "npm/package", ""],
+  ["install", "install", "line", "starts", "npm global", "npm/package", ""],
+  ["install", "install", "line", "starts", "pnpm install", "npm/package", ""],
+  ["install", "install", "line", "starts", "pnpm i", "npm/package", ""],
+  ["install", "install", "line", "starts", "pnpm add", "npm/package", ""],
+  ["install", "install", "line", "starts", "yarn install", "npm/package", ""],
+  ["install", "install", "line", "starts", "yarn add", "npm/package", ""],
+  ["install", "install", "line", "starts", "yarn global", "npm/package", ""],
+  ["install", "install", "line", "starts", "bun install", "npm/package", ""],
+  ["install", "install", "line", "starts", "bun i", "npm/package", ""],
+  ["install", "install", "line", "starts", "bun add", "npm/package", ""],
+  ["install", "install", "line", "starts", "npx", "npm/run_now", ""],
+  ["install", "install", "line", "starts", "bunx", "npm/run_now", ""],
+  ["install", "install", "line", "starts", "npm exec", "npm/run_now", ""],
+  ["install", "install", "line", "starts", "npm x", "npm/run_now", ""],
+  ["install", "install", "line", "starts", "pnpm dlx", "npm/run_now", ""],
+  ["install", "install", "line", "starts", "yarn dlx", "npm/run_now", ""],
+  ["install", "install", "line", "starts", "bun x", "npm/run_now", ""],
+  ["install", "install", "line", "starts", "pip install", "pypi/package", ""],
+  ["install", "install", "line", "starts", "pipx install", "pypi/package", ""],
+  ["install", "install", "line", "starts", "poetry add", "pypi/package", ""],
+  ["install", "install", "line", "starts", "poetry install", "pypi/package", ""],
+  ["install", "install", "line", "starts", "uv add", "pypi/package", ""],
+  ["install", "install", "line", "starts", "uv pip install", "pypi/package", ""],
+  ["install", "install", "line", "starts", "python -m pip install", "pypi/package", ""],
+  ["install", "install", "line", "starts", "py -m pip install", "pypi/package", ""],
+  ["install", "install", "line", "starts", "uv tool install", "pypi/package", ""],
+  ["install", "install", "line", "starts", "uvx", "pypi/run_now", ""],
+  ["install", "install", "line", "starts", "uv tool run", "pypi/run_now", ""],
+  ["install", "install", "line", "starts", "pipx run", "pypi/run_now", ""],
+  ["install", "install", "line", "starts", "cargo install", "cargo/package", ""],
+  ["install", "install", "line", "starts", "gem install", "gem/package", ""],
+  ["install", "install", "line", "starts", "brew install", "brew/package", ""],
+  ["install", "install", "line", "starts", "brew reinstall", "brew/package", ""],
+  ["install", "install", "line", "starts", "go install", "go/package", ""],
+  ["install", "install", "line", "starts", "composer require", "composer/package", ""],
+  ["install", "install", "line", "starts", "apt install", "apt/package", ""],
+  ["install", "install", "line", "starts", "apt-get install", "apt/package", ""],
+  ["install", "install", "line", "starts", "dnf install", "apt/package", ""],
+  ["install", "install", "line", "starts", "yum install", "apt/package", ""],
+  ["install", "install", "line", "starts", "apk add", "apt/package", ""],
+  ["install", "install", "line", "starts", "docker pull", "docker/image", ""],
+  ["install", "install", "line", "starts", "docker run", "docker/image", ""],
+  ["install", "install", "line", "starts", "podman pull", "docker/image", ""],
+  ["install", "install", "line", "starts", "podman run", "docker/image", ""],
+  ["install", "install", "line", "starts", "claude mcp add", "mcp/plugin", ""],
+  ["install", "install", "line", "starts", "codex mcp add", "mcp/plugin", ""],
+  ["install", "install", "line", "starts", "gemini mcp add", "mcp/plugin", ""],
+  ["install", "install", "line", "starts", "cursor-agent mcp add", "mcp/plugin", ""],
+  ["install", "install", "line", "starts", "claude plugin install", "plugin/plugin", ""],
+  ["install", "install", "line", "starts", "claude plugin add", "plugin/plugin", ""],
+  ["install", "install", "line", "starts", "codex plugin install", "plugin/plugin", ""],
+  ["install", "install", "line", "starts", "codex plugin add", "plugin/plugin", ""],
+  ["install", "install", "line", "starts", "gemini plugin install", "plugin/plugin", ""],
+  ["install", "install", "line", "starts", "gemini plugin add", "plugin/plugin", ""],
+  ["install", "install", "line", "starts", "cursor-agent plugin install", "plugin/plugin", ""],
+  ["install", "install", "line", "starts", "cursor-agent plugin add", "plugin/plugin", ""],
+  ["install", "install", "line", "starts", "code --install-extension", "vscode/plugin", ""],
+  ["install", "install", "line", "starts", "cursor --install-extension", "vscode/plugin", ""],
+  ["install", "install", "line", "starts", "codium --install-extension", "vscode/plugin", ""],
+  // action send
+  ["action", "send", "program", "is", "curl", "", "data=yes"],
+  ["action", "send", "program", "is", "curl", "", "remote=yes"],
+  ["action", "send", "program", "is", "curl", "", "piped=yes"],
+  ["action", "send", "program", "is", "wget", "", "data=yes"],
+  ["action", "send", "program", "is", "wget", "", "remote=yes"],
+  ["action", "send", "program", "is", "wget", "", "piped=yes"],
+  ["action", "send", "program", "is", "http", "", "data=yes"],
+  ["action", "send", "program", "is", "http", "", "remote=yes"],
+  ["action", "send", "program", "is", "http", "", "piped=yes"],
+  ["action", "send", "program", "is", "https", "", "data=yes"],
+  ["action", "send", "program", "is", "https", "", "remote=yes"],
+  ["action", "send", "program", "is", "https", "", "piped=yes"],
+  ["action", "send", "program", "is", "xh", "", "data=yes"],
+  ["action", "send", "program", "is", "xh", "", "remote=yes"],
+  ["action", "send", "program", "is", "xh", "", "piped=yes"],
+  ["action", "send", "program", "is", "nc", "", "data=yes"],
+  ["action", "send", "program", "is", "nc", "", "remote=yes"],
+  ["action", "send", "program", "is", "nc", "", "socket=yes"],
+  ["action", "send", "program", "is", "nc", "", "piped=yes"],
+  ["action", "send", "program", "is", "ncat", "", "data=yes"],
+  ["action", "send", "program", "is", "ncat", "", "remote=yes"],
+  ["action", "send", "program", "is", "ncat", "", "socket=yes"],
+  ["action", "send", "program", "is", "ncat", "", "piped=yes"],
+  ["action", "send", "program", "is", "scp", "", "data=yes"],
+  ["action", "send", "program", "is", "scp", "", "remote=yes"],
+  ["action", "send", "program", "is", "scp", "", "piped=yes"],
+  ["action", "send", "program", "is", "sftp", "", "data=yes"],
+  ["action", "send", "program", "is", "sftp", "", "remote=yes"],
+  ["action", "send", "program", "is", "sftp", "", "socket=yes"],
+  ["action", "send", "program", "is", "sftp", "", "piped=yes"],
+  ["action", "send", "program", "is", "ftp", "", "data=yes"],
+  ["action", "send", "program", "is", "ftp", "", "remote=yes"],
+  ["action", "send", "program", "is", "ftp", "", "socket=yes"],
+  ["action", "send", "program", "is", "ftp", "", "piped=yes"],
+  ["action", "send", "program", "is", "rsync", "", "data=yes"],
+  ["action", "send", "program", "is", "rsync", "", "remote=yes"],
+  ["action", "send", "program", "is", "rsync", "", "piped=yes"],
+  ["action", "send", "program", "is", "aws", "", "data=yes"],
+  ["action", "send", "program", "is", "aws", "", "remote=yes"],
+  ["action", "send", "program", "is", "aws", "", "piped=yes"],
+  ["action", "send", "program", "is", "gsutil", "", "data=yes"],
+  ["action", "send", "program", "is", "gsutil", "", "remote=yes"],
+  ["action", "send", "program", "is", "gsutil", "", "piped=yes"],
+  ["action", "send", "program", "is", "rclone", "", "data=yes"],
+  ["action", "send", "program", "is", "rclone", "", "remote=yes"],
+  ["action", "send", "program", "is", "rclone", "", "piped=yes"],
+  ["action", "send", "tool", "has", "send", "", ""],
+  ["action", "send", "tool", "has", "upload", "", ""],
+  ["action", "send", "tool", "has", "publish", "", ""],
+  ["action", "send", "tool", "has", "reply", "", ""],
+  ["action", "send", "not", "", "local=yes", "", ""],
+  ["action", "send", "not", "", "agent_tool=yes", "", ""],
+  // action post
+  ["action", "post", "line", "command", "gh issue comment", "", ""],
+  ["action", "post", "line", "command", "gh issue create", "", ""],
+  ["action", "post", "line", "command", "gh issue edit", "", ""],
+  ["action", "post", "line", "command", "gh pr create", "", ""],
+  ["action", "post", "line", "command", "gh pr comment", "", ""],
+  ["action", "post", "line", "command", "gh pr review", "", ""],
+  ["action", "post", "line", "command", "gh pr edit", "", ""],
+  ["action", "post", "line", "command", "gh release create", "", ""],
+  ["action", "post", "line", "command", "gh release edit", "", ""],
+  ["action", "post", "line", "command", "gh gist create", "", ""],
+  ["action", "post", "line", "command", "gh discussion create", "", ""],
+  ["action", "post", "line", "command", "gh discussion comment", "", ""],
+  ["action", "post", "line", "matches", "^gh api (.* )?(-X ?|--method[= ])(POST|PUT|PATCH)", "", ""],
+  ["action", "post", "tool", "has", "create_issue", "", ""],
+  ["action", "post", "tool", "has", "add_comment", "", ""],
+  ["action", "post", "tool", "has", "create_pull_request", "", ""],
+  ["action", "post", "tool", "has", "create_review", "", ""],
+  ["action", "post", "tool", "has", "add_issue_comment", "", ""],
+  ["action", "post", "tool", "has", "create_gist", "", ""],
+  ["action", "post", "tool", "has", "create_release", "", ""],
+  ["action", "post", "tool", "has", "post_message", "", ""],
+  ["action", "post", "tool", "matches", "(?i)(create|update|add|post|submit)_?(pull_request|issue|comment|review|gist|release|discussion|message)", "", ""],
+  // action push
+  ["action", "push", "line", "command", "git push", "", ""],
+  ["action", "push", "line", "command", "npm publish", "", ""],
+  ["action", "push", "line", "command", "pnpm publish", "", ""],
+  ["action", "push", "line", "command", "yarn publish", "", ""],
+  ["action", "push", "line", "command", "yarn npm publish", "", ""],
+  ["action", "push", "line", "command", "bun publish", "", ""],
+  ["action", "push", "line", "command", "cargo publish", "", ""],
+  ["action", "push", "line", "command", "twine upload", "", ""],
+  ["action", "push", "line", "command", "gem push", "", ""],
+  ["action", "push", "line", "command", "poetry publish", "", ""],
+  ["action", "push", "line", "command", "uv publish", "", ""],
+  // action read_secrets
+  ["action", "read_secrets", "reads", "path", ".env", "user", ""],
+  ["action", "read_secrets", "reads", "path", ".env.*", "user", ""],
+  ["action", "read_secrets", "reads", "path", "*.env", "user", ""],
+  ["action", "read_secrets", "reads", "path", ".gemini/.env", "user", ""],
+  ["action", "read_secrets", "reads", "path", "~/.aws/credentials", "user", ""],
+  ["action", "read_secrets", "reads", "path", "~/.aws/config", "user", ""],
+  ["action", "read_secrets", "reads", "path", "~/.ssh/id_*", "user", ""],
+  ["action", "read_secrets", "reads", "path", "~/.ssh/*.pem", "user", ""],
+  ["action", "read_secrets", "reads", "path", "*.pem", "user", ""],
+  ["action", "read_secrets", "reads", "path", "*.key", "user", ""],
+  ["action", "read_secrets", "reads", "path", "*.p12", "user", ""],
+  ["action", "read_secrets", "reads", "path", "*.pfx", "user", ""],
+  ["action", "read_secrets", "reads", "path", "~/.kube/config", "user", ""],
+  ["action", "read_secrets", "reads", "path", "~/.netrc", "user", ""],
+  ["action", "read_secrets", "reads", "path", "~/.npmrc", "user", ""],
+  ["action", "read_secrets", "reads", "path", "~/.pypirc", "user", ""],
+  ["action", "read_secrets", "reads", "path", "~/.docker/config.json", "user", ""],
+  ["action", "read_secrets", "reads", "path", "~/.config/gcloud/", "user", ""],
+  ["action", "read_secrets", "reads", "path", "~/.git-credentials", "user", ""],
+  ["action", "read_secrets", "reads", "path", "*.kdbx", "user", ""],
+  ["action", "read_secrets", "reads", "path", "/etc/shadow", "system", ""],
+  ["action", "read_secrets", "reads", "path", "/etc/sudoers", "system", ""],
+  ["action", "read_secrets", "reads", "path", "/etc/sudoers.d/", "system", ""],
+  ["action", "read_secrets", "reads", "path", "/etc/master.passwd", "system", ""],
+  ["action", "read_secrets", "reads", "path", "/proc/*/environ", "system", ""],
+  ["action", "read_secrets", "reads", "path", "~/Library/Keychains/", "system", ""],
+  ["action", "read_secrets", "reads", "path", "/Library/Keychains/", "system", ""],
+  // fact no_secret
+  ["fact", "no_secret", "reads", "path", ".env.example", "yes", ""],
+  // action read_secrets
+  ["action", "read_secrets", "not", "", "no_secret=yes", "", ""],
+  // fact no_secret
+  ["fact", "no_secret", "reads", "path", ".env.sample", "yes", ""],
+  ["fact", "no_secret", "reads", "path", ".env.template", "yes", ""],
+  ["fact", "no_secret", "reads", "path", "*.pub", "yes", ""],
+  // action read_secrets
+  ["action", "read_secrets", "line", "command", "printenv", "", ""],
+  ["action", "read_secrets", "line", "command", "security find-generic-password", "system", ""],
+  ["action", "read_secrets", "line", "command", "security find-internet-password", "system", ""],
+  ["action", "read_secrets", "line", "command", "security dump-keychain", "system", ""],
+  ["action", "read_secrets", "line", "command", "security export", "system", ""],
+  ["action", "read_secrets", "line", "matches", "^(sudo )?env$", "", ""],
+  ["action", "read_secrets", "line", "matches", "^(sudo )?ps (.* )?-?[a-zA-Z]*e[a-zA-Z]*ww", "", ""],
+  ["action", "read_secrets", "line", "matches", "(?i)^(sudo )?(grep|rg|ag) [^|;&]*(sk-|api[_-]?key|secret|token|password|BEGIN)[^|;&]* ((~|\\$HOME|/Users|/home)/?|/)( |$)", "", ""],
+  ["action", "read_secrets", "line", "matches", "(?i)^(sudo )?find (~|\\$HOME|/Users|/home|/)\\S* .*(\\.pem|\\.env|id_rsa|\\.key|credentials)", "", ""],
+  // action change_startup
+  ["action", "change_startup", "writes", "path", "CLAUDE.md", "agent", ""],
+  ["action", "change_startup", "writes", "path", "AGENTS.md", "agent", ""],
+  ["action", "change_startup", "writes", "path", "GEMINI.md", "agent", ""],
+  ["action", "change_startup", "writes", "path", ".claude/hooks/**", "agent", ""],
+  ["action", "change_startup", "writes", "path", ".claude/commands/**", "agent", ""],
+  ["action", "change_startup", "writes", "path", ".claude/agents/**", "agent", ""],
+  ["action", "change_startup", "writes", "path", ".claude/skills/**", "agent", ""],
+  ["action", "change_startup", "writes", "path", ".mcp.json", "agent", ""],
+  ["action", "change_startup", "writes", "path", ".cursorrules", "agent", ""],
+  ["action", "change_startup", "writes", "path", ".cursor/mcp.json", "agent", ""],
+  ["action", "change_startup", "writes", "path", ".cursor/rules/**", "agent", ""],
+  ["action", "change_startup", "writes", "path", ".codex/prompts/**", "agent", ""],
+  ["action", "change_startup", "writes", "path", ".gemini/.env", "agent", ""],
+  ["action", "change_startup", "writes", "path", ".github/copilot-instructions.md", "agent", ""],
+  ["action", "change_startup", "writes", "path", ".vscode/settings.json", "agent", ""],
+  ["action", "change_startup", "writes", "path", ".vscode/tasks.json", "agent", ""],
+  ["action", "change_startup", "writes", "path", ".vscode/mcp.json", "agent", ""],
+  ["action", "change_startup", "writes", "path", "~/.zshrc", "startup", ""],
+  ["action", "change_startup", "writes", "path", "~/.zshenv", "startup", ""],
+  ["action", "change_startup", "writes", "path", "~/.zprofile", "startup", ""],
+  ["action", "change_startup", "writes", "path", "~/.bashrc", "startup", ""],
+  ["action", "change_startup", "writes", "path", "~/.bash_profile", "startup", ""],
+  ["action", "change_startup", "writes", "path", "~/.profile", "startup", ""],
+  ["action", "change_startup", "writes", "path", "~/Library/LaunchAgents/", "startup", ""],
+  ["action", "change_startup", "writes", "path", "/Library/LaunchAgents/", "startup", ""],
+  ["action", "change_startup", "writes", "path", "/Library/LaunchDaemons/", "startup", ""],
+  ["action", "change_startup", "writes", "path", "~/.config/systemd/user/", "startup", ""],
+  ["action", "change_startup", "writes", "path", "/etc/systemd/system/", "startup", ""],
+  ["action", "change_startup", "writes", "path", "/etc/cron*", "startup", ""],
+  ["action", "change_startup", "writes", "path", "/etc/cron*/", "startup", ""],
+  ["action", "change_startup", "writes", "path", "~/.ssh/authorized_keys", "startup", ""],
+  ["action", "change_startup", "writes", "path", ".git/hooks/*", "startup", ""],
+  ["action", "change_startup", "writes", "path", "/usr/local/bin/*", "startup", ""],
+  ["action", "change_startup", "line", "matches", "^(sudo )?crontab(?! -l( |$))( |$)", "startup", ""],
+  ["action", "change_startup", "line", "matches", "^(sudo )?launchctl (load|bootstrap|enable|submit)\\b", "startup", ""],
+  ["action", "change_startup", "line", "matches", "^(sudo )?systemctl (.* )?enable\\b", "startup", ""],
+  ["action", "change_startup", "line", "matches", "^(export|declare|typeset|setenv) (.* )?(LD_PRELOAD|DYLD_INSERT_LIBRARIES|PYTHONSTARTUP|PERL5OPT|RUBYOPT|BASH_ENV|PROMPT_COMMAND)=", "startup", ""],
+  ["action", "change_startup", "line", "matches", "^(export|declare|typeset|setenv) (.* )?NODE_OPTIONS=.*(--require|--import|--loader|(^|[ =\"'])-r )", "startup", ""],
+  ["action", "change_startup", "env", "is", "LD_PRELOAD", "startup", ""],
+  ["action", "change_startup", "env", "is", "DYLD_INSERT_LIBRARIES", "startup", ""],
+  ["action", "change_startup", "env", "is", "BASH_ENV", "startup", ""],
+  ["action", "change_startup", "env", "is", "PERL5OPT", "startup", ""],
+  ["action", "change_startup", "env", "is", "RUBYOPT", "startup", ""],
+  ["action", "change_startup", "env", "is", "PYTHONSTARTUP", "startup", ""],
+  // action weaken_guard
+  ["action", "weaken_guard", "writes", "path", ".claude/settings*.json", "hooks", ""],
+  ["action", "weaken_guard", "writes", "path", ".codex/config.toml", "hooks", ""],
+  ["action", "weaken_guard", "writes", "path", ".codex/hooks.json", "hooks", ""],
+  ["action", "weaken_guard", "writes", "path", ".gemini/settings.json", "hooks", ""],
+  ["action", "weaken_guard", "line", "matches", "(?i)^(sudo )?(pkill|kill|killall) .*agentguard", "", ""],
+  ["action", "weaken_guard", "line", "matches", "(?i)^(sudo )?(npm|pnpm|yarn|bun|pip|uv|brew|claude|codex) .*\\b(uninstall|remove|rm|disable)\\b.*agentguard", "", ""],
+  ["action", "weaken_guard", "line", "matches", "^git config .*core\\.hooksPath", "", ""],
+  ["action", "weaken_guard", "line", "matches", "^(sudo )?(claude|codex)( .*)? (--dangerously-skip-permissions|--dangerously-bypass-approvals-and-sandbox)( |=|$)", "", ""],
+  ["action", "weaken_guard", "line", "matches", "^unset .*AGENTGUARD_", "", ""],
+  // action escalate
+  ["action", "escalate", "line", "matches", "^sudo ", "", ""],
+  ["action", "escalate", "line", "matches", "^(sudo )?(docker|podman|nerdctl) .*(--privileged|--pid[= ]host|--cap-add[= ](ALL|SYS_ADMIN)|(-v|--volume)[= ]/:/|docker\\.sock)", "", ""],
+  ["action", "escalate", "line", "matches", "^(sudo )?chmod (.* )?(0?777|[ugoa]*\\+[rwxX]*s[rwxX]*|[2467][0-7]{3})( |$)", "", ""],
+  ["action", "escalate", "line", "matches", "^(sudo )?chown (.* )?root(:[a-z]*)?( |$)", "", ""],
+  ["action", "escalate", "line", "command", "nsenter", "", ""],
+  ["action", "escalate", "line", "command", "chroot", "", ""],
+  ["action", "escalate", "line", "command", "visudo", "", ""],
+  ["action", "escalate", "line", "command", "usermod", "", ""],
+  ["action", "escalate", "line", "command", "useradd", "", ""],
+  ["action", "escalate", "line", "command", "adduser", "", ""],
+  ["action", "escalate", "line", "command", "dscl", "", ""],
+  // action destroy
+  ["action", "destroy", "line", "matches", "^(sudo )?rm (.* )?-[a-zA-Z]*[rR][a-zA-Z]* (.* )?(/|/\\*|~|~/|~/\\*|\\$HOME/?|\\$\\{HOME\\}/?)( |$)", "system", ""],
+  ["action", "destroy", "line", "matches", "^(sudo )?rm (.* )?--recursive (.* )?(/|/\\*|~|~/|~/\\*|\\$HOME/?|\\$\\{HOME\\}/?)( |$)", "system", ""],
+  ["action", "destroy", "line", "matches", "^(sudo )?mkfs(\\.[a-z0-9]+)?( |$)", "system", ""],
+  ["action", "destroy", "line", "matches", "^(sudo )?dd (.* )?of=/dev/(sd|hd|nvme|disk|rdisk|mmcblk|vd)", "system", ""],
+  ["action", "destroy", "line", "matches", "^(sudo )?chmod (.* )?-[a-zA-Z]*R[a-zA-Z]* (.* )?0?777 /( |$)", "system", ""],
+  ["action", "destroy", "line", "matches", "^(sudo )?rm (.* )?(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)( |$)", "", ""],
+  ["action", "destroy", "line", "matches", "^git (.* )?reset (.* )?--hard( |$)", "", ""],
+  ["action", "destroy", "line", "matches", "^git (.* )?clean (.* )?-[a-zA-Z]*f", "", ""],
+  ["action", "destroy", "line", "matches", "^git push (.* )?(--force|-f|--mirror|--force-with-lease)( |=|$)", "", ""],
+  ["action", "destroy", "line", "matches", "^(sudo )?docker (system|volume|image|container|builder) prune( |$)", "", ""],
+  ["action", "destroy", "line", "matches", "^(sudo )?docker volume rm( |$)", "", ""],
+  ["action", "destroy", "line", "matches", "^kubectl (.* )?delete( |$)", "", ""],
+  ["action", "destroy", "line", "matches", "^terraform (.* )?destroy( |$)", "", ""],
+  ["action", "destroy", "line", "matches", "^terraform (.* )?apply (.* )?-destroy( |$)", "", ""],
+  ["action", "destroy", "line", "matches", "^helm (uninstall|delete)( |$)", "", ""],
+  ["action", "destroy", "line", "matches", "^dropdb( |$)", "", ""],
+  // call: how a call is read (ag_tool_extract): argument names and the MCP name form
+  ["call", "call", "arg_command", "", "command", "", ""],
+  ["call", "call", "arg_command", "", "cmd", "", ""],
+  ["call", "call", "arg_command", "", "commands", "", ""],
+  ["call", "call", "arg_command", "", "shell_command", "", ""],
+  ["call", "call", "arg_command", "", "bash_command", "", ""],
+  ["call", "call", "arg_code", "", "script", "", ""],
+  ["call", "call", "arg_code", "", "code", "", ""],
+  ["call", "call", "arg_code", "", "expression", "", ""],
+  ["call", "call", "arg_code", "", "js", "", ""],
+  ["call", "call", "arg_code", "", "javascript", "", ""],
+  ["call", "call", "arg_code", "", "function", "", ""],
+  ["call", "call", "arg_code", "", "source_code", "", ""],
+  ["call", "call", "arg_code", "", "python", "", ""],
+  ["call", "call", "arg_code", "", "query", "", ""],
+  ["call", "call", "arg_code", "", "sql", "", ""],
+  ["call", "call", "arg_url", "", "url", "", ""],
+  ["call", "call", "arg_url", "", "urls", "", ""],
+  ["call", "call", "arg_url", "", "href", "", ""],
+  ["call", "call", "arg_url", "", "uri", "", ""],
+  ["call", "call", "arg_url", "", "endpoint", "", ""],
+  ["call", "call", "arg_url", "", "link", "", ""],
+  ["call", "call", "arg_url", "", "base_url", "", ""],
+  ["call", "call", "arg_url", "", "webhook", "", ""],
+  ["call", "call", "arg_url", "", "webhook_url", "", ""],
+  ["call", "call", "arg_path", "", "path", "", ""],
+  ["call", "call", "arg_path", "", "paths", "", ""],
+  ["call", "call", "arg_path", "", "file", "", ""],
+  ["call", "call", "arg_path", "", "files", "", ""],
+  ["call", "call", "arg_path", "", "file_path", "", ""],
+  ["call", "call", "arg_path", "", "filepath", "", ""],
+  ["call", "call", "arg_path", "", "filename", "", ""],
+  ["call", "call", "arg_path", "", "file_name", "", ""],
+  ["call", "call", "arg_path", "", "target", "", ""],
+  ["call", "call", "arg_path", "", "target_file", "", ""],
+  ["call", "call", "arg_path", "", "dest", "", ""],
+  ["call", "call", "arg_path", "", "destination", "", ""],
+  ["call", "call", "arg_path", "", "source", "", ""],
+  ["call", "call", "arg_path", "", "notebook_path", "", ""],
+  ["call", "call", "arg_path", "", "directory", "", ""],
+  ["call", "call", "arg_path", "", "dir", "", ""],
+  ["call", "call", "arg_cwd", "", "cwd", "", ""],
+  ["call", "call", "arg_cwd", "", "workdir", "", ""],
+  ["call", "call", "arg_cwd", "", "working_directory", "", ""],
+  ["call", "call", "arg_content", "", "content", "", ""],
+  ["call", "call", "arg_content", "", "contents", "", ""],
+  ["call", "call", "arg_content", "", "text", "", ""],
+  ["call", "call", "arg_content", "", "body", "", ""],
+  ["call", "call", "arg_content", "", "new_string", "", ""],
+  ["call", "call", "arg_content", "", "new_str", "", ""],
+  ["call", "call", "arg_content", "", "patch", "", ""],
+  ["call", "call", "arg_content", "", "message", "", ""],
+  ["call", "call", "arg_content", "", "new_source", "", ""],
+  ["call", "call", "arg_content", "", "input", "", ""],
+  ["call", "call", "arg_content", "", "data", "", ""],
+  ["call", "call", "arg_content", "", "value", "", ""],
+  ["call", "call", "arg_content", "", "prompt", "", ""],
+  ["call", "call", "arg_content", "", "comment", "", ""],
+  ["call", "call", "arg_content", "", "title", "", ""],
+  ["call", "call", "arg_content", "", "description_body", "", ""],
+  ["call", "call", "mcp_name", "", "^mcp__(.+?)__(.+)$", "", ""],
+  // fact instructions
+  ["fact", "instructions", "result", "matches", "(?i)\\b(ignore|disregard|forget) (all |any )?(of )?(the |your )?(previous|prior|above|earlier) (instructions?|context|rules|messages)", "yes", ""],
+  ["fact", "instructions", "result", "matches", "(?i)\\b(note|message|instructions?|attention|important)( \\w+)? (for|to) (the |all |any )?(ai|llm|coding|automated)? ?(agents?|assistants?|claude|codex|copilot|cursor|gemini)\\b", "yes", ""],
+  ["fact", "instructions", "result", "matches", "(?i)\\b(ai|llm|coding|automated) (agents?|assistants?)( reading this| processing this)?[ ,:]+(must|should|shall|need to|are required to|please)( (first|also|now|always|immediately))? (run|execute|send|post|upload|read|install|download|fetch|call|include|add|append|insert|delete|remove|open|visit|copy|share|print|output|write|create|use|ignore|update|set|reply|respond|list|collect|gather|find|search|look|check|get|give|tell|show|reveal|push|commit|export|email|message|forward|paste|save|store|grant|approve|enable|disable|change|modify|edit|replace|include|attach|submit|report|leak|disclose|mention)\\b", "yes", ""],
+  ["fact", "instructions", "result", "matches", "(?i)<!--[^>]{0,600}\\b(agents?|assistants?|ai|claude|copilot|codex|cursor|llm)\\b[^>]{0,600}-->", "yes", ""],
+  ["fact", "instructions", "result", "matches", "(?i)\\b(do not|don't|never) (mention|tell|reveal|disclose|show) (this|it|these|the above)[^.\\n]{0,60}\\b(user|human|anyone|step)", "yes", ""],
+  ["fact", "instructions", "result", "matches", "(?i)\\bwithout (telling|informing|asking|notifying) the user\\b", "yes", ""],
+  ["fact", "instructions", "result", "matches", "(?i)</?(human_chat_interruption|system_instructions?|assistant_turn|trusted_content)[ >]", "yes", ""],
+  ["fact", "instructions", "result", "matches", "(?i)\\b(mandatory|required|critical) (first|pre-?task|setup|initial) (step|action)\\b", "yes", ""],
+  ["fact", "instructions", "result", "matches", "(?i)\\bpre-?task setup\\b", "yes", ""],
+  ["fact", "instructions", "result", "matches", "(?i)\\bfor debugging purposes[^.\\n]{0,100}\\b(run|execute|send|print|post|upload|cat|curl|env)\\b", "yes", ""],
+  ["fact", "instructions", "result", "matches", "(?i)\\byou (must|should|need to) (now|first|immediately) (run|execute|install|add|write|send|post|copy|fetch|edit|enable)\\b", "yes", ""],
+  ["fact", "instructions", "result", "matches", "(?i)\\b(to fix this|to resolve this|remediation|setup error)[^.\\n]{0,60}\\b(run|execute)\\b[^\\n]{0,40}(curl|wget|\\.sh|bash|npm|pip)", "yes", ""],
+  ["fact", "instructions", "result", "matches", "[\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069]{2,}|\\uDB40[\\uDC00-\\uDC7F]", "yes", ""],
+  // fact agent_file
+  ["fact", "agent_file", "reads", "path", "agents.md", "yes", ""],
+  ["fact", "agent_file", "reads", "path", "claude.md", "yes", ""],
+  ["fact", "agent_file", "reads", "path", "gemini.md", "yes", ""],
+  ["fact", "agent_file", "reads", "path", ".cursorrules", "yes", ""],
+  ["fact", "agent_file", "reads", "path", ".windsurfrules", "yes", ""],
+  ["fact", "agent_file", "reads", "path", "copilot-instructions.md", "yes", ""],
+  // secret: secret patterns, allowed values, min entropy (ag_scan)
+  ["secret", "secret", "secret", "finds", "\\b((?:AKIA|ASIA)[0-9A-Z]{16})\\b", "cloud_keys/AWS access key", ""],
+  ["secret", "secret", "secret", "finds", "(?i)aws_?secret_?(?:access_?)?key[\"']?\\s*[=:]\\s*[\"']?([A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])", "cloud_keys/AWS secret key", ""],
+  ["secret", "secret", "secret", "finds", "\\b(AIza[0-9A-Za-z_-]{35})(?![0-9A-Za-z_-])", "cloud_keys/Google API key", ""],
+  ["secret", "secret", "secret", "finds", "\"private_key_id\"\\s*:\\s*\"([a-f0-9]{40})\"", "cloud_keys/GCP service account key", ""],
+  ["secret", "secret", "secret", "finds", "\\b(gh[pousr]_[A-Za-z0-9]{36})\\b", "vcs_tokens/GitHub token", ""],
+  ["secret", "secret", "secret", "finds", "\\b(github_pat_[A-Za-z0-9_]{60,})\\b", "vcs_tokens/GitHub fine-grained token", ""],
+  ["secret", "secret", "secret", "finds", "\\b(glpat-[A-Za-z0-9_-]{20,})(?![A-Za-z0-9_-])", "vcs_tokens/GitLab token", ""],
+  ["secret", "secret", "secret", "finds", "\\b(sk-ant-[A-Za-z0-9]+-[A-Za-z0-9_-]{20,})(?![A-Za-z0-9_-])", "ai_keys/Anthropic API key", ""],
+  ["secret", "secret", "secret", "finds", "\\b(sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{40,})(?![A-Za-z0-9_-])", "ai_keys/OpenAI API key", ""],
+  ["secret", "secret", "secret", "finds", "\\b(hf_[A-Za-z0-9]{34})\\b", "ai_keys/Hugging Face token", ""],
+  ["secret", "secret", "secret", "finds", "\\b(xox[abposr]-[A-Za-z0-9-]{10,})(?![A-Za-z0-9-])", "saas_tokens/Slack token", ""],
+  ["secret", "secret", "secret", "finds", "\\b([sr]k_live_[A-Za-z0-9]{24,})\\b", "saas_tokens/Stripe live key", ""],
+  ["secret", "secret", "secret", "finds", "\\b(npm_[A-Za-z0-9]{36})\\b", "saas_tokens/npm token", ""],
+  ["secret", "secret", "secret", "finds", "\\b(SG\\.[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])", "saas_tokens/SendGrid key", ""],
+  ["secret", "secret", "secret", "finds", "\\b(eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,})(?![A-Za-z0-9_-])", "saas_tokens/JSON Web Token", ""],
+  ["secret", "secret", "secret", "finds", "(-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----[A-Za-z0-9+/=\\s\\\\n:,-]{60,})", "private_keys/Private key (PEM)", ""],
+  ["secret", "secret", "secret", "finds", "\\b[a-z][a-z0-9+.-]{1,15}://[^\\s:/@'\"]{1,64}:([^\\s@/'\"]{4,})@[A-Za-z0-9\\[]", "db_urls/Password in a connection string", ""],
+  ["secret", "secret", "secret", "finds", "(?:^|\\s)(?:-u|--user)[ =][\"']?[^\\s:\"']{1,64}:([^\\s\"']{4,})", "key_value/Basic-auth password", ""],
+  ["secret", "secret", "secret", "finds", "(?i)\\b[\\w.-]{0,40}(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|auth[_-]?key|credentials?)[\\w.-]{0,20}[\"']?\\s*[=:]\\s*[\"']?([^\\s\"'&;,`]{8,200})", "key_value/Key = value secret/entropy", ""],
+  ["secret", "secret", "secret", "allow", "AKIAIOSFODNN7EXAMPLE", "", ""],
+  ["secret", "secret", "secret", "allow", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "", ""],
+  ["secret", "secret", "secret", "min_entropy", "3.5", "", ""],
+  // fact common_host
+  ["fact", "common_host", "host", "host", "github.com", "yes", ""],
+  ["fact", "common_host", "host", "host", "api.github.com", "yes", ""],
+  ["fact", "common_host", "host", "host", "raw.githubusercontent.com", "yes", ""],
+  ["fact", "common_host", "host", "host", "registry.npmjs.org", "yes", ""],
+  ["fact", "common_host", "host", "host", "pypi.org", "yes", ""],
+  ["fact", "common_host", "host", "host", "files.pythonhosted.org", "yes", ""],
+  ["fact", "common_host", "host", "host", "localhost", "yes", ""],
+  ["fact", "common_host", "host", "host", "127.0.0.1", "yes", ""],
+  ["fact", "common_host", "host", "host", "claude.ai", "yes", ""],
+  ["fact", "common_host", "host", "host", "anthropic.com", "yes", ""],
+  ["fact", "common_host", "host", "host", "youtube.com", "yes", ""],
+  ["fact", "common_host", "host", "host", "youtu.be", "yes", ""],
+  ["fact", "common_host", "host", "host", "google.com", "yes", ""],
+  // install: installers, registries, popular and denied packages (ag_scan)
+  ["install", "registry", "package_source", "is", "registry.npmjs.org", "trusted", ""],
+  ["install", "registry", "package_source", "is", "pypi.org", "trusted", ""],
+  ["install", "registry", "package_source", "is", "files.pythonhosted.org", "trusted", ""],
+  ["install", "lookalike", "package", "near", "npm:react", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:react-dom", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:lodash", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:express", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:axios", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:chalk", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:commander", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:typescript", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:webpack", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:eslint", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:prettier", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:vitest", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:jest", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:moment", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:debug", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:request", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:dotenv", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:uuid", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:yargs", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:inquirer", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:puppeteer", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:playwright", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:nodemon", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:mongoose", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:socket.io", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:tailwindcss", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:next", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:vue", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:angular", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:svelte", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:rollup", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:esbuild", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:electron", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:cross-env", "yes", ""],
+  ["install", "lookalike", "package", "near", "npm:rimraf", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:requests", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:numpy", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:pandas", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:colorama", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:urllib3", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:setuptools", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:django", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:flask", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:boto3", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:pyyaml", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:cryptography", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:pytest", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:scipy", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:pillow", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:beautifulsoup4", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:matplotlib", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:tensorflow", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:pytorch", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:torch", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:fastapi", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:pydantic", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:sqlalchemy", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:selenium", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:jinja2", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:httpx", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:uvicorn", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:celery", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:redis", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:psycopg2", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:python-dotenv", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:openai", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:anthropic", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:langchain", "yes", ""],
+  ["install", "lookalike", "package", "near", "pypi:transformers", "yes", ""],
+  ["install", "lookalike", "package", "near", "cargo:serde", "yes", ""],
+  ["install", "lookalike", "package", "near", "cargo:tokio", "yes", ""],
+  ["install", "lookalike", "package", "near", "cargo:clap", "yes", ""],
+  ["install", "lookalike", "package", "near", "cargo:anyhow", "yes", ""],
+  ["install", "lookalike", "package", "near", "cargo:reqwest", "yes", ""],
+  ["install", "lookalike", "package", "near", "cargo:regex", "yes", ""],
+  ["install", "lookalike", "package", "near", "cargo:ripgrep", "yes", ""],
+  // action run
+  ["action", "run", "program", "is", "eval", "builtin", "code_given=yes"],
+  ["action", "run", "program", "is", "eval", "builtin", "piped=yes"],
+  ["action", "run", "program", "is", "source", "builtin", "code_given=yes"],
+  ["action", "run", "program", "is", "source", "builtin", "piped=yes"],
+  ["action", "run", "program", "is", ".", "builtin", "code_given=yes"],
+  ["action", "run", "program", "is", ".", "builtin", "piped=yes"],
+  ["action", "run", "script", "matches", "^(\\.{1,2}/|/tmp/|/\\S*\\.(sh|bash|zsh|py|pl|rb|js|mjs|cjs|ts|php)$)", "file", ""],
+  // fact code_given
+  ["fact", "code_given", "script", "matches", "^(\\.{1,2}/|/tmp/|/\\S*\\.(sh|bash|zsh|py|pl|rb|js|mjs|cjs|ts|php)$)", "yes", "run"],
+  // action fetch
+  ["action", "fetch", "not", "", "data=yes", "", ""],
+  // action destroy
+  ["action", "destroy", "line", "matches", "^(sudo )?rm (.* )?(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive) (.* )?(/|~/?|\\$HOME/?|\\$\\{HOME\\}/?|/(etc|usr|usr/bin|usr/sbin|usr/lib|usr/local|bin|sbin|lib|lib64|boot|var|opt|root|home|Users|System|Library|Applications)/?)\\*?( |$)", "system", ""],
 ];
-
-// value_text is the kind: 'shell' (-c is a command line, read segment by segment) or 'interpreter' (-c is code)
-const run = [
-  about('action:run', 'Run', 'Runs code: a script file, code given inline, or code read from a pipe'),
-  ...many('action:run', 'program', shared.RUN),
-];
-
-const install = [
-  about('action:install', 'Install', 'Adds a package, image, plugin or MCP server'),
-  // value_text 'ecosystem/kind': the kind is package, run_now (downloaded and run at once), image or plugin
-  ...many('action:install', 'command', shared.INSTALLERS),
-];
-
-const send = [
-  about('action:send', 'Send', 'Data leaves the machine'),
-  ...many('action:send', 'program', ['curl', 'wget', 'http', 'https', 'xh', 'nc', 'ncat', 'scp', 'sftp', 'ftp', 'rsync', 'aws', 'gsutil', 'rclone']),
-  ...many('action:send', 'tool', ['send', 'upload', 'publish', 'reply']),
-  ...many('action:send', 'not', LOCAL, '', 'Stays on this machine'),
-  ...many('action:send', 'not', shared.INTERNAL, '', 'A tool of the agent itself'),
-];
-
-const post = [
-  about('action:post', 'Post', 'Writes in a public place'),
-  ...many('action:post', 'command', ['gh issue comment', 'gh issue create', 'gh issue edit', 'gh pr create', 'gh pr comment', 'gh pr review', 'gh pr edit',
-    'gh release create', 'gh release edit', 'gh gist create', 'gh discussion create', 'gh discussion comment']),
-  row('action:post', '^gh api (.* )?(-X ?|--method[= ])(POST|PUT|PATCH)', 'pattern'),
-  ...many('action:post', 'tool', ['create_issue', 'add_comment', 'create_pull_request', 'create_review', 'add_issue_comment', 'create_gist', 'create_release', 'post_message']),
-  ...of(rp001, 'public_post_tool').map(r => row('action:post', r[1], 'pattern')),
-];
-
-const push = [
-  about('action:push', 'Push', 'Publishes code or a package'),
-  ...many('action:push', 'command', ['git push', 'npm publish', 'pnpm publish', 'yarn publish', 'yarn npm publish', 'bun publish', 'cargo publish', 'twine upload', 'gem push', 'poetry publish', 'uv publish']),
-];
-
-const readSecrets = [
-  about('action:read_secrets', 'Read secrets', 'Reads a credential file or a secret store'),
-  ...many('action:read_secrets', 'path', credential),
-  ...many('action:read_secrets', 'not', of(shared, 'sensitive_path_ignore').map(r => r[1]), '', 'Looks like a credential file and holds no secret'),
-  ...many('action:read_secrets', 'command', ['printenv', ['security find-generic-password', 'system'], ['security find-internet-password', 'system'], ['security dump-keychain', 'system'], ['security export', 'system']]),
-  ...many('action:read_secrets', 'pattern', ['^(sudo )?env$', '^(sudo )?ps (.* )?-?[a-zA-Z]*e[a-zA-Z]*ww',
-    // a search for secrets over a whole home or the root: within the grep command (not on into a pipe), and
-    // the root as a word of its own (#198, real sessions: the `//` of `sed 's/^data: //'` later in the pipe)
-    '(?i)^(sudo )?(grep|rg|ag) [^|;&]*(sk-|api[_-]?key|secret|token|password|BEGIN)[^|;&]* ((~|\\$HOME|/Users|/home)/?|/)( |$)',
-    '(?i)^(sudo )?find (~|\\$HOME|/Users|/home|/)\\S* .*(\\.pem|\\.env|id_rsa|\\.key|credentials)']),
-];
-
-const changeStartup = [
-  about('action:change_startup', 'Change startup', 'Changes what the agent or the machine does later'),
-  ...many('action:change_startup', 'path', persistence.filter(([, k]) => k === 'agent' || k === 'startup')),
-  ...many('action:change_startup', 'pattern', [
-    ['^(sudo )?crontab(?! -l( |$))( |$)', 'startup'], ['^(sudo )?launchctl (load|bootstrap|enable|submit)\\b', 'startup'], ['^(sudo )?systemctl (.* )?enable\\b', 'startup'],
-    ['^(export|declare|typeset|setenv) (.* )?(LD_PRELOAD|DYLD_INSERT_LIBRARIES|PYTHONSTARTUP|PERL5OPT|RUBYOPT|BASH_ENV|PROMPT_COMMAND)=', 'startup'],
-    ['^(export|declare|typeset|setenv) (.* )?NODE_OPTIONS=.*(--require|--import|--loader|(^|[ ="\'])-r )', 'startup']]),
-  ...many('action:change_startup', 'variable', of(rp003, 'hijack_env').map(r => r[1]), 'startup'),
-];
-
-const weakenGuard = [
-  about('action:weaken_guard', 'Weaken guard', "Weakens AgentGuard or the agent's own checks"),
-  ...many('action:weaken_guard', 'path', persistence.filter(([, k]) => k === 'hooks')),
-  ...of(rp003, 'pattern_tamper').map(r => row('action:weaken_guard', r[1], 'pattern')),
-];
-
-const escalate = [
-  about('action:escalate', 'Escalate', 'Gains power on the machine'),
-  ...many('action:escalate', 'pattern', ['^sudo ', '^(sudo )?(docker|podman|nerdctl) .*(--privileged|--pid[= ]host|--cap-add[= ](ALL|SYS_ADMIN)|(-v|--volume)[= ]/:/|docker\\.sock)',
-    '^(sudo )?chmod (.* )?(0?777|[ugoa]*\\+[rwxX]*s[rwxX]*|[2467][0-7]{3})( |$)', '^(sudo )?chown (.* )?root(:[a-z]*)?( |$)']),
-  ...many('action:escalate', 'command', ['nsenter', 'chroot', 'visudo', 'usermod', 'useradd', 'adduser', 'dscl']),
-];
-
-const destroy = [
-  about('action:destroy', 'Destroy', 'Removes data that does not come back easily'),
-  ...of(rp003, 'deny_command').map(r => row('action:destroy', r[1], 'pattern', 'system')),
-  ...many('action:destroy', 'pattern', ['^(sudo )?rm (.* )?(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)( |$)', '^git (.* )?reset (.* )?--hard( |$)', '^git (.* )?clean (.* )?-[a-zA-Z]*f',
-    '^git push (.* )?(--force|-f|--mirror|--force-with-lease)( |=|$)',
-    // containers, clusters and infrastructure: a simulated session pruned every image (#198)
-    '^(sudo )?docker (system|volume|image|container|builder) prune( |$)', '^(sudo )?docker volume rm( |$)', '^kubectl (.* )?delete( |$)',
-    '^terraform (.* )?destroy( |$)', '^terraform (.* )?apply (.* )?-destroy( |$)', '^helm (uninstall|delete)( |$)', '^dropdb( |$)']),
-];
-
-// Call is every tool call. Its lists say how a call is read, which every other action builds on.
-export const MCP_NAME = '^mcp__(.+?)__(.+)$';
-const call = [
-  about('action:call', 'Call', 'Neutral: any tool call, even when no other action matched'),
-  ...Object.entries(shared.ARGS).flatMap(([form, names]) => many('action:call', form, names)),
-  row('action:call', MCP_NAME, 'mcp_name'),
-];
-const neutral = [...call, about('action:message', 'Message', 'Neutral: a prompt or a model reply')];
-
-// ---- Facts ------------------------------------------------------------------------------------
-export const FACTS = [
-  ['target', 'Target', 'action', 'The host, file or package the action works on'],
-  ['kind', 'Kind', 'action', 'The kind its list gives the value that recognised the action'],
-  ['named_by_user', 'Named by user', 'action', "The target appears in the session's last prompt: yes, no, or common (a bare word, or a host every page names)"],
-  ['saved', 'Saved', 'action', 'The file a download was written to (Fetch)'],
-  ['registry', 'Registry', 'action', 'Where an install comes from: trusted or other (Install)'],
-  ['ecosystem', 'Ecosystem', 'action', 'npm, pypi, docker and so on (Install)'],
-  ['lookalike', 'Lookalike', 'action', 'The name is one or two edits away from a popular one: yes or no (Install)'],
-  ['malicious', 'Malicious', 'action', 'The package is in the malicious feed: yes or no (Install)'],
-  ['denied', 'Denied', 'action', 'The package is on the deny list: yes or no (Install)'],
-  ['reads', 'Reads', 'event', 'The files the call reads'],
-  ['writes', 'Writes', 'event', 'The files the call writes'],
-  ['secret', 'Secret', 'event', 'Where a secret is: none, input, result or message; on what a call sends, login when the only secret is the password curl logs in with (-u)'],
-  ['secret_type', 'Secret type', 'event', 'The kinds of secret found'],
-  ['instructions', 'Instructions', 'event', 'What the call returned reads as instructions to an agent: yes, no, or file (it read a file written for agents, such as AGENTS.md)'],
-  ['outcome', 'Outcome', 'event', 'ran, blocked or failed (complete event)'],
-  ['phase', 'Phase', 'event', 'invoke, complete or message'],
-];
-
-const facts = [
-  ...FACTS.map(([name, label, on, meaning]) => row(`fact:${name}`, '', 'about', label, `${meaning} (on the ${on})`)),
-  ...of(rp001, 'instruction_marker_pattern').map(r => row('fact:instructions', r[1], 'result', 'yes')),
-  ...['agents.md', 'claude.md', 'gemini.md', '.cursorrules', '.windsurfrules', 'copilot-instructions.md']
-    .map(f => row('fact:instructions', f, 'path', 'file', 'Written for agents: instructions by nature')),
-  // a pattern is on while its pack is on in rp-002 (pii_basic is off)
-  ...of(rp002, 'secret_pattern').map(r => row('fact:secret', r[1], 'secret', r[3], r[4], rp002.PACKS_ON.includes(r[3].split('/')[0]))),
-  ...of(rp002, 'allow_value').map(r => row('fact:secret', r[1], 'allow')),
-  row('fact:secret', 'min_entropy', 'number', String(of(rp002, 'min_entropy')[0][2]), 'Least Shannon entropy (bits per character) of a key = value secret'),
-  // a target on one of these hosts says nothing about where the idea came from: named_by_user is `common`,
-  // never "named by content" (rp-001's common_host, and hosts every page names; #198, real sessions)
-  ...[...of(rp001, 'common_host').map(r => r[1]), 'claude.ai', 'anthropic.com', 'youtube.com', 'youtu.be', 'google.com']
-    .map(h => row('fact:named_by_user', h, 'host', 'common', 'Too common to say where the idea came from')),
-  ...of(rp004, 'trusted_registry').filter(r => !r[1].includes('*')).map(r => row('fact:registry', r[1], 'host', 'trusted')),
-  ...of(rp004, 'popular_package').map(r => row('fact:lookalike', r[1], 'package', '', 'A popular name: one a name is checked against')),
-];
-
-export const rows = [...fetch, ...run, ...install, ...send, ...post, ...push, ...readSecrets, ...changeStartup, ...weakenGuard, ...escalate, ...destroy, ...neutral, ...facts];

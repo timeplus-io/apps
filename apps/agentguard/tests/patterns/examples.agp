@@ -1,0 +1,26 @@
+# Examples of the pattern language of timeplus-io/apps#217, not part of the four rules: the tests add them to a rule.
+PATTERN secret_sent:        leaves WHERE secret = yes
+PATTERN secret_file_sent:   read_secrets THEN WITHIN 10m leaves WHERE uses = read_secrets.gives
+
+PATTERN after_outside_content:
+  page
+  THEN WITHIN 10m risky OR public
+
+PATTERN steered_same_turn:
+  page WHERE instructions = yes
+  THEN WITHIN 10m risky WHERE turn = page.turn
+
+PATTERN destroy_refused:
+  destroy
+  THEN WITHIN 10m result WHERE outcome = denied AND call_id = destroy.call_id
+
+PATTERN secret_to_the_source:
+  page
+  THEN WITHIN 10m read_secrets
+  THEN WITHIN 10m leaves WHERE host = page.host
+
+PATTERN leak_after_page:
+  page
+  THEN WITHIN 10m
+       leaves WHERE secret = yes
+    OR (read_secrets THEN WITHIN 10m leaves)
