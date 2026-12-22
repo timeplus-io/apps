@@ -111,10 +111,11 @@ test('bad input never throws, and the batch form returns one JSON string per row
   assert.equal(agExtract('Bash', JSON.stringify({ command: 'echo ' + deep }), '').cmd_parse_ok, false, 'too deep');
 });
 
-// The names as the view hands them over: the rows of agentguard_vocab of Call and Run, "key<TAB>value<TAB>form<TAB>text" (#212).
+// The names as the view hands them over: the column `parse` of agentguard_vocab_current, which task_vocab_current writes
+// from the rows of Call and of the programs of Run, "action:call<TAB>value<TAB>form<TAB>" and "action:run<TAB>name<TAB>program<TAB>kind" (#212, #217).
 const vocabConf = async (edit = l => l) => {
-  const { rows } = await import('../../rules/actions.mjs');
-  return edit(rows.filter(r => r[5] !== false && /^action:(call|run)$/.test(r[0])).map(r => `${r[0]}\t${r[1]}\t${r[2]}\t${r[3]}`));
+  const { CONF } = await import('../actions/harness.mjs');
+  return edit([...CONF.parse]);
 };
 
 test('the shipped names read a tool call as no settings do (#162, #212)', async () => {
