@@ -5,14 +5,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CONF, rollup, fit, fits, facts, scan, parse, SCAN } from './harness.mjs';
-import { rows, KINDS, PARTS, ABOUT, OPS, ACTIONS, NEUTRAL, GROUPS } from '../../rules/actions.mjs';
+import { rows, KINDS, PARTS, ABOUT, OPS, ACTIONS, NEUTRAL, GROUPS, KNOWN } from '../../rules/actions.mjs';
 import { renderVocab, VOCAB_FILE } from '../../rules/build.mjs';
 import { FAKE } from '../lib/agents.mjs';
 
 const ddl = f => readFileSync(new URL(`../../ddl/${f}`, import.meta.url), 'utf8');
 
 test('the shipped definitions: one shape, known kinds, parts and ops, no tab or line break, no row twice (#217)', () => {
-  assert.equal(rows.length, 648, 'the rows the converter of the issue makes from 0.26.2');
+  assert.equal(rows.length, 648 + KNOWN.length, 'the rows the converter of the issue makes from 0.26.2, and the list Known');
   const seen = new Set();
   for (const r of rows) {
     assert.equal(r.length, 7, JSON.stringify(r));
@@ -29,6 +29,23 @@ test('the shipped definitions: one shape, known kinds, parts and ops, no tab or 
   for (const r of rows) if (r[3] === 'matches' || r[0] === 'secret' && r[3] === 'finds')
     assert.doesNotThrow(() => new RegExp(r[4].replace(/^\(\?i\)/, '')), JSON.stringify(r));
   assert.equal(ddl(VOCAB_FILE), renderVocab(), 'run `make seeds`');
+});
+
+test('the list Known: rows of the action Call, in the roll-up, and nothing on it that runs, sends, installs, deletes or changes', () => {
+  const kr = rows.filter(r => r[0] === 'action' && r[2] === 'known');
+  assert.deepEqual(kr.map(r => r[4]).sort(), [...KNOWN].sort());
+  for (const r of kr) assert.deepEqual([r[1], r[3], r[5], r[6]], ['call', '', '', ''], JSON.stringify(r));
+  for (const k of KNOWN) assert.ok(CONF.known.includes(k), `${k} counts as recognised`);
+  assert.ok(!CONF.about.some(a => a.split('\t')[1] === 'known'), 'Known is no row about an action');
+  // a Known name is no program of Run or Send, and none of the tools and programs left out on purpose
+  const others = new Set(rows.filter(r => r[0] === 'action' && r[1] !== 'call' && r[2] === 'program').map(r => r[4]));
+  for (const k of KNOWN) assert.ok(!others.has(k), `${k} is a program of another action`);
+  for (const k of ['Write', 'Edit', 'MultiEdit', 'apply_patch', 'write_file', 'write', 'edit', 'patch', 'Task', 'Agent', 'Bash', 'exec', 'terminal',
+    'process', 'execute_code', 'delegate_task', 'memory', 'make', 'tee', 'sed', 'awk', 'find', 'xargs', 'env', 'export', 'chmod', 'rm', 'mv', 'cp',
+    'date', 'hostname', 'kill', 'KillShell', 'crontab', 'ssh', 'psql'])
+    assert.ok(!KNOWN.includes(k), `${k} is left out of Known`);
+  // the comment's case: names nothing covers stay unrecognised
+  for (const k of ['xurl', 'unknown-tool']) assert.ok(!CONF.known.includes(k), k);
 });
 
 test('every action has a label and is in a group; the neutral actions are those of every event', () => {

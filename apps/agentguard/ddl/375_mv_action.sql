@@ -7,7 +7,8 @@ SELECT a.event_time AS event_time, a.session_id AS session_id, a.agent_type AS a
 FROM (
 SELECT event_time, session_id, agent_type, agent_id, deployment_id, run_id, event_id, tool_name, call_id,
   h.1 AS action,
-  -- its groups: those its rows name, and the base action of its event (a Fetch is also a call)
+  -- its groups: those its rows name, and the base action of its event (a Fetch is also a call). The group call is the
+  -- call itself only: a Result, what the call returned, is not in it (decided 2026-12-22; tests/actions/replay.mjs)
   array_concat(ag_about(about, h.1, 'group'),
                if(h.6 != 'event' AND base.1 != '', [base.1], [])) AS groups,
   h.2 AS segment, h.3 AS matched_by,

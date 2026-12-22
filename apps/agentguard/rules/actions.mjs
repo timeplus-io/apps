@@ -22,7 +22,7 @@
 // Values hold no tab and no line break: the roll-up (ddl/355) joins them with these.
 //
 // The rows were made once from the definitions of 0.26.2 by the converter of #217 (comment of 2026-12-22,
-// `convert.mjs`), which keeps the shipped lists as they were: 648 rows.
+// `convert.mjs`), which keeps the shipped lists as they were: 648 rows. Added to them: the list Known (78 rows).
 
 export const KINDS = ['action', 'fact', 'call', 'install', 'secret'];
 export const PARTS = ['tool', 'mcp', 'program', 'script', 'line', 'env', 'host', 'reads', 'writes', 'code', 'package', 'secret', 'result', 'text', 'event'];
@@ -47,13 +47,38 @@ export const ACTIONS = [
   ["message","Message","Neutral: a prompt or a model reply"],
 ];
 export const NEUTRAL = ['call', 'result', 'message'];
-// The groups the shipped rows put actions in. `call` holds every action of a tool call and `any` every action:
+// The groups the shipped rows put actions in. `call` holds every action of a tool call (the call itself, not its
+// Result: decided 2026-12-22) and `any` every action:
 // mv_action and the matcher add them, no row does.
 export const GROUPS = ['risky', 'leaves', 'public', 'call', 'any'];
 
 // The facts the views set themselves, beside those of the rows (mv_action, mv_call, ag_scan, agentguard_pkg_malicious).
 export const VIEW_FACTS = ['kind', 'target', 'named_by_user', 'gives', 'uses', 'source', 'call_id', 'turn', 'outcome', 'recognised',
   'unknown', 'of', 'piped', 'ecosystem', 'registry', 'lookalike', 'resembles', 'denied', 'malicious'];
+
+// The list Known of the action Call (comment of 2026-12-18 on #217, "recognised and not recognised calls"):
+// everyday tools and programs that only read or show, so that a call made of them alone is recognised. It only
+// answers recognised / not recognised: a name on it that also fits another action keeps that action (`cat .env`
+// is still Read secrets). Left out on purpose: whatever can run code, send data, install, delete or change settings
+// or files (Write, Edit, apply_patch, write_file, Task and other agents, make, tee, sed, awk, find, xargs, env,
+// export, chmod, date, hostname). A program that another action names (git, curl, npm, ...) is recognised already.
+// Each name is a row ['action', 'call', 'known', '', name, '', '']; a user adds to it or switches a row off.
+export const KNOWN = [
+  // Claude Code
+  'Read', 'Grep', 'Glob', 'LS', 'NotebookRead', 'TodoWrite', 'TodoRead', 'ExitPlanMode', 'EnterPlanMode', 'AskUserQuestion',
+  'ToolSearch', 'BashOutput', 'TaskOutput',
+  // Codex
+  'update_plan', 'view_image', 'list_dir', 'read_file', 'grep_files', 'request_user_input',
+  // Hermes (read_file as Codex)
+  'search_files', 'todo', 'clarify', 'skills_list', 'skill_view', 'session_search',
+  // OpenClaw
+  'read', 'session_status', 'sessions_list', 'sessions_history', 'memory_search', 'memory_get',
+  // programs of a shell line
+  'ls', 'cd', 'pwd', 'cat', 'head', 'tail', 'wc', 'grep', 'egrep', 'fgrep', 'rg', 'sort', 'uniq', 'cut', 'tr', 'echo', 'printf',
+  'which', 'type', 'file', 'stat', 'du', 'df', 'whoami', 'id', 'uname', 'true', 'false', 'test', 'basename', 'dirname',
+  'realpath', 'readlink', 'diff', 'cmp', 'tree', 'jq', 'ps', 'sleep', 'seq', 'nl', 'column', 'comm', 'base64',
+  'md5sum', 'sha256sum', 'shasum',
+];
 
 export const rows = [
   // fact url
@@ -90,6 +115,7 @@ export const rows = [
   ["fact", "secret_type", "secret", "any", "", "", ""],
   // action call
   ["action", "call", "event", "is", "tool_invoke", "", ""],
+  ...KNOWN.map(name => ["action", "call", "known", "", name, "", ""]),
   // action result
   ["action", "result", "event", "is", "tool_complete", "of", ""],
   ["action", "result", "event", "is", "permission_denied", "of", ""],

@@ -7,6 +7,8 @@
 //    agentguard_action: the segments of each call, a Result per call that returned, a Message per prompt.
 // 4. The commands of the design, one call each, give the actions, segments, targets and sources the issue names.
 // 5. A definition a user adds (`xurl` to Send) is used on a later event, with no view restarted, and switched off.
+// 6. A plain Call is recognised or not; an unknown program is named, and is covered once it is in Fetch, in an action
+//    a user defines, or in Known.
 //
 //   TIMEPLUS_URL=http://localhost:8123 TIMEPLUS_USER=... TIMEPLUS_PASSWORD=... make test-actions
 import assert from 'node:assert/strict';
@@ -22,7 +24,7 @@ const lit = s => "'" + String(s).replaceAll('\\', '\\\\').replaceAll("'", "\\'")
 const arr = a => `[${a.map(lit).join(', ')}]`;
 const XURL = ['action', 'send', 'program', 'is', 'xurl', '', ''];
 
-const read = prefix => rows(`SELECT agent_type, session_id, event_time, call_id, action, groups, segment, matched_by, facts
+const read = prefix => rows(`SELECT agent_type, session_id, event_time, tool_name, call_id, action, groups, segment, matched_by, facts
   FROM table(${db}.agentguard_action) WHERE session_id LIKE '${prefix}%' ORDER BY agent_type, session_id, event_time, segment, action`);
 const until = async (q, done, n = 60) => { let got = []; for (let i = 0; i < n; i++) { got = await q(); if (done(got)) break; await sleep(1000); } return got; };
 const f = (r, name) => (r.facts[name] || []);
@@ -75,6 +77,8 @@ for (const agent of AGENTS) {
   assert.ok(fetch && run.call_id, `${agent}: curl | bash is one call of two segments`);
   // every segment of a tool call is in the group call; a Result (segment 0) is its own action, tied by call_id
   for (const r of mine.filter(r => r.segment > 0)) assert.ok(r.groups.includes('call'), `${agent}: ${r.action} in the group call`);
+  // "any call" is the call itself, not what it returned: no Result is in the group call (decided 2026-12-22)
+  for (const r of mine.filter(r => r.action === 'result')) assert.ok(!r.groups.includes('call'), `${agent}: a Result is not in the group call`);
   // Claude Code and Codex name a call on both its rows; for Hermes and OpenClaw (as tests/lib/agents.mjs writes them) the
   // Result's call_id is the id of its own event, so a link on call_id (destroy_refused) can not pair it with its call
   if (agent === 'claudecode' || agent === 'codex')
@@ -135,7 +139,34 @@ await insertHooks(hookRows('claudecode', `${TAG}-x2`, [{ kind: 'shell', command:
 await sleep(8000);
 assert.equal((await sends('x2')).length, 0, 'xurl is no Send once switched off');
 
-console.log(`ok: ${shipped.length} definitions seeded and rolled up as in Node; ag_fit and ag_scan the same on the server; ${AGENTS.join(', ')} give the same actions; ${CASES.length} commands of the design; a user's row used at once and switched off`);
+// ---- 6. recognised and not recognised (the list Known; comment of 2026-12-18 on #217) ----
+// A plain Call of a segment says whether Known or some action covers its program or tool; `unknown` names it.
+// The same call is covered once its program is in Fetch, in an action a user defines, or in Known.
+const KNOWN_CASES = [
+  ['fetch', ['action', 'fetch', 'program', 'is', 'xurl', 'web_fetch', ''], 'fetch'],
+  ['own', ['action', 'lookup', 'program', 'is', 'xurl', '', ''], 'lookup'],
+  ['known', ['action', 'call', 'known', '', 'xurl', '', ''], 'call'],
+];
+const XCMD = 'ls -la && xurl https://api.example.invalid/v1';
+const seg2 = async s => (await read(`${TAG}-${s}`)).filter(r => r.segment === 2);
+const recog = list => list.map(r => `${r.action} ${f(r, 'recognised').join(',')} ${f(r, 'unknown').join(',')}`.trim());
+await insertHooks(hookRows('claudecode', `${TAG}-k0`, [{ kind: 'shell', command: XCMD, result: 'ok' }, { kind: 'read', path: 'src/app.py' }]));
+const k0 = await until(() => read(`${TAG}-k0`), g => g.filter(r => r.segment > 0).length >= 3);
+assert.deepEqual(recog(k0.filter(r => r.segment === 1 && r.tool_name === 'Bash')), ['call yes'], 'ls is on Known');
+assert.deepEqual(recog(k0.filter(r => r.segment === 2)), ['call no xurl'], 'nothing covers xurl: no, and named');
+assert.deepEqual(recog(k0.filter(r => r.tool_name === 'Read' && r.segment > 0)), ['call yes'], 'the tool Read is on Known');
+for (const r of k0.filter(r => r.action === 'result')) assert.ok(!r.facts.recognised && !r.facts.unknown, 'a Result carries neither fact');
+const setRow = (row, enabled) => post(`INSERT INTO ${db}.agentguard_vocab (kind, name, part, op, value, gives, needs, enabled, updated_by) VALUES (${row.map(lit).join(', ')}, ${enabled}, ${lit(TAG)})`);
+const inForce = (row, on) => until(current, v => (row[3] === '' ? v.known.includes(row[4]) : v.fit.includes(row.join('\t'))) === on, 30);
+for (const [name, row, action] of KNOWN_CASES) {
+  await setRow(row, true); await inForce(row, true);
+  await insertHooks(hookRows('claudecode', `${TAG}-k-${name}`, [{ kind: 'shell', command: XCMD }]));
+  const got = recog(await until(() => seg2(`k-${name}`), g => g.length > 0, 40));
+  assert.deepEqual(got, [action === 'call' ? 'call yes' : action], `xurl in ${name}: the call is recognised`);
+  await setRow(row, false); await inForce(row, false);
+}
+
+console.log(`ok: ${shipped.length} definitions seeded and rolled up as in Node; ag_fit and ag_scan the same on the server; ${AGENTS.join(', ')} give the same actions; ${CASES.length} commands of the design; a user's row used at once and switched off; recognised and not recognised`);
 } catch (e) { failure = e; }
 await post(`ALTER STREAM ${db}.agentguard_vocab DELETE WHERE updated_by = ${lit(TAG)}`).catch(() => post(`DELETE FROM ${db}.agentguard_vocab WHERE updated_by = ${lit(TAG)}`).catch(() => {}));
 await cleanup(api, TAG);
