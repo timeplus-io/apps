@@ -6,8 +6,8 @@
 import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context.js';
 import { runQuery } from '../../agent-rooms/src/timeplus.js';
 import { RANGES, findingsSQL, statusSQL, setStatusSQL, contextSQL, agentsSQL, baselineSQL, observedSQL, actionContentSQL,
-  viewsSQL, stoppedSQL, stoppedLocalSQL, evidenceSQL, resultSQL, invokeSQL, rawEventSQL } from './queries.js';
-import { sentence, why, observedOf, observedSpec } from './finding.js';
+  viewsSQL, stoppedSQL, stoppedLocalSQL, evidenceSQL, resultSQL, invokeSQL, rawEventSQL, failedCallsSQL } from './queries.js';
+import { sentence, fetchedRunCall, why, observedOf, observedSpec } from './finding.js';
 import { esc, evidencePairs, findingRows, findingDetail } from './evidence.js';
 import { observedList, PAGE } from './observed.js';
 import { viewsOf, viewState, viewNotice } from './steps.js';
@@ -82,10 +82,20 @@ function readHash() {
 
 // ---- loading ----
 let loadSeq = 0;
+// Marks the findings of a piped download whose call failed: their sentence says "Tried to run". Unknown stays unmarked.
+async function markFailed(findings) {
+  const calls = findings.map(e => ({ e, session_id: e.session_id, call_id: fetchedRunCall(e), ts: e.ts })).filter(c => c.call_id);
+  if (!calls.length) return;
+  try {
+    const failed = new Set((await rows(failedCallsSQL(cfg.db, calls))).map(r => JSON.stringify([r.session_id, r.call_id])));
+    for (const c of calls) c.e.failed = failed.has(JSON.stringify([c.session_id, c.call_id]));
+  } catch (err) { console.warn('The outcome of the piped downloads could not be read: ' + (err.message || err)); }
+}
 async function load() {
   const seq = ++loadSeq, f = { hours: state.hours, agent: state.agent }, rule = isRule() ? state.page : '';
   try {
     const [findings, statuses, agents, context] = await Promise.all([rows(findingsSQL(cfg.db, f)), rows(statusSQL(cfg.db)), rows(agentsSQL(cfg.db, { hours: state.hours })), rows(contextSQL(cfg.db, f))]);
+    await markFailed(findings);
     const list = rule ? observedOf(FW(), rule) : [];
     const base = rule ? await rows(baselineSQL(cfg.db, list, f)) : [];
     const observed = rule && state.tab === 'observed' ? await rows(observedSQL(cfg.db, list, f)) : state.observed;

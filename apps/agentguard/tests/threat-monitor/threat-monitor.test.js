@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { q, ident, findingsSQL, statusSQL, setStatusSQL, contextSQL, agentsSQL, baselineSQL, observedSQL, actionContentSQL, viewsSQL,
-  EVENT_ID, evidenceSQL, resultSQL, invokeSQL, rawEventSQL } from '../../web/threat-monitor/src/queries.js';
+  EVENT_ID, evidenceSQL, resultSQL, invokeSQL, rawEventSQL, failedCallsSQL } from '../../web/threat-monitor/src/queries.js';
 import { ago, sentence, why, observedOf, observedSpec } from '../../web/threat-monitor/src/finding.js';
 import { observedList, midParts, gridVars, PAGE } from '../../web/threat-monitor/src/observed.js';
 import { esc, sentenceHTML, evidencePairs, findingRows, findingDetail, timeline, ROLES, eventText } from '../../web/threat-monitor/src/evidence.js';
@@ -305,4 +305,26 @@ test('a fetch piped into a shell reads as running what was fetched (#198, #217)'
   assert.equal(text({ source: ['fetch'], target: ['get.example.dev'] }), 'Ran what it fetched from get.example.dev.');
   // `curl … | sh`: the shell reads a pipe, so it has no target of its own
   assert.equal(text({ source: ['fetch'], piped: ['yes'], kind: ['shell'] }), 'Ran what it fetched, piped in the same command.');
+});
+
+test('a piped download whose call failed reads as tried; one with an unknown outcome as run (#217)', async () => {
+  const { sentence, fetchedRunCall } = await import('../../web/threat-monitor/src/finding.js');
+  const of = (steps, more) => ({ event_data: JSON.stringify({ ...match(steps), call_id: 'c1' }), ...more });
+  const text = (facts, failed) => sentence(of([['run', facts]], failed === undefined ? {} : { failed }), { action: {}, pattern: {} }).map(p => typeof p === 'string' ? p : p.code).join('');
+  const piped = { source: ['fetch'], piped: ['yes'], kind: ['shell'] }, named = { source: ['fetch'], target: ['get.example.dev'] };
+  assert.equal(text(piped, true), 'Tried to run what it fetched, piped in the same command.');
+  assert.equal(text(named, true), 'Tried to run what it fetched from get.example.dev.');
+  for (const unknown of [undefined, false]) {
+    assert.equal(text(piped, unknown), 'Ran what it fetched, piped in the same command.');
+    assert.equal(text(named, unknown), 'Ran what it fetched from get.example.dev.');
+  }
+  // only that finding asks for its outcome, and only with a call to ask about
+  assert.equal(fetchedRunCall(of([['run', piped]])), 'c1');
+  assert.equal(fetchedRunCall({ event_data: JSON.stringify(match([['run', piped]])) }), '');
+  assert.equal(fetchedRunCall(of([['run', { target: ['make'] }]])), ''); assert.equal(fetchedRunCall(of([['install', { source: ['fetch'] }]])), '');
+  assert.equal(fetchedRunCall(of([['fetch', {}], ['run', piped]])), '');
+  const sql = failedCallsSQL('ag', [{ session_id: "s'1", call_id: 'c1', ts: 1796264671000 }, { session_id: 's2', call_id: 'c2', ts: 1796264670500 }]);
+  assert.match(sql, /FROM table\(ag\.agentguard_action\) WHERE action = 'result' AND event_time >= to_datetime64\(1796264670, 3\)/);
+  assert.ok(sql.includes("(session_id, call_id) IN (('s\\'1', 'c1'), ('s2', 'c2'))"), sql);
+  assert.match(sql, /HAVING min\(has\(facts\['outcome'\], 'failed'\)\) = true$/);
 });

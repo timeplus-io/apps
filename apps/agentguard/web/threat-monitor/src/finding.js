@@ -49,7 +49,12 @@ const hidden = new Set(['target', 'secret_type', 'reads', 'writes', 'gives', 'us
 const factLines = facts => Object.entries(facts || {}).filter(([k, v]) => !hidden.has(k) && Array.isArray(v) && v.length && !(v.length === 1 && ['none', 'no'].includes(v[0])))
   .map(([k, v]) => (FACT_SAYS[k] && FACT_SAYS[k][v[0]]) || `${k}: ${v.join(', ')}`);
 
-/** The sentence of a finding. `names` = { action: {name: label}, pattern: {name: label} }. */
+// `curl … | sh`, or another run of what the same command fetched
+const ranFetched = s => s.length === 1 && s[0].action === 'run' && (s[0].facts.source || []).includes('fetch');
+/** The call whose result tells whether that run failed; '' for any other finding, or when the call has no id. */
+export const fetchedRunCall = e => ranFetched(steps(e)) ? String(j(e).call_id || '') : '';
+
+/** The sentence of a finding; `e.failed` when the recorded result of its call says it failed. `names` = { action: {name: label}, pattern: {name: label} }. */
 export function sentence(e, names) {
   const s = steps(e), last = s[s.length - 1], target = first1(last.facts, 'target');
   const said = st => isPage(st) ? what('fetch', first1(st.facts, 'target'), names) : what(st.action, first1(st.facts, 'target'), names);
@@ -58,8 +63,8 @@ export function sentence(e, names) {
     return [...said(last), ' after it ', ...before.map(p => typeof p === 'string' ? lower(p) : p), '.'];
   }
   // `curl … | sh` runs the pipe: what ran is what was fetched, and the sentence says so
-  if (last.action === 'run' && (last.facts.source || []).includes('fetch'))
-    return ['Ran what it fetched', ...(target ? [' from ', code(target)] : []), first1(last.facts, 'piped') === 'yes' ? ', piped in the same command.' : '.'];
+  if (ranFetched(s))
+    return [e.failed === true ? 'Tried to run what it fetched' : 'Ran what it fetched', ...(target ? [' from ', code(target)] : []), first1(last.facts, 'piped') === 'yes' ? ', piped in the same command.' : '.'];
   // a call or a message is about what the pattern found in it (a secret): its title says it
   const kind = first1(last.facts, 'secret_type'), title = `${e.row_label || 'Flagged'}${kind ? ` (${kind})` : ''}`;
   if (last.action === 'call') return [`${title}: a call of `, code(e.tool_name || target), '.'];

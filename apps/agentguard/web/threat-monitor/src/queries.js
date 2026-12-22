@@ -53,6 +53,13 @@ export const findingsSQL = (db, f, limit = 1000) => `SELECT x.rule_id AS rule_id
 FROM (SELECT *, multi_if(severity = 'critical', 3, severity = 'warning', 2, 1) * 10000000000000 + to_unix_timestamp64_milli(detected_at) AS r
   FROM table(${ident(db)}.agentguard_security_events) WHERE ${where('detected_at', f)}) AS x
 GROUP BY x.rule_id, x.event_id ORDER BY ts DESC LIMIT ${Math.min(2000, limit | 0)}`;
+/**
+ * Which of these calls failed, by the outcome recorded on their Result (mv_call). `calls` = [{ session_id, call_id, ts }].
+ * A call no Result was recorded for, and one with another outcome, is not in the answer: the page then says what the
+ * call asked for. A pipeline can end well although its download failed, so an answer without a call proves nothing.
+ */
+export const failedCallsSQL = (db, calls) => `SELECT session_id, call_id FROM table(${ident(db)}.agentguard_action) WHERE action = 'result' AND event_time >= to_datetime64(${Math.floor(Math.min(...calls.map(c => Number(c.ts))) / 1000)}, 3)
+  AND (session_id, call_id) IN (${calls.map(c => `(${q(c.session_id)}, ${q(c.call_id)})`).join(', ')}) GROUP BY session_id, call_id HAVING min(has(facts['outcome'], 'failed')) = true`;
 /** What people decided about findings. */
 export const statusSQL = db => `SELECT finding_id, status, note, updated_by, ${ms('updated_at')} FROM table(${ident(db)}.agentguard_finding_status) LIMIT 5000`;
 /** Records a decision about one finding: 'reviewed', 'expected', or '' to reopen it. */
