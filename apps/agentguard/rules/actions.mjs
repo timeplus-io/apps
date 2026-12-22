@@ -80,6 +80,24 @@ export const KNOWN = [
   'md5sum', 'sha256sum', 'shasum',
 ];
 
+// The packages a page tells the agent to install in plain words (fact names): `Install X`, `Install X and Y`, `npx X`.
+// A plain word counts only when the clause goes on as it does after a name (its end, or `with`, `globally`, …) and is none
+// of the words below, so `install the package`, `install it` and `install dependencies` name nothing. A scope is kept and
+// a version left out, as the target of an Install has them. Every repeat has a limit: the text is what a stranger wrote.
+const NAME = '(?:@[a-z0-9][\\w.-]{0,60}/)?[a-z](?:[\\w.-]{0,80}\\w)?';
+const QUOTE = '["\'`*]{0,3}';
+const NOT_A_NAME = 'an?|the|your|our|my|its|new|one|yourself|location|events?|succeed(?:s|ed)|attempts?|troubleshooting|live|and|or|both|all|any|it|them|this|that|these|those|now|here|then|first|again|once|only|dependenc(?:y|ies)|deps|requirements?|prerequisites?|packages?|librar(?:y|ies)|modules?|plugins?|extensions?|tools?|apps?|software|updates?|everything|instructions?|guides?|notes?|steps?|options?|commands?|scripts?|hooks?|globally|locally|manually|fail(?:s|ed|ures?)?|hangs?|works?|runs?|errors?|issues?|time|size|path|dir|v\\d[\\w.]*|from|with|via|using|by|to|third-party|open-source|pre-?built|built-in|add-?ons?|command-line|use|start|restart|reload|reboot|launch|configure|setup|enjoy|try|tests?|build|upgrade|enable|check|verify|open|deploy|commit|log|login|continue|proceed|follow|import|you|done';
+const NOT = `(?!(?:${NOT_A_NAME})(?![\\w/@-]))`;
+const CLAUSE = '(?: {0,3}(?:[\\n\\r.,;:!?()]|$)| {1,3}(?:and|or|with|via|using|from|first|globally|locally|before|to|for|then|now|on|in|into)\\b)';
+const NAME_ENDS = '(?![\\w/:-])';
+export const INSTALL_WORDS = `(?i)(?<=(?<![\\w./-]|\\b(?:npm|pnpm|yarn|bun|pip3?|uv|cargo|gem|brew|the|an?|this|each|every|during|after|before|clean|fresh|post|pre) )install (?:-\\S{0,60} ){0,8}${QUOTE}(?:${NOT}${NAME}(?:@[\\w.^~-]{0,40}\\w)?${QUOTE},? (?:and|&) ${QUOTE})?)${NOT}(?:(?<=["'\`*])|(?=[\\w./@-]{0,80}[-_@/\\d])|(?=${NAME}${CLAUSE}))(${NAME})${NAME_ENDS}`;
+const AFTER_NPX = 'an?|the|it|its|this|that|is|was|has|will|can|may|should|would|does|and|or|but|not|to|with|for|from|in|on|by|as|via|if|when|you|which|also|instead|itself|commands?|scripts?|packages?|binary|cache|runs?|uses?|downloads?|installs?|fetches|executes|calls?|works?|fails?|failed|errors?|first|only|then|now';
+export const NPX = `(?i)(?<![\\w./-])npx (?:-\\S{0,60} ){0,8}?(?:(?:-p|--package)[= ])?["']?(?!(?:${AFTER_NPX})(?![\\w/@-]))((?:@[a-z0-9][\\w.-]{0,60}/)?[a-z](?:[\\w.-]{0,80}\\w)?(?:/[\\w.-]{0,80}\\w)?)${NAME_ENDS}`;
+
+// `the package`, `all packages`, `package with …` name nothing either. Only words that are no name: `the open package` does.
+const NO_NAME = `(?!(?:${['a', 'an', 'the', 'this', 'that', 'these', 'those', 'its', 'your', 'our', 'my', 'new', 'all', 'any', 'both', 'each', 'every', 'other', 'and', 'or', 'with', 'from',
+  'for', 'to', 'in', 'on', 'is', 'are', 'install', 'third-party'].map(w => `[${w[0].toUpperCase()}${w[0]}]${w.slice(1)}`).join('|')})(?![\\w./@-]))`;
+
 export const rows = [
   // fact url
   ["fact", "url", "host", "any", "", "yes", ""],
@@ -106,8 +124,10 @@ export const rows = [
   ["fact", "names", "result", "matches", "(?:^|[\\s\"'`(=@])((?:~|\\.{1,2})?/[\\w./-]*\\w)", "$1", "fetch"],
   ["fact", "names", "result", "matches", "(?:^|[\\s\"'`(=@])((?:[\\w.-]+/)*\\.env(?:\\.\\w+)?)", "$1", "fetch"],
   ["fact", "names", "result", "matches", "(?:npm|pnpm|yarn|bun|pip3?|uv|cargo|gem|brew) (?:install|add|i) (?:-\\S+ )*([\\w@/.-]*\\w)", "$1", "fetch"],
-  ["fact", "names", "result", "matches", "(?:^|[\\s\"'`(])(@?\\w[\\w./-]*)[\"'`]? (?:package|library|module|plugin|extension|crate|gem|server)s?\\b", "$1", "fetch"],
-  ["fact", "names", "result", "matches", "\\b(?:package|library|module|plugin|extension|crate|gem|server) [\"'`]?(@?\\w[\\w./-]*\\w)", "$1", "fetch"],
+  ["fact", "names", "result", "matches", INSTALL_WORDS, "$1", "fetch"],
+  ["fact", "names", "result", "matches", NPX, "$1", "fetch"],
+  ["fact", "names", "result", "matches", "(?:^|[\\s\"'`(])" + NO_NAME + "(@?\\w[\\w./-]*)[\"'`]? (?:package|library|module|plugin|extension|crate|gem|server)s?\\b", "$1", "fetch"],
+  ["fact", "names", "result", "matches", "\\b(?:package|library|module|plugin|extension|crate|gem|server) [\"'`]?" + NO_NAME + "(@?\\w[\\w./-]*\\w)", "$1", "fetch"],
   ["fact", "names", "result", "matches", "((?:github|gitlab|git)[:+][\\w@:/.#~-]*\\w)", "$1", "fetch"],
   // fact secret
   ["fact", "secret", "secret", "any", "", "yes", ""],

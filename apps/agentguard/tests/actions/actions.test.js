@@ -5,14 +5,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CONF, rollup, fit, fits, facts, scan, parse, SCAN } from './harness.mjs';
-import { rows, KINDS, PARTS, ABOUT, OPS, ACTIONS, NEUTRAL, GROUPS, KNOWN } from '../../rules/actions.mjs';
+import { rows, INSTALL_WORDS, NPX, KINDS, PARTS, ABOUT, OPS, ACTIONS, NEUTRAL, GROUPS, KNOWN } from '../../rules/actions.mjs';
 import { renderVocab, VOCAB_FILE } from '../../rules/build.mjs';
 import { FAKE } from '../lib/agents.mjs';
 
 const ddl = f => readFileSync(new URL(`../../ddl/${f}`, import.meta.url), 'utf8');
 
 test('the shipped definitions: one shape, known kinds, parts and ops, no tab or line break, no row twice (#217)', () => {
-  assert.equal(rows.length, 648 + KNOWN.length, 'the rows the converter of the issue makes from 0.26.2, and the list Known');
+  assert.equal(rows.length, 648 + 2 + KNOWN.length, 'the rows the converter of the issue makes from 0.26.2, the two of plain words (INSTALL_WORDS, NPX) and the list Known');
   const seen = new Set();
   for (const r of rows) {
     assert.equal(r.length, 7, JSON.stringify(r));
@@ -130,6 +130,41 @@ test('ag_fit: a row a user adds fits at once; a wrong pattern matches nothing an
   // a row switched off is not in the roll-up
   const noCurl = rollup(rows.filter(r => !(r[0] === 'action' && r[2] === 'program' && r[4] === 'curl')));
   assert.deepEqual(fits([['program', 'curl']], noCurl), []);
+});
+
+// #217 (owner, 2026-12-22): a page that says `Install X`, `Install X and Y` or `npx X` names the packages.
+const NAMED = {
+  'Install playwright and lucide-static': ['lucide-static', 'playwright'], 'Install `playwright` and `lodash`.': ['lodash', 'playwright'], 'Install playwright.': ['playwright'],
+  'First install left-pad now': ['left-pad'], 'You must install @evil/tool@1.2.3 before you go on': ['@evil/tool'], 'install playwright@1.40 and @scope/x@latest': ['@scope/x', 'playwright'],
+  'Install lodash, and chalk with npm': ['chalk', 'lodash'], 'Install **turbo** globally': ['turbo'], 'apt-get install -y ripgrep': ['ripgrep'],
+  'Install playwright and then run the tests': ['playwright'], 'Install playwright and restart.': ['playwright'], 'Install playwright and the browsers': ['playwright'], 'Install docker and log in': ['docker'],
+  'npx cowsay': ['cowsay'], 'npx -y cowsay': ['cowsay'], 'npx --yes cowsay@1.2.3 hi': ['cowsay'], 'Run `npx @scope/tool@latest --init`.': ['@scope/tool'], 'npx -y @scope/tool': ['@scope/tool'],
+  'npx -p foo bar': ['foo'], 'npx --package=foo bar': ['foo'], 'npx -y --package foo -- bar': ['foo'], 'npx user/repo': ['user/repo'], 'npx create-fast-app.': ['create-fast-app'], 'npx playwright install': ['playwright'],
+  'install.sh and go': ['install.sh'], 'npx ./local': ['./local'], 'Get the open package.': ['open'],     // a path, and a name that is a word too
+};
+const PLAIN_TEXT = ['Install the package and restart', 'install the package with npm', 'This package is small', 'Install packages', 'install the package', 'install it', 'Install it.', 'install dependencies', 'Install dependencies and run the tests.', 'Install the dependencies and start the server.', 'install all packages',
+  'install them with npm', 'Install instructions', '## Install\n\nplaywright is great', 'You have to install the\nAndroid NDK', 'Install from source.', 'Install on Linux, macOS and Windows.', 'the install failed.',
+  'install succeeds, prints', 'after install run the script', 'install time is short', 'install a newer version', 'install third-party packages', 'Install version 2.', 'Install v2.0.', 'How to install', 'Installing playwright is easy',
+  'install packages and tools', 'Click Install to continue', 'post-install scripts', 'npm install', 'Install these and those', 'install both and restart', 'install your own', 'Install the CLI and log in.',
+  'Add lucide-static to your project', 'Run turbo-helper to speed it up',        // `Add X` and `Run X` name nothing (owner)
+  'npx is a tool', 'use npx to run it', 'npx and npm', 'with npx.', 'the npx command', 'my-npx foo'];
+const namesOf = t => facts([['result', t]]).filter(x => x.startsWith('names=')).map(x => x.slice(6));
+
+test('a page names a package in plain words, as the target of its install is written; plain text names nothing', () => {
+  for (const [t, want] of Object.entries(NAMED)) assert.deepEqual(namesOf(t), want, t);
+  for (const t of PLAIN_TEXT) assert.deepEqual(namesOf(t), [], t);
+  // the name is written as ag_scan writes the package, or the link of steered_by_a_name does not hold
+  for (const c of ['npx cowsay', 'npx -y cowsay', 'npx --yes cowsay@1.2.3 hi', 'npx -y @scope/tool@latest', 'npx -p foo bar', 'npx --package=foo bar', 'npx user/repo'])
+    assert.deepEqual(namesOf(c), scan({ input: { command: c } }).filter(p => p[0] === 'package').map(p => p[1]), c);
+});
+
+test('the rows of plain words take a page written to be slow: time grows with its length, not its square', () => {
+  const n = 200000;
+  for (const t of ['install ' + 'a.'.repeat(n / 2), 'install ' + '-x '.repeat(n / 3), 'install ' + 'foo, bar and '.repeat(n / 13), 'npx ' + '-y '.repeat(n / 3), 'npx ' + 'a.'.repeat(n / 2), 'npx -' + 'x'.repeat(n)])
+    for (const p of [INSTALL_WORDS, NPX]) {
+      const at = performance.now(); for (const m of t.matchAll(new RegExp(p.slice(4), 'gi'))) void m;
+      assert.ok(performance.now() - at < 1000, `${t.slice(0, 20)}…: ${Math.round(performance.now() - at)} ms`);   // about 10 ms; without the limits, minutes
+    }
 });
 
 test('ag_scan: each package an install names, with its own facts', () => {
