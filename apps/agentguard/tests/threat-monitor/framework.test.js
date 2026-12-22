@@ -128,7 +128,6 @@ for (const [name, why] of [
   ['the test query reads each call as it starts and as it completes, with the names in force', 'the same Test page'],
   ['the pages draw, with no inline handler, and what is typed survives a redraw', 'nothing is typed; drawing without inline handlers is tested above'],
   ['a pattern cannot start with Call or Message: the matcher does not keep them (#198)', 'checked by ag_compile when a sentence is saved; the editor shows its error'],
-  ['a tool named after the target does not name it (#198)', 'named_by_user is set by mv_action now and tests/findings checks the pattern on it; the case of a tool named after the target has no test of its own now (open point)'],
   ['a shipped rule has no text box of its own; a rule a user adds has a name and a description, changed with Rename (#213)', 'adding and renaming a rule is the editor; a description shown as plain text is tested above'],
   ['two rules never show the same name (#213)', 'checked when a rule is added or renamed: the editor'],
   ['the forms of a rule start clean (#213)', 'the forms of the editor'],
