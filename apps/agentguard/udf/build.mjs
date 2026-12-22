@@ -6,8 +6,12 @@ const here = new URL('.', import.meta.url);
 export const UDFS = [
   // how a tool call is read: its parameters and the programs of its shell command, with the names of Call and Run (`conf`, rows of agentguard_vocab)
   { name: 'ag_tool_extract', file: '330_ag_tool_extract.sql', args: 'tool_name string, tool_input string, tool_result string, conf array(string)', returns: 'string' },
-  // the rule framework (#198): the actions and facts of an event. The other sources are parts of it.
-  { name: 'ag_actions', sources: ['ag_match', 'ag_download_run', 'ag_installs', 'ag_dlp', 'ag_actions'], file: '345_ag_actions.sql', args: 'event_type string, tool_name string, call string, prompt string, tool_success bool, hook_decision string, conf array(string)', returns: 'string' },
+  // the rule framework (#217), step 1: which definition rows fit the parts of an event, and the packages and secrets in it.
+  // The other sources are parts of it; the ones it uses come first.
+  { name: 'ag_fit', sources: ['ag_match', 'ag_installs', 'ag_fit'], file: '345_ag_fit.sql', args: 'kinds array(string), texts array(string), rows string', returns: 'string' },
+  { name: 'ag_scan', sources: ['ag_installs', 'ag_dlp', 'ag_scan'], file: '346_ag_scan.sql', args: 'event_type string, call string, message string, lists string', returns: 'string' },
+  // step 2: the pattern language, compiled to rows of agentguard_pattern
+  { name: 'ag_compile', file: '381_ag_compile.sql', args: 'text string, defines string, known array(string)', returns: 'string' },
 ];
 
 export function render(u) {

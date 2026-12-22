@@ -224,9 +224,12 @@ resources:
   - file: ddl/340_seed_vocab.sql
     type: system
     name: seed_vocab
-  - file: ddl/345_ag_actions.sql
+  - file: ddl/345_ag_fit.sql
     type: udf
-    name: ag_actions
+    name: ag_fit
+  - file: ddl/346_ag_scan.sql
+    type: udf
+    name: ag_scan
   - file: ddl/350_agentguard_vocab_current.sql
     type: mutable_stream
     name: agentguard_vocab_current
@@ -248,6 +251,9 @@ resources:
   - file: ddl/380_mv_action_message.sql
     type: materialized_view
     name: mv_action_message
+  - file: ddl/381_ag_compile.sql
+    type: udf
+    name: ag_compile
   - file: ddl/385_agentguard_pattern.sql
     type: mutable_stream
     name: agentguard_pattern

@@ -1,6 +1,6 @@
 // agInstalls: every install a tool call makes, read from its parsed command segments and the
-// files it writes (timeplus-io/apps#119). Part of ag_actions: `make udf` bundles it into
-// ddl/345_ag_actions.sql.
+// files it writes (timeplus-io/apps#119). Part of ag_fit and ag_scan: `make udf` bundles it into
+// ddl/345_ag_fit.sql and ddl/346_ag_scan.sql.
 //
 //   agInstalls(lines, pipelines, write_paths, content, popular) -> array of JSON strings, one per
 //   installed thing:
@@ -252,14 +252,13 @@ function agInstalls(lines, pipelines, writePaths, content, popular) {
   return found.map(function (o) { return JSON.stringify(o); });
 }
 
-// ---- ag_installs_v2: the installers are a list (timeplus-io/apps#167) ----
-// `installers` are rows "prefix<TAB>ecosystem/kind": the command up to its install word, the
-// ecosystem, and the kind (package, run_now, image, plugin). A line is read by the installer whose
+// ---- the installers are a list (timeplus-io/apps#167); ag_scan reads them ----
+// The installers are rows of agentguard_vocab (kind install, op starts): the command up to its install
+// word, the ecosystem, and the kind (package, run_now, image, plugin). A line is read by the installer whose
 // prefix it starts with; options may stand between the words (`npm -g install`, `pip -q install`).
 // An installer AgentGuard ships (`builtin`) keeps its own reader, which knows its options; one a
-// user adds is read the general way: the words after the prefix that are not options are packages,
+// user adds is read the general way (agInsGeneral): the words after the prefix that are not options are packages,
 // and `name@1.2` or `name==1.2` gives the version. An installer that is switched off reads nothing.
-// A script install is "Download and run" as rp-003 reads it (agDownloadRun, the same lists).
 // The installers this file has a reader of its own for: the shipped rows of role_install (a unit
 // test keeps the two equal).
 var AG_INS_BUILTIN = [
@@ -301,33 +300,5 @@ function agInsGeneral(line, sudo, prefix, eco, kind, found, popular) {
     found.push({ ecosystem: eco, package: name, version: ver, method: AG_INS_METHOD[kind] || 'install', source_kind: src || 'registry', source: src ? spec : '',
       global: /(^| )(-g|--global)( |$)/.test(line), sudo: sudo, yes: /(^| )(-y|--yes)( |$)/.test(line), lookalike: src ? '' : agInsLookalike(eco, name, popular), segment: (sudo ? 'sudo ' : '') + line.slice(0, 500) });
   }
-}
-
-function agInstallsV2(lines, pipelines, writePaths, content, popular, installers, fetch, run, anyUrl) {
-  var found = [], i, own = {};
-  for (i = 0; i < AG_INS_BUILTIN.length; i++) own[AG_INS_BUILTIN[i]] = 1;
-  var list = installers.map(function (r) { var p = String(r).split('\t'), ek = (p[1] || '').split('/'); return { prefix: p[0], eco: ek[0] || 'other', kind: ek[1] || 'package' }; })
-    .filter(function (r) { return r.prefix; })
-    .sort(function (a, b) { return b.prefix.split(' ').length - a.prefix.split(' ').length; });   // the longest prefix first
-  for (i = 0; i < lines.length; i++) {
-    var line = String(lines[i]), sudo = /^sudo /.test(line), l = sudo ? line.slice(5) : line;
-    for (var r = 0; r < list.length; r++) {
-      if (!agInsPrefixAt(l, list[r].prefix)) continue;
-      try {
-        if (own[list[r].prefix]) agInsFromLine(line, found, popular);
-        else agInsGeneral(l, sudo, list[r].prefix, list[r].eco, list[r].kind, found, popular);
-      } catch (e) { /* one odd segment does not hide the others */ }
-      break;
-    }
-  }
-  var dr = agDownloadRun(pipelines, lines, fetch, run, anyUrl);
-  if (dr[0] !== '' && found.length < 40) {
-    var u = /\bhttps?:\/\/[^\s'"|)]+/.exec(dr[0]);
-    found.push({ ecosystem: 'script', package: u ? u[0] : 'downloaded script', version: '', method: 'script', source_kind: 'script_url', source: u ? u[0] : '',
-      global: false, sudo: /(^|\| )sudo /.test(dr[0]), yes: false, lookalike: '', segment: dr[0].slice(0, 500) });
-  }
-  var files = JSON.parse('[' + agInstalls([], [], writePaths, content, popular).join(',') + ']');
-  for (i = 0; i < files.length && found.length < 40; i++) found.push(files[i]);
-  return found.map(function (o) { return JSON.stringify(o); });
 }
 

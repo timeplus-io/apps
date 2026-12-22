@@ -552,7 +552,7 @@ var AG_SHELLS_DEFAULT = AG_SHELLS, AG_INTERPRETERS_DEFAULT = AG_INTERPRETERS;
 var AG_MCP_DEFAULT = [/^mcp__(.+?)__(.+)$/], AG_MCP_RE = AG_MCP_DEFAULT;   // every form in force, tried in turn
 
 // Applies a configuration: the rows of agentguard_vocab in force, "key<TAB>value<TAB>form<TAB>text", as
-// ag_actions takes them (timeplus-io/apps#212). Three things are read from them:
+// task_vocab_current writes them into agentguard_vocab_current.parse (timeplus-io/apps#212, #217). Three things are read from them:
 //   action:call, forms arg_command, arg_code, arg_url, arg_path, arg_cwd, arg_content: the argument names
 //   action:call, form mcp_name: how the name of an MCP tool is written (group 1 the server, group 2 the tool)
 //   action:run, form program: the programs that run code; text 'shell' for one whose -c is a command line
