@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { q, ident, findingsSQL, statusSQL, setStatusSQL, contextSQL, agentsSQL, baselineSQL, observedSQL, actionContentSQL, viewsSQL,
-  EVENT_ID, evidenceSQL, resultSQL, rawEventSQL } from '../../web/threat-monitor/src/queries.js';
+  EVENT_ID, evidenceSQL, resultSQL, invokeSQL, rawEventSQL } from '../../web/threat-monitor/src/queries.js';
 import { ago, sentence, why, observedOf, observedSpec } from '../../web/threat-monitor/src/finding.js';
 import { observedList, midParts, gridVars, PAGE } from '../../web/threat-monitor/src/observed.js';
 import { esc, sentenceHTML, evidencePairs, findingRows, findingDetail, timeline, ROLES, eventText } from '../../web/threat-monitor/src/evidence.js';
@@ -53,7 +53,7 @@ test('the actions a rule is about: what the Observed tab lists and the funnel co
   const f = { hours: 24 }, list = [{ action: 'result', needs: ['instructions=yes', 'agent_file!=yes'] }, { action: 'any', needs: ['secret=yes'] }, { action: 'install', needs: [] }];
   assert.match(baselineSQL('ag', list, f), /^SELECT count\(\) AS actions, count_distinct\(session_id\) AS sessions FROM table\(ag\.agentguard_action\) WHERE \(\(\(action = 'result' OR has\(groups, 'result'\)\) AND has\(facts\['instructions'\], 'yes'\) AND NOT has\(facts\['agent_file'\], 'yes'\)\) OR \(true AND has\(facts\['secret'\], 'yes'\)\) OR \(\(action = 'install' OR has\(groups, 'install'\)\)\)\) AND event_time > /);
   // its target is the fact target (#217)
-  assert.match(observedSQL('ag', list, f), /event_id, action, segment, substring_utf8\(array_string_concat\(facts\['target'\], ', '\), 1, 300\) AS target, tool_name, matched_by, facts, agent_id, session_id FROM table\(ag\.agentguard_action\)[\s\S]* ORDER BY event_time DESC LIMIT 200$/);
+  assert.match(observedSQL('ag', list, f), /event_id, action, segment, substring_utf8\(array_string_concat\(facts\['target'\], ', '\), 1, 300\) AS target, tool_name, matched_by, facts, agent_id, agent_type, session_id FROM table\(ag\.agentguard_action\)[\s\S]* ORDER BY event_time DESC LIMIT 200$/);
   assert.match(baselineSQL('ag', [], f), /WHERE false AND/, 'a rule with no pattern counts nothing');
   // the text of the event, from agentguard_tool_event by its id: what came back on a result, what the call holds on a call
   assert.match(actionContentSQL('ag', { session_id: "s'1", ts: 1796264671000, event_id: "e'1", action: 'fetch' }),
@@ -180,9 +180,11 @@ test('an event id is one expression, the same in every view and in the page (#12
   const ts = 1796264671000;
   assert.match(evidenceSQL('ag', "s'1", ['abc123', 'ABC', "x'); DROP", '0f'], ts), /session_id = 's\\'1' AND event_time >= to_datetime64\(1796178271, 3\)[\s\S]*IN \('abc123', '0f'\) ORDER BY event_time LIMIT 20$/);
   assert.match(resultSQL('ag', 's', "c'1", ts), /table\(ag\.agentguard_cim_event\) WHERE session_id = 's' AND event_time >= [\s\S]*= 'c\\'1' ORDER BY event_time LIMIT 1$/);
+  // the call a lone Result came back from: the invoke of the same call id, the last one before it
+  assert.match(invokeSQL('ag', 's', "c'1", ts), /WHERE session_id = 's' AND [\s\S]* AND event_type = 'tool_invoke' AND [\s\S]*= 'c\\'1' ORDER BY event_time DESC LIMIT 1$/);
   // #161: the row is found by the id of its whole raw_event_data, then cut; a cut column of the same name in the WHERE gave another id
   assert.match(rawEventSQL('ag', 's', 'abc', ts), /^SELECT \* EXCEPT \([^)]+\), substring_utf8\(tool_input, 1, 60000\) AS tool_input, [\s\S]* FROM \(SELECT \* FROM table\(ag\.agentguard_cim_event\) WHERE session_id = 's' AND event_time >= [\s\S]* = 'abc' LIMIT 1\)$/);
-  for (const q2 of [evidenceSQL('ag', 's', ['abc123'], ts), resultSQL('ag', 's', 'c', ts), rawEventSQL('ag', 's', 'abc', ts), observedSQL('ag', [{ action: 'x', needs: [] }], { hours: 1 }), actionContentSQL('ag', { session_id: 's', ts, event_id: 'e', action: 'x' })]) assert.doesNotMatch(q2, /\bsubstring\(/);
+  for (const q2 of [evidenceSQL('ag', 's', ['abc123'], ts), resultSQL('ag', 's', 'c', ts), invokeSQL('ag', 's', 'c', ts), rawEventSQL('ag', 's', 'abc', ts), observedSQL('ag', [{ action: 'x', needs: [] }], { hours: 1 }), actionContentSQL('ag', { session_id: 's', ts, event_id: 'e', action: 'x' })]) assert.doesNotMatch(q2, /\bsubstring\(/);
 });
 
 test('the page: no script from elsewhere, no response it cannot carry out, no rule ids in its words', () => {
@@ -247,6 +249,13 @@ test('the Observed list: one line per row, columns that fit the card, a row that
   assert.match(list, /<span class="mid" title="https:\/\/x\.example\/&lt;b&gt;\/[^"]+end"><span class="h">https:\/\/x\.example\/&lt;b&gt;[^<]*<\/span><span class="t">[^<]*end<\/span><\/span><span class="osub" title="WebFetch">WebFetch<\/span>/);
   assert.match(list, /title="The content reads as instructions to an agent\.">The content reads as instructions to an agent\.<\/span>/, 'a fact in words; the links between actions are not shown');
   assert.match(list, /<span class="cut" title="host-&lt;1&gt; · Claude Code">host-&lt;1&gt; <span class="mut">· Claude Code<\/span><\/span>/, 'the agent on one line, its full name in the title');
+  // one agent_id can run two kinds of agent: the kind is the row's own agent_type, not the agent list's
+  const kinds = { ...x, agentKind: (id, type) => ({ claudecode: 'Claude Code', codex: 'Codex' })[type] || 'from the list' };
+  const two = observedList(o, [row(1, { agent_id: 'h', agent_type: 'codex' }), row(2, { agent_id: 'h', agent_type: 'claudecode' })], kinds);
+  // a row without a target shows its tool as the target, once
+  const bare = observedList(o, [row(1, { target: '', tool_name: 'mcp__x__browser_evaluate' })], x);
+  assert.equal(bare.split('mcp__x__browser_evaluate').length - 1, 2, 'in the text and its title, not again under it'); assert.doesNotMatch(bare, /class="osub"/);
+  assert.match(two, /title="h · Codex"/); assert.match(two, /title="h · Claude Code"/);
   assert.equal(observedList(o, [], x), '<p class="empty">Nothing in this time range.</p>');
   // a row opens in place: every value in full, what was read, and the session
   const id = o.id(rows[1]), opened = observedList(o, rows, { ...x, open: { [id]: { loading: false, excerpt: 'Hello <agents>', marked: true, event_type: 'tool_complete' } } });

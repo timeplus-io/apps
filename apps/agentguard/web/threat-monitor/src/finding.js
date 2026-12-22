@@ -109,10 +109,10 @@ export const observedSpec = names => ({
   id: r => [r.ts, r.event_id, r.action, r.target].join('|'), more: true,
   cols: [{ label: 'Time', w: [104], type: 'time' },
     { label: 'Action', w: [150], fold: 1, cell: r => ({ text: names.action[r.action] || r.action }) },
-    { label: 'Target', cell: r => ({ text: r.target || r.tool_name, mid: true, sub: r.tool_name }) },
+    { label: 'Target', cell: r => ({ text: r.target || r.tool_name, mid: true, sub: r.target ? r.tool_name : '' }) },
     { label: 'Facts', w: [220, 180], fold: 2, cell: r => ({ text: factLines(parse(r.facts)).join(' ') }) },
     { label: 'Agent', w: [180, 150, 130], type: 'agent' }],
   detail: r => [['Action', names.action[r.action] || r.action], ['Target', { code: r.target }], ['Tool', r.tool_name], ['Read as', r.matched_by],
-    ...factLines(parse(r.facts)).map(l => ['Fact', l]), ['Agent', { agent: r.agent_id }], ['Session', { session: r.session_id }]],
+    ...factLines(parse(r.facts)).map(l => ['Fact', l]), ['Agent', { agent: r.agent_id, type: r.agent_type }], ['Session', { session: r.session_id }]],
 });
 const parse = f => typeof f === 'string' ? (() => { try { return JSON.parse(f); } catch { return {}; } })() : f || {};

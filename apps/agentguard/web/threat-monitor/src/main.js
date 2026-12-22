@@ -6,7 +6,7 @@
 import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context.js';
 import { runQuery } from '../../agent-rooms/src/timeplus.js';
 import { RANGES, findingsSQL, statusSQL, setStatusSQL, contextSQL, agentsSQL, baselineSQL, observedSQL, actionContentSQL,
-  viewsSQL, stoppedSQL, stoppedLocalSQL, evidenceSQL, resultSQL, rawEventSQL } from './queries.js';
+  viewsSQL, stoppedSQL, stoppedLocalSQL, evidenceSQL, resultSQL, invokeSQL, rawEventSQL } from './queries.js';
 import { sentence, why, observedOf, observedSpec } from './finding.js';
 import { esc, evidencePairs, findingRows, findingDetail } from './evidence.js';
 import { observedList, PAGE } from './observed.js';
@@ -136,6 +136,11 @@ async function openFinding(e) {
       const [end] = await rows(resultSQL(cfg.db, e.session_id, done.tool_call_id, Number(done.ts)));
       if (end) items.push({ ...end, role: 'result' });
     }
+    // a finding of one Result (a page that reads as instructions): the call it came back from goes before it
+    if (done && done.tool_call_id && done.event_type === 'tool_complete' && items.length === 1) {
+      const [call] = await rows(invokeSQL(cfg.db, e.session_id, done.tool_call_id, Number(done.ts)));
+      if (call) items.push({ ...call, role: 'action' });
+    }
     items.sort((x, y) => x.ts - y.ts);
     if (alive()) { Object.assign(mine, { loading: false, items, note }); render(); }
   } catch (err) { if (alive()) { Object.assign(mine, { loading: false, items: [], note: 'The events could not be read: ' + (err.message || err) }); render(); } }
@@ -172,8 +177,10 @@ async function openSeen(id) {
 
 // ---- drawing ----
 const sessionLink = id => `<a href="../agent-monitor/${esc(location.search)}#s=${encodeURIComponent(id)}" title="Open the session trace">${esc(String(id).slice(0, 8))}</a>`;
-const agentKind = id => { const a = state.agents.find(x => x.agent_id === id); return a ? KINDS[a.agent_type] || a.agent_type : ''; };
-const agentName = id => esc(id) + (agentKind(id) ? ` <span class="mut">· ${esc(agentKind(id))}</span>` : '');
+// The kind of an agent: the row's own agent_type, else that of the agent list. One agent_id can run two kinds of agent
+// (Claude Code and Codex on one host), so the list alone would name both after one of them.
+const agentKind = (id, type = '') => { if (type) return KINDS[type] || type; const a = state.agents.find(x => x.agent_id === id); return a ? KINDS[a.agent_type] || a.agent_type : ''; };
+const agentName = (id, type) => { const kind = agentKind(id, type); return esc(id) + (kind ? ` <span class="mut">· ${esc(kind)}</span>` : ''); };
 
 // A list of findings. It shows 25 and adds 25 with each "Show more": the page scrolls, never a box in it (#142).
 function findingList(list, withRule, listKey) {
@@ -181,7 +188,7 @@ function findingList(list, withRule, listKey) {
   const n = names(), shown = list.slice(0, state.shown[listKey] || PAGE), left = list.length - shown.length;
   const body = shown.map(e => {
     const key = findingId(e), r = ruleOf(e.rule_id), ev = state.open[key], status = state.statuses.get(key);
-    const who = `${withRule ? `<span class="threat">${esc(r.name)}</span> · ` : ''}${agentName(e.agent_id)} · ${sessionLink(e.session_id)}`;
+    const who = `${withRule ? `<span class="threat">${esc(r.name)}</span> · ` : ''}${agentName(e.agent_id, e.agent_type)} · ${sessionLink(e.session_id)}`;
     const detail = ev ? findingDetail(e, ev, key, { why: why(e, n), rule: r.name, status, search: location.search, when }) : '';
     return findingRows(e, { key, sentence: sentence(e, n), who, when: when(e.ts), open: ev, detail });
   }).join('');
