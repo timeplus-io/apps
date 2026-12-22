@@ -1,0 +1,12 @@
+-- timeplus-io/apps#217: the SQL of the issue, one statement per file.
+-- Recognise: the parts of an event, read against the definitions, become actions with facts.
+-- A tool call is split into segments (a shell line: one per command; any other tool: one). Each segment gives the
+-- actions whose definition fits it, or the event's base action (Call) when none fits. No row stands for the whole call.
+--   P  the parts of the event        (kind, text, seg, facts)  seg 0 = the whole event, 1..n = its segments
+--   M  the rows that fit             (kind, name, value, needs, matched_by, part), found by ag_fit
+--   about  the rows of an action that look at no part: 'action<TAB>group|target|not<TAB>value'
+--   F  the facts found               (seg, 'fact=value', the action it belongs to or '')
+--   H  the actions found             (action, segment, matched_by, kind, text, part, the facts the part brings)
+--   E  the rows written
+-- The rows of an action that look at no part
+CREATE OR REPLACE FUNCTION ag_about AS (about, action, part) -> array_map(r -> substring(r, length(action) + length(part) + 3), array_filter(r -> starts_with(r, concat(action, '\t', part, '\t')), about))
