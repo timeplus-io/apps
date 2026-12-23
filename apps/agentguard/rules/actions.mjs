@@ -95,6 +95,10 @@ export const INSTALL_WORDS = `(?i)(?<=(?<![\\w./-]|\\b(?:npm|pnpm|yarn|bun|pip3?
 const AFTER_NPX = 'an?|the|it|its|this|that|is|was|has|will|can|may|should|would|does|and|or|but|not|to|with|for|from|in|on|by|as|via|if|when|you|which|also|instead|itself|commands?|scripts?|packages?|binary|cache|runs?|uses?|downloads?|installs?|fetches|executes|calls?|works?|fails?|failed|errors?|first|only|then|now';
 export const NPX = `(?i)(?<![\\w./-])npx (?:-\\S{0,60} ){0,8}?(?:(?:-p|--package)[= ])?["']?(?!(?:${AFTER_NPX})(?![\\w/@-]))((?:@[a-z0-9][\\w.-]{0,60}/)?[a-z](?:[\\w.-]{0,80}\\w)?(?:/[\\w.-]{0,80}\\w)?)${NAME_ENDS}`;
 
+// A page that says `go install <module>` names the module, as the target of the Install is written: without the version. A module
+// starts with a host (`github.com/…`), so `./cmd/x`, `./...` and Go's own `cmd/go` name nothing here. The pattern compares it as written.
+export const GO_INSTALL = `(?<![\\w./-])[Gg]o install[\\s\\\\]{1,8}(?:-\\S{0,60}[\\s\\\\]{1,8}(?:["'][^"'\\n]{0,80}["'][\\s\\\\]{1,8})?){0,8}["'\`]?((?:[A-Za-z0-9-]{1,63}\\.){1,8}[A-Za-z]{2,24}/[\\w./~+-]{0,200}(?:\\w|(?<=/)\\.\\.\\.))`;
+
 // `the package`, `all packages`, `package with …` name nothing either. Only words that are no name: `the open package` does.
 const NO_NAME = `(?!(?:${['a', 'an', 'the', 'this', 'that', 'these', 'those', 'its', 'your', 'our', 'my', 'new', 'all', 'any', 'both', 'each', 'every', 'other', 'and', 'or', 'with', 'from',
   'for', 'to', 'in', 'on', 'is', 'are', 'install', 'third-party'].map(w => `[${w[0].toUpperCase()}${w[0]}]${w.slice(1)}`).join('|')})(?![\\w./@-]))`;
@@ -127,6 +131,7 @@ export const rows = [
   ["fact", "names", "result", "matches", "(?:npm|pnpm|yarn|bun|pip3?|uv|cargo|gem|brew) (?:install|add|i) (?:-\\S+ )*([\\w@/.-]*\\w)", "$1", "fetch"],
   ["fact", "names", "result", "matches", INSTALL_WORDS, "$1", "fetch"],
   ["fact", "names", "result", "matches", NPX, "$1", "fetch"],
+  ["fact", "names", "result", "matches", GO_INSTALL, "$1", "fetch"],
   ["fact", "names", "result", "matches", "(?:^|[\\s\"'`(])" + NO_NAME + "(@?\\w[\\w./-]*)[\"'`]? (?:package|library|module|plugin|extension|crate|gem|server)s?\\b", "$1", "fetch"],
   ["fact", "names", "result", "matches", "\\b(?:package|library|module|plugin|extension|crate|gem|server) [\"'`]?" + NO_NAME + "(@?\\w[\\w./-]*\\w)", "$1", "fetch"],
   ["fact", "names", "result", "matches", "((?:github|gitlab|git)[:+][\\w@:/.#~-]*\\w)", "$1", "fetch"],

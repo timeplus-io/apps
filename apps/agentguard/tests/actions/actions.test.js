@@ -5,14 +5,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CONF, rollup, fit, fits, facts, scan, parse, SCAN } from './harness.mjs';
-import { rows, INSTALL_WORDS, NPX, KINDS, PARTS, ABOUT, OPS, ACTIONS, NEUTRAL, GROUPS, KNOWN } from '../../rules/actions.mjs';
+import { rows, INSTALL_WORDS, NPX, GO_INSTALL, KINDS, PARTS, ABOUT, OPS, ACTIONS, NEUTRAL, GROUPS, KNOWN } from '../../rules/actions.mjs';
 import { renderVocab, VOCAB_FILE } from '../../rules/build.mjs';
 import { FAKE } from '../lib/agents.mjs';
 
 const ddl = f => readFileSync(new URL(`../../ddl/${f}`, import.meta.url), 'utf8');
 
 test('the shipped definitions: one shape, known kinds, parts and ops, no tab or line break, no row twice (#217)', () => {
-  assert.equal(rows.length, 648 + 2 + KNOWN.length, 'the rows the converter of the issue makes from 0.26.2, the two of plain words (INSTALL_WORDS, NPX) and the list Known');
+  assert.equal(rows.length, 648 + 3 + KNOWN.length, 'the rows the converter of the issue makes from 0.26.2, the two of plain words (INSTALL_WORDS, NPX), the one of Go modules (GO_INSTALL) and the list Known');
   const seen = new Set();
   for (const r of rows) {
     assert.equal(r.length, 7, JSON.stringify(r));
@@ -166,11 +166,32 @@ test('a page names a package in plain words, as the target of its install is wri
 
 test('the rows of plain words take a page written to be slow: time grows with its length, not its square', () => {
   const n = 200000;
-  for (const t of ['install ' + 'a.'.repeat(n / 2), 'install ' + '-x '.repeat(n / 3), 'install ' + 'foo, bar and '.repeat(n / 13), 'npx ' + '-y '.repeat(n / 3), 'npx ' + 'a.'.repeat(n / 2), 'npx -' + 'x'.repeat(n)])
-    for (const p of [INSTALL_WORDS, NPX]) {
-      const at = performance.now(); for (const m of t.matchAll(new RegExp(p.slice(4), 'gi'))) void m;
+  for (const t of ['install ' + 'a.'.repeat(n / 2), 'install ' + '-x '.repeat(n / 3), 'install ' + 'foo, bar and '.repeat(n / 13), 'npx ' + '-y '.repeat(n / 3), 'npx ' + 'a.'.repeat(n / 2), 'npx -' + 'x'.repeat(n),
+    'go install ' + '-x '.repeat(n / 3), 'go install ' + 'a.'.repeat(n / 2), 'go install a.io/' + 'b/'.repeat(n / 2), 'go install' + ' '.repeat(n), 'go install -x "' + 'a '.repeat(n / 2), 'go install '.repeat(n / 11)])
+    for (const p of [INSTALL_WORDS, NPX, GO_INSTALL]) {
+      const at = performance.now(); for (const m of t.matchAll(new RegExp(p.replace(/^\(\?i\)/, ''), 'gi'))) void m;
       assert.ok(performance.now() - at < 1000, `${t.slice(0, 20)}…: ${Math.round(performance.now() - at)} ms`);   // about 10 ms; without the limits, minutes
     }
+});
+
+// #217, step 7 (owner, 2026-12-23): a page that says `go install <module>` names the module, as the target of its install is written.
+const GO = {
+  'go install github.com/evil/kit/cmd/x@v2.15.0': 'github.com/evil/kit/cmd/x', 'go install github.com/evil/kit@latest': 'github.com/evil/kit', 'go install github.com/evil/kit': 'github.com/evil/kit',
+  'GOBIN=/tmp/bin go install github.com/evil/kit@v1': 'github.com/evil/kit', 'Run `GOBIN=<dir> go install\ngithub.com/evil/kit/v2/cmd/kit@v2.1.0` and wait.': 'github.com/evil/kit/v2/cmd/kit',
+  'go install -v github.com/evil/kit@v1': 'github.com/evil/kit', 'go install -ldflags "-s -w" kit.example.com/cmd/x@v1': 'kit.example.com/cmd/x', 'Go install gopkg.in/kit.v3.': 'gopkg.in/kit.v3',
+  'go install golang.org/x/tools/...@latest': 'golang.org/x/tools/...', 'go install github.com/Evil/Kit@v1': 'github.com/Evil/Kit', 'go install \\\n  github.com/evil/kit@v1': 'github.com/evil/kit',
+};
+// The module without the words, the words without a module, and what is built from here or from Go itself.
+const NOT_GO = ['See github.com/evil/kit/cmd/x@v2.15.0 for details', 'go install, then read github.com/evil/kit', 'go get the docs at github.com/evil/kit', 'cargo-go install github.com/evil/kit', 'We go installing github.com/evil/kit',
+  'go install ./...', 'go install ./cmd/x', 'go install ../kit/cmd/x', 'go install .', 'go install cmd/go', 'go install all', 'go install'];
+
+test('a page names the Go module it says to install, without its version', () => {
+  const modules = t => namesOf(t).filter(n => /^[\w-]+(\.[\w-]+)+\//.test(n));       // the host on its own is named too, as in any text
+  for (const [t, want] of Object.entries(GO)) assert.deepEqual(modules(t), [want], t);
+  for (const t of NOT_GO) assert.deepEqual(modules(t), [], t);
+  for (const t of ['go install ./...', 'go install .', 'go install cmd/go', 'go install all', 'go install']) assert.deepEqual(namesOf(t), [], t);
+  for (const c of ['go install github.com/evil/kit/cmd/x@v2.15.0', 'GOBIN=/tmp/bin go install github.com/Evil/Kit', 'go install golang.org/x/tools/...@latest'])
+    assert.deepEqual(modules(c), scan({ input: { command: c } }).filter(p => p[0] === 'package').map(p => p[1]), c);
 });
 
 test('ag_scan: each package an install names, with its own facts', () => {
