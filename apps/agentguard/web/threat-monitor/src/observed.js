@@ -31,7 +31,7 @@ export function midParts(value) {
 const cut = (text, cls = '') => `<span class="cut${cls}" title="${esc(text)}">${esc(text)}</span>`;
 function cellHTML(col, r, x) {
   if (col.type === 'time') return `<span class="cut num">${esc(x.when(r.ts))}</span>`;
-  if (col.type === 'agent') { const kind = x.agentKind(r.agent_id); return `<span class="cut" title="${esc(r.agent_id + (kind ? ' · ' + kind : ''))}">${esc(r.agent_id)}${kind ? ` <span class="mut">· ${esc(kind)}</span>` : ''}</span>`; }
+  if (col.type === 'agent') { const kind = x.agentKind(r.agent_id, r.agent_type); return `<span class="cut" title="${esc(r.agent_id + (kind ? ' · ' + kind : ''))}">${esc(r.agent_id)}${kind ? ` <span class="mut">· ${esc(kind)}</span>` : ''}</span>`; }
   const c = col.cell(r) || {}, text = String(c.text == null ? '' : c.text);
   if (c.tag) return `<span class="badge otag" title="${esc(c.tag)}">${esc(c.tag)}</span>`;
   const parts = c.mid ? midParts(text) : null;
@@ -48,23 +48,23 @@ export function gridVars(cols) {
 function valueHTML(v, x) {
   if (v && typeof v === 'object') {
     if (v.code !== undefined) return `<code>${esc(v.code)}</code>`;
-    if (v.agent !== undefined) { const kind = x.agentKind(v.agent); return esc(v.agent) + (kind ? ` <span class="mut">· ${esc(kind)}</span>` : ''); }
+    if (v.agent !== undefined) { const kind = x.agentKind(v.agent, v.type); return esc(v.agent) + (kind ? ` <span class="mut">· ${esc(kind)}</span>` : ''); }
     if (v.session !== undefined) return x.sessionLink(v.session);
   }
   return esc(v);
 }
-/** The opened row: every value in full, and for an action that read content (a Fetch) its first lines. */
+/** The opened row: every value in full, and the first lines of the text of its event (what came back, or what the call holds). */
 function detailHTML(spec, r, open, x) {
   const facts = spec.detail(r).filter(([, v]) => v !== '' && v != null);
   const more = !spec.more ? '' : open.loading ? '<p class="empty">Reading what was read…</p>'
     : open.note ? `<p class="mut">${esc(open.note)}</p>`
-    : open.excerpt ? `${open.marked ? `<p class="mut">It reads as instructions to an agent (the <a href="#settings/actions">instruction marker</a> of Fetch matched).</p>` : ''}<h3>What was read</h3><pre>${esc(open.excerpt)}</pre>` : '';
+    : open.excerpt ? `${open.marked ? `<p class="mut">It reads as instructions to an agent (the <a href="#settings/actions">instruction marker</a> of Fetch matched).</p>` : ''}<h3>${open.event_type === 'tool_complete' ? 'What came back' : 'What the call holds'}</h3><pre>${esc(open.excerpt)}</pre>` : '';
   return `<dl class="facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${valueHTML(v, x)}</dd>`).join('')}</dl>${more}`;
 }
 
 /**
  * The list. `x` holds { open: { [id]: { loading, excerpt, marked, note } }, shown (how many rows), listKey,
- * when(ts), agentKind(id), sessionLink(id) }.
+ * when(ts), agentKind(id, type), sessionLink(id) }.
  */
 export function observedList(spec, rows, x) {
   if (!rows.length) return '<p class="empty">Nothing in this time range.</p>';

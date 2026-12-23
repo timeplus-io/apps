@@ -10,8 +10,8 @@ description: >
   It collects their traces, logs, metrics and hook events, puts them in one common
   format, and tracks tokens, cost and latency of every call.
   Four detection rules run from install: injection chains, sensitive data,
-  dangerous commands and supply chain. You can change them on the Settings pages,
-  and a change applies within seconds.
+  dangerous commands and supply chain. Their actions, patterns and
+  rules are edited on the Settings pages and tried out on the Test page.
   Three live pages: Threat Monitoring (findings and settings of each rule),
   Agent Monitor (what every agent is doing now, with a trace of each session)
   and Agent Rooms 3D. Eight dashboards cover usage, sessions, tool calls,
@@ -224,9 +224,12 @@ resources:
   - file: ddl/340_seed_vocab.sql
     type: system
     name: seed_vocab
-  - file: ddl/345_ag_actions.sql
+  - file: ddl/345_ag_fit.sql
     type: udf
-    name: ag_actions
+    name: ag_fit
+  - file: ddl/346_ag_scan.sql
+    type: udf
+    name: ag_scan
   - file: ddl/350_agentguard_vocab_current.sql
     type: mutable_stream
     name: agentguard_vocab_current
@@ -239,45 +242,84 @@ resources:
   - file: ddl/365_mv_tool_event.sql
     type: materialized_view
     name: mv_tool_event
+  - file: ddl/366_ag_segments_of.sql
+    type: udf
+    name: ag_segments_of
+  - file: ddl/367_agentguard_call.sql
+    type: stream
+    name: agentguard_call
+  - file: ddl/368_mv_call.sql
+    type: materialized_view
+    name: mv_call
   - file: ddl/370_agentguard_action.sql
     type: stream
     name: agentguard_action
-  - file: ddl/375_mv_action_call.sql
+  - file: ddl/372_ag_about.sql
+    type: udf
+    name: ag_about
+  - file: ddl/375_mv_action.sql
     type: materialized_view
-    name: mv_action_call
-  - file: ddl/380_mv_action_message.sql
-    type: materialized_view
-    name: mv_action_message
+    name: mv_action
+  - file: ddl/380_ag_has.sql
+    type: udf
+    name: ag_has
+  - file: ddl/381_ag_compile.sql
+    type: udf
+    name: ag_compile
   - file: ddl/385_agentguard_pattern.sql
     type: mutable_stream
     name: agentguard_pattern
+  - file: ddl/386_agentguard_pattern_source.sql
+    type: mutable_stream
+    name: agentguard_pattern_source
+  - file: ddl/387_seed_pattern_source.sql
+    type: system
+    name: seed_pattern_source
   - file: ddl/390_seed_patterns.sql
     type: system
     name: seed_patterns
+  - file: ddl/391_v_pattern_compiled.sql
+    type: view
+    name: v_pattern_compiled
+  - file: ddl/392_v_pattern_rows.sql
+    type: view
+    name: v_pattern_rows
   - file: ddl/395_agentguard_pattern_match.sql
     type: stream
     name: agentguard_pattern_match
-  - file: ddl/400_mv_pattern_match.sql
+  - file: ddl/400_mv_pattern_start.sql
     type: materialized_view
-    name: mv_pattern_match
+    name: mv_pattern_start
+  - file: ddl/401_mv_pattern_step.sql
+    type: materialized_view
+    name: mv_pattern_step
   - file: ddl/405_agentguard_rule.sql
     type: mutable_stream
     name: agentguard_rule
-  - file: ddl/410_agentguard_rule_row.sql
+  - file: ddl/410_agentguard_rule_pattern.sql
     type: mutable_stream
-    name: agentguard_rule_row
+    name: agentguard_rule_pattern
   - file: ddl/415_seed_rules.sql
     type: system
     name: seed_rules
-  - file: ddl/420_seed_rule_rows.sql
+  - file: ddl/420_seed_rule_patterns.sql
     type: system
-    name: seed_rule_rows
-  - file: ddl/425_mv_finding_action.sql
+    name: seed_rule_patterns
+  - file: ddl/421_agentguard_rule_match.sql
+    type: stream
+    name: agentguard_rule_match
+  - file: ddl/422_agentguard_finding.sql
+    type: stream
+    name: agentguard_finding
+  - file: ddl/424_mv_rule_match.sql
     type: materialized_view
-    name: mv_finding_action
-  - file: ddl/430_mv_finding_pattern.sql
+    name: mv_rule_match
+  - file: ddl/425_mv_finding.sql
     type: materialized_view
-    name: mv_finding_pattern
+    name: mv_finding
+  - file: ddl/430_mv_security_event.sql
+    type: materialized_view
+    name: mv_security_event
   - file: ddl/435_mv_threats.sql
     type: materialized_view
     name: mv_threats

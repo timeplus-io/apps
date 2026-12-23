@@ -30,6 +30,8 @@ const idList = ids => ids.filter(x => /^[0-9a-f]{1,32}$/.test(x)).map(q).join(',
 export const evidenceSQL = (db, session, ids, ts) => `SELECT ${BRIEF} FROM table(${ident(db)}.agentguard_cim_event) WHERE ${within(session, ts - 24 * HOUR, ts + 60000)} AND ${EVENT_ID} IN (${idList(ids)}) ORDER BY event_time LIMIT 20`;
 /** How the flagged call ended: the tool_complete row with the same call id. */
 export const resultSQL = (db, session, callId, ts) => `SELECT ${BRIEF} FROM table(${ident(db)}.agentguard_cim_event) WHERE ${within(session, ts, ts + HOUR)} AND event_type = 'tool_complete' AND ${CALL_ID} = ${q(callId)} ORDER BY event_time LIMIT 1`;
+/** The call a Result is about: the tool_invoke row with the same call id, before it. */
+export const invokeSQL = (db, session, callId, ts) => `SELECT ${BRIEF} FROM table(${ident(db)}.agentguard_cim_event) WHERE ${within(session, ts - HOUR, ts)} AND event_type = 'tool_invoke' AND ${CALL_ID} = ${q(callId)} ORDER BY event_time DESC LIMIT 1`;
 /** One CIM row in full. */
 // The row is found in the inner query, by the id of its whole raw_event_data, and cut outside: a cut column
 // of the same name beside the WHERE would be what the id is computed from, and a long row was never found (#161).
@@ -46,11 +48,18 @@ export const agentsSQL = (db, f) => `SELECT agent_id, any(agent_type) AS agent_t
 // The rows are read as `x.` columns: an alias named like a column would replace it inside the other aggregates
 // (`arg_max(row_label, r) AS row_label` beside `group_uniq_array(row_label)` is an aggregate in an aggregate).
 export const findingsSQL = (db, f, limit = 1000) => `SELECT x.rule_id AS rule_id, x.event_id AS event_id, ${ms('max(x.detected_at)')}, arg_max(x.severity, x.r) AS severity, arg_max(x.row_id, x.r) AS row_id,
-  arg_max(x.row_label, x.r) AS row_label, arg_max(x.subject, x.r) AS subject, any(x.agent_id) AS agent_id, any(x.session_id) AS session_id, arg_max(x.tool_name, x.r) AS tool_name,
+  arg_max(x.row_label, x.r) AS row_label, arg_max(x.subject, x.r) AS subject, any(x.agent_id) AS agent_id, any(x.agent_type) AS agent_type, any(x.session_id) AS session_id, arg_max(x.tool_name, x.r) AS tool_name,
   arg_max(x.message, x.r) AS message, arg_max(x.event_data, x.r) AS event_data, arg_max(x.evidence, x.r) AS evidence, group_uniq_array(x.row_label) AS labels, count() AS fitted
 FROM (SELECT *, multi_if(severity = 'critical', 3, severity = 'warning', 2, 1) * 10000000000000 + to_unix_timestamp64_milli(detected_at) AS r
   FROM table(${ident(db)}.agentguard_security_events) WHERE ${where('detected_at', f)}) AS x
 GROUP BY x.rule_id, x.event_id ORDER BY ts DESC LIMIT ${Math.min(2000, limit | 0)}`;
+/**
+ * Which of these calls failed, were blocked or were denied, by the outcome recorded on their Result (mv_call). `calls` = [{ session_id, call_id, ts }].
+ * A call no Result was recorded for, and one with another outcome, is not in the answer: the page then says what the
+ * call asked for. A pipeline can end well although its download failed, so an answer without a call proves nothing.
+ */
+export const failedCallsSQL = (db, calls) => `SELECT session_id, call_id FROM table(${ident(db)}.agentguard_action) WHERE action = 'result' AND event_time >= to_datetime64(${Math.floor(Math.min(...calls.map(c => Number(c.ts))) / 1000)}, 3)
+  AND (session_id, call_id) IN (${calls.map(c => `(${q(c.session_id)}, ${q(c.call_id)})`).join(', ')}) GROUP BY session_id, call_id HAVING min(has_any(facts['outcome'], ['failed', 'blocked', 'denied'])) = true`;
 /** What people decided about findings. */
 export const statusSQL = db => `SELECT finding_id, status, note, updated_by, ${ms('updated_at')} FROM table(${ident(db)}.agentguard_finding_status) LIMIT 5000`;
 /** Records a decision about one finding: 'reviewed', 'expected', or '' to reopen it. */
@@ -61,15 +70,23 @@ export function setStatusSQL(db, findingId, status, note = '', user = 'console')
 /** Sessions seen in the range, for the one line of context. */
 export const contextSQL = (db, f) => `SELECT count_distinct(session_id) AS sessions, count_distinct(agent_id) AS agents FROM table(${ident(db)}.agentguard_tool_event) WHERE ${where('event_time', f)}`;
 
-// The actions a rule is about (finding.js observedOf): an action, with the facts it must have, or only its call.
-const actionsWhere = list => list.length ? '(' + list.map(o => `(action = ${q(o.action)}${o.invoke ? " AND phase != 'complete'" : ''}${Object.entries(o.where || {}).map(([k, v]) => ` AND has(facts[${q(k)}], ${q(v)})`).join('')})`).join(' OR ') + ')' : 'false';
+// The actions a rule is about (finding.js observedOf): what each of its patterns starts from, an action or a group
+// (`any` is every action; `call` and the others are in `groups`), with the facts it needs ('fact=value' or 'fact!=value').
+const need = c => { const ne = c.includes('!='), i = c.indexOf(ne ? '!=' : '='), f = c.slice(0, i), v = c.slice(i + (ne ? 2 : 1));
+  return `${ne ? 'NOT ' : ''}has(facts[${q(f)}], ${q(v)})`; };
+const actionsWhere = list => list.length ? '(' + list.map(o => `(${o.action === 'any' ? 'true' : `(action = ${q(o.action)} OR has(groups, ${q(o.action)}))`}${(o.needs || []).filter(c => c.includes('=')).map(c => ' AND ' + need(c)).join('')})`).join(' OR ') + ')' : 'false';
 /** How many of those actions the range has: the first number of a rule's funnel. One row. */
 export const baselineSQL = (db, list, f) => `SELECT count() AS actions, count_distinct(session_id) AS sessions FROM table(${ident(db)}.agentguard_action) WHERE ${actionsWhere(list)} AND ${where('event_time', f)}`;
-/** The Observed list of a rule: the latest of those actions. */
-export const observedSQL = (db, list, f) => `SELECT ${ms('event_time')}, event_id, action, substring_utf8(target, 1, 300) AS target, tool_name, matched_by, facts, agent_id, session_id FROM table(${ident(db)}.agentguard_action) WHERE ${actionsWhere(list)} AND ${where('event_time', f)} ORDER BY event_time DESC LIMIT 200`;
+/** The Observed list of a rule: the latest of those actions. Its target is the fact `target` (#217). */
+export const observedSQL = (db, list, f) => `SELECT ${ms('event_time')}, event_id, action, segment, substring_utf8(array_string_concat(facts['target'], ', '), 1, 300) AS target, tool_name, matched_by, facts, agent_id, agent_type, session_id FROM table(${ident(db)}.agentguard_action) WHERE ${actionsWhere(list)} AND ${where('event_time', f)} ORDER BY event_time DESC LIMIT 200`;
 
-/** What an opened row of the Observed list adds: the first lines of the content its action read, if any. */
-export const actionContentSQL = (db, r) => `SELECT substring_utf8(content, 1, 1200) AS excerpt, has(facts['instructions'], 'yes') AS marked FROM table(${ident(db)}.agentguard_action) WHERE ${within(r.session_id, Number(r.ts) - 1000, Number(r.ts) + 1000)} AND event_id = ${q(r.event_id)} AND action = ${q(r.action)} AND content != '' LIMIT 1`;
+/**
+ * What an opened row of the Observed list adds: the first lines of the text of its event, from agentguard_tool_event
+ * by event_id (#217): what a call returned on a Result, else its command, the text it wrote or sent, or its arguments.
+ * None for a message.
+ */
+const EVENT_TEXT = "multi_if(event_type = 'tool_complete', result_text, command != '', command, content != '', content, tool_args_flat)";
+export const actionContentSQL = (db, r) => `SELECT substring_utf8(${EVENT_TEXT}, 1, 1200) AS excerpt, event_type FROM table(${ident(db)}.agentguard_tool_event) WHERE ${within(r.session_id, Number(r.ts) - 1000, Number(r.ts) + 1000)} AND event_id = ${q(r.event_id)} AND ${EVENT_TEXT} != '' LIMIT 1`;
 
 const names = list => list.map(n => q(ident(n))).join(', ');
 /** The queries of running views, as the server holds them: one row per view that exists. */

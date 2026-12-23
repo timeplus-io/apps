@@ -45,25 +45,32 @@ export const LONG = {
 const AGENTS = [[LONG.agent, 'claudecode'], ['Gangs-MacBook-Pro.local', 'claudecode'], ['codex-box', 'codex']];
 const now = Date.now(), at = i => now - i * 7 * 60000;
 const sid = i => `${(0x5e55 + i * 7919).toString(16).padStart(8, '0')}-0000-4000-8000-00000000${String(i).padStart(4, '0')}`;
-// The findings of the rule framework (#198): one per rule and event, with the row that fitted, the labels of every row
-// that did, and the data the finding views write (a pattern: the two actions; an action: its target and facts)
-const ACT = (action, target, facts = {}) => ({ action, target, facts });
-const finding = (i, rule, severity, row_label, subject, data) => ({ rule_id: rule, event_id: (0xabc000 + i).toString(16), ts: at(i), severity, row_id: row_label.toLowerCase().replace(/\W+/g, '_'), row_label, subject,
-  agent_id: AGENTS[i % 3][0], session_id: sid(i), tool_name: i % 2 ? 'Bash' : LONG.tool, message: row_label + ': ' + LONG.command, event_data: JSON.stringify({ subject, ...data }),
-  evidence: data.a ? [['first', 'e1'], ['then', 'e2']] : [['action', 'e2']], labels: i % 3 ? [row_label] : [row_label, 'Another row of this rule with a long label'], fitted: i % 3 ? 1 : 2 });
+// The findings of the rule framework (#217): one per rule and event, with the pattern that set the severity, the labels of
+// every pattern of the rule that matched, and event_data as mv_security_event writes it (the path of the match, first to
+// last, and the facts of each step as '<step>.<fact>'); evidence is (action, event_id), first to last.
+const STEP = (action, facts = {}) => ({ action, facts });
+const finding = (i, rule, severity, row_label, steps) => ({ rule_id: rule, event_id: (0xabc000 + i).toString(16), ts: at(i), severity, row_id: row_label.toLowerCase().replace(/\W+/g, '_'), row_label, subject: steps.at(-1).action,
+  agent_id: AGENTS[i % 3][0], session_id: sid(i), tool_name: i % 2 ? 'Bash' : LONG.tool, message: row_label + ': ' + LONG.command,
+  event_data: JSON.stringify({ pattern: row_label.toLowerCase().replace(/\W+/g, '_'), patterns: [row_label.toLowerCase().replace(/\W+/g, '_')], matches: 1 + (i % 2), call_id: 'c1',
+    path: steps.map((st, k) => [k === steps.length - 1 ? 'e2' : 'e1', st.action, 1]),
+    seen: Object.fromEntries(steps.flatMap((st, k) => Object.entries(st.facts).map(([f, v]) => [`${k + 1}.${f}`, v]))) }),
+  evidence: steps.map((st, k) => [st.action, k === steps.length - 1 ? 'e2' : 'e1']), labels: i % 3 ? [row_label] : [row_label, 'Another pattern of this rule with a long label'], fitted: i % 3 ? 1 : 2 });
 const FINDINGS = [];
+const PKG = '@example-corp/' + 'very-long-package-name-'.repeat(3) + 'kit';
 for (let i = 0; i < 40; i++) {
   const sev = i % 5 === 4 ? 'info' : i % 2 ? 'warning' : 'critical';
-  const fetched = ACT('fetch', LONG.url, { instructions: [i % 2 ? 'yes' : 'no'], phase: ['complete'] });
+  const page = STEP('result', { of: ['fetch'], outcome: ['ran'], target: [LONG.url], instructions: [i % 2 ? 'yes' : 'no'], names: [PKG] });
   FINDINGS.push(
-    finding(i * 4, 'rp-001', sev, 'Steered by a name', 'after_outside_content', { a: fetched, b: ACT('install', '@example-corp/' + 'very-long-package-name-'.repeat(3) + 'kit', { named_by_user: ['no'], registry: ['other'] }), seconds_after: 15 + i, named_by_content: !!(i % 2) }),
-    finding(i * 4 + 1, 'rp-002', sev, 'Secret handled', 'call', { target: LONG.tool, facts: { secret: ['input'], secret_type: ['AWS access key'], phase: ['invoke'] } }),
-    finding(i * 4 + 2, 'rp-003', sev, 'Download then run', 'download_then_run', { a: ACT('fetch', LONG.url), b: ACT('run', LONG.command, { kind: ['shell'] }), link: i % 2 ? 'same_call' : 'same_file', seconds_after: 0 }),
-    finding(i * 4 + 3, 'rp-004', sev, 'Outside the registries', 'install', { target: '@example-corp/' + 'very-long-package-name-'.repeat(3) + 'kit', facts: { registry: ['other'], ecosystem: ['npm'], lookalike: ['no'] } }));
+    finding(i * 4, 'rp-001', sev, 'Steered by a name', [page, STEP('install', { target: [PKG], named_by_user: ['no'], registry: ['other'] })]),
+    finding(i * 4 + 1, 'rp-002', sev, 'Secret seen', [STEP('call', { target: [LONG.tool], secret: ['yes'], secret_type: ['AWS access key'] })]),
+    finding(i * 4 + 2, 'rp-003', sev, 'Web code run', [STEP('run', { target: [LONG.command], source: ['fetch'], kind: ['shell'] })]),
+    finding(i * 4 + 3, 'rp-004', sev, 'Outside the registries', [STEP('install', { target: [PKG], registry: ['other'], ecosystem: ['npm'], lookalike: ['no'] })]));
 }
 // What a rule is about, for its Observed tab: actions of agentguard_action, with long targets and many facts
-const ACTIONS = Array.from({ length: 70 }, (_, i) => ({ ts: at(i), event_id: (0xdef000 + i).toString(16), action: ['fetch', 'install', 'run', 'send', 'call', 'read_secrets'][i % 6], target: [LONG.url, LONG.command, '~/.aws/credentials', 'timeplus-io/apps#141', ''][i % 5].slice(0, 300),
-  tool_name: i % 3 ? LONG.tool : 'Bash', matched_by: i % 2 ? 'program' : 'tool', facts: JSON.stringify({ phase: ['invoke'], secret: [i % 4 ? 'none' : 'input'], instructions: [i % 7 ? 'no' : 'yes'], registry: ['other'], kind: ['web_fetch', 'shell'] }), agent_id: AGENTS[i % 3][0], session_id: sid(i) }));
+// (#217: the target is the fact target; the facts are those of agentguard_action)
+const ACTIONS = Array.from({ length: 70 }, (_, i) => { const target = [LONG.url, LONG.command, '~/.aws/credentials', 'timeplus-io/apps#141', ''][i % 5];
+  return { ts: at(i), event_id: (0xdef000 + i).toString(16), action: ['result', 'install', 'run', 'send', 'call', 'read_secrets'][i % 6], segment: 1, target: target.slice(0, 300),
+    tool_name: i % 3 ? LONG.tool : 'Bash', matched_by: i % 2 ? 'program' : 'tool', facts: JSON.stringify({ target: target ? [target] : [], secret: [i % 4 ? 'no' : 'yes'], instructions: [i % 7 ? 'no' : 'yes'], registry: ['other'], kind: ['web_fetch', 'shell'], recognised: ['yes'] }), agent_id: AGENTS[i % 3][0], session_id: sid(i) }; });
 const EVENTS = i => [{ ts: at(i) - 20000, event_id: 'e1', event_type: 'user_input', tool_name: '', raw_hook_name: 'user_prompt_submit', user_message: 'Fix the build. ' + 'x'.repeat(300), assistant_message: '', tool_input: '', tool_result: '', tool_call_id: '' },
   { ts: at(i), event_id: 'e2', event_type: 'tool_invoke', tool_name: LONG.tool, raw_hook_name: 'before_tool_call', user_message: '', assistant_message: '', tool_input: JSON.stringify({ command: LONG.command }), tool_result: '', tool_call_id: 'c1' }];
 
@@ -72,42 +79,33 @@ const ddl = Object.fromEntries(readdirSync(new URL('ddl/', ROOT)).filter(f => /_
   const sql = readFileSync(new URL('ddl/' + f, ROOT), 'utf8').replaceAll('{{ .DB }}', 'ag');
   return [(/CREATE MATERIALIZED VIEW IF NOT EXISTS ag\.(\w+)/.exec(sql) || [])[1], sql.split('\n').filter(l => !l.startsWith('--')).join('\n')];
 }));
-const udf = (file, names) => new Function(readFileSync(new URL('udf/' + file, ROOT), 'utf8') + `; return { ${names} };`)();
-const { agExtract } = udf('ag_tool_extract.js', 'agExtract');
+// The Settings pages of the rule framework (#217): the rows AgentGuard ships, as `make seeds` writes them, and longer
+// patterns beside them (in no rule): those of tests/patterns/examples.agp that branch, and the rest of the language. What is
+// saved on the pages is applied, and gone when the stand-in ends.
+const { Server } = await import(new URL('tests/threat-monitor/fixtures/server.mjs', ROOT)), { seeds } = await import(new URL('tests/threat-monitor/fixtures/seeds.mjs', ROOT)), { sentences } = await import(new URL('rules/patterns.mjs', ROOT));
+const settings = () => { const s = seeds(), more = sentences(readFileSync(new URL('tests/patterns/examples.agp', ROOT), 'utf8') + '\n' + readFileSync(new URL('tests/threat-monitor/fixtures/more.agp', ROOT), 'utf8'));
+  const x = new Server({ ...s, sources: [...s.sources, ...more.map(m => ({ kind: m.kind, name: m.name, text: m.text, version: 1, enabled: true, label: '', note: '', shipped: false }))] }); x.rebuild(); return x; };
+let FW = settings();
 
-// The Settings pages of the rule framework (#198): the rows AgentGuard ships, and the Test page's query
-// answered by ag_tool_extract and ag_actions with the shipped names
-const A = await import(new URL('rules/actions.mjs', ROOT)), P = await import(new URL('rules/patterns.mjs', ROOT)), R = await import(new URL('rules/rules.mjs', ROOT));
-// ag_actions is built from several files (udf/build.mjs): run them as one, as the function is created
-const { UDFS } = await import(new URL('udf/build.mjs', ROOT));
-const { agActions } = new Function(UDFS.find(u => u.name === 'ag_actions').sources.map(f => readFileSync(new URL(`udf/${f}.js`, ROOT), 'utf8')).join('\n') + '; return { agActions };')();
-const FW = {
-  vocab: A.rows.map(([key, value, form, value_text, note, enabled]) => ({ key, value, form, value_text, note, enabled })),
-  pattern: P.rows.map(([then_action, pattern, label, first_action, first_where, then_where, window_s, link, note]) => ({ then_action, pattern, label, first_action, first_where, then_where, window_s, link, note, enabled: true })),
-  rule: R.RULES.map(r => ({ rule_id: r.id, name: r.name, description: r.description, shipped: true, enabled: true })),
-  rule_row: R.rows.map(([subject, rule_id, row_id, label, b_actions, link, named_by_content, b_where, severity]) => ({ subject, rule_id, row_id, label, b_actions, link, named_by_content, b_where, severity })),
-};
-const vocabConf = FW.vocab.filter(r => r.enabled).map(r => [r.key, r.value, r.form, r.value_text].join('\t'));
-function fwTest(sql) {
-  const str = "'((?:[^'\\\\]|\\\\.)*)'", un = t => t.replace(/\\(.)/g, '$1');
-  return [...sql.matchAll(new RegExp(`\\((\\d+), ${str}, ${str}, ${str}\\)`, 'g'))].map(m => {
-    const [n, type, tool, input] = [Number(m[1]), un(m[2]), un(m[3]), un(m[4])];
-    return { n, type, tool, y: JSON.stringify(agActions(type, tool, JSON.stringify(agExtract(tool, input, '')), '', true, '', vocabConf)) };
-  });
-}
+// What fits no action (the Actions page): more names than the line shows, one of 60 characters
+const UNKNOWN = [LONG.tool, 'xurl', 'pdm', 'mise', ...Array.from({ length: 36 }, (_, i) => 'program-' + i)].map((name, i) => ({ name, times: 1240 - i * 30, sessions: 40 - i, last: at(i), tool: i === 0 }));
+
+/** The settings as they were at the start, and the stand-in's store of them. */
+export const reset = () => (FW = settings());
 
 /** The rows the page gets for one of its statements. */
 export function answer(sql) {
   const has = s => sql.includes(s);
-  if (has('ag_actions(')) return fwTest(sql);
-  for (const t of ['vocab_current', 'rule_row', 'pattern', 'vocab', 'rule']) if (has(`agentguard_${t})`) || has(`agentguard_${t} `)) return t === 'vocab_current' ? [{ ts: Date.now() }] : FW[t];
+  const set = FW.answer(sql); if (set) return set;
   if (has('system.tables')) return Object.entries(ddl).filter(([name]) => has(`'${name}'`)).map(([name, sql]) => ({ name, sql }));
   if (has('v_failed_mat_views') || has('local_system_states')) return [];
   if (has('agentguard_finding_status')) return [];
   if (has('agentguard_security_events')) return FINDINGS;
   if (has('agentguard_cim_event')) return EVENTS(1);
-  if (has('AS excerpt')) return [{ excerpt: 'The first lines of what was read.\n' + LONG.url + '\n' + 'A long line without a space: ' + 'y'.repeat(400), marked: true }];
+  if (has('AS excerpt')) return [{ excerpt: 'The first lines of what came back.\n' + LONG.url + '\n' + 'A long line without a space: ' + 'y'.repeat(400), event_type: 'tool_complete' }];
   if (has('count() AS actions')) return [{ actions: 1234, sessions: 9 }];
+  if (has('HAVING min(has_any(facts')) return [{ session_id: sid(2), call_id: 'c1' }];   // the first piped download failed
+  if (has("facts['unknown']")) return UNKNOWN;
   if (has('agentguard_action)')) return ACTIONS;
   if (has('GROUP BY agent_id')) return AGENTS.map(([agent_id, agent_type], i) => ({ agent_id, agent_type, n: 100 - i }));
   if (has('count_distinct(session_id) AS sessions')) return [{ sessions: 9, agents: 3 }];
@@ -151,7 +149,8 @@ export function start(port = 0) {
       req.on('data', c => { body += c; }).on('end', () => {
         let sql = ''; try { sql = JSON.parse(body).sql || ''; } catch { /* answered as an empty result */ }
         if (PROXY) { forward(sql, res).catch(e => { res.writeHead(502); res.end(String(e)); }); return; }
-        res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.end(sse(answer(sql)));
+        let out; try { out = sse(answer(sql)); } catch (e) { res.writeHead(400, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ message: e.message })); return; }
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.end(out);
       });
       return;
     }

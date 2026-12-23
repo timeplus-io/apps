@@ -14,9 +14,16 @@ export function eventText(r) {
 }
 /** A sentence built of parts: plain text, { code } in monospace, { b } in bold. */
 export const sentenceHTML = parts => parts.map(p => typeof p === 'string' ? esc(p) : p.code !== undefined ? `<code>${esc(p.code)}</code>` : `<b>${esc(p.b)}</b>`).join('');
-/** The (role, event id) pairs of a finding, however the query API hands the tuples over. */
-export const evidencePairs = e => (Array.isArray(e.evidence) ? e.evidence : [])
-  .map(p => Array.isArray(p) ? { role: p[0], id: p[1] } : { role: p['1'] || p.role, id: p['2'] || p.event_id }).filter(p => p && p.id);
+/**
+ * The events of a finding with what each was to it, however the query API hands the tuples over. `evidence` is
+ * (action, event_id) from first to last (mv_security_event, #217): one step is the action, or the result when it
+ * is a Result; with more, the first is `first` and every later one `then`.
+ */
+export const evidencePairs = e => {
+  const list = (Array.isArray(e.evidence) ? e.evidence : [])
+    .map(p => Array.isArray(p) ? { action: p[0], id: p[1] } : { action: p['1'] || p.action, id: p['2'] || p.event_id }).filter(p => p && p.id);
+  return list.map((p, i) => ({ id: p.id, action: p.action, role: list.length === 1 ? (p.action === 'result' ? 'result' : 'action') : i === 0 ? 'first' : 'then' }));
+};
 
 const SEV = { critical: 'Critical', warning: 'Warning', info: 'Info' };
 const domId = key => 'f-' + key.replace(/[^A-Za-z0-9_-]/g, '_');
@@ -63,7 +70,7 @@ export function findingDetail(e, ev, key, x) {
     <aside class="side">
       <h3>Why it was flagged</h3>
       <ul class="why">${x.why.signals.map(s => `<li>${esc(s)}</li>`).join('')}</ul>
-      <p><a href="#${esc(e.rule_id)}/settings">See the rows of ${esc(x.rule || 'this rule')} and their severity</a></p>
+      <p><a href="#${esc(e.rule_id)}/settings">See the patterns of ${esc(x.rule || 'this rule')} and their severity</a></p>
       <h3>What you can do</h3>${decided}
       <div class="actions">
         ${st ? `<button class="btn" type="button" data-act="reopen" data-key="${esc(key)}">Reopen</button>` : `<button class="btn pri" type="button" data-act="review" data-key="${esc(key)}">Mark as reviewed</button>`}

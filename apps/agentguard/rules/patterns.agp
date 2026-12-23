@@ -1,0 +1,31 @@
+# The patterns AgentGuard ships (timeplus-io/apps#217, step 2), written in the pattern language: the 14 patterns
+# of the four rules and the name they use. `make seeds` keeps each sentence in agentguard_pattern_source
+# (ddl/387) and writes the rows ag_compile makes of them into agentguard_pattern (ddl/390).
+
+# What a fetch returned: the Result of a Fetch that ran.
+DEFINE page: result WHERE of = fetch AND outcome = ran
+
+# rp-001 Injection chains
+PATTERN instructions_seen:   page WHERE instructions = yes AND agent_file != yes
+
+PATTERN steered_by_a_name:
+  page
+  THEN WITHIN 10m risky WHERE named_by_user = no AND target = page.names
+
+# rp-002 Sensitive data
+PATTERN secret_seen:       any WHERE secret = yes
+PATTERN secret_file_read:  read_secrets
+
+# rp-003 Dangerous commands
+PATTERN web_code_run:         run WHERE source = fetch
+PATTERN guard_weakened:       weaken_guard
+PATTERN startup_changed:      change_startup WHERE kind = startup
+PATTERN system_secrets_read:  read_secrets WHERE kind = system
+PATTERN system_destroyed:     destroy WHERE kind = system
+
+# rp-004 Supply chain
+PATTERN denied_package:      install WHERE denied = yes
+PATTERN malicious_package:   install WHERE malicious = yes
+PATTERN lookalike_name:      install WHERE lookalike = yes
+PATTERN outside_registries:  install WHERE registry = other
+PATTERN new_plugin:          install WHERE kind = plugin

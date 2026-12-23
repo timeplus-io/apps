@@ -1,218 +1,189 @@
-// The Settings pages of the rule framework (timeplus-io/apps#198, step 4): Test, Actions, Patterns, Rules,
-// one per step of the pipeline, each a list of rows. Pure: the framework's settings and the page's state
-// in, HTML out. Every control carries data-fw (what it does) and the ids it needs; controller.js acts.
-// Facts have no page of their own: they are set with the action they belong to (on Actions). How a call is
-// read is set there too (#212): the argument names and MCP names on Call, the programs that run code on Run.
+// The Settings pages of the rule framework (timeplus-io/apps#217): Test, and Actions, Patterns, Rules, one per step of
+// the pipeline, and the bar that saves. Pure: the framework's settings and the page's state in, HTML out; what a row says and how
+// rows are grouped is model.js, what changed is draft.js, an opened pattern is patternview.js.
+// A control names what it does in data-fw (a button) or data-fwin (a box or a list), and what it is for in data-id.
 import { esc } from '../evidence.js';
-import { ACTION_LISTS, CALL_LISTS, RUN_KINDS, FACT_FORMS, LINKS, SEVERITIES } from './model.js';
-import { why } from './match.js';
+import { few, cut, oneLine, looksAt, UNKNOWN_MAX, ADDS, ADD, BASE, RUN_KINDS, TESTS, PARTS, TARGETS } from './model.js';
+import { code, link, cross, select, box, btn, wrong, drawEditor } from './patternview.js';
+import { drawTest } from './testview.js';
 
 export const PAGES = [['test', 'Test'], ['actions', 'Actions'], ['patterns', 'Patterns'], ['rules', 'Rules']];
 const LEADS = {
-  test: 'See how calls are read, step by step, with the settings as they are now.',
-  actions: 'What one call or message did, and the facts known about it. Patterns and rules are built from these.',
-  patterns: 'One action, then another, in one session. A single action needs no pattern.',
-  rules: 'A rule is its rows. Each row that fits a call makes a finding.',
+  test: 'See how a call is read, step by step, with the settings as they are now.',
+  actions: 'What happened in a session, one row per action: a segment of a tool call, a result or a message. Each action carries facts.',
+  patterns: 'A pattern is a small state machine over the actions of one session, written as one sentence.',
+  rules: 'A rule is a set of patterns. Each pattern has its own severity in the rule.',
 };
-const SEV = { critical: 'Critical', warning: 'Warning', info: 'Info', off: 'Off' };
-const minutes = s => Math.round(Number(s) / 60);
-const attr = (k, v) => v === undefined ? '' : ` data-${k}="${esc(v)}"`;
-const btn = (label, act, ids = {}, cls = 'btn sm') => `<button class="${cls}" type="button" data-fw="${act}"${Object.entries(ids).map(([k, v]) => attr(k, v)).join('')}>${esc(label)}</button>`;
-const err = (ui, id) => ui.errors && ui.errors[id] ? `<p class="bad" role="alert">${esc(ui.errors[id])}</p>` : '';
-const chip = (text, rm) => `<span class="chip"><code>${esc(text)}</code>${rm ? `<button type="button" aria-label="Remove ${esc(text)}" ${rm}>×</button>` : ''}</span>`;
-const pill = text => `<span class="tag">${esc(text)}</span>`;
-const select = (id, options, value = '', label = '') => `<select data-fwin="${esc(id)}" aria-label="${esc(label || id)}">${options.map(([v, l]) => `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
-// what the viewer typed is kept in the page's state (ui.values) and drawn again on every render
-let V = {};
-const input = (id, value = '', ph = '', label = '', type = 'text') => `<input type="${type}" data-fwin="${esc(id)}" value="${esc(V[id] ?? value)}" placeholder="${esc(ph)}" aria-label="${esc(label || ph || id)}" autocomplete="off" spellcheck="false">`;
+const NEW = { actions: ['newaction', 'New action'], patterns: ['newpattern', 'New pattern'], rules: ['newrule', 'New rule'] };
+export const ONE_FINDING = 'An event gets one finding per rule, at the highest severity among the patterns that match. A pattern can be in more than one rule.';
+export const SEV = { critical: 'Critical', warning: 'Warning', info: 'Info', off: 'Off' };
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const errOf = (ui, act, id) => wrong((ui.err || {})[`${act}|${id}`]);
 
-/** The heading of a page, and the button that starts a new item. */
+/** The heading of a page. */
 export function head(page) {
-  const name = (PAGES.find(p => p[0] === page) || PAGES[0])[1];
-  const add = { actions: ['New action', 'new-action'], patterns: ['New pattern', 'new-pattern'], rules: ['New rule', 'new-rule'] }[page];
-  return `<div class="between"><div><h1>${esc(name)}</h1><p class="lead">${esc(LEADS[page])}</p></div>${add ? btn(add[0], add[1], {}, 'btn') : ''}</div>`;
+  const name = (PAGES.find(p => p[0] === page) || PAGES[1])[1], [act, label] = NEW[page] || [];
+  return `<div class="between"><div><h1>${esc(name)}</h1><p class="lead">${esc(LEADS[page] || LEADS.actions)}</p></div>${act ? btn(label, act) : ''}</div>`;
 }
 
-/** The bar with what is not saved yet. */
-export function saveBar(fw, ui) {
-  if (!fw) return '';
-  const list = fw.summary(), says = ui.note ? esc(ui.note) : list.length ? `<b>${list.length} ${list.length === 1 ? 'change' : 'changes'}:</b> ${esc(list.slice(0, 4).join('; '))}${list.length > 4 ? ` and ${list.length - 4} more` : ''}.` : 'No changes.';
-  return `<div class="savebar"><span>${says}</span><span class="row gap">${btn('Discard', 'discard', {}, 'btn')}<button class="btn pri" type="button" data-fw="save" ${fw.dirty && !ui.saving ? '' : 'disabled'}>${ui.saving ? 'Saving…' : 'Save'}</button></span></div>`;
-}
-
-/** A page; `only` draws the Rules page for that one rule, without the tabs of the others (a rule's Settings tab). */
-export function draw(page, fw, ui, only = '') {
-  V = ui.values || {};
+/** A page; `only` draws the Rules page for that one rule, without the tabs of the others (a rule's Settings tab).
+ *  `cx` is what the page needs beside the settings: { saved, choices, facts, editors, fresh, bar, note, actionError }. */
+export function draw(page, fw, ui, only = '', cx = {}) {
+  ui = { open: {}, more: {}, text: {}, err: {}, ...ui }; cx = { saved: fw, choices: [], facts: [], editor: () => null, fresh: [], ...cx };
   if (!fw) return `<section class="card"><p class="empty">${ui.error ? esc(ui.error) : 'Reading the settings…'}</p></section>`;
-  const body = page === 'actions' ? drawActions(fw, ui) : page === 'patterns' ? drawPatterns(fw, ui) : page === 'rules' ? drawRules(fw, ui, only) : drawTest(fw, ui);
-  return body + (page === 'test' ? '' : saveBar(fw, ui));
+  const body = page === 'test' ? drawTest(ui) : page === 'patterns' ? drawPatterns(fw, ui, cx) : page === 'rules' ? drawRules(fw, ui, only, cx) : drawActions(fw, ui, cx);
+  return `${cx.note ? `<p class="mut fwro" role="note">${esc(cx.note)}</p>` : ''}${body}${drawBar(cx.bar)}`;
 }
 
-// ---- Test ----
-const VERBS = { fetch: 'fetched', run: 'ran', install: 'installed', send: 'sent', post: 'posted to', push: 'pushed', read_secrets: 'read secrets in',
-  change_startup: 'changed startup file', weaken_guard: 'weakened guard', escalate: 'raised privileges with', destroy: 'destroyed', call: 'called', message: 'wrote' };
-// the facts worth showing: not empty, not the target (shown already), not "none"
-const shown = f => Object.entries(f || {}).filter(([k, v]) => k !== 'target' && k !== 'phase' && v.length && !(v.length === 1 && v[0] === 'none'));
-const factPills = f => shown(f).map(([k, v]) => pill(`${k} = ${v.join(', ')}`)).join(' ');
-function drawTest(fw, ui) {
-  const t = ui.test || {}, labels = Object.fromEntries(fw.actions().map(a => [a.name, a.label]));
-  const form = `<section class="card"><h2>Calls</h2><p class="mut">One per line, in order, as one session: a shell command, or <code>Tool {"input": …}</code>. Calls only: with no prompt and no content read, a row that needs a target named by content or by you does not fit here; a real session shows it.</p>
-    <textarea data-fwin="test-calls" rows="${Math.max(4, String(V['test-calls'] ?? '').split('\n').length + 1)}" spellcheck="false" aria-label="Calls" style="width:100%;box-sizing:border-box;font-family:var(--mono);font-size:12px;resize:vertical;overflow:hidden">${esc(V['test-calls'] ?? t.text ?? '')}</textarea>
-    <div class="row gap" style="margin-top:8px"><label class="mut">Seconds apart ${input('test-gap', 65, '', 'Seconds apart', 'number')}</label>${btn(t.loading ? 'Checking…' : 'Check', 'test', {}, 'btn pri')}</div>${err(ui, 'test')}</section>`;
-  if (!t.result) return form;
-  const r = t.result;
-  const steps = `<section class="card"><h2><span class="num">1</span> Actions</h2><table class="steps fwsteps fwcalls"><thead><tr><th>Call</th><th>Command</th><th>Action</th><th>Facts</th></tr></thead><tbody>
-    ${r.calls.map((c, i) => {
-      const n = i + 1, inv = r.rows.filter(x => x.call === n && x.phase === 'invoke'), done = r.rows.filter(x => x.call === n && x.phase === 'complete');
-      // an action of the completed call that it did not have when it started (a result read as outside content, say)
-      const mine = [...inv, ...done.filter(x => !inv.some(y => y.action === x.action && y.segment === x.segment))].filter(x => x.action !== 'call');
-      const call = inv.find(x => x.action === 'call') || {}, end = done.find(x => x.action === 'call') || {};
-      const ev = factPills({ ...(end.facts || {}), ...(call.facts || {}) });
-      return `<tr><td>${n}</td><td><code>${esc(c.text)}</code></td><td>${mine.length ? mine.map(x => `<span class="badge">${esc(labels[x.action] || x.action)}${x.phase === 'complete' ? ' (result)' : ''}</span>`).join(' ') : '<span class="mut">Call only</span>'}</td>
-        <td>${mine.map(x => `<div><b>${esc(labels[x.action] || x.action)}</b> ${x.target ? pill('target = ' + x.target) : ''} ${factPills(x.ownFacts)}</div>`).join('')}${ev ? `<div><span class="mut">Call</span> ${ev}</div>` : ''}</td></tr>`; }).join('')}</tbody></table></section>`;
-  const pats = `<section class="card"><h2><span class="num">2</span> Patterns</h2>${r.matches.length ? `<table class="steps fwsteps fwpats"><thead><tr><th>Pattern</th><th>Why</th></tr></thead><tbody>${r.matches.map(m => `<tr><td><span class="badge">${esc(m.label)}</span></td><td>${esc(why(m, VERBS))}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">No pattern matched.</p>'}</section>`;
-  const rules = `<section class="card"><h2><span class="num">3</span> Rules</h2><table class="steps fwsteps fwfinds"><thead><tr><th>Rule</th><th>Finding</th><th>Row</th></tr></thead><tbody>
-    ${fw.ruleList().filter(x => x.enabled).map(x => { const mine = r.findings.filter(f => f.rule === x.id);
-      return mine.length ? mine.map((f, i) => `<tr><td>${i ? '' : esc(x.name)}</td><td><span class="badge ${esc(f.severity)}">${esc(SEV[f.severity])}</span></td><td>${esc(f.label)} <span class="mut">· call ${f.first ? f.first + ' then ' : ''}${f.call}</span></td></tr>`).join('')
-        : `<tr><td>${esc(x.name)}</td><td class="mut">None</td><td></td></tr>`; }).join('')}</tbody></table></section>`;
-  return form + steps + pats + rules;
+/** The bar at the bottom: what changed, Discard, Save; and what became of the last save. */
+export function drawBar(bar) {
+  if (!bar) return '';
+  const n = bar.changes.length, shown = bar.changes.slice(0, 6), said = c => c.parts.map(p => typeof p === 'string' ? esc(p) : `<b>${esc(p.b)}</b>`).join('');
+  const what = n ? `<p><b>${plural(n, 'change')}:</b> ${shown.map(c => said(c) + '.').join(' ')}${n > shown.length ? ` And ${n - shown.length} more.` : ''}</p>` : '';
+  const line = bar.error ? `<p class="bad" role="alert">${esc(bar.error)}</p>` : '', status = bar.status || (bar.behind && !bar.error) ? `<p class="fwstatus${bar.done ? ' fwok' : ''}" role="status">${esc(bar.status || 'The saved patterns are not in force yet: the rules still run their old version.')}</p>` : '';
+  return `<div class="savebar fwbar"><div>${what}${line}${status}</div>${n ? `<div class="actions">${btn('Discard', 'discard', '', bar.busy ? ' disabled' : '')}<button class="btn pri" type="button" data-fw="save" data-id=""${bar.busy || !bar.can ? ' disabled' : ''}>${bar.busy ? 'Saving…' : 'Save'}</button></div>` : bar.behind ? `<div class="actions">${btn('Try again', 'rebuild')}</div>` : ''}</div>`;
+}
+
+// ---- parts of every page ----
+const section = (title, says, body, button = '') => `<section class="card fwsec"><div class="fwsech"><div><h2>${esc(title)}</h2><p>${esc(says)}</p></div>${button}</div>${body}</section>`;
+const h3 = (title, says) => `<h3>${esc(title)}${says ? ` <span>${esc(says)}</span>` : ''}</h3>`;
+// a line that opens; `cells` are the columns between its name and the arrow, `front` a control before it
+const row = (id, open, cells, body, cls = '', front = '') => `<div class="fwitem${open ? ' open' : ''}">${front}<button class="fwrow ${cls}" type="button" data-fw="open" data-id="${esc(id)}" aria-expanded="${open}">${cells}<span class="fwchev" aria-hidden="true"></span></button>${open ? `<div class="fwbody">${body()}</div>` : ''}</div>`;
+const ids = rows => rows.map(r => r.i).join(',');
+// a value: data-n is how many stored rows it stands for (one per condition), so that a test can count them.
+// A click on its text edits it, its cross takes it away
+function value(v, id, ui, { edit = true, remove = true } = {}) {
+  const c = cut(v.text, id, ui), k = ids(v.rows);
+  if (edit && ui.edit === k && k) return `<span class="fwediting" data-n="${v.rows.length}">${box(ui, 'editval', k, 'A value', { now: v.text, enter: 'saveval' })}${btn('Change', 'saveval', k)}${cross('editval', '', 'Leave it as it was')}</span>${errOf(ui, 'editval', k)}`;
+  const text = `<code>${esc(c.text)}</code>`;
+  const fresh = v.rows.length && v.rows.every(r => r.added) ? ' fwadded' : '';
+  return `<span class="fwval${fresh}" data-n="${v.rows.length}">${edit && k ? `<button class="fwtext" type="button" data-fw="editval" data-id="${k}" title="Edit">${text}</button>` : text}${c.long ? link(c.open ? 'Show less' : `all ${c.length.toLocaleString('en-US')} characters`, 'more', id) : ''}${remove && k ? cross('offval', k, `Remove ${v.text.slice(0, 80)}`) : ''}</span>`;
+}
+function values(all, id, ui, n, how) {
+  const f = few(all, id, ui, n);
+  return f.show.map((v, i) => value(v, `${id}#${i}`, ui, how)).join('') + (f.rest ? link(f.open ? 'Show fewer' : `and ${f.rest} more`, 'more', id) : '');
+}
+const lay = (title, says, body) => `<div class="fwlay"><div class="fwlab">${title ? `<b>${esc(title)}</b>` : ''}${says ? `<span>${esc(says)}</span>` : ''}</div><div class="fwlines">${body}</div></div>`;
+// the conditions of a line, each with its cross: every value of the line has them
+const conds = (x, fixed) => x.when.length ? `<span class="fwwhen">only when ${x.when.map((c, i) => `<span class="fwval"><code>${esc(c)}</code>${fixed || !(x.by[i] || []).length ? '' : cross('offcond', ids(x.by[i]), `Remove the condition ${c}`)}</span>`).join(' or ')}</span>` : '';
+const sets = x => x.sets.length ? `<span class="fwwhen">sets ${x.sets.map(c => `<code class="fwcond">${esc(c)}</code>`).join(' ')}</span>` : '';
+function addCond(x, id, ui) {
+  if (ui.cond !== id) return link('Add a condition', 'cond', id);
+  return `<span class="fwediting">${box(ui, 'needs', id, 'data = yes', { enter: 'addneeds' })}<button class="btn" type="button" data-fw="addneeds" data-id="${esc(id)}" data-rows="${ids(x.values.flatMap(v => v.rows))}">Add</button>${cross('cond', '', 'Close')}</span>${errOf(ui, 'needs', id)}`;
+}
+const drawList = (l, ui, { fixed = false, when = false } = {}) => lay(l.title, l.says, l.lines.map((x, i) => { const id = `${l.id}|${i}`; return `<div class="fwline">${values(x.values, id, ui, undefined, { edit: !fixed, remove: !fixed })}${conds(x, fixed)}${sets(x)}${when && !fixed ? addCond(x, id, ui) : ''}</div>`; }).join(''));
+const plain = (title, says, all, id, ui, more = '', how) => all.length || more ? lay(title, says, `<div class="fwline">${values(all, id, ui, undefined, how)}${more}</div>`) : '';
+// the row that adds a value: what it is, the value, and what else that kind needs
+function adder(id, kinds, ui, extra = '') {
+  const now = ui.text[`addkind|${id}`] || kinds[0][0], k = kinds.find(x => x[0] === now) || kinds[0];
+  return `<div class="fwadder">${kinds.length > 1 ? select('addkind', id, kinds.map(x => [x[0], x[1]]), k[0], 'What to add') : ''}${k[4] && k[4][0] === 'arg' ? box(ui, 'addmore', id, k[4][1], { wide: 'fwshort' }) : ''}${box(ui, 'addval', id, k[3], { enter: 'addval', wide: 'fwwide' })}${k[4] && k[4][0] !== 'arg' ? box(ui, 'addmore', id, k[4][1], { enter: 'addval', wide: 'fwshort' }) : ''}${extra && k[0] === 'program|is' ? extra : ''}${btn('Add', 'addval', id)}</div>${errOf(ui, 'addval', id)}`;
 }
 
 // ---- Actions ----
-function drawActions(fw, ui) {
-  const open = ui.open || '';
-  const acts = fw.actions(), last = a => ['call', 'message'].includes(a.name) ? 1 : 0;
-  const list = acts.sort((a, b) => last(a) - last(b) || a.label.localeCompare(b.label)).map(a => {
-    const names = Object.values(a.lists).reduce((n, l) => n + l.length, 0), facts = fw.factsOf(a.name);
-    const sum = [names ? `${names} ${names === 1 ? 'name' : 'names'}` : '', facts.length ? `${facts.length} ${facts.length === 1 ? 'fact' : 'facts'}` : ''].filter(Boolean).join(' · ');
-    const isOpen = open === 'action:' + a.name;
-    return `<div class="part${isOpen ? ' hit' : ''}"><button class="fwhead" type="button" data-fw="open" data-id="action:${esc(a.name)}" aria-expanded="${isOpen}">
-      <span><b>${esc(a.label)}</b><br><span class="mut">${esc(a.meaning)}</span></span><span class="mut">${esc(sum)} ${isOpen ? '▾' : '▸'}</span></button>${isOpen ? actionBody(fw, ui, a) : ''}</div>`;
-  }).join('');
-  return `<section class="card settings2">${list}</section>${ui.form === 'new-action' ? newAction(ui) : ''}`;
+function drawActions(fw, ui, cx) {
+  const { actions, base, fresh } = fw.sections(), item = a => row('action:' + a.name, !!ui.open['action:' + a.name],
+    `<b>${esc(a.label)}</b><span class="fwmean">${esc(a.meaning)}</span><span class="fwgroups">${a.groups.map(g => `<span class="fwgroup">${esc(g.text)}</span>`).join('')}</span><span class="fwcount">${esc(a.count)}</span>`, () => actionBody(a, ui, cx), 'fwact');
+  return drawUnknown(fw, ui, cx) +
+    section('Actions', 'A tool call is split into segments, one per command. Each segment is the action that fits it.', actions.map(item).join('')) +
+    section('Base actions', 'What a segment, a result or a message is when nothing more specific fits.', base.map(item).join('')) + (fresh ? drawNewAction(fresh, ui, cx) : '');
 }
-// a long list shows its first 12 values until the viewer asks for all of them
-const FEW = 12;
-const few = (vals, id, ui) => ui.more && ui.more[id] ? vals : vals.slice(0, FEW);
-const more = (vals, id, ui) => vals.length <= FEW ? '' : btn(ui.more && ui.more[id] ? 'Show fewer' : `and ${vals.length - FEW} more`, 'more', { id }, 'link');
-// One list of an action: its values as chips, and a box to add one. `kind`: '' (none), 'text' or the options of a select.
-function valueList(ui, k, form, title, says, vals, { ph, kind = 'text', note = '' } = {}) {
-  const id = `${k}|${form}`;
-  const kindBox = kind === 'text' ? input(`kind|${id}`, '', 'kind (optional)', 'Kind') : kind ? select(`kind|${id}`, kind, V[`kind|${id}`] || kind[0][0], 'Kind') : '';
-  return `<div class="vlist"><div class="lhead"><b>${esc(title)}</b> <span class="mut">${esc(says)}</span></div>${note ? `<p class="mut">${esc(note)}</p>` : ''}
-      <div class="row gap" style="flex-wrap:wrap">${few(vals, id, ui).map(r => chip(r.value + (r.value_text ? ` → ${r.value_text}` : ''), `data-fw="rm-value" data-key="${esc(k)}" data-value="${esc(r.value)}" data-form="${form}"`)).join('') || '<span class="mut">None</span>'}${more(vals, id, ui)}</div>
-      <div class="add">${input(`add|${id}`, '', ph ?? title.replace(/s$/, '').toLowerCase(), 'Add to ' + title)}${kindBox}${btn('Add', 'add-value', { key: k, form })}</div>${err(ui, id)}</div>`;
+function drawNewAction(a, ui, cx) {
+  const n = cx.action || {};
+  return `<section class="card fwsec fwnew" id="fwnew"><div class="fwsech"><div><h2>New action</h2></div>${btn('Remove', 'dropaction', a.name)}</div><div class="fwbody">
+    ${lay('Name', '', `<div class="fwline">${box(ui, 'actname', a.name === n.name ? 'new' : a.name, 'DB change', { now: n.label || '', wide: 'fwmid' })}</div>`)}
+    ${lay('Meaning', '', `<div class="fwline">${box(ui, 'actmeaning', 'new', 'Drops or deletes data in a database', { now: n.meaning || '', wide: 'fwwide' })}</div>`)}
+    ${cx.actionError && (n.label || a.rows) ? wrong(cx.actionError) : ''}${actionBody({ ...a, label: n.label || 'new action' }, ui, cx, true)}</div></section>`;
 }
-function actionBody(fw, ui, a) {
-  const k = 'action:' + a.name, neutral = a.name === 'call' || a.name === 'message';
-  // Call: nothing recognises it, and its lists say how every call is read
-  const lists = a.name === 'call' ? `<p class="mut">Every tool call is a Call: nothing recognises it.</p>
-    <h3>How a call is read <span class="mut">Which argument holds what. A tool nobody knows is read the same way, so a name added here makes it readable for every action</span></h3>` +
-      CALL_LISTS.map(([form, title, says, ph]) => valueList(ui, k, form, title, says, a.lists[form] || [], { ph, kind: '' })).join('')
-    : neutral ? '<p class="mut">Every prompt or reply is a Message: nothing recognises it.</p>'
-    : `<h3>Recognised by <span class="mut">Any one of these makes the call ${esc(a.label)}</span></h3>` + ACTION_LISTS.map(([form, title, says]) => {
-    const vals = a.lists[form] || [];
-    if (!vals.length && ['mcp', 'variable'].includes(form)) return '';
-    // the programs of Run are also the programs whose inline code is read: each is a shell or an interpreter
-    return a.name === 'run' && form === 'program' ? valueList(ui, k, form, title, says, vals, { kind: RUN_KINDS, note: 'The code handed to one of these (-c, a heredoc) is read too: as a command line for a shell, as code for an interpreter.' })
-      : valueList(ui, k, form, title, says, vals);
-  }).join('');
-  const facts = fw.factsOf(a.name).map(f => factBody(f, ui)).join('');
-  return `<div class="fwbody">${lists}<h3>Facts <span class="mut">${neutral && a.name === 'call' ? 'Set on every call, so every action above has them' : `Set when a call is ${esc(a.label)}`}</span></h3>
-    ${facts || '<p class="mut">No fact of its own.</p>'}
-    ${ui.form === 'new-fact|' + a.name ? newFact(ui, a.name) : btn('Add a fact', 'new-fact', { action: a.name }, 'btn')}</div>`;
+// the programs and tools of the last 7 days that fit no action, and the list of them
+function drawUnknown(fw, ui, cx) {
+  const u = ui.unknown, line = body => `<section class="card fwunknown"><div class="fwnrec"><b>Not recognised</b>${body}</div>`;
+  if (!u) return line('<span class="mut">Reading the last 7 days…</span>') + '</section>';
+  if (u.error) return line(`<span>The calls of the last 7 days could not be read: ${esc(u.error)}</span>`) + '</section>';
+  const rows = u.rows.filter(r => !cx.saved.covers(r.name));      // its old calls stay in the 7 days; the next ones are recognised
+  if (!rows.length) return line('<span>Every program and tool of the last 7 days fits an action, or is Known.</span>') + '</section>';
+  const n = rows.length, open = !!ui.open.unknown, f = few(rows, 'unknown', ui, 25), top = rows.slice(0, 5), acts = [['', 'Add to…'], ...fw.actions().filter(a => !BASE.includes(a.name) && a.name !== 'new_action').map(a => [a.name, a.label])];
+  const what = r => { const to = fw.covers(r.name); return to ? `<span class="mut">Goes to ${esc(to)} once saved</span>${link('Undo', 'unadd', r.name)}` : `${select('unknownto', r.name, acts, '', `Add ${r.name} to an action`)}${link('New action', 'unknownnew', r.name)}${link('Known', 'unknownknown', r.name)}`; };
+  const list = !open ? '' : `<table class="fwtab fwseen"><thead><tr><th>Program or tool</th><th>Times</th><th>Sessions</th><th>What it is</th></tr></thead><tbody>${f.show.map(r => `<tr><td><code>${esc(r.name)}</code></td><td data-h="Times">${r.times.toLocaleString('en-US')}</td><td data-h="Sessions">${r.sessions.toLocaleString('en-US')}</td><td data-h="What it is"><div class="fwline">${what(r)}</div></td></tr>`).join('')}</tbody></table>${f.rest ? `<div>${link(f.open ? 'Show fewer' : `and ${f.rest} more`, 'more', 'unknown')}</div>` : ''}`;
+  return line(`<span>${n >= UNKNOWN_MAX ? `${n} or more programs and tools` : n === 1 ? '1 program or tool' : `${n} programs and tools`} in the last 7 days fit${n === 1 ? 's' : ''} no action:</span>
+    <span class="fwtop">${top.map(r => `<code class="fwcond">${esc(r.name)}</code>`).join('')}${n > top.length ? `<span class="mut">and ${n - top.length} more</span>` : ''}</span>${link(open ? 'Close' : 'Review', 'open', 'unknown', ` aria-expanded="${open}"`)}`) + list + '</section>';
 }
-function factBody(f, ui) {
-  const k = 'fact:' + f.name, isOpen = ui.openFact === f.name, by = new Map();
-  for (const r of f.values) { const g = r.form === 'secret' ? r.value_text.split('/')[1] || 'secret' : r.value_text || r.form; (by.get(g) || by.set(g, []).get(g)).push(r); }
-  const sum = f.values.length ? `${f.values.length} ${f.values.length === 1 ? 'value' : 'values'}` : 'Read from the call';
-  const body = isOpen ? `<div class="klists">${[...by.entries()].map(([g, rows]) => `<div class="vlist"><div class="lhead"><b>${esc(g)}</b></div>
-      <div class="row gap" style="flex-wrap:wrap">${few(rows, `${k}|${g}`, ui).map(r => chip(`${r.value}${r.form === 'host' || r.form === 'package' ? '' : ' · ' + r.form}`, `data-fw="rm-value" data-key="${esc(k)}" data-value="${esc(r.value)}" data-form="${esc(r.form)}"`)).join('')}${more(rows, `${k}|${g}`, ui)}</div></div>`).join('')}
-    <div class="add">${select(`fform|${k}`, FACT_FORMS, ui.values && ui.values[`fform|${k}`] || 'host', 'How the value is written')}${input(`fadd|${k}`, '', 'value', 'Value')}${input(`ftext|${k}`, '', `${f.label} is…`, 'Fact value')}${btn('Add', 'add-fact-value', { key: k })}</div>${err(ui, k)}</div>` : '';
-  return `<div class="kind"><button class="fwhead" type="button" data-fw="open-fact" data-id="${esc(f.name)}" aria-expanded="${isOpen}"><span><b>${esc(f.label)}</b><br><span class="mut">${esc(f.meaning)}</span></span><span class="mut">${esc(sum)}</span></button>${body}</div>`;
+function actionBody(a, ui, cx, fresh = false) {
+  const k = 'action:' + a.name, name = a.label, an = /^[aeiou]/i.test(name) ? 'an' : 'a', call = a.name === 'call', fixed = a.base;
+  const facts = factTable(a, ui, cx), addFact = ui.fact === k ? factForm(k, ui, cx) : btn('Add a fact', 'fact', k);
+  const run = a.name === 'run' ? select('addrun', k, RUN_KINDS, ui.text[`addrun|${k}`] || 'shell', 'What the program is') : '';
+  const target = a.target[0] ? a.target[0].rows[0].value : '', isArg = target.startsWith('arg:'), T = [['', 'Automatic'], ...TARGETS.map(t => [t, looksAt(t)]), ['arg:', 'Argument']];
+  if (target && !isArg && !T.some(t => t[0] === target)) T.push([target, looksAt(target)]);
+  const recognised = a.recognised.map(l => drawList(l, ui, { fixed, when: true })).join('') + (fixed ? '' : lay('', '', adder(k, ADD, ui, run)) +
+    lay('Not when', 'A fact that cancels it', `<div class="fwline">${values(a.not, k + '|not', ui, undefined, { edit: false })}${inline(ui, 'not', k, 'local = yes', 'Add a fact')}</div>`) +
+    lay('Target', 'What it is aimed at', `<div class="fwline" data-n="${a.target.length}">${select('target', a.name, T, isArg || ui.text[`target|${a.name}`] === 'arg:' ? 'arg:' : target, 'What it is aimed at')}${isArg || ui.text[`target|${a.name}`] === 'arg:' ? box(ui, 'targetarg', a.name, 'Argument, such as database', { now: target.slice(4) }) : target ? '' : '<span class="mut">Its host, else the file or argument that matched</span>'}</div>${errOf(ui, 'targetarg', a.name)}`));
+  const own = call ? h3('Shared facts', 'Set on any segment, so every action can carry them') + (facts || '<p class="fwnone">None.</p>') + `<div>${addFact}</div>`
+    : h3('Facts', `Set only on ${an} ${name}${a.facts.length > 1 ? '. Each line is one extraction rule' : ''}`) + facts + (a.setFacts.length ? `<p class="fwnone">Set by AgentGuard itself: ${esc(a.setFacts.join(', '))}.</p>` : '') +
+      `<div class="fwline">${facts || a.setFacts.length ? '' : `<span class="fwnone">None of its own. ${an === 'an' ? 'An' : 'A'} ${esc(name)} carries the shared facts, such as host and data.</span>`}${addFact}</div>`;
+  const groups = !fixed ? h3('Groups', 'Names a pattern can use in place of the action') + lay('', '', `<div class="fwline">${values(a.groups, k + '|groups', ui, undefined, { edit: false })}${box(ui, 'group', a.name, 'A group', { enter: 'addgroup', wide: 'fwshort' })}${btn('Add', 'addgroup', a.name)}</div>${errOf(ui, 'group', a.name)}`)
+    : a.groups.length ? h3('Groups', 'Names a pattern can use in place of the action') + plain('', '', a.groups, k + '|groups', ui, '', { edit: false, remove: false }) : '';
+  return (!fresh && !a.shipped ? mine(a, ui) : '') +
+    (call ? h3('Known', 'Harmless tools and programs. A segment with only these counts as recognised') + plain('Names', 'Tools and programs', a.known, k + '|known', ui) + lay('', '', `<div class="fwadder">${box(ui, 'known', 'call', 'A program or a tool', { enter: 'addknown', wide: 'fwwide' })}${btn('Add', 'addknown', 'call')}</div>${errOf(ui, 'known', 'call')}`) + own : '') +
+    (recognised ? h3('Recognised by', fixed ? `What makes it ${an} ${name}` : `Any one of these makes the segment ${an} ${name}`) + recognised : '') +
+    (a.name === 'install' ? drawBlocks(a, ui) : '') + groups + (call ? '' : own) + (a.name === 'install' ? '' : drawBlocks(a, ui)) +
+    (a.off.length ? h3('Switched off', 'Stored, and not in use') + lay('', '', `<div class="fwline">${few(a.off, k + '|off', ui).show.map((v, i) => `<span class="fwval fwoff" data-n="${v.rows.length}"><code>${esc(cut(v.text, `${k}|off#${i}`, ui).text)}</code>${cut(v.text, `${k}|off#${i}`, ui).long ? link('all of it', 'more', `${k}|off#${i}`) : ''}${link('Put back', 'onval', ids(v.rows))}</span>`).join('')}${few(a.off, k + '|off', ui).rest ? link(few(a.off, k + '|off', ui).open ? 'Show fewer' : `and ${few(a.off, k + '|off', ui).rest} more`, 'more', k + '|off') : ''}</div>`) : '');
 }
-function newAction(ui) {
-  return `<section class="card"><h2>New action</h2><dl class="kv2"><dt>Name</dt><dd>${input('na-label', '', 'Deploy', 'Name')}</dd><dt>Meaning</dt><dd>${input('na-meaning', '', 'Changes a running system', 'Meaning')}</dd></dl>
-    <p class="mut">It is stored as a name in lower case (deploy). Add what recognises it once it is in the list.</p><div class="row gap">${btn('Add the action', 'add-action', {}, 'btn pri')}${btn('Cancel', 'cancel', {}, 'btn')}</div>${err(ui, 'new-action')}</section>`;
-}
-function newFact(ui, action) {
-  return `<div class="tbox"><b>New fact</b><dl class="kv2"><dt>Name</dt><dd>${input('nf-label', '', 'Environment', 'Fact name')}</dd><dt>Meaning</dt><dd>${input('nf-meaning', '', 'Where the target runs', 'Fact meaning')}</dd></dl>
-    <p class="mut">Then give it values: each a host, path, pattern… and the value the fact takes when it fits. The first value that fits is used.</p>
-    <div class="row gap">${btn('Add the fact', 'add-fact', { action })}${btn('Cancel', 'cancel')}</div>${err(ui, 'new-fact')}</div>`;
+// the name and meaning of an action of this workspace
+const mine = (a, ui) => lay('Name', `${a.name} in a pattern`, `<div class="fwline">${box(ui, 'label', a.name, 'A name', { now: a.label, wide: 'fwmid' })}${btn('Remove this action', 'dropaction', a.name)}</div>${errOf(ui, 'label', a.name)}`) + lay('Meaning', '', `<div class="fwline">${box(ui, 'meaning', a.name, 'What it means', { now: a.meaning, wide: 'fwwide' })}</div>`);
+// a link that opens one box with its button
+const inline = (ui, act, id, says, label) => ui.cond !== `${act}|${id}` ? link(label, 'cond', `${act}|${id}`) : `<span class="fwediting">${box(ui, act, id, says, { enter: 'add' + act })}${btn('Add', 'add' + act, id)}${cross('cond', '', 'Close')}</span>${errOf(ui, act, id)}`;
+const drawBlocks = (a, ui) => a.blocks.map(b => h3(b.title, b.says) + b.lists.map(l => drawList(l, ui, { fixed: !b.add })).join('') + (b.add ? lay('', '', adder(b.add, ADDS[b.add], ui)) : '')).join('');
+const factTable = (a, ui, cx) => !a.facts.length ? '' : `<table class="fwtab fwfacts"><thead><tr><th>Fact</th><th>Looks at</th><th>Test</th><th>Value</th><th>The fact takes</th><td></td></tr></thead><tbody>${a.facts.map(f => { const all = ids(f.values.flatMap(v => v.rows)), none = f.values.length === 1 && !f.values[0].text;
+  return ui.fact === all ? `<tr><td colspan="6" data-n="${f.values.reduce((n, v) => n + v.rows.length, 0)}">${factForm(all, ui, cx)}</td></tr>` :
+  `<tr><td>${f.values.length === 1 ? `<button class="fwtext" type="button" data-fw="fact" data-id="${all}" title="Edit"><code>${esc(f.fact)}</code></button>` : `<code>${esc(f.fact)}</code>`}</td><td data-h="Looks at">${esc(f.looks)}</td><td data-h="Test">${esc(f.test)}</td><td data-h="Value"><div class="fwline">${none ? `<span data-n="${f.values[0].rows.length}"></span>` : values(f.values, f.id, ui, 4, { remove: f.values.length > 1 })}</div></td><td data-h="The fact takes">${esc(f.takes)}</td><td>${cross('offval', all, `Remove this line of ${f.fact}`)}</td></tr>`; }).join('')}</tbody></table>`;
+// one extraction rule being written: the fact, where it looks, its test, and what the fact takes
+function factForm(id, ui, cx) {
+  const t = f => ui.text[`fact${f}|${id}`], part = t('part') || 'line', op = t('op') || 'matches', takes = t('takes') ?? 'yes';
+  return `<div class="fwfact">${box(ui, 'factname', id, 'Fact, such as table', { wide: 'fwshort', enter: 'addfact' })}${select('factpart', id, [...PARTS.map(p => [p, looksAt(p)]), ['arg:', 'Argument']], part, 'Looks at')}${part === 'arg:' ? box(ui, 'factarg', id, 'Argument', { wide: 'fwshort' }) : ''}${select('factop', id, TESTS.map(x => [x, x]), op, 'Test')}${op === 'any' ? '' : box(ui, 'factvalue', id, 'A value', { wide: 'fwmid', enter: 'addfact' })}${select('facttakes', id, [['yes', 'yes'], ['', 'the text'], ['$1', 'the captured piece'], ['=', 'another word']], takes, 'The fact takes')}${takes === '=' ? box(ui, 'factword', id, 'The word', { wide: 'fwshort' }) : ''}${btn('Add', 'addfact', id)}${cross('fact', '', 'Close')}</div>${errOf(ui, 'fact', id)}`;
 }
 
 // ---- Patterns ----
-function drawPatterns(fw, ui) {
-  const labels = Object.fromEntries(fw.actions().map(a => [a.name, a.label])), L = a => labels[a] || a;
-  const linkWords = Object.fromEntries(LINKS);
-  const list = fw.patternList().map(p => {
-    const isOpen = ui.open === 'pattern:' + p.pattern, then = p.enabled ? p.then : p.off;
-    const where = Object.entries(p.firstWhere).filter(([f]) => f !== 'phase').map(([f, v]) => pill(`${f} = ${v}`)).join(' ');
-    const graph = `<div class="fwgraph"><span class="badge">${esc(L(p.first))}</span>${where}<span class="mut">— within ${minutes(p.window)} min${p.link ? ', ' + esc(linkWords[p.link].toLowerCase()) : ''} →</span>${then.slice(0, 2).map(b => `<span class="badge">${esc(L(b))}</span>`).join('')}${then.length > 2 ? `<span class="mut">and ${then.length - 2} more</span>` : ''}</div>`;
-    return `<div class="part${isOpen ? ' hit' : ''}"><div class="between"><label class="row gap"><input type="checkbox" data-fw="switch-pattern" data-id="${esc(p.pattern)}" ${p.enabled ? 'checked' : ''} aria-label="${esc(p.label)} on"><b>${esc(p.label)}</b></label>
-      ${btn(isOpen ? 'Close' : 'Edit', 'open', { id: 'pattern:' + p.pattern }, 'link')}</div>${graph}${isOpen && p.enabled ? patternBody(fw, ui, p, L) : ''}</div>`;
-  }).join('');
-  return `<section class="card settings2">${list}</section>${ui.form === 'new-pattern' ? newPattern(fw, ui) : ''}`;
-}
-function patternBody(fw, ui, p, L) {
-  const id = p.pattern, acts = fw.actions().filter(a => !['call', 'message'].includes(a.name)), facts = fw.facts();
-  const where = Object.entries(p.firstWhere).map(([f, v]) => chip(`${f} = ${v}`, `data-fw="rm-where" data-id="${esc(id)}" data-fact="${esc(f)}"`)).join('');
-  return `<div class="fwbody"><dl class="kv2">
-    <dt>First</dt><dd><div class="row gap" style="flex-wrap:wrap">${select(`pfirst|${id}`, acts.map(a => [a.name, a.label]), p.first, 'First action')} <span class="mut">where</span> ${where || '<span class="mut">any</span>'}</div>
-      <div class="add">${select(`pwf|${id}`, facts.map(f => [f.name, f.label]), '', 'Fact')}${input(`pwv|${id}`, '', 'value', 'Fact value')}${btn('Add a fact', 'add-where', { id })}</div></dd>
-    <dt>Then</dt><dd><div class="row gap" style="flex-wrap:wrap">${p.then.map(b => chip(L(b), `data-fw="rm-then" data-id="${esc(id)}" data-action="${esc(b)}"`)).join('')}</div>
-      <div class="add">${select(`pthen|${id}`, acts.filter(a => !p.then.includes(a.name)).map(a => [a.name, a.label]), '', 'Action')}${btn('Add an action', 'add-then', { id })}</div></dd>
-    <dt>Within</dt><dd class="row gap">${input(`pwin|${id}`, minutes(p.window), '', 'Minutes', 'number')} minutes <span class="mut">At most 30</span></dd>
-    <dt>Link</dt><dd class="segs">${LINKS.map(([v, l]) => `<button type="button" class="btn sm${p.link === v ? ' pri' : ''}" data-fw="set-link" data-id="${esc(id)}" data-link="${v}" aria-pressed="${p.link === v}">${esc(l)}</button>`).join('')}</dd>
-  </dl>${err(ui, 'pattern:' + id)}</div>`;
-}
-function newPattern(fw, ui) {
-  const acts = fw.actions().filter(a => !['call', 'message'].includes(a.name)).map(a => [a.name, a.label]);
-  return `<section class="card"><h2>New pattern</h2><dl class="kv2"><dt>Title</dt><dd>${input('np-label', '', 'Deploy after fetch', 'Title')}</dd>
-    <dt>First</dt><dd>${select('np-first', acts, 'fetch', 'First action')}</dd><dt>Then</dt><dd>${select('np-then', acts, '', 'Then action')} <span class="mut">add more once it is in the list</span></dd>
-    <dt>Within</dt><dd>${input('np-window', 10, '', 'Minutes', 'number')} minutes</dd><dt>Link</dt><dd>${select('np-link', LINKS, '', 'Link')}</dd></dl>
-    <div class="row gap">${btn('Add the pattern', 'add-pattern', {}, 'btn pri')}${btn('Cancel', 'cancel', {}, 'btn')}</div>${err(ui, 'new-pattern')}</section>`;
+const SYNTAX = `PATTERN name:
+  action [WHERE condition [AND condition ...]]
+  [THEN [WITHIN time] action [AS label] [WHERE condition ...] [OR action ...]] ...`;
+const LEGEND = [['THEN', 'keyword, in capitals'], ['risky', 'action or group, from Actions'], ['secret = yes', 'a fact and its value'], ['page.host', 'a fact of an earlier action'], ['10m', 'a time, at most 30m']];
+// the whole language (udf/ag_compile.js), each part with an example
+export const FULL = [['fetch', 'an action, a group, or a name written with DEFINE; any is every action'], ['run WHERE kind = shell AND target != make', 'conditions on its facts, all of them: = has the value, != has not'], ['note = "two words"', 'a value with a space, or a keyword, in double quotes'],
+  ['fetch THEN WITHIN 10m run', 'a later action, at most this long after the one before: 90s, 10m, 1h; never more than 30 minutes. Without WITHIN: 30 minutes'], ['risky OR public', 'one of them'], ['page THEN (read_secrets THEN leaves) OR send', 'steps in order, as one of the choices'],
+  ['ALL(fetch, run) WITHIN 5m', 'all of them, in any order'], ['fetch TIMES 3 WITHIN 1m', 'the same action 2 to 4 times, each this long after the one before'], ['fetch AS first THEN run WHERE uses = first.gives', 'a name for a step, and a link: the two facts share a value. Without AS a step has the name of its action'],
+  ['DEFINE page: result WHERE of = fetch', 'a name for an action with conditions'], ['# a comment', 'to the end of the line']];
+function drawPatterns(fw, ui, cx) {
+  const list = fw.patternRows().filter(p => !p.fresh), names = fw.defineRows().filter(d => !d.fresh);
+  const flip = p => `<button class="fwflip" type="button" role="switch" aria-checked="${p.enabled}" data-fw="flip" data-id="${esc(p.pattern)}" aria-label="${esc(p.pattern)}" title="${p.enabled ? 'On' : 'Off'}"></button>`;
+  const item = p => row('pattern:' + p.pattern, !!ui.open['pattern:' + p.pattern],
+    `<code class="fwname">${esc(p.pattern)}</code><code class="fwone" title="${esc(p.line)}">${code(p.line)}</code><span class="fwcount">${esc(p.rules.length ? p.rules.map(r => r.name).join(', ') : 'In no rule')}</span>`,
+    () => drawEditor(cx.editor('pattern', p.pattern), ui, cx) + `<div class="fwused"><span>Used in</span>${p.rules.length ? p.rules.map(r => `<a class="fwcond" href="#settings/rules/${esc(r.id)}">${esc(`${r.name} · ${SEV[r.severity] || r.severity}`)}</a>`).join('') : '<span>no rule, so it makes no finding</span>'}${p.label !== p.pattern ? `<span>A finding calls it “${esc(p.label)}”.</span>` : ''}</div>`, 'fwpat', flip(p));
+  const define = d => row('define:' + d.name, !!ui.open['define:' + d.name],
+    `<code class="fwname">${esc(d.name)}</code><code class="fwone" title="${esc(d.line)}">${code(d.line)}</code><span class="fwcount">${d.enabled ? `Used by ${plural(d.usedBy, 'pattern')}` : 'Off'}</span>`,
+    () => drawEditor(cx.editor('define', d.name), ui, cx) + (d.usedBy && d.enabled ? '' : `<div>${link(d.enabled ? 'Remove this name' : 'Put it back', 'flipname', d.name)}</div>`), 'fwpat', '<span class="fwflip none"></span>');
+  const syntax = `<section class="card fwsyntax"><div class="between"><h2>How a pattern is written</h2>${link(ui.syntax ? 'Close' : 'Full syntax', 'syntax', '', ` aria-expanded="${!!ui.syntax}"`)}</div><pre>${code(SYNTAX)}</pre><div class="fwlegend">${LEGEND.map(([t, says]) => `<span><code>${esc(t)}</code> ${esc(says)}</span>`).join('')}</div>${ui.syntax ? `<dl class="fwfull">${FULL.map(([t, says]) => `<dt><code>${code(t)}</code></dt><dd>${esc(says)}</dd>`).join('')}</dl>` : ''}</section>`;
+  return syntax + section('Patterns', `${plural(list.length, 'pattern')}. Open one to see its three tabs: Form, Text and SQL.`, list.map(item).join('') || '<p class="empty">No pattern.</p>') +
+    section('Names', 'A name for an action with conditions, written with DEFINE. Patterns use it like an action.', names.map(define).join('') || '<p class="empty">No name.</p>', btn('New name', 'newname')) +
+    cx.fresh.map(f => `<section class="card fwsec fwnew" id="${esc(f.id)}"><div class="fwsech"><div><h2>${f.kind === 'pattern' ? 'New pattern' : 'New name'}</h2></div>${btn('Remove', 'dropfresh', f.id)}</div><div class="fwbody">${drawEditor(cx.editor(f.kind, f.id), ui, cx)}<p class="fwsay">${f.kind === 'pattern' ? 'A pattern makes findings once a rule lists it. Add it on <a href="#settings/rules">Rules</a> with a severity.' : 'Patterns can use the name once it compiles.'}</p></div></section>`).join('');
 }
 
 // ---- Rules ----
-function drawRules(fw, ui, only = '') {
-  const rules = fw.ruleList(), tab = rules.find(r => r.id === (only || ui.tab)) || (only ? null : rules[0]);
-  if (!tab) return `<section class="card"><p class="empty">No rule.</p></section>${ui.form === 'new-rule' ? newRule(ui) : ''}`;
-  const tabs = only ? '' : `<div class="tabs" role="tablist">${rules.map(r => `<button role="tab" type="button" class="tab${r.id === tab.id ? ' on' : ''}" aria-selected="${r.id === tab.id}" data-fw="tab" data-id="${esc(r.id)}">${esc(r.name)} <span class="mut">${r.rows.length}</span></button>`).join('')}</div>`;
-  const names = Object.fromEntries([...fw.actions().map(a => [a.name, a.label]), ...fw.patternList().map(p => [p.pattern, p.label])]);
-  const link = Object.fromEntries(LINKS);
-  const rank = { critical: 0, warning: 1, info: 2 };
-  const rows = [...tab.rows].sort((a, b) => rank[a.severity] - rank[b.severity] || a.label.localeCompare(b.label)).map(e => {
-    const only = [...(e.named ? [pill('Named by content')] : []), ...(e.link ? [pill(link[e.link])] : []), ...e.actions.map(a => pill(names[a] || a)), ...Object.entries(e.where).map(([f, v]) => pill(`${f} = ${v}`))].join(' ');
-    return `<tr><td>${esc(e.label)}</td><td>${e.subjects.map(s => `<span class="badge">${esc(names[s] || s)}</span>`).join(' ')}</td><td>${only}</td>
-      <td><div class="sev"><select data-fw="severity" data-id="${esc(tab.id)}" data-row="${esc(e.row)}" aria-label="Severity of ${esc(e.label)}">${SEVERITIES.filter(s => s !== 'off').map(s => `<option value="${s}"${s === e.severity ? ' selected' : ''}>${SEV[s]}</option>`).join('')}</select><button class="link" type="button" data-fw="rm-row" data-id="${esc(tab.id)}" data-row="${esc(e.row)}" aria-label="Remove ${esc(e.label)}" title="Remove the row">×</button></div></td></tr>`;
-  }).join('');
-  // what a rule finds is its rows, so the card starts with them. Its description is plain text (the rule's own page has it
-  // under the name already); of a rule a user added it is edited with the name, behind Rename (#213)
-  const about = ui.form === 'rename-rule|' + tab.id ? renameRule(ui, tab)
-    : `${only || !tab.description ? '' : `<p class="mut fwabout">${esc(tab.description)}</p>`}${tab.shipped ? '' : `<p class="fwabout">${btn('Rename', 'rename-rule', { id: tab.id })}</p>`}`;
-  return `${tabs}<section class="card">${about}
-    <table class="steps fwsteps fwrule"><thead><tr><th>Row</th><th>Action or pattern</th><th>Only when</th><th>Severity</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="empty">No row.</td></tr>'}</tbody></table>
-    ${ui.form === 'new-row' ? newRow(fw, ui, tab, names) : btn('Add a row', 'new-row', {}, 'btn')}</section>${ui.form === 'new-rule' && !only ? newRule(ui) : ''}`;
+function drawRules(fw, ui, only = '', cx) {
+  const rules = fw.ruleList().filter(r => r.enabled), tab = rules.find(r => r.id === (only || ui.tab)) || (only ? null : rules[0]);
+  const form = !only && ui.newrule ? drawNewRule(ui) : '';
+  if (!tab) return form || '<section class="card"><p class="empty">No rule.</p></section>';
+  const tabs = only ? '' : `<div class="tabs" role="tablist">${rules.map(r => `<button role="tab" type="button" class="tab${r.id === tab.id ? ' on' : ''}" aria-selected="${r.id === tab.id}" data-fw="tab" data-id="${esc(r.id)}">${esc(r.name)} <span class="mut">${r.patterns.length}</span></button>`).join('')}</div>`;
+  const all = fw.patternList(), at = Object.fromEntries(all.map(p => [p.pattern, p])), rank = { critical: 0, warning: 1, info: 2, off: 3 };
+  // a pattern set to Off stays in the table until that is saved; it keeps its place while the severity changes
+  const was = Object.fromEntries((cx.saved.ruleList().find(r => r.id === tab.id) || { patterns: [] }).patterns.map(p => [p.pattern, p.severity])), gone = (ui.gone || {})[tab.id] || [];
+  const list = [...tab.patterns, ...tab.off.filter(p => was[p] && !gone.includes(p)).map(pattern => ({ pattern, severity: 'off' }))].sort((a, b) => rank[was[a.pattern] || a.severity] - rank[was[b.pattern] || b.severity] || a.pattern.localeCompare(b.pattern));
+  const rows = list.map(p => { const s = at[p.pattern]; return `<tr${p.severity === 'off' ? ' class="fwoff"' : ''}><td><code class="fwname">${esc(p.pattern)}</code>${s && !s.enabled ? ' <a class="tag" href="#settings/patterns">Switched off</a>' : ''}</td><td data-h="Sentence"><code>${code(s ? oneLine(s.text) : '')}</code></td><td data-h="Severity">${select('severity', `${tab.id}|${p.pattern}`, Object.entries(SEV), p.severity, `Severity of ${p.pattern}`)}</td><td>${cross('offpattern', `${tab.id}|${p.pattern}`, `Remove ${p.pattern} from ${tab.name}`)}</td></tr>`; }).join('');
+  const free = all.filter(p => !list.some(x => x.pattern === p.pattern)).map(p => p.pattern).sort(), off = tab.off.filter(p => !list.some(x => x.pattern === p));
+  // the description of a shipped rule is plain text (#213); a rule's own screen shows it above its tabs
+  const about = tab.shipped ? (only || !tab.description ? '' : `<p class="fwabout">${esc(tab.description)}</p>`) :
+    `<div class="fwbody">${lay('Name', '', `<div class="fwline">${box(ui, 'rulename', tab.id, 'A name', { now: tab.name, wide: 'fwmid' })}${btn('Remove this rule', 'droprule', tab.id)}</div>${errOf(ui, 'rulename', tab.id)}`)}${lay('Description', '', `<div class="fwline">${box(ui, 'ruleabout', tab.id, 'What it finds, in one sentence', { now: tab.description, wide: 'fwwide' })}</div>${errOf(ui, 'ruleabout', tab.id)}`)}</div>`;
+  return `${form}${tabs}<section class="card">${about}
+    <table class="fwtab fwrule"><thead><tr><th>Pattern</th><th>Sentence</th><th>Severity</th><td></td></tr></thead><tbody>${rows || '<tr><td colspan="4" class="empty">No pattern yet. Add one below.</td></tr>'}</tbody></table>
+    <div class="fwadder">${select('addpattern', tab.id, [['', free.length ? 'Choose a pattern' : 'Every pattern is in this rule'], ...free.map(p => [p, p])], ui.text[`addpattern|${tab.id}`] || '', 'A pattern to add')}${btn('Add a pattern', 'addpattern', tab.id)}</div>${errOf(ui, 'addpattern', tab.id)}
+    ${off.length ? `<p class="mut">Off in this rule: ${off.map(p => `${esc(p)} ${link('Put back', 'putpattern', `${tab.id}|${p}`)}`).join(', ')}.</p>` : ''}<p class="mut">${esc(ONE_FINDING)}</p></section>`;
 }
-function newRow(fw, ui, tab, names) {
-  const subjects = [...fw.patternList().filter(p => p.enabled).map(p => [p.pattern, 'Pattern: ' + p.label]), ...fw.actions().map(a => [a.name, a.label])];
-  const v = ui.values || {}, subj = v['nr-subject'] || subjects[0][0], pat = fw.patternList().find(p => p.pattern === subj);
-  return `<div class="tbox"><b>New row</b><dl class="kv2"><dt>Title</dt><dd>${input('nr-label', v['nr-label'] || '', 'Deploy after fetch', 'Row title')}</dd>
-    <dt>Action or pattern</dt><dd>${select('nr-subject', subjects, subj, 'Action or pattern')}</dd>
-    ${pat ? `<dt>Then</dt><dd class="row gap" style="flex-wrap:wrap">${pat.then.map(b => `<label class="row gap"><input type="checkbox" data-fwin="nr-then|${esc(b)}" ${v['nr-then|' + b] ? 'checked' : ''}>${esc(names[b] || b)}</label>`).join('')} <span class="mut">none = any</span></dd>
-      <dt>Link</dt><dd>${select('nr-link', LINKS.map(([k, l]) => [k, k ? l : 'Any']), v['nr-link'] || '', 'Link')} <label class="row gap"><input type="checkbox" data-fwin="nr-named" ${v['nr-named'] ? 'checked' : ''}>Named by content</label></dd>` : ''}
-    <dt>Only when</dt><dd class="row gap">${select('nr-fact', [['', 'Any'], ...fw.facts().map(f => [f.name, f.label])], v['nr-fact'] || '', 'Fact')} = ${input('nr-value', v['nr-value'] || '', 'value', 'Fact value')}</dd>
-    <dt>Severity</dt><dd>${select('nr-severity', SEVERITIES.filter(s => s !== 'off').map(s => [s, SEV[s]]), v['nr-severity'] || 'warning', 'Severity')}</dd></dl>
-    <div class="row gap">${btn('Add the row', 'add-row', { id: tab.id }, 'btn pri')}${btn('Cancel', 'cancel', {}, 'btn')}</div>${err(ui, 'new-row')}</div>`;
-}
-function renameRule(ui, tab) {
-  return `<div class="tbox"><b>Rename the rule</b><dl class="kv2"><dt>Name</dt><dd>${input('rn-name', tab.name, '', 'Rule name')}</dd><dt>Description</dt><dd class="fwwide">${input('rn-description', tab.description, 'optional', 'Description')}</dd></dl>
-    <p class="mut">The description is a note under the rule's name. What the rule finds is its rows.</p>
-    <div class="row gap">${btn('Rename', 'save-rename', { id: tab.id }, 'btn pri')}${btn('Cancel', 'cancel', {}, 'btn')}</div>${err(ui, 'rename-rule')}</div>`;
-}
-function newRule(ui) {
-  return `<section class="card"><h2>New rule</h2><dl class="kv2"><dt>Name</dt><dd>${input('nu-name', '', 'Deployments', 'Rule name')}</dd><dt>Description</dt><dd class="fwwide">${input('nu-description', '', 'optional: a note shown under the name', 'Description')}</dd></dl>
-    <p class="mut">A new rule finds nothing until it has a row.</p>
-    <div class="row gap">${btn('Add the rule', 'add-rule', {}, 'btn pri')}${btn('Cancel', 'cancel', {}, 'btn')}</div>${err(ui, 'new-rule')}</section>`;
-}
+const drawNewRule = ui => `<section class="card fwsec fwnew" id="fwnew"><div class="fwsech"><div><h2>New rule</h2><p>Give it a name, then add its patterns with a severity each.</p></div></div><div class="fwbody">${lay('Name', '', `<div class="fwline">${box(ui, 'newrulename', '', 'Leaks', { wide: 'fwmid', enter: 'addrule' })}</div>${errOf(ui, 'newrulename', '')}`)}${lay('Description', '', `<div class="fwline">${box(ui, 'newruleabout', '', 'What it finds, in one sentence', { wide: 'fwwide', enter: 'addrule' })}</div>`)}<div class="actions">${btn('Add the rule', 'addrule')}${btn('Close', 'newrule')}</div></div></section>`;

@@ -365,9 +365,8 @@ Differences 10 and 11 come from the agents themselves. The others are choices of
 
 | Consumer | Event types |
 |---|---|
-| `mv_tool_event` (fills `agentguard_tool_event`, which the rules read) | `tool_invoke`, `tool_complete`, `permission_request` |
-| `mv_action_call` (the actions of a call, for the rules) | `tool_invoke`, `tool_complete` through `agentguard_tool_event` |
-| `mv_action_message` (the actions of a message, for the rules) | `user_input`, `llm_response` (the reply, `assistant_message != ''`) |
+| `mv_tool_event` (fills `agentguard_tool_event`, which the pages read) | `tool_invoke`, `tool_complete`, `permission_request` |
+| `mv_call` (each call, result and message taken apart, for the rules; `mv_action` reads what it writes) | `tool_invoke`, `tool_complete`, `permission_denied`, `user_input`, `llm_response` (the reply, `assistant_message`) |
 | `mv_cim_metrics_*_tools` | `tool_complete` |
 | Dashboards | `user_input`, `llm_request`, `llm_response`, `tool_invoke`, `tool_complete`, `session_end`, `permission_request`, `permission_denied`, `notification` |
 | Agent Rooms | `session_start`, `session_end`, `user_input`, `llm_response` (not the rows of Claude Code model requests), `tool_invoke`, `tool_complete` |

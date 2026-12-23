@@ -1,23 +1,14 @@
--- The patterns of the rule framework (timeplus-io/apps#198, step 2): one action (A) followed by another
--- (B) in the same session, within a window, tied by a link. One row per B action of a pattern.
---   first_where, then_where  conditions on A and on B: fact = value (the fact has that value)
---   window_s                 seconds from A to B, at most 1800 (the range of mv_pattern_match's join)
---   link                     the link required: '' (none), same_call, same_file, same_call_or_file
--- mv_pattern_match joins this stream directly, so a saved row applies to the next action. A pattern is
--- switched off with enabled = false, never deleted: a deleted row stays in a running view.
-CREATE MUTABLE STREAM IF NOT EXISTS {{ .DB }}.agentguard_pattern
-(
-  then_action  string,
-  pattern      string,
-  label        string,
-  first_action string,
-  first_where  map(string, string),
-  then_where   map(string, string),
-  window_s     uint32,
-  link         string DEFAULT '',
-  enabled      bool DEFAULT true,
-  note         string DEFAULT '',
-  updated_by   string DEFAULT 'default',
-  updated_at   datetime64(3) DEFAULT now64(3)
-)
-PRIMARY KEY (then_action, pattern)
+-- timeplus-io/apps#217: the SQL of the issue, one statement per file.
+-- The patterns a user edits: one row per transition of a pattern's state machine.
+CREATE MUTABLE STREAM IF NOT EXISTS {{ .DB }}.agentguard_pattern (
+  pattern    string,          -- the pattern this transition belongs to
+  from_state uint8,           -- 0 = the start
+  to_state   uint8,
+  final      bool,            -- reaching to_state is a match
+  action     string,          -- the action that makes the transition: an action or a group
+  needs      array(string),   -- conditions on the action's facts: 'fact=value' or 'fact!=value'. All must hold
+  within_s   uint32,          -- at most this many seconds after the transition before (0 = no limit of its own)
+  link       array(string),   -- 'fact=earlier': a fact of this action shares a value with a fact of an earlier action.
+                              -- earlier is 'fact' (the action before) or 'N.fact' (the action that reached state N)
+  enabled    bool DEFAULT true
+) PRIMARY KEY (pattern, from_state, to_state, action)

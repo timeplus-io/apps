@@ -1,10 +1,13 @@
 // The views that run the rules (timeplus-io/apps#136, #198). Every rule of the rule framework runs on the same
-// views: a call becomes actions, two actions a pattern match, and a rule row that fits either a finding. The
+// views: a call becomes actions, actions a pattern match, and a pattern of a rule a finding. The
 // notice on a rule's Settings tab is about these.
 import { esc } from './evidence.js';
 
-export const VIEWS = ['mv_tool_event', 'mv_action_call', 'mv_action_message', 'mv_pattern_match', 'mv_finding_action', 'mv_finding_pattern'];
-const WRITES = new Set(['mv_finding_action', 'mv_finding_pattern']);
+// The three steps of #217: an event is parsed (mv_call) into actions (mv_action), the actions step a pattern
+// (mv_pattern_start, mv_pattern_step), and a pattern of a rule gives a finding (mv_rule_match, mv_finding), written
+// where the pages and the dashboards read it (mv_security_event). mv_tool_event parses the call for both.
+export const VIEWS = ['mv_tool_event', 'mv_call', 'mv_action', 'mv_pattern_start', 'mv_pattern_step', 'mv_rule_match', 'mv_finding', 'mv_security_event'];
+const WRITES = new Set(['mv_rule_match', 'mv_finding', 'mv_security_event']);
 /** Every view of a rule: the same for all of them. */
 export const viewsOf = () => VIEWS;
 

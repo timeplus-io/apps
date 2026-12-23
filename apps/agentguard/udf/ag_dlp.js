@@ -1,6 +1,6 @@
 // agDlpScan: finds secrets in the texts of one event and says where each one goes
-// (timeplus-io/apps#116). Part of ag_actions: `make udf` bundles it into
-// ddl/345_ag_actions.sql.
+// (timeplus-io/apps#116). Part of ag_scan: `make udf` bundles it into
+// ddl/346_ag_scan.sql.
 //
 //   agDlpScan(texts, names, segments, patterns, labels, packs, allow, canary, egress, local, min_entropy)
 //     texts, names   the fields of the event and what each is: 'result' (a tool returned it),

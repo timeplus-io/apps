@@ -26,6 +26,7 @@ export async function runQuery(cfg, sql, { onRows, onOpen, signal } = {}) {
     const err = new Error(msg); err.status = res.status; throw err;
   }
   onOpen && onOpen(); // accepted: a query with no rows yet is still live
+  if (!res.body) return;   // a statement that gives no rows (an INSERT) can be answered with no body
   const reader = res.body.getReader(), td = new TextDecoder(), sse = new SSEParser(), dec = new RowDecoder();
   for (;;) {
     const { value, done } = await reader.read(); if (done) break;

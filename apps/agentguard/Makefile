@@ -8,7 +8,7 @@ CHECK         := python3 ../../scripts/check_tpapp.py
 THREE_VERSION ?= 0.184.0
 THREE_DIR     := web/agent-rooms/vendor
 
-.PHONY: build install udf seeds test test-actions test-patterns test-findings test-layout test-monitor-ui test-brief test-lineage test-codex-hooks test-hook-events test-tool-extract vendor vendor-context simulate simulate-check record library
+.PHONY: build install udf seeds test test-actions test-patterns test-findings test-rules test-trial test-layout test-monitor-ui test-brief test-lineage test-codex-hooks test-hook-events test-tool-extract vendor vendor-context simulate simulate-check record library
 
 # The custom UI directories come from the manifest (`uis[].dir`). The package is built
 # under a temporary name and only becomes $(OUT) once it passes the check, so a bad
@@ -51,18 +51,29 @@ test-hook-events:
 test-tool-extract:
 	node tests/tool-extract/replay.mjs
 
-# Live check of step 1 of the rule framework (#198, same settings): the shipped names are seeded and rolled up,
-# the server's ag_actions is the one in Node, every agent's session gives the same actions, a name a user adds is used at once.
+# Live check of step 1 of the rule framework (#217, same settings): the shipped definitions are seeded and rolled up as in Node,
+# the server's ag_fit and ag_scan are the ones in Node, every agent's session gives the same actions, the commands of the design,
+# a definition a user adds is used at once and switched off.
 test-actions:
 	node tests/actions/replay.mjs
 
-# Live check of step 2 (#198, same settings): the matcher on the cases of the design, on every agent's session, and a pattern a user adds.
+# Live check of step 2 (#217, same settings): the shipped sentences and their rows, ag_compile on the server, every agent's session,
+# and a pattern saved, rebuilt (rules/rebuild.sql), matched and switched off.
 test-patterns:
 	node tests/patterns/replay.mjs
 
-# Live check of step 3 (#198, same settings): every rule row with a session that fits it and one that does not, the worked examples per agent, a row a user adds.
+# Live check of step 3 (#217, same settings): every pattern of the four rules with actions that fit it and ones that do not, one finding
+# per rule and event, the worked examples per agent, a severity changed and a rule switched off.
 test-findings:
 	node tests/findings/replay.mjs
+
+# The app's own rule cases (tests/rules/cases-*.json) in every agent format against the rule framework (#217, same settings).
+test-rules:
+	node tests/rules/replay.mjs
+
+# Live check of the Test page of Threat Monitoring (#217, same settings): what its bounded statements make of a session is what the running views made of it.
+test-trial:
+	node tests/findings/trial.mjs
 
 # Live check of the brief the Agent Monitor hands to Tabby (#133): every statement of every brief of a stored
 # session runs and returns within Tabby's default caps. Reads only. It asks the app server, not the engine:

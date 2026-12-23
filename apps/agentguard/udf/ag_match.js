@@ -3,11 +3,10 @@
 //
 //   agFirstMatch(text, patterns)       -> the first pattern that matches the text, or ''
 //   agGlob(glob)                       -> the regular expression of a path glob
-//   ag_glob_find(paths, globs)         -> [path, glob] of the first path a glob matches (tests)
 //
 // A pattern is a JavaScript regular expression, case sensitive unless it starts with `(?i)`. One
 // that does not compile matches nothing: a bad value saved in the settings can not stop a rule.
-// Part of ag_actions: `make udf` bundles it into ddl/345_ag_actions.sql.
+// Part of ag_fit: `make udf` bundles it into ddl/345_ag_fit.sql.
 
 var AG_RE_CACHE = {};
 function agRegex(p) {
@@ -54,17 +53,4 @@ function agGlob(g) {
   }
   AG_GLOB_CACHE[g] = re;
   return re;
-}
-
-// The first path that one of the globs matches, with that glob: [path, glob], or ['', ''].
-function ag_glob_find(pathLists, globLists) {
-  return pathLists.map(function (paths, i) {
-    var globs = globLists[i];
-    for (var g = 0; g < globs.length; g++) {
-      var re = agGlob(globs[g]);
-      if (!re) continue;
-      for (var k = 0; k < paths.length; k++) if (re.test(agNormPath(paths[k]))) return [paths[k], globs[g]];
-    }
-    return ['', ''];
-  });
 }

@@ -14,7 +14,12 @@ const shared = await import('../../rules/shared.mjs');
 const sendOf = form => shared.rows.filter(r => r[0] === 'role_send' && r[6] === form).map(r => r[1]);
 const EGRESS = agEgress(sendOf('name'), sendOf('pattern'));
 const { agExtract } = load('ag_tool_extract.js', 'agExtract');
-const { ag_glob_find } = load('ag_match.js', 'ag_glob_find');
+// the first path that one of the globs matches, with that glob (ag_glob_find of 0.26.2, removed from ag_match.js by #204/#217)
+const { agGlob, agNormPath } = load('ag_match.js', 'agGlob, agNormPath');
+const ag_glob_find = (pathLists, globLists) => pathLists.map((paths, i) => {
+  for (const g of globLists[i]) { const re = agGlob(g); if (re) for (const p of paths) if (re.test(agNormPath(p))) return [p, g]; }
+  return ['', ''];
+});
 const of = key => [...rows, ...shared.rows].filter(r => r[0] === key && r[5] !== false).map(r => r[1]);   // the credential files are shared lists since 0.22.0 (#174)
 const P = rows.filter(r => r[0] === 'secret_pattern');
 const scan = (texts, names, segments = [], packs = PACKS_ON, egress = EGRESS, sendTool = false) =>
