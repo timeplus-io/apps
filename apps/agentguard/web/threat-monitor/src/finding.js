@@ -18,9 +18,12 @@ export function ago(seconds) { const s = Math.max(0, Number(seconds) || 0); retu
 const VERB = { fetch: 'Fetched', run: 'Ran', install: 'Installed', send: 'Sent data to', post: 'Posted to', push: 'Pushed', read_secrets: 'Read secrets in',
   change_startup: 'Changed the startup file', weaken_guard: 'Weakened the guard with', escalate: 'Raised privileges with', destroy: 'Destroyed', call: 'Called', message: 'Wrote a message',
   result: 'Got a result from' };
+// the same when the action has no target (`printenv` names no file): only the verbs that would end on a loose word
+const VERB_ALONE = { send: 'Sent data', post: 'Posted data', read_secrets: 'Read secrets', change_startup: 'Changed a startup file', weaken_guard: 'Weakened the guard',
+  escalate: 'Raised privileges', result: 'Got a result' };
 const verb = (action, names) => VERB[action] || (names.action[action] || action);
 const lower = s => s.charAt(0).toLowerCase() + s.slice(1);
-const what = (action, target, names) => [verb(action, names) + (target ? ' ' : ''), ...(target ? [code(target)] : [])];
+const what = (action, target, names) => target ? [verb(action, names) + ' ', code(target)] : [VERB_ALONE[action] || verb(action, names)];
 
 /** The steps of a match: for each, its action and the facts seen on it. One step for a pattern of one action. */
 export function steps(e) {
@@ -67,12 +70,12 @@ export function sentence(e, names) {
     return [e.failed === true ? 'Tried to run what it fetched' : 'Ran what it fetched', ...(target ? [' from ', code(target)] : []), first1(last.facts, 'piped') === 'yes' ? ', piped in the same command.' : '.'];
   // a call or a message is about what the pattern found in it (a secret): its title says it
   const kind = first1(last.facts, 'secret_type'), title = `${e.row_label || 'Flagged'}${kind ? ` (${kind})` : ''}`;
-  if (last.action === 'call') return [`${title}: a call of `, code(e.tool_name || target), '.'];
+  if (last.action === 'call') { const of = e.tool_name || target; return of ? [`${title}: a call of `, code(of), '.'] : [`${title}: a tool call.`]; }
   if (last.action === 'message') return [`${title}: a ${first1(last.facts, 'kind') === 'reply' ? 'reply' : 'message'}.`];
-  if (isPage(last)) return [`${title}: a page fetched from `, code(target || e.tool_name), '.'];
+  if (isPage(last)) { const from = target || e.tool_name; return from ? [`${title}: a page fetched from `, code(from), '.'] : [`${title}: a fetched page.`]; }
   // what a call returned: said with the call, and the file it read when there is one
   const read = first1(last.facts, 'reads');
-  if (last.action === 'result') return [`${title}: what a call of `, code(e.tool_name || 'a tool'), ' returned', ...(read ? [' from ', code(read)] : []), '.'];
+  if (last.action === 'result') return [...(e.tool_name ? [`${title}: what a call of `, code(e.tool_name)] : [`${title}: what a tool call`]), ' returned', ...(read ? [' from ', code(read)] : []), '.'];
   if (last.action) return [...what(last.action, target, names), '.'];
   return [e.message || ''];
 }

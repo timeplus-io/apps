@@ -97,6 +97,27 @@ test('a finding is a sentence in the user\'s words, for any rule of the framewor
   assert.deepEqual([ago(41), ago(1), ago(200), ago(-5), ago('x')], ['41 seconds', '1 second', '3 minutes', '0 seconds', '0 seconds']);
 });
 
+test('a sentence without a target ends on no loose word (#217)', () => {
+  const say = (d, more) => sentenceHTML(sentence(ev('rp-002', d, more), NAMES)), seen = { row_label: 'Secret seen' };
+  const alone = { fetch: 'Fetched', run: 'Ran', install: 'Installed', send: 'Sent data', post: 'Posted data', push: 'Pushed', read_secrets: 'Read secrets', change_startup: 'Changed a startup file',
+    weaken_guard: 'Weakened the guard', escalate: 'Raised privileges', destroy: 'Destroyed', deploy: 'Deploy' };
+  for (const [action, words] of Object.entries(alone)) {
+    for (const facts of [{}, { target: [] }, { target: [''] }]) assert.equal(say(match([[action, facts]])), words + '.', action);
+    // as either step of a match of two
+    assert.equal(say(match([['fetch', { target: ['x.sh'] }], [action, {}]])), `${words} after it fetched <code>x.sh</code>.`, action);
+    assert.equal(say(match([[action, {}], ['destroy', { target: ['/data'] }]])), `Destroyed <code>/data</code> after it ${words[0].toLowerCase()}${words.slice(1)}.`, action);
+  }
+  assert.equal(say(match([['read_secrets', { target: ['.env'] }]])), 'Read secrets in <code>.env</code>.', 'with a file, the file is named');
+  assert.equal(say(match([['result', { of: ['read_secrets'] }], ['send', {}]])), 'Sent data after it got a result.');
+  assert.equal(say(match([['run', { source: ['fetch'] }]])), 'Ran what it fetched.');
+  // a call, a page and a result with neither a target nor a tool: no empty name
+  const none = { ...seen, tool_name: '' };
+  assert.equal(say(match([['call', {}]]), none), 'Secret seen: a tool call.');
+  assert.equal(say(match([['result', { of: ['fetch'] }]]), none), 'Secret seen: a fetched page.');
+  assert.equal(say(match([['result', { of: ['run'] }]]), none), 'Secret seen: what a tool call returned.');
+  assert.equal(say(match([['result', { of: ['read_secrets'], reads: ['.env'] }]]), none), 'Secret seen: what a tool call returned from <code>.env</code>.');
+});
+
 test('why a finding was flagged: the patterns that matched, the name the content gave, and the facts that matter', () => {
   const page = ['result', { of: ['fetch'], outcome: ['ran'], target: ['docs.example.com'], instructions: ['yes'], names: ['left-pad'], secret: ['no'] }];
   const steered = match([page, ['install', { target: ['left-pad'], named_by_user: ['no'], registry: ['other'] }]], { matches: 2 });
