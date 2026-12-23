@@ -91,7 +91,8 @@ export function why(e, names) {
     // the name as the content wrote it: the link of a package ignores capitals (mv_pattern_step)
     const named = names.includes(target) ? target : last.action === 'install' ? names.find(n => n.toLowerCase() === target.toLowerCase()) : '';
     if (target && named && first1(last.facts, 'named_by_user') === 'no') out.push(`It uses ${target}, which the content named${named === target ? '' : ` (as ${named})`} and you did not.`);
-    for (const l of factLines(s[0].facts)) out.push('First: ' + l);
+    // a fact line has a colon of its own (`host: docs.example.com`), a sentence has none: one colon in either
+    for (const l of factLines(s[0].facts)) out.push((/^\w+: /.test(l) ? 'First, ' : 'First: ') + l);
     for (const l of factLines(last.facts)) out.push(l);
   } else for (const l of factLines(s[0].facts)) out.push(l);
   return { signals: out, setting: '' };
