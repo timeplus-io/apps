@@ -82,7 +82,7 @@ function readHash() {
 
 // ---- loading ----
 let loadSeq = 0;
-// Marks the findings of a piped download whose call failed: their sentence says "Tried to run". Unknown stays unmarked.
+// Marks the findings of a piped download whose call failed, was blocked or was denied: their sentence says "Tried to run". Unknown stays unmarked.
 async function markFailed(findings) {
   const calls = findings.map(e => ({ e, session_id: e.session_id, call_id: fetchedRunCall(e), ts: e.ts })).filter(c => c.call_id);
   if (!calls.length) return;

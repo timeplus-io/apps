@@ -54,7 +54,7 @@ const ranFetched = s => s.length === 1 && s[0].action === 'run' && (s[0].facts.s
 /** The call whose result tells whether that run failed; '' for any other finding, or when the call has no id. */
 export const fetchedRunCall = e => ranFetched(steps(e)) ? String(j(e).call_id || '') : '';
 
-/** The sentence of a finding; `e.failed` when the recorded result of its call says it failed. `names` = { action: {name: label}, pattern: {name: label} }. */
+/** The sentence of a finding; `e.failed` when the recorded result of its call says it failed, was blocked or was denied. `names` = { action: {name: label}, pattern: {name: label} }. */
 export function sentence(e, names) {
   const s = steps(e), last = s[s.length - 1], target = first1(last.facts, 'target');
   const said = st => isPage(st) ? what('fetch', first1(st.facts, 'target'), names) : what(st.action, first1(st.facts, 'target'), names);

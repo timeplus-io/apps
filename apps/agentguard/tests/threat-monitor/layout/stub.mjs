@@ -94,7 +94,7 @@ export function answer(sql) {
   if (has('agentguard_cim_event')) return EVENTS(1);
   if (has('AS excerpt')) return [{ excerpt: 'The first lines of what came back.\n' + LONG.url + '\n' + 'A long line without a space: ' + 'y'.repeat(400), event_type: 'tool_complete' }];
   if (has('count() AS actions')) return [{ actions: 1234, sessions: 9 }];
-  if (has('HAVING min(has(facts')) return [{ session_id: sid(2), call_id: 'c1' }];   // the first piped download failed
+  if (has('HAVING min(has_any(facts')) return [{ session_id: sid(2), call_id: 'c1' }];   // the first piped download failed
   if (has('agentguard_action)')) return ACTIONS;
   if (has('GROUP BY agent_id')) return AGENTS.map(([agent_id, agent_type], i) => ({ agent_id, agent_type, n: 100 - i }));
   if (has('count_distinct(session_id) AS sessions')) return [{ sessions: 9, agents: 3 }];

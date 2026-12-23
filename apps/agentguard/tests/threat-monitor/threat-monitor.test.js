@@ -326,5 +326,5 @@ test('a piped download whose call failed reads as tried; one with an unknown out
   const sql = failedCallsSQL('ag', [{ session_id: "s'1", call_id: 'c1', ts: 1796264671000 }, { session_id: 's2', call_id: 'c2', ts: 1796264670500 }]);
   assert.match(sql, /FROM table\(ag\.agentguard_action\) WHERE action = 'result' AND event_time >= to_datetime64\(1796264670, 3\)/);
   assert.ok(sql.includes("(session_id, call_id) IN (('s\\'1', 'c1'), ('s2', 'c2'))"), sql);
-  assert.match(sql, /HAVING min\(has\(facts\['outcome'\], 'failed'\)\) = true$/);
+  assert.match(sql, /HAVING min\(has_any\(facts\['outcome'\], \['failed', 'blocked', 'denied'\]\)\) = true$/);
 });
