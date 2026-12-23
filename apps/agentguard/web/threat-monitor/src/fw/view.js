@@ -1,13 +1,15 @@
-// The Settings pages of the rule framework (timeplus-io/apps#217): Actions, Patterns, Rules, one per step of the
-// pipeline, and the bar that saves. Pure: the framework's settings and the page's state in, HTML out; what a row says and how
+// The Settings pages of the rule framework (timeplus-io/apps#217): Test, and Actions, Patterns, Rules, one per step of
+// the pipeline, and the bar that saves. Pure: the framework's settings and the page's state in, HTML out; what a row says and how
 // rows are grouped is model.js, what changed is draft.js, an opened pattern is patternview.js.
 // A control names what it does in data-fw (a button) or data-fwin (a box or a list), and what it is for in data-id.
 import { esc } from '../evidence.js';
 import { few, cut, oneLine, looksAt, UNKNOWN_MAX, ADDS, ADD, BASE, RUN_KINDS, TESTS, PARTS, TARGETS } from './model.js';
 import { code, link, cross, select, box, btn, wrong, drawEditor } from './patternview.js';
+import { drawTest } from './testview.js';
 
-export const PAGES = [['actions', 'Actions'], ['patterns', 'Patterns'], ['rules', 'Rules']];
+export const PAGES = [['test', 'Test'], ['actions', 'Actions'], ['patterns', 'Patterns'], ['rules', 'Rules']];
 const LEADS = {
+  test: 'See how a call is read, step by step, with the settings as they are now.',
   actions: 'What happened in a session, one row per action: a segment of a tool call, a result or a message. Each action carries facts.',
   patterns: 'A pattern is a small state machine over the actions of one session, written as one sentence.',
   rules: 'A rule is a set of patterns. Each pattern has its own severity in the rule.',
@@ -20,8 +22,8 @@ const errOf = (ui, act, id) => wrong((ui.err || {})[`${act}|${id}`]);
 
 /** The heading of a page. */
 export function head(page) {
-  const name = (PAGES.find(p => p[0] === page) || PAGES[0])[1], [act, label] = NEW[page] || NEW.actions;
-  return `<div class="between"><div><h1>${esc(name)}</h1><p class="lead">${esc(LEADS[page] || LEADS.actions)}</p></div>${btn(label, act)}</div>`;
+  const name = (PAGES.find(p => p[0] === page) || PAGES[1])[1], [act, label] = NEW[page] || [];
+  return `<div class="between"><div><h1>${esc(name)}</h1><p class="lead">${esc(LEADS[page] || LEADS.actions)}</p></div>${act ? btn(label, act) : ''}</div>`;
 }
 
 /** A page; `only` draws the Rules page for that one rule, without the tabs of the others (a rule's Settings tab).
@@ -29,7 +31,7 @@ export function head(page) {
 export function draw(page, fw, ui, only = '', cx = {}) {
   ui = { open: {}, more: {}, text: {}, err: {}, ...ui }; cx = { saved: fw, choices: [], facts: [], editor: () => null, fresh: [], ...cx };
   if (!fw) return `<section class="card"><p class="empty">${ui.error ? esc(ui.error) : 'Reading the settings…'}</p></section>`;
-  const body = page === 'patterns' ? drawPatterns(fw, ui, cx) : page === 'rules' ? drawRules(fw, ui, only, cx) : drawActions(fw, ui, cx);
+  const body = page === 'test' ? drawTest(ui) : page === 'patterns' ? drawPatterns(fw, ui, cx) : page === 'rules' ? drawRules(fw, ui, only, cx) : drawActions(fw, ui, cx);
   return `${cx.note ? `<p class="mut fwro" role="note">${esc(cx.note)}</p>` : ''}${body}${drawBar(cx.bar)}`;
 }
 

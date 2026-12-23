@@ -71,8 +71,7 @@ function failRead(e) { fail(e); stale(); }
 function readHash() {
   const fp = /^#settings(?:\/(test|actions|patterns|rules))?(?:\/([a-z][a-z0-9_-]{0,39}))?$/.exec(location.hash);
   if (fp) {
-    // the Test page of 0.26.2 is gone (#217): an old link to it opens Actions
-    state.page = 'fw'; state.fwPage = !fp[1] || fp[1] === 'test' ? 'actions' : fp[1]; state.tab = 'settings'; state.want = '';
+    state.page = 'fw'; state.fwPage = fp[1] || 'actions'; state.tab = 'settings'; state.want = '';
     if (fp[1] === 'actions' && fp[2]) fw.open('action:' + fp[2]);
     if (fp[1] === 'rules' && fp[2]) fw.tab(fp[2]);
     return;
@@ -345,7 +344,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => {
   if (!e.target.dataset.fwin) return;
-  fw.input(e.target); if (e.target.dataset.fwin === 'text') render();      // the colours follow the text
+  fw.input(e.target); if (['text', 'calls'].includes(e.target.dataset.fwin)) render();      // the colours and the size follow the text
 });
 // changes are kept over the pages of this app; leaving the app asks first
 window.addEventListener('beforeunload', e => { if (fw.dirty) { e.preventDefault(); e.returnValue = ''; } });

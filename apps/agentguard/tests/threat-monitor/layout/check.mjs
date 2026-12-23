@@ -15,6 +15,7 @@
 // Needs Playwright with Chromium (`npm install` here, then `npx playwright install chromium`).
 import assert from 'node:assert/strict';
 import { answer, start, PAGE, FRAME } from './stub.mjs';
+import { TRIAL } from '../fixtures/server.mjs';
 
 let chromium;
 try { ({ chromium } = await import('playwright')); }
@@ -24,7 +25,7 @@ const WIDTHS = [1024, 1280, 1440];
 const SCREENS = ['attention', ...['rp-001', 'rp-002', 'rp-003', 'rp-004'].flatMap(r => ['findings', 'observed', 'settings'].map(t => `${r}/${t}`)), ...['test', 'actions', 'patterns', 'rules'].map(p => 'settings/' + p), 'settings/actions/call', 'settings/actions/run'];   // the framework's pages (#198); how a call is read, on Call and Run (#212)
 
 // 760: the narrow layout of the framework's pages (#217), whose columns stack
-const NARROW = 760, SETTINGS = ['settings/actions', 'settings/patterns', 'settings/rules'];
+const NARROW = 760, SETTINGS = ['settings/test', 'settings/actions', 'settings/patterns', 'settings/rules'];
 // how many rows of agentguard_vocab the page got, for the count of the Actions page
 const STORED = answer('FROM table(ag.agentguard_vocab)').length;
 
@@ -57,7 +58,7 @@ try {
     for (const screen of width === NARROW ? SETTINGS : SCREENS) {
       await page.goto(server.url + PAGE + '#' + screen); await page.reload();
       await page.waitForFunction(() => document.querySelector('#conn-t').textContent.startsWith('Updated'));
-      await page.waitForSelector(screen === 'settings/rules' || /^rp-\d+\/settings$/.test(screen) ? '.fwrule' : /^settings\/actions\/./.test(screen) ? '.fwitem.open .fwlay' : screen.startsWith('settings/') ? '.fwitem' : screen.endsWith('/observed') ? '.orow.pick' : 'tr.pick');
+      await page.waitForSelector(screen === 'settings/rules' || /^rp-\d+\/settings$/.test(screen) ? '.fwrule' : /^settings\/actions\/./.test(screen) ? '.fwitem.open .fwlay' : screen === 'settings/test' ? '.fwcalls' : screen.startsWith('settings/') ? '.fwitem' : screen.endsWith('/observed') ? '.orow.pick' : 'tr.pick');
       await page.waitForLoadState('networkidle');
       const states = [['as loaded', async () => {}]];
       if (screen === 'attention' || screen.endsWith('/findings')) states.push(['a finding open', async () => { await page.click('tr.pick'); await page.waitForSelector('tr.evidence .timeline, tr.evidence .empty'); }], ['more shown', async () => { const b = await page.$('[data-act="page"]'); if (b) await b.click(); }]);
@@ -71,8 +72,15 @@ try {
         if (seen.tabs || !seen.rows || !seen.pagetabs) bad.push(`${width}px ${screen}: ${JSON.stringify(seen)}`);
       }]);
       if (screen.startsWith('settings/')) states.push(['no tabs of a rule', async () => { if (!(await page.evaluate(() => document.querySelector('#tabs').hidden))) bad.push(`${width}px ${screen}: the tabs of a rule show`); }]);
-      // the Test page of 0.26.2 is gone (#217): its address opens Actions
-      if (screen === 'settings/test') states.push(['opens Actions', async () => { if ((await page.$eval('main h1', h => h.textContent)) !== 'Actions') bad.push(`${width}px settings/test: not the Actions page`); }]);
+      // the Test page (#217): one call, then several lines with a prompt and a result, then a line that is wrong
+      if (screen === 'settings/test') {
+        const check = async () => { await page.click('[data-fw="check"]'); await page.waitForFunction(() => document.querySelector('[data-fw="check"]').textContent === 'Check'); };
+        const seen = () => page.evaluate(() => ({ h1: document.querySelector('main h1').textContent, cards: document.querySelectorAll('.fwstep').length, match: [...document.querySelectorAll('.fwst.match')].map(e => e.closest('tr').querySelector('code').textContent).join(), badges: document.querySelectorAll('.fwtrules .badge').length, none: document.querySelectorAll('.fwnil').length, bad: document.querySelectorAll('main .bad').length }));
+        const want = async (what, w) => { const s = await seen(); if (JSON.stringify(s) !== JSON.stringify({ h1: 'Test', ...w })) bad.push(`${width}px ${screen} (${what}): ${JSON.stringify(s)}`); };
+        states.push(['the call of the page checked', async () => { await check(); await want('one', { cards: 3, match: 'secret_file_read', badges: 1, none: 3, bad: 0 }); }],
+          ['a session of several lines', async () => { await page.fill('[data-fwin="calls"]', TRIAL.runs[1].text); await check(); await want('several', { cards: 3, match: 'steered_by_a_name,web_code_run', badges: 2, none: 2, bad: 0 }); }],
+          ['a line that is wrong', async () => { await page.fill('[data-fwin="calls"]', 'WebFetch {"url": }\n' + 'x'.repeat(300)); await check(); await want('wrong', { cards: 3, match: 'steered_by_a_name,web_code_run', badges: 2, none: 2, bad: 1 }); }]);
+      }
       if (screen === 'settings/actions') states.push(['Fetch open', async () => { await page.click('[data-fw="open"][data-id="action:fetch"]'); }], ['a long list in full', more],
         ['Not recognised listed in full', async () => { await page.click('[data-fw="open"][data-id="unknown"]'); await page.click('[data-fw="more"][data-id="unknown"]'); }],
         ['Call open, Known in full', async () => { await page.click('[data-fw="open"][data-id="action:call"]'); await page.click('[data-fw="more"][data-id="action:call|known"]'); }],

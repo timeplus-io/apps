@@ -8,7 +8,7 @@ CHECK         := python3 ../../scripts/check_tpapp.py
 THREE_VERSION ?= 0.184.0
 THREE_DIR     := web/agent-rooms/vendor
 
-.PHONY: build install udf seeds test test-actions test-patterns test-findings test-rules test-layout test-monitor-ui test-brief test-lineage test-codex-hooks test-hook-events test-tool-extract vendor vendor-context simulate simulate-check record library
+.PHONY: build install udf seeds test test-actions test-patterns test-findings test-rules test-trial test-layout test-monitor-ui test-brief test-lineage test-codex-hooks test-hook-events test-tool-extract vendor vendor-context simulate simulate-check record library
 
 # The custom UI directories come from the manifest (`uis[].dir`). The package is built
 # under a temporary name and only becomes $(OUT) once it passes the check, so a bad
@@ -70,6 +70,10 @@ test-findings:
 # The app's own rule cases (tests/rules/cases-*.json) in every agent format against the rule framework (#217, same settings).
 test-rules:
 	node tests/rules/replay.mjs
+
+# Live check of the Test page of Threat Monitoring (#217, same settings): what its bounded statements make of a session is what the running views made of it.
+test-trial:
+	node tests/findings/trial.mjs
 
 # Live check of the brief the Agent Monitor hands to Tabby (#133): every statement of every brief of a stored
 # session runs and returns within Tabby's default caps. Reads only. It asks the app server, not the engine:

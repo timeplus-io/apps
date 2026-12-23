@@ -5,6 +5,8 @@ import { vocabSQL, sourcesSQL, patternRowsSQL, rulesSQL, rulePatternsSQL, unknow
 import { toForm, patternText, defineText, edit, condition, earlier, hasComments, timeOf, inOrder } from './language.js';
 import { Settings, NAME, nameIn, valueError, needsOf, namesOf, usedBy, checkSQL, saveVocabSQL, saveSourcesSQL, saveRulesSQL, saveRulePatternsSQL, rebuildSQL, compiledSQL, rebuilt, rollupSQL, inRollup, said, isLate } from './draft.js';
 import { draw, head, PAGES } from './view.js';
+import { events, trial, explain } from './trial.js';
+import { SAMPLE } from './testview.js';
 
 export const START = { pattern: 'PATTERN new_pattern:\n  page\n  THEN WITHIN 10m risky', define: 'DEFINE new_name: fetch WHERE host = example.com' };
 const DEBOUNCE = 350, CONTROL = /[\u0000-\u001f\u007f]/;
@@ -196,6 +198,19 @@ export function createController({ rows, db, render, store = null, wait = ms => 
   }
   function add(kind) { const id = `new${Date.now().toString(36)}${set.fresh.length}`; set.fresh.push({ id, kind, text: START[kind], start: START[kind] }); set.touch(); ui.goto = id; check(); }
 
+  // ---- the Test page ----
+  async function test() {
+    if (ui.test && ui.test.busy) return;
+    const text = ui.text['calls|'] ?? SAMPLE, read = events(text), last = ui.test || {};
+    if (read.error) { ui.test = { ...last, error: read.error }; render(); return; }
+    ui.test = { ...last, busy: true, error: '', note: '' }; render();
+    try {
+      const got = await trial({ db, query: rows, events: read.events });
+      ui.test = { of: text, result: explain(got, set.saved), note: set.dirty ? 'This is with the settings as they are saved, without the changes you did not save yet.' : '' };
+    } catch (e) { ui.test = { ...last, busy: false, error: 'The calls could not be checked: ' + said(e) }; }
+    render();
+  }
+
   // ---- what each button does ----
   function click(b) {
     const { fw: act, id = '' } = b.dataset;
@@ -205,6 +220,7 @@ export function createController({ rows, db, render, store = null, wait = ms => 
       case 'more': ui.more = { ...ui.more, [id]: !ui.more[id] }; break;
       case 'tab': ui.tab = id; break;
       case 'edtab': ui.tabs = { ...ui.tabs, [first]: rest }; ui.menu = ''; ui.cond = ''; break;
+      case 'check': return test();
       case 'syntax': ui.syntax = !ui.syntax; break;
       // patterns
       case 'flip': { const s = sentence('pattern:' + id); set.sentence('pattern', id, { enabled: !s.enabled }); changed(); break; }
@@ -299,7 +315,7 @@ export function createController({ rows, db, render, store = null, wait = ms => 
   async function save(only = false) {
     if (bar.busy) return;
     Object.assign(bar, { busy: true, error: '', status: 'Saving…', done: false }); ui.restored = false; render();
-    const done = [], fail = []; let written = [], needs = only || bar.behind, stop = '';
+    const done = [], fail = []; let written = [], needs = only || bar.behind, stop = '', late = false;
     try {
       if (!only) { if (timer) { clearTimeout(timer); timer = null; } if (running) await running; await runChecks(); }
       const cannot = changedKeys().filter(k => (checks.get(k) || {}).broken); if (cannot.length) throw new Error(checks.get(cannot[0]).error);
@@ -308,7 +324,7 @@ export function createController({ rows, db, render, store = null, wait = ms => 
       for (const k of ['vocab', 'sources', 'rules', 'rulePatterns']) {
         const list = all[k] || [];
         if (list.length) {
-          try { await rows(PARTS[k][1](db, list)); } catch (e) { fail.push(k); stop = said(e); if (isLate(e)) await meanwhile(); break; }
+          try { await rows(PARTS[k][1](db, list)); } catch (e) { fail.push(k); stop = said(e); if (isLate(e)) { stop = stop.replace(/: load (it|them) again$/, ''); late = true; await meanwhile(); } break; }
           // the write is there once it can be read; only then does the next part build on it
           const readable = await until(async () => { await read(); return list.every(d => { const s = set.at[k].get(idOf(k, d.row)); return s && set.settled(k, idOf(k, d.row), d.row); }); });
           for (const d of list) { const key = idOf(k, d.row), left = set.changed[k][key], s = set.at[k].get(key); if (left && s) left.base = Number(k === 'sources' ? s.version : s.at) || 0; }
@@ -329,7 +345,7 @@ export function createController({ rows, db, render, store = null, wait = ms => 
     const what = done.filter(k => PARTS[k]).map(k => PARTS[k][0]), list = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0];
     if (fail.length) {
       const at = fail[0], first = at === 'rebuild' ? 'The patterns are saved, but the rules still run their old version' : at ? `Not saved: ${PARTS[at][0]}` : 'Not saved';
-      bar.error = `${first}, because ${stop.replace(/\.$/, '')}.${what.length && at !== 'rebuild' ? ` Saved before that: ${list(what)}.` : ''}${at === 'rebuild' ? ' Try again below.' : ' Your changes are kept here.'}`;
+      bar.error = `${first}, because ${stop.replace(/\.$/, '')}.${what.length && at !== 'rebuild' ? ` Saved before that: ${list(what)}.` : ''}${at === 'rebuild' ? ' Try again below.' : late ? ' Their version is read now, and your changes are kept over it: Save writes yours, Discard keeps theirs.' : ' Your changes are kept here.'}`;
     }
     // a definition is in use once the roll-up the running views read holds it (a task writes it every 5 seconds)
     if (written.length) {

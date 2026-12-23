@@ -3,7 +3,11 @@
 // the refusals the statement asks for (someone else saved first; a sentence that does not compile). The statements
 // themselves run on a real server in the end-to-end check; this is for the behaviour of the pages.
 import * as P from '../../../rules/patterns.mjs';
+import { readFileSync } from 'node:fs';
 import { seeds } from './seeds.mjs';
+
+// what a real server answered to the statements of the Test page for two texts (make test-trial with RECORD=1)
+export const TRIAL = JSON.parse(readFileSync(new URL('./trial.json', import.meta.url), 'utf8'));
 
 const TABLE = { vocab: ['vocab', ['kind', 'name', 'part', 'op', 'value', 'needs']], pattern_source: ['sources', ['kind', 'name']], rule: ['rules', ['rule_id']], rule_pattern: ['rulePatterns', ['rule_id', 'pattern']] };
 const on = r => r.enabled !== false;
@@ -60,11 +64,19 @@ export class Server {
       parse: v.filter(r => r.kind === 'call').map(r => ['action:call', r.value, r.part, ''].join(T)), about: v.filter(r => r.kind === 'action' && r.op === '' && r.part !== 'known').map(r => [r.name, r.part, r.value].join(T)),
       known: v.filter(r => r.kind === 'action' && ['known', 'program'].includes(r.part)).map(r => r.value) };
   }
+  /** The Test page: the recorded answer of a view for the text whose calls are asked for. */
+  trial(sql) {
+    if (/create_table_query AS query/.test(sql)) return TRIAL.views;
+    const view = /^SELECT \/\* (\w+) \*\//.exec(sql); if (!view) return null;
+    const got = TRIAL.runs[/evil-helper/.test(sql) ? 1 : 0].answers.filter(a => a[0] === view[1]); if (got.length !== 1) throw new Error(`${got.length} recorded answers of ${view[1]}`);
+    return got[0][1].map(row => ({ row }));
+  }
   /** The rows of one of the pages' statements, or null when it is not one of theirs. */
   answer(sql) {
     this.log.push(sql);
     if (this.fail && this.fail.test(sql)) throw new Error('code: 1, message: the server is busy: while executing');
     if (/^INSERT/.test(sql)) return this.insert(sql);
+    const tried = this.trial(sql); if (tried) return tried;
     if (/^SELECT ag_compile\(/.test(sql)) { const a = [], n = 3; let i = 'SELECT ag_compile('.length; for (let k = 0; k < n; k++) { const [v, e] = literal(sql, i); a.push(v); i = e + 1; } return [{ answer: JSON.stringify(P.compile(...a)) }]; }
     if (/v_pattern_rows/.test(sql)) return this.compiled();
     if (/agentguard_vocab_current\)/.test(sql)) return this.rolls ? [this.roll()] : [];

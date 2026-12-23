@@ -1,7 +1,7 @@
 // How a tool call is read, as the Settings pages show it (timeplus-io/apps#212, #217): the argument names and the
 // MCP name form are rows of kind call, the programs that run code are rows of the action Run, each a shell or an
-// interpreter. The pages are read only in this version; the editing of these lists is step 6 of #217 and its
-// tests of 0.26.2 are listed at the end as todo. The rest of the pages is in framework.test.js.
+// interpreter. Their editing is in editor.test.js,
+// the rest of the pages in framework.test.js, the Test page in trial.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
@@ -60,17 +60,6 @@ test('a link to a rule there is none of opens the start page', () => {
   assert.match(read('web/threat-monitor/src/main.js'), /isRule\(\) && FW\(\) && !FW\(\)\.ruleList\(\)\.some\(r => r\.id === state\.page\)[^\n]*location\.hash = '#attention'/);
 });
 
-test('the old Test page has no route: a link to it opens Actions', () => {
-  assert.match(read('web/threat-monitor/src/main.js'), /state\.fwPage = !fp\[1\] \|\| fp\[1\] === 'test' \? 'actions' : fp\[1\]/);
+test('the Test page has its route; #settings alone opens Actions', () => {
+  assert.match(read('web/threat-monitor/src/main.js'), /#settings\(\?:\\\/\(test\|actions\|patterns\|rules\)\)\?[^\n]*\n[^\n]*\n[^\n]*state\.fwPage = fp\[1\] \|\| 'actions'/);
 });
-
-// ---- the editing of these lists in 0.26.2: replaced by step 6 of #217 (the Settings editor) ----
-const STEP6 = 'step 6 of #217: the editor of the new settings';
-for (const [name, why] of [
-  ['a name added to a list of Call, checked as it is written', 'adding a row of kind call is the editor'],
-  ['Run: a program added takes the kind its box shows; one put back keeps the kind it had', 'adding a row of Run is the editor; the kinds shipped are tested above'],
-  ['a pasted test call: a tool call or a shell command (parseCall)', 'the Test page is gone with ag_actions (open point of #217: the test box)'],
-  ['a program of Run takes the kind its box shows, also for one that is there already', 'the controller of the editor'],
-  ['a program is written as a command reads it: name alone, lower case, no version (valueError)', 'the check of a value where it is entered: the editor'],
-  ['an MCP form that ends in a backslash is reported as a regular expression error (valueError)', 'the check of a value where it is entered: the editor'],
-]) test.todo(`${name}: ${STEP6}. ${why}`);

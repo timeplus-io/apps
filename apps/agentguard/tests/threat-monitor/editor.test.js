@@ -249,12 +249,25 @@ test('the form: every change writes a text that reads back as that form', () => 
 test('someone else saved first: the save is refused, their version is shown, the edit stays, and the next save is over it', async () => {
   const p = await open(), k = 'pattern:secret_seen', mine = 'PATTERN secret_seen:\n  any WHERE secret = yes AND mine = 1', theirs = 'PATTERN secret_seen:\n  send WHERE theirs = 1';
   p.type('text', k, mine); p.server.someone('pattern_source', { kind: 'pattern', name: 'secret_seen', text: theirs, enabled: true });
-  await p.c.save(); assert.match(p.bar(), /Not saved: the patterns and names, because someone else saved this pattern/); assert.match(p.bar(), /Your changes are kept here/);
+  await p.c.save(); assert.match(p.bar(), /Not saved: the patterns and names, because someone else saved this pattern/); assert.match(p.bar(), /Their version is read now, and your changes are kept over it: Save writes yours, Discard keeps theirs\./);
   assert.equal(p.stored('sources', { name: 'secret_seen' }).text, theirs); p.click('open', k); assert.match(text(p.c.draw('patterns')), /Someone else saved this pattern while you edited it[\s\S]*theirs = 1/); assert.equal(p.c.editor('pattern', 'secret_seen').text, mine);
   await p.c.save(); assert.equal(p.stored('sources', { name: 'secret_seen' }).text, mine); assert.equal(p.bar(), 'Saved and in use.');
   // the same for a row, and to take theirs
   p.choose('severity', 'rp-004|new_plugin', 'critical'); p.server.someone('rule_pattern', { rule_id: 'rp-004', pattern: 'new_plugin', severity: 'info', label: 'New plugin' }); await p.c.save(); assert.match(p.bar(), /someone else changed the patterns of this rule/);
   p.click('discard'); assert.equal(p.set.fw.ruleList()[3].patterns.find(x => x.pattern === 'new_plugin').severity, 'info');
+});
+
+test('Run: a program takes the kind its list shows, a name of Call is checked as it is written', async () => {
+  const p = await open(), id = 'action:run';
+  p.choose('addkind', id, 'program|is'); p.choose('addrun', id, 'interpreter'); p.type('addval', id, ' Zigg '); p.click('addval', id);
+  const mine = p.row({ kind: 'action', name: 'run', value: 'zigg' }); assert.equal(mine.gives, 'interpreter', 'small letters, no spaces, and the kind of the list');
+  p.type('addval', id, '/usr/bin/zigg'); p.click('addval', id); p.click('open', id); assert.match(p.c.draw('actions'), /class="bad"/);
+  await p.c.save(); assert.equal(p.stored('vocab', { name: 'run', value: 'zigg' }).gives, 'interpreter');
+  // switched off and put back: it keeps the kind it had
+  p.click('offval', String(p.row({ name: 'run', value: 'zigg' }).i)); await p.c.save(); assert.equal(p.stored('vocab', { name: 'run', value: 'zigg' }).enabled, false);
+  p.click('onval', String(p.row({ name: 'run', value: 'zigg' }).i)); await p.c.save(); const back = p.stored('vocab', { name: 'run', value: 'zigg' }); assert.deepEqual([back.enabled, back.gives], [true, 'interpreter']);
+  // an expression that ends in a backslash is refused where it is typed
+  assert.ok(valueError({ part: 'tool', op: 'matches', value: '^mcp__x\\' }));
 });
 
 test('a save that fails half way says what is saved, keeps the rest, and goes on from there', async () => {
