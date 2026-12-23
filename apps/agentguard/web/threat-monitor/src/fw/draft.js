@@ -39,7 +39,7 @@ export class Settings {
   get fw() {
     if (this._fw) return this._fw;
     const list = k => { const seen = new Set(), out = (this.stored[k] || []).map(r => { const key = KEY[k](r); seen.add(key); return this.changed[k][key] ? { ...r, ...this.changed[k][key].row } : r; });
-      for (const [key, d] of Object.entries(this.changed[k])) if (!seen.has(key)) out.push(d.row); return out; };
+      for (const [key, d] of Object.entries(this.changed[k])) if (!seen.has(key)) out.push({ ...d.row, added: true }); return out; };
     const names = new Set((this.stored.sources || []).map(s => s.name));
     const fresh = this.fresh.filter(f => { const n = nameIn(f.text); return n && !names.has(n) && names.add(n); }).map(f => ({ kind: f.kind, name: nameIn(f.text), text: f.text, version: 0, enabled: true, label: '', note: '', shipped: false, fresh: f.id }));
     return (this._fw = new Framework({ vocab: list('vocab'), sources: [...list('sources'), ...fresh], patterns: this.stored.patterns, rules: list('rules'), rulePatterns: list('rulePatterns'), action: this.action }));

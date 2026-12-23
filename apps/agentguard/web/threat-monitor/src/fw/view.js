@@ -56,7 +56,8 @@ function value(v, id, ui, { edit = true, remove = true } = {}) {
   const c = cut(v.text, id, ui), k = ids(v.rows);
   if (edit && ui.edit === k && k) return `<span class="fwediting" data-n="${v.rows.length}">${box(ui, 'editval', k, 'A value', { now: v.text, enter: 'saveval' })}${btn('Change', 'saveval', k)}${cross('editval', '', 'Leave it as it was')}</span>${errOf(ui, 'editval', k)}`;
   const text = `<code>${esc(c.text)}</code>`;
-  return `<span class="fwval" data-n="${v.rows.length}">${edit && k ? `<button class="fwtext" type="button" data-fw="editval" data-id="${k}" title="Edit">${text}</button>` : text}${c.long ? link(c.open ? 'Show less' : `all ${c.length.toLocaleString('en-US')} characters`, 'more', id) : ''}${remove && k ? cross('offval', k, `Remove ${v.text.slice(0, 80)}`) : ''}</span>`;
+  const fresh = v.rows.length && v.rows.every(r => r.added) ? ' fwnew' : '';
+  return `<span class="fwval${fresh}" data-n="${v.rows.length}">${edit && k ? `<button class="fwtext" type="button" data-fw="editval" data-id="${k}" title="Edit">${text}</button>` : text}${c.long ? link(c.open ? 'Show less' : `all ${c.length.toLocaleString('en-US')} characters`, 'more', id) : ''}${remove && k ? cross('offval', k, `Remove ${v.text.slice(0, 80)}`) : ''}</span>`;
 }
 function values(all, id, ui, n, how) {
   const f = few(all, id, ui, n);

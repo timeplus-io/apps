@@ -34,9 +34,9 @@ function drawText(ed) {
 function says(ed) {
   if (ed.error) return `<p class="bad" role="alert">${esc(ed.error)}</p>${ed.saved ? '<p class="fwsay">The saved version stays in use.</p>' : ''}`;
   if (!ed.answer) return `<p class="fwsay" role="status">${ed.checking ? 'Checking…' : ''}</p>`;
-  if (ed.kind === 'define') return `<p class="fwsay fwok" role="status">Compiles.${warnings(ed)}`;
+  if (ed.kind === 'define') return `<p class="fwsay fwok" role="status"><span class="fwtick" aria-hidden="true">✓</span> Compiles.${warnings(ed)}`;
   const n = ed.rows.length;
-  return `<p class="fwsay fwok" role="status">Compiles to ${n} transition${n === 1 ? '' : 's'}.${warnings(ed)}`;
+  return `<p class="fwsay fwok" role="status"><span class="fwtick" aria-hidden="true">✓</span> Compiles to ${n} transition${n === 1 ? '' : 's'}.${warnings(ed)}`;
 }
 const warnings = ed => ed.answer.warnings.length ? `</p>${ed.answer.warnings.map(w => `<p class="fwwarn">${esc(warned(w))}</p>`).join('')}` : ' No warnings.</p>';
 // the compiler's warning, without the name of the pattern it is shown on
