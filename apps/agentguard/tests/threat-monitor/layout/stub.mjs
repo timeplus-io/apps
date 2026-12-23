@@ -83,6 +83,9 @@ const ddl = Object.fromEntries(readdirSync(new URL('ddl/', ROOT)).filter(f => /_
 const { seeds } = await import(new URL('tests/threat-monitor/fixtures/seeds.mjs', ROOT));
 const S = seeds(), FW = { vocab: S.vocab, pattern_source: S.sources, pattern: S.patterns, rule: S.rules, rule_pattern: S.rulePatterns };
 
+// What fits no action (the Actions page): more names than the line shows, one of 60 characters
+const UNKNOWN = [LONG.tool, 'xurl', 'pdm', 'mise', ...Array.from({ length: 36 }, (_, i) => 'program-' + i)].map((name, i) => ({ name, times: 1240 - i * 30, sessions: 40 - i, last: at(i) }));
+
 /** The rows the page gets for one of its statements. */
 export function answer(sql) {
   const has = s => sql.includes(s);
@@ -95,6 +98,7 @@ export function answer(sql) {
   if (has('AS excerpt')) return [{ excerpt: 'The first lines of what came back.\n' + LONG.url + '\n' + 'A long line without a space: ' + 'y'.repeat(400), event_type: 'tool_complete' }];
   if (has('count() AS actions')) return [{ actions: 1234, sessions: 9 }];
   if (has('HAVING min(has_any(facts')) return [{ session_id: sid(2), call_id: 'c1' }];   // the first piped download failed
+  if (has("facts['unknown']")) return UNKNOWN;
   if (has('agentguard_action)')) return ACTIONS;
   if (has('GROUP BY agent_id')) return AGENTS.map(([agent_id, agent_type], i) => ({ agent_id, agent_type, n: 100 - i }));
   if (has('count_distinct(session_id) AS sessions')) return [{ sessions: 9, agents: 3 }];

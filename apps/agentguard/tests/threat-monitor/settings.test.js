@@ -12,7 +12,7 @@ import { seeds } from './fixtures/seeds.mjs';
 
 const read = f => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
 const shipped = () => new Framework(seeds());
-const page = (fw, open, more = {}) => draw('actions', fw, { open, more });
+const page = (fw, open, more = {}) => draw('actions', fw, { open: { [open]: true }, more });
 
 test('Call holds how a call is read: the argument names and the MCP name form AgentGuard ships', () => {
   const lists = shipped().lists().filter(l => l.kind === 'call');
@@ -24,10 +24,11 @@ test('Call holds how a call is read: the argument names and the MCP name form Ag
 
 test('the Actions page: Call shows How a call is read, a list per kind of argument', () => {
   const html = page(shipped(), 'action:call');
-  for (const [, title, says] of CALL_LISTS) assert.ok(html.includes(`<b>How a call is read: ${title}</b> <span class="mut">${says.replace(/'/g, '&#39;')}</span>`), title);
+  for (const [, title, says] of CALL_LISTS) assert.ok(html.includes(`<b>${title}</b><span>${says.replace(/'/g, '&#39;')}</span>`), title);
+  assert.match(html, /<h3>How a call is read <span>/);
   assert.match(html, /<code>file_path<\/code>/);
   assert.match(html, /<code>\^mcp__\(\.\+\?\)__\(\.\+\)\$<\/code>/);
-  assert.match(html, /Any one of these makes the call Call<\/span><\/h3><div class="vlist"><div class="lhead"><b>Events<\/b><\/div>\s*<div class="row gap" style="flex-wrap:wrap"><span class="chip"><code>tool_invoke<\/code><\/span><\/div><\/div>\s*<h3>Lists <span class="mut">[^<]*<\/span><\/h3><div class="vlist"><div class="lhead"><b>Known/, 'no row makes a Call but the event itself');
+  assert.match(html, /<h3>Recognised by <span>What makes it a Call<\/span><\/h3><div class="fwlay"><div class="fwlab"><b>Events<\/b><span>What was recorded<\/span><\/div><div class="fwlines"><div class="fwline"><span class="fwval" data-n="1"><code>tool_invoke<\/code><\/span><\/div><\/div><\/div><h3>/, 'no row makes a Call but the event itself');
   assert.doesNotMatch(page(shipped(), 'action:message'), /How a call is read/);
   assert.equal(/agentguard_|\bmv_|arg_[a-z]+</.test(html.replace(/<code[^>]*>[^<]*<\/code>/g, '')), false, 'no stream name or list key in the text');
 });
@@ -37,8 +38,12 @@ test('Run: its programs, each a shell or an interpreter (#212)', () => {
   const kinds = Object.fromEntries(run.rows.filter(r => r.part === 'program').map(r => [r.value, r.gives]));
   for (const [name, kind] of RUN) assert.equal(kinds[name], kind, name);
   const html = page(shipped(), 'action:run', { 'action:run|program': true });
-  assert.match(html, /<code>bash → shell · when code_given=yes<\/code>/);
-  assert.match(html, /<code>python → interpreter · when code_given=yes<\/code>/);
+  // the programs of a kind share a line, with the conditions they need and the kind they set
+  for (const kind of ['shell', 'interpreter']) {
+    const line = html.split('<div class="fwline">').find(l => l.includes(`>kind = ${kind}<`) && l.includes('only when'));
+    for (const [name, k] of RUN) assert.equal(line.includes(`<code>${name}</code>`), k === kind, `${name} ${kind}`);
+    assert.match(line, /only when <code class="fwcond">code_given = yes<\/code> or <code class="fwcond">piped = yes<\/code>/);
+  }
 });
 
 test('Shared settings is gone: no page, no route and no stream (#212)', () => {

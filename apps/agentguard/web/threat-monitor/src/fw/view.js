@@ -1,22 +1,21 @@
 // The Settings pages of the rule framework (timeplus-io/apps#217): Actions, Patterns, Rules, one per step of the
-// pipeline. Pure: the framework's settings and the page's state in, HTML out. Read only in this version: the
-// editor of the new settings is step 6 of #217, so a page shows what is in force and has no box, switch or Save.
-// The Test page of 0.26.2 is gone with ag_actions, which it ran (#217, open point: the test box).
+// pipeline. Pure: the framework's settings and the page's state in, HTML out; what a row says and how rows are grouped
+// is model.js. Read only in this version: the layout is that of step 6 of #217, whose controls (switches, remove
+// buttons, severity lists, New, Save) come later. Their places are kept: the first column of a pattern, the last of a table.
 import { esc } from '../evidence.js';
-import { GROUP_LABELS, CALL_LISTS } from './model.js';
+import { few, cut, pieces, oneLine, UNKNOWN_MAX } from './model.js';
 
 export const PAGES = [['actions', 'Actions'], ['patterns', 'Patterns'], ['rules', 'Rules']];
 const LEADS = {
-  actions: 'What one call or message did, and the facts known about it. Patterns are built from these.',
-  patterns: 'What to look for in a session: one action, or one action then another. Rules give each pattern a severity.',
-  rules: 'A rule is its patterns. Each pattern that matches makes a finding with the severity the rule gives it.',
+  actions: 'What happened in a session, one row per action: a segment of a tool call, a result or a message. Each action carries facts.',
+  patterns: 'A pattern is a small state machine over the actions of one session, written as one sentence.',
+  rules: 'A rule is a set of patterns. Each pattern has its own severity in the rule.',
 };
 export const READ_ONLY = 'These settings are read only in this version of AgentGuard. Editing them comes in a later version.';
+export const ONE_FINDING = 'An event gets one finding per rule, at the highest severity among the patterns that match. A pattern can be in more than one rule.';
 const SEV = { critical: 'Critical', warning: 'Warning', info: 'Info' };
-const NEUTRAL = ['call', 'result', 'message'];
-const btn = (label, act, ids = {}, cls = 'btn sm') => `<button class="${cls}" type="button" data-fw="${act}"${Object.entries(ids).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('')}>${esc(label)}</button>`;
-const chip = text => `<span class="chip"><code>${esc(text)}</code></span>`;
-const pill = text => `<span class="tag">${esc(text)}</span>`;
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const link = (label, act, id, more = '') => `<button class="link" type="button" data-fw="${act}" data-id="${esc(id)}"${more}>${esc(label)}</button>`;
 
 /** The heading of a page. */
 export function head(page) {
@@ -26,72 +25,84 @@ export function head(page) {
 
 /** A page; `only` draws the Rules page for that one rule, without the tabs of the others (a rule's Settings tab). */
 export function draw(page, fw, ui, only = '') {
+  ui = { open: {}, more: {}, ...ui };
   if (!fw) return `<section class="card"><p class="empty">${ui.error ? esc(ui.error) : 'Reading the settings…'}</p></section>`;
   const body = page === 'patterns' ? drawPatterns(fw, ui) : page === 'rules' ? drawRules(fw, ui, only) : drawActions(fw, ui);
   return `<p class="mut fwro" role="note">${esc(READ_ONLY)}</p>${body}`;
 }
 
-// a long list shows its first 12 values until the viewer asks for all of them
-const FEW = 12;
-const few = (vals, id, ui) => ui.more && ui.more[id] ? vals : vals.slice(0, FEW);
-const more = (vals, id, ui) => vals.length <= FEW ? '' : btn(ui.more && ui.more[id] ? 'Show fewer' : `and ${vals.length - FEW} more`, 'more', { id }, 'link');
-function chips(ui, id, title, says, vals) {
-  return `<div class="vlist"><div class="lhead"><b>${esc(title)}</b>${says ? ` <span class="mut">${esc(says)}</span>` : ''}</div>
-    <div class="row gap" style="flex-wrap:wrap">${few(vals, id, ui).map(chip).join('') || '<span class="mut">None</span>'}${more(vals, id, ui)}</div></div>`;
+// ---- parts of every page ----
+const section = (title, says, body) => `<section class="card fwsec"><div class="fwsech"><h2>${esc(title)}</h2><p>${esc(says)}</p></div>${body}</section>`;
+const h3 = (title, says) => `<h3>${esc(title)}${says ? ` <span>${esc(says)}</span>` : ''}</h3>`;
+// a line that opens; `cells` are the columns between its name and the arrow
+const row = (id, open, cells, body, cls = '') => `<div class="fwitem${open ? ' open' : ''}"><button class="fwrow ${cls}" type="button" data-fw="open" data-id="${esc(id)}" aria-expanded="${open}">${cells}<span class="fwchev" aria-hidden="true"></span></button>${open ? `<div class="fwbody">${body()}</div>` : ''}</div>`;
+const code = text => pieces(text).map(([t, key]) => key ? `<b class="fwkey">${esc(t)}</b>` : esc(t)).join('');
+// a value: data-n is how many stored rows it stands for (one per condition), so that a test can count them
+const value = (v, id, ui) => {
+  const c = cut(v.text, id, ui);
+  return `<span class="fwval" data-n="${v.rows.length}"><code>${esc(c.text)}</code>${c.long ? link(c.open ? 'Show less' : `all ${c.length.toLocaleString('en-US')} characters`, 'more', id) : ''}</span>`;
+};
+function values(all, id, ui, n) {
+  const f = few(all, id, ui, n);
+  return f.show.map((v, i) => value(v, `${id}#${i}`, ui)).join('') + (f.rest ? link(f.open ? 'Show fewer' : `and ${f.rest} more`, 'more', id) : '');
 }
+const lay = (title, says, body) => `<div class="fwlay"><div class="fwlab"><b>${esc(title)}</b>${says ? `<span>${esc(says)}</span>` : ''}</div><div class="fwlines">${body}</div></div>`;
+const conds = (word, all, join) => all.length ? `<span class="fwwhen">${word} ${all.map(c => `<code class="fwcond">${esc(c)}</code>`).join(join)}</span>` : '';
+const drawList = (l, ui) => lay(l.title, l.says, l.lines.map((x, i) => `<div class="fwline">${values(x.values, `${l.id}|${i}`, ui)}${conds('only when', x.when, ' or ')}${conds('sets', x.sets, ' ')}</div>`).join(''));
+const plain = (title, says, all, id, ui) => all.length ? lay(title, says, `<div class="fwline">${values(all, id, ui)}</div>`) : '';
 
 // ---- Actions ----
-// How a row reads: the value with its op where the op is not plain, what the segment must have, and the kind it gives
-const OP_SAYS = { is: '', has: 'has ', starts: 'starts ', matches: 'pattern ', command: '', path: '', host: '', any: 'any' };
-const rowText = r => `${r.op === 'any' ? 'any' : (OP_SAYS[r.op] ?? '') + r.value}${r.gives ? ` → ${r.gives}` : ''}${r.needs ? ` · when ${r.needs}` : ''}`;
-const PART_TITLE = { tool: 'Tools', mcp: 'MCP tools', program: 'Programs', script: 'Scripts', line: 'Command lines', env: 'Variables', host: 'Hosts',
-  reads: 'Files read', writes: 'Files written', code: 'Inline code', package: 'Packages', secret: 'Secrets', result: 'Result text', text: 'Message text', event: 'Events' };
-const partTitle = p => PART_TITLE[p] || (p.startsWith('arg:') ? `Argument ${p.slice(4)}` : p);
-
 function drawActions(fw, ui) {
-  const open = ui.open || '', rank = a => NEUTRAL.includes(a.name) ? 2 : a.shipped ? 0 : 1;
-  const list = fw.actions().sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label)).map(a => {
-    const n = a.rows.filter(r => r.op !== '').length + (a.name === 'call' ? fw.known().length : 0);
-    const isOpen = open === 'action:' + a.name;
-    return `<div class="part${isOpen ? ' hit' : ''}"><button class="fwhead" type="button" data-fw="open" data-id="action:${esc(a.name)}" aria-expanded="${isOpen}">
-      <span><b>${esc(a.label)}</b><br><span class="mut">${esc(a.meaning)}</span></span><span class="mut">${n ? `${n} ${n === 1 ? 'definition' : 'definitions'} ` : ''}${isOpen ? '▾' : '▸'}</span></button>${isOpen ? actionBody(fw, ui, a) : ''}</div>`;
-  }).join('');
-  return `<section class="card settings2">${list}</section>`;
+  const { actions, base } = fw.sections(), item = a => row('action:' + a.name, !!ui.open['action:' + a.name],
+    `<b>${esc(a.label)}</b><span class="fwmean">${esc(a.meaning)}</span><span class="fwgroups">${a.groups.map(g => `<span class="fwgroup">${esc(g.text)}</span>`).join('')}</span><span class="fwcount">${esc(a.count)}</span>`, () => actionBody(a, ui), 'fwact');
+  return drawUnknown(ui) +
+    section('Actions', 'A tool call is split into segments, one per command. Each segment is the action that fits it.', actions.map(item).join('')) +
+    section('Base actions', 'What a segment, a result or a message is when nothing more specific fits.', base.map(item).join(''));
 }
-function actionBody(fw, ui, a) {
-  const k = 'action:' + a.name, by = new Map();
-  for (const r of a.rows.filter(r => r.op !== '')) (by.get(r.part) || by.set(r.part, []).get(r.part)).push(rowText(r));
-  const about = part => a.rows.filter(r => r.op === '' && r.part === part).map(r => r.value);
-  const groups = about('group'), target = about('target'), not = about('not');
-  const meta = [groups.length ? `In the groups ${groups.map(g => GROUP_LABELS[g] || g).join(', ')}` : '', target.length ? `Its target is the ${target.join(', ')}` : '',
-    not.length ? `Not this action when ${not.join(', ')}` : ''].filter(Boolean);
-  const recognised = [...by.entries()].map(([part, vals]) => chips(ui, `${k}|${part}`, partTitle(part), '', vals)).join('');
-  // Call: the list Known, and how every call is read; Install and Call: the lists the functions read
-  const lists = fw.lists().filter(l => (a.name === 'install' && l.kind === 'install') || (a.name === 'call' && ['call', 'secret'].includes(l.kind)));
-  const extra = (a.name === 'call' ? chips(ui, `${k}|known`, 'Known', 'Tools and programs that count as recognised. They do not make an action.', fw.known()) : '') +
-    lists.map(l => {
-      const c = l.kind === 'call' && CALL_LISTS.find(x => x[0] === l.name);
-      const title = l.kind === 'call' ? `How a call is read: ${c ? c[1] : l.name}` : `${l.kind === 'secret' ? 'Secrets' : 'Packages'}: ${l.name}`;
-      return chips(ui, `${l.kind}:${l.name}`, title, c ? c[2] : '', l.rows.map(r => `${r.value}${r.gives && l.kind !== 'call' ? ` → ${r.gives}` : ''}`));
-    }).join('');
-  const facts = fw.facts().filter(f => f.on.includes(a.name) || (a.name === 'call' && f.on.includes('')));
-  return `<div class="fwbody">${meta.length ? `<p class="mut">${esc(meta.join('. '))}.</p>` : ''}
-    ${recognised ? `<h3>Recognised by <span class="mut">Any one of these makes the call ${esc(a.label)}</span></h3>${recognised}` : ''}${extra ? `<h3>Lists <span class="mut">${a.name === 'call' ? 'Known tools and programs, how a call is read, and the secrets looked for' : 'What the parse of a call reads'}</span></h3>${extra}` : ''}
-    <h3>Facts <span class="mut">${a.name === 'call' ? 'Facts set on any action of a segment' : `Facts set when a call is ${esc(a.label)}`}</span></h3>
-    ${facts.length ? facts.map(f => chips(ui, `fact:${f.name}|${a.name}`, f.name, '', f.rows.filter(r => r.needs === a.name || (a.name === 'call' && r.needs === '')).map(r => `${partTitle(r.part)}: ${rowText({ ...r, needs: '' })}`))).join('') : '<p class="mut">No fact of its own.</p>'}</div>`;
+// the programs and tools of the last 7 days that fit no action, and the list of them
+function drawUnknown(ui) {
+  const u = ui.unknown, line = body => `<section class="card fwunknown"><div class="fwnrec"><b>Not recognised</b>${body}</div>`;
+  if (!u) return line('<span class="mut">Reading the last 7 days…</span>') + '</section>';
+  if (u.error) return line(`<span>The calls of the last 7 days could not be read: ${esc(u.error)}</span>`) + '</section>';
+  if (!u.rows.length) return line('<span>Every program and tool of the last 7 days fits an action, or is Known.</span>') + '</section>';
+  const n = u.rows.length, open = !!ui.open.unknown, f = few(u.rows, 'unknown', ui, 25), top = u.rows.slice(0, 5);
+  const list = !open ? '' : `<table class="fwtab fwseen"><thead><tr><th>Program or tool</th><th>Times</th><th>Sessions</th></tr></thead><tbody>${f.show.map(r => `<tr><td><code>${esc(r.name)}</code></td><td data-h="Times">${r.times.toLocaleString('en-US')}</td><td data-h="Sessions">${r.sessions.toLocaleString('en-US')}</td></tr>`).join('')}</tbody></table>${f.rest ? `<div>${link(f.open ? 'Show fewer' : `and ${f.rest} more`, 'more', 'unknown')}</div>` : ''}`;
+  return line(`<span>${n >= UNKNOWN_MAX ? `${n} or more programs and tools` : n === 1 ? '1 program or tool' : `${n} programs and tools`} in the last 7 days fit${n === 1 ? 's' : ''} no action:</span>
+    <span class="fwtop">${top.map(r => `<code class="fwcond">${esc(r.name)}</code>`).join('')}${n > top.length ? `<span class="mut">and ${n - top.length} more</span>` : ''}</span>${link(open ? 'Close' : 'Review', 'open', 'unknown', ` aria-expanded="${open}"`)}`) + list + '</section>';
 }
+function actionBody(a, ui) {
+  const k = 'action:' + a.name, name = a.label, an = /^[aeiou]/i.test(name) ? 'an' : 'a', call = a.name === 'call';
+  const facts = factTable(a, ui), recognised = a.recognised.map(l => drawList(l, ui)).join('') +
+    plain('Not when', 'A fact that cancels it', a.not, k + '|not', ui) + plain('Target', 'What it is aimed at', a.target, k + '|target', ui);
+  const own = call ? h3('Shared facts', 'Set on any segment, so every action can carry them') + (facts || '<p class="fwnone">None.</p>')
+    : h3('Facts', `Set only on ${an} ${name}`) + facts + (a.setFacts.length ? `<p class="fwnone">Set by AgentGuard itself: ${esc(a.setFacts.join(', '))}.</p>` : facts ? '' : `<p class="fwnone">None of its own. ${an === 'an' ? 'An' : 'A'} ${esc(name)} carries the shared facts, such as host and data.</p>`);
+  return (call ? h3('Known', 'Harmless tools and programs. A segment with only these counts as recognised') + (plain('Names', 'Tools and programs', a.known, k + '|known', ui) || '<p class="fwnone">None.</p>') + own : '') +
+    (recognised ? h3('Recognised by', a.base ? `What makes it ${an} ${name}` : `Any one of these makes the segment ${an} ${name}`) + recognised : '') +
+    (a.name === 'install' ? drawBlocks(a, ui) : '') +
+    (a.groups.length ? h3('Groups', 'Names a pattern can use in place of the action') + plain('', '', a.groups, k + '|groups', ui) : '') +
+    (call ? '' : own) + (a.name === 'install' ? '' : drawBlocks(a, ui)) +
+    (a.off.length ? h3('Switched off', 'Stored, and not in use') + plain('', '', a.off, k + '|off', ui) : '');
+}
+const drawBlocks = (a, ui) => a.blocks.map(b => h3(b.title, b.says) + b.lists.map(l => drawList(l, ui)).join('')).join('');
+const factTable = (a, ui) => !a.facts.length ? '' : `<table class="fwtab fwfacts"><thead><tr><th>Fact</th><th>Looks at</th><th>Test</th><th>Value</th><th>The fact takes</th><td></td></tr></thead><tbody>${a.facts.map(f =>
+  `<tr><td><code>${esc(f.fact)}</code></td><td data-h="Looks at">${esc(f.looks)}</td><td data-h="Test">${esc(f.test)}</td><td data-h="Value"><div class="fwline">${f.values.length === 1 && !f.values[0].text ? `<span data-n="${f.values[0].rows.length}"></span>` : values(f.values, f.id, ui, 4)}</div></td><td data-h="The fact takes">${esc(f.takes)}</td><td></td></tr>`).join('')}</tbody></table>`;
 
 // ---- Patterns ----
+const SYNTAX = `PATTERN name:
+  action [WHERE condition [AND condition ...]]
+  [THEN [WITHIN time] action [AS label] [WHERE condition ...] [OR action ...]] ...`;
+const LEGEND = [['THEN', 'keyword, in capitals'], ['risky', 'action or group, from Actions'], ['secret = yes', 'a fact and its value'], ['page.host', 'a fact of an earlier action'], ['10m', 'a time, at most 30m']];
+const off = '<span class="tag">Off</span>';
 function drawPatterns(fw, ui) {
-  const rules = fw.ruleList(), uses = name => rules.flatMap(r => r.patterns.filter(p => p.pattern === name).map(p => `${r.name}: ${SEV[p.severity] || p.severity}`));
-  const defines = fw.defines().map(d => `<div class="part"><div class="between"><b>${esc(d.name)}</b>${d.enabled ? '' : pill('Off')}</div><pre class="fwsentence">${esc(d.text)}</pre></div>`).join('');
-  const list = fw.patternList().map(p => {
-    const used = uses(p.pattern);
-    return `<div class="part"><div class="between"><b>${esc(p.label)}</b><span class="row gap">${p.enabled ? '' : pill('Off')}${p.shipped ? '' : pill('Added here')}</span></div>
-      <pre class="fwsentence">${esc(p.text)}</pre><p class="mut">${used.length ? esc('In ' + used.join(' · ')) : 'In no rule'}</p></div>`;
-  }).join('');
-  return `${defines ? `<section class="card settings2"><h2>Names <span class="mut">A DEFINE gives a name to an action with its facts, for the patterns to use</span></h2>${defines}</section>` : ''}
-    <section class="card settings2"><h2>Patterns</h2>${list || '<p class="empty">No pattern.</p>'}</section>`;
+  const list = fw.patternRows(), names = fw.defineRows();
+  const item = p => row('pattern:' + p.pattern, !!ui.open['pattern:' + p.pattern],
+    `<span class="fwswitch">${p.enabled ? '' : off}</span><code class="fwname">${esc(p.pattern)}</code><code class="fwone" title="${esc(p.line)}">${code(p.line)}</code><span class="fwcount">${esc(p.rules.length ? p.rules.map(r => r.name).join(', ') : 'In no rule')}</span>`,
+    () => `<pre class="fwsentence">${code(p.text)}</pre><div class="fwused"><span>Used in</span>${p.rules.length ? p.rules.map(r => `<a class="fwcond" href="#settings/rules/${esc(r.id)}">${esc(`${r.name} · ${SEV[r.severity] || r.severity}`)}</a>`).join('') : '<span>no rule, so it makes no finding</span>'}${p.label !== p.pattern ? `<span>A finding calls it “${esc(p.label)}”.</span>` : ''}</div>`, 'fwpat');
+  const define = d => row('define:' + d.name, !!ui.open['define:' + d.name],
+    `<span class="fwswitch">${d.enabled ? '' : off}</span><code class="fwname">${esc(d.name)}</code><code class="fwone" title="${esc(d.line)}">${code(d.line)}</code><span class="fwcount">Used by ${plural(d.usedBy, 'pattern')}</span>`, () => `<pre class="fwsentence">${code(d.text)}</pre>`, 'fwpat');
+  return `<section class="card fwsyntax"><h2>How a pattern is written</h2><pre>${code(SYNTAX)}</pre><div class="fwlegend">${LEGEND.map(([t, says]) => `<span><code>${esc(t)}</code> ${esc(says)}</span>`).join('')}</div></section>` +
+    section('Patterns', `${plural(list.length, 'pattern')}. Open one to see its full text and the rules that use it.`, list.map(item).join('') || '<p class="empty">No pattern.</p>') +
+    (names.length ? section('Names', 'A name for an action with conditions, written with DEFINE. Patterns use it like an action.', names.map(define).join('')) : '');
 }
 
 // ---- Rules ----
@@ -99,12 +110,11 @@ function drawRules(fw, ui, only = '') {
   const rules = fw.ruleList(), tab = rules.find(r => r.id === (only || ui.tab)) || (only ? null : rules[0]);
   if (!tab) return '<section class="card"><p class="empty">No rule.</p></section>';
   const tabs = only ? '' : `<div class="tabs" role="tablist">${rules.map(r => `<button role="tab" type="button" class="tab${r.id === tab.id ? ' on' : ''}" aria-selected="${r.id === tab.id}" data-fw="tab" data-id="${esc(r.id)}">${esc(r.name)} <span class="mut">${r.patterns.length}</span></button>`).join('')}</div>`;
-  const text = Object.fromEntries(fw.patternList().map(p => [p.pattern, p.text]));
-  const rank = { critical: 0, warning: 1, info: 2 };
-  const rows = [...tab.patterns].sort((a, b) => rank[a.severity] - rank[b.severity] || a.label.localeCompare(b.label)).map(p =>
-    `<tr><td>${esc(p.label)}</td><td><code>${esc(String(text[p.pattern] || p.pattern).replace(/^PATTERN\s+\w+:\s*/, '').replace(/\s+/g, ' '))}</code></td><td><span class="badge ${esc(p.severity)}">${esc(SEV[p.severity] || p.severity)}</span></td></tr>`).join('');
-  // what a rule finds is its patterns, so the card starts with them; its description is plain text
-  const about = only || !tab.description ? '' : `<p class="mut fwabout">${esc(tab.description)}</p>`;
+  const text = Object.fromEntries(fw.patternList().map(p => [p.pattern, oneLine(p.text)])), rank = { critical: 0, warning: 1, info: 2 };
+  const rows = [...tab.patterns].sort((a, b) => rank[a.severity] - rank[b.severity] || a.pattern.localeCompare(b.pattern)).map(p =>
+    `<tr><td><code class="fwname">${esc(p.pattern)}</code></td><td data-h="Sentence"><code>${code(text[p.pattern] || '')}</code></td><td data-h="Severity"><span class="badge ${esc(p.severity)}">${esc(SEV[p.severity] || p.severity)}</span></td><td></td></tr>`).join('');
+  // a rule's own screen shows its description above its tabs; here it is plain text on the card
+  const about = only || !tab.description ? '' : `<p class="fwabout">${esc(tab.description)}</p>`;
   return `${tabs}<section class="card">${about}
-    <table class="steps fwsteps fwrule"><thead><tr><th>Pattern</th><th>What it looks for</th><th>Severity</th></tr></thead><tbody>${rows || '<tr><td colspan="3" class="empty">No pattern.</td></tr>'}</tbody></table></section>`;
+    <table class="fwtab fwrule"><thead><tr><th>Pattern</th><th>Sentence</th><th>Severity</th><td></td></tr></thead><tbody>${rows || '<tr><td colspan="4" class="empty">No pattern.</td></tr>'}</tbody></table><p class="mut">${esc(ONE_FINDING)}</p></section>`;
 }

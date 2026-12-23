@@ -65,13 +65,14 @@ function stale() { $('conn').className = 'pill bad'; $('conn-t').textContent = r
 function fail(e) { $('err').hidden = false; $('errmsg').textContent = e.message || String(e); }
 function failRead(e) { fail(e); stale(); }
 
-// ---- routing: #attention, #rp-003/findings, #rp-003/findings/<finding id>, #settings/<page>, #settings/actions/<action> ----
+// ---- routing: #attention, #rp-003/findings, #rp-003/findings/<finding id>, #settings/<page>, #settings/actions/<action>, #settings/rules/<rule> ----
 function readHash() {
-  const fp = /^#settings(?:\/(test|actions|patterns|rules))?(?:\/([a-z][a-z0-9_]{0,39}))?$/.exec(location.hash);
+  const fp = /^#settings(?:\/(test|actions|patterns|rules))?(?:\/([a-z][a-z0-9_-]{0,39}))?$/.exec(location.hash);
   if (fp) {
     // the Test page of 0.26.2 is gone (#217): an old link to it opens Actions
     state.page = 'fw'; state.fwPage = !fp[1] || fp[1] === 'test' ? 'actions' : fp[1]; state.tab = 'settings'; state.want = '';
     if (fp[1] === 'actions' && fp[2]) fw.open('action:' + fp[2]);
+    if (fp[1] === 'rules' && fp[2]) fw.tab(fp[2]);
     return;
   }
   const m = /^#([a-z][a-z0-9-]{0,31})(?:\/(findings|observed|settings|lineage))?(?:\/(.+))?$/.exec(location.hash);
@@ -345,7 +346,8 @@ async function loadLineage() {
 // What a rule's screen reads once when it is opened: the views that run it (the notice on Settings, read again
 // whenever Settings is opened) and the topology for Lineage.
 function enter() {
-  if (state.page === 'attention' || state.page === 'fw') return;
+  if (state.page === 'fw') { fw.enter(state.fwPage); return; }
+  if (state.page === 'attention') return;
   if (state.tab === 'settings') loadViews();
   if (state.tab === 'lineage' && !(state.lineage && (state.lineage.topology || state.lineage.loading))) loadLineage();
 }

@@ -232,8 +232,9 @@ test('the page: no script from elsewhere, no response it cannot carry out, no ru
 
 test('the routes: a rule by any id, the pages of the framework, an action of the Actions page', () => {
   const main = src('src/main.js');
-  assert.match(main, /\^#settings\(\?:\\\/\(test\|actions\|patterns\|rules\)\)\?\(\?:\\\/\(\[a-z\]\[a-z0-9_\]\{0,39\}\)\)\?\$/);
+  assert.match(main, /\^#settings\(\?:\\\/\(test\|actions\|patterns\|rules\)\)\?\(\?:\\\/\(\[a-z\]\[a-z0-9_-\]\{0,39\}\)\)\?\$/);
   assert.match(main, /if \(fp\[1\] === 'actions' && fp\[2\]\) fw\.open\('action:' \+ fp\[2\]\);/, '#settings/actions/call opens Call (#212)');
+  assert.match(main, /if \(fp\[1\] === 'rules' && fp\[2\]\) fw\.tab\(fp\[2\]\);/, '#settings/rules/rp-002 shows that rule');
   assert.match(main, /\^#\(\[a-z\]\[a-z0-9-\]\{0,31\}\)\(\?:\\\/\(findings\|observed\|settings\|lineage\)\)\?/, 'a rule a deployment adds has a screen');
   assert.ok(!main.includes('replaceState'), 'no route of an earlier version is kept (#202)');
   // a rule's Settings tab is the framework's rules editor for that rule
@@ -245,7 +246,7 @@ test('a rule\'s Settings tab: its patterns only, without the tabs of the other r
   const x = fw(), ui = {};
   const one = draw('rules', x, ui, 'rp-004'), all = draw('rules', x, { ...ui, tab: 'rp-004' });
   assert.match(all, /role="tablist"/); assert.doesNotMatch(one, /role="tablist"/);
-  assert.match(one, /Lookalike name/); assert.doesNotMatch(one, /Web code run/, 'not the patterns of another rule');
+  assert.match(one, /lookalike_name/); assert.doesNotMatch(one, /web_code_run/, 'not the patterns of another rule');
   assert.doesNotMatch(one, /data-fw="add-rule"|New rule/, 'no new rule from a rule\'s tab');
   assert.match(draw('rules', x, ui, 'nope'), /No rule\./);
 });

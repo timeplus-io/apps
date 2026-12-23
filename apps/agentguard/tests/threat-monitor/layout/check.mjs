@@ -14,7 +14,7 @@
 //
 // Needs Playwright with Chromium (`npm install` here, then `npx playwright install chromium`).
 import assert from 'node:assert/strict';
-import { start, PAGE, FRAME } from './stub.mjs';
+import { answer, start, PAGE, FRAME } from './stub.mjs';
 
 let chromium;
 try { ({ chromium } = await import('playwright')); }
@@ -22,6 +22,11 @@ catch { console.error('Playwright is not installed: run `npm install` in apps/ag
 
 const WIDTHS = [1024, 1280, 1440];
 const SCREENS = ['attention', ...['rp-001', 'rp-002', 'rp-003', 'rp-004'].flatMap(r => ['findings', 'observed', 'settings'].map(t => `${r}/${t}`)), ...['test', 'actions', 'patterns', 'rules'].map(p => 'settings/' + p), 'settings/actions/call', 'settings/actions/run'];   // the framework's pages (#198); how a call is read, on Call and Run (#212)
+
+// 760: the narrow layout of the framework's pages (#217), whose columns stack
+const NARROW = 760, SETTINGS = ['settings/actions', 'settings/patterns', 'settings/rules'];
+// how many rows of agentguard_vocab the page got, for the count of the Actions page
+const STORED = answer('FROM table(ag.agentguard_vocab)').length;
 
 // Runs in the page. Code boxes may scroll: a <pre>, the query of How it works, and what is inside one.
 const measure = () => {
@@ -47,19 +52,19 @@ const measure = () => {
 const server = await start(), browser = await chromium.launch(), bad = [];
 let screens = 0;
 try {
-  for (const width of WIDTHS) {
+  await Promise.all([NARROW, ...WIDTHS].map(async width => {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
-    for (const screen of SCREENS) {
+    for (const screen of width === NARROW ? SETTINGS : SCREENS) {
       await page.goto(server.url + PAGE + '#' + screen); await page.reload();
       await page.waitForFunction(() => document.querySelector('#conn-t').textContent.startsWith('Updated'));
-      await page.waitForSelector(screen === 'settings/rules' || /^rp-\d+\/settings$/.test(screen) ? '.fwrule' : /^settings\/actions\/./.test(screen) ? '.settings2 .part.hit .vlist' : screen.startsWith('settings/') ? '.settings2 .part'  : screen.endsWith('/observed') ? '.orow.pick' : 'tr.pick');
+      await page.waitForSelector(screen === 'settings/rules' || /^rp-\d+\/settings$/.test(screen) ? '.fwrule' : /^settings\/actions\/./.test(screen) ? '.fwitem.open .fwlay' : screen.startsWith('settings/') ? '.fwitem' : screen.endsWith('/observed') ? '.orow.pick' : 'tr.pick');
       await page.waitForLoadState('networkidle');
       const states = [['as loaded', async () => {}]];
       if (screen === 'attention' || screen.endsWith('/findings')) states.push(['a finding open', async () => { await page.click('tr.pick'); await page.waitForSelector('tr.evidence .timeline, tr.evidence .empty'); }], ['more shown', async () => { const b = await page.$('[data-act="page"]'); if (b) await b.click(); }]);
       if (screen.endsWith('/observed')) states.push(['a row open', async () => { await page.click('.orow.pick'); await page.waitForSelector('.odetail .facts'); await page.waitForSelector('.odetail pre'); }], ['more shown', async () => { await page.click('[data-act="page"]'); }]);
       // how a call is read (#212): a long list shown in full. The pages of the framework are read only until step 6 of #217:
       // no box, switch or Save on them
-      const more = async () => { const b = await page.$('.part.hit [data-fw="more"]'); if (b) await b.click(); };
+      const more = async () => { const b = await page.$('.fwbody [data-fw="more"]'); if (b) await b.click(); };
       if (/^settings\/actions\/./.test(screen)) states.push(['a long list shown in full', more]);
       // a rule's Settings tab (#198): its patterns only
       if (/^rp-\d+\/settings$/.test(screen)) states.push(['its patterns only', async () => {
@@ -74,8 +79,18 @@ try {
       // the Test page of 0.26.2 is gone (#217): its address opens Actions
       if (screen === 'settings/test') states.push(['opens Actions', async () => { if ((await page.$eval('main h1', h => h.textContent)) !== 'Actions') bad.push(`${width}px settings/test: not the Actions page`); }]);
       if (screen === 'settings/actions') states.push(['Fetch open', async () => { await page.click('[data-fw="open"][data-id="action:fetch"]'); }], ['a long list in full', more],
+        ['Not recognised listed in full', async () => { await page.click('[data-fw="open"][data-id="unknown"]'); await page.click('[data-fw="more"][data-id="unknown"]'); }],
         ['Call open, Known in full', async () => { await page.click('[data-fw="open"][data-id="action:call"]'); await page.click('[data-fw="more"][data-id="action:call|known"]'); }],
-        ['Install open', async () => { await page.click('[data-fw="open"][data-id="action:install"]'); }]);
+        // every part, list and value open: as many stored rows shown as there are
+        ['everything open', async () => {
+          const shown = await page.evaluate(() => {
+            const main = document.querySelector('main'), next = () => [...main.querySelectorAll('.fwact[aria-expanded="false"], .fwbody [data-fw="more"]')].find(b => b.classList.contains('fwact') || /^(and|all) /.test(b.textContent));
+            for (let b = next(), i = 0; b && i < 500; b = next(), i++) b.click();
+            return [...main.querySelectorAll('[data-n]')].filter(e => !e.dataset.n || e.offsetParent !== null || !e.textContent).reduce((n, e) => n + Number(e.dataset.n), 0);
+          });
+          if (shown !== STORED) bad.push(`${width}px ${screen}: ${shown} definitions shown of ${STORED} stored`);
+        }]);
+      if (screen === 'settings/patterns') states.push(['every pattern open', async () => { for (const id of await page.$$eval('.fwpat', all => all.map(b => b.dataset.id))) await page.click(`[data-fw="open"][data-id="${id}"]`); }]);
       if (screen === 'settings/rules') states.push(['another rule', async () => { await page.click('[data-fw="tab"][data-id="rp-002"]'); }]);
       for (const [state, act] of states) {
         await act(); await page.waitForTimeout(80);
@@ -92,11 +107,11 @@ try {
       }
     }
     await page.close();
-  }
+  }));
   // #153: the Lineage tab of every rule
   // [the steps of the path, the functions its views call (#155)]: the same for every rule since #198 (#217: 16 and 6)
   const COUNT = { 'rp-001': [16, 6], 'rp-002': [16, 6], 'rp-003': [16, 6], 'rp-004': [16, 6] };   // the three steps of #217
-  for (const width of WIDTHS) {
+  await Promise.all(WIDTHS.map(async width => {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     for (const [rule, [n, f]] of Object.entries(COUNT)) {
       for (const [form, url] of [['in a tab of its own', PAGE], ['in a console without the lineage route', FRAME + '?x=' + rule], ['in a console with the lineage route', FRAME + '?caps=lineage-embed&x=' + rule]]) {
@@ -120,7 +135,7 @@ try {
       }
     }
     await page.close();
-  }
+  }));
   // #150: on the start page the first finding shows without scrolling in the frame the console gives the page on a laptop,
   // and the header has a pill only when the page is not updating
   const page = await browser.newPage({ viewport: { width: 968, height: 600 } });
@@ -133,4 +148,4 @@ try {
   await page.close();
 } finally { await browser.close(); await server.close(); }
 assert.deepEqual(bad, [], 'layout');
-console.log(`ok: ${screens} screens at ${WIDTHS.join(', ')}px: nothing in the main column scrolls sideways or inside the page, Observed rows are one line, a finding's sentence keeps its row, a rule's Settings tab with its patterns only, how a call is read on Call and Run, the pages of the rule framework read only and with no tabs of a rule, the first finding of the start page shows at 968 × 600, the Lineage tab shows the path of each rule as a frame or as a list`);
+console.log(`ok: ${screens} screens at ${WIDTHS.join(', ')}px (the settings also at ${NARROW}px, every stored definition shown when all is open): nothing in the main column scrolls sideways or inside the page, Observed rows are one line, a finding's sentence keeps its row, a rule's Settings tab with its patterns only, how a call is read on Call and Run, the pages of the rule framework read only and with no tabs of a rule, the first finding of the start page shows at 968 × 600, the Lineage tab shows the path of each rule as a frame or as a list`);
