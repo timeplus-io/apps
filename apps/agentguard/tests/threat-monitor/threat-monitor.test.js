@@ -103,6 +103,10 @@ test('why a finding was flagged: the patterns that matched, the name the content
   assert.deepEqual(why(ev('rp-001', steered, { labels: ['Steered by a name', 'Instructions seen'] }), NAMES).signals,
     ['Patterns of this rule that matched: Steered by a name, Instructions seen.', 'It matched 2 times on this event.',
       'It uses left-pad, which the content named and you did not.', 'First: The content reads as instructions to an agent.', 'registry: other']);
+  // the name as the content wrote it: capitals are ignored for a package, and only there
+  const said = (name, action, target) => why(ev('rp-001', match([['result', { of: ['fetch'], names: [name] }], [action, { target: [target], named_by_user: ['no'] }]]), { labels: [] }), NAMES).signals.filter(l => /which the content named/.test(l));
+  assert.deepEqual(said('Lucide-Static', 'install', 'lucide-static'), ['It uses lucide-static, which the content named (as Lucide-Static) and you did not.']);
+  assert.deepEqual(said('~/.AWS/credentials', 'read_secrets', '~/.aws/credentials'), []);
   // a name the user gave is not said to come from the content
   const asked = match([page, ['install', { target: ['left-pad'], named_by_user: ['yes'] }]]);
   assert.ok(!why(ev('rp-001', asked, { labels: [] }), NAMES).signals.some(l => /which the content named/.test(l)));

@@ -84,8 +84,10 @@ export function why(e, names) {
   if (labels.length) out.push(`${labels.length > 1 ? 'Patterns' : 'Pattern'} of this rule that matched: ${labels.join(', ')}.`);
   if (Number(d.matches) > 1) out.push(`It matched ${d.matches} times on this event.`);
   if (s.length > 1) {
-    const last = s[s.length - 1], target = first1(last.facts, 'target');
-    if (target && (s[0].facts.names || []).includes(target) && first1(last.facts, 'named_by_user') === 'no') out.push(`It uses ${target}, which the content named and you did not.`);
+    const last = s[s.length - 1], target = first1(last.facts, 'target'), names = s[0].facts.names || [];
+    // the name as the content wrote it: the link of a package ignores capitals (mv_pattern_step)
+    const named = names.includes(target) ? target : last.action === 'install' ? names.find(n => n.toLowerCase() === target.toLowerCase()) : '';
+    if (target && named && first1(last.facts, 'named_by_user') === 'no') out.push(`It uses ${target}, which the content named${named === target ? '' : ` (as ${named})`} and you did not.`);
     for (const l of factLines(s[0].facts)) out.push('First: ' + l);
     for (const l of factLines(last.facts)) out.push(l);
   } else for (const l of factLines(s[0].facts)) out.push(l);

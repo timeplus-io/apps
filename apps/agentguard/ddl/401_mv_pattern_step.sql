@@ -16,7 +16,10 @@ FROM (
          -- a link 'fact=earlier' as two lists: this action's fact, and the key of the earlier fact in `seen`
          array_map(l -> substring(l, 1, position(l, '=') - 1), p.link) AS link_fact,
          array_map(l -> if(position(l, '.') > 0, substring(l, position(l, '=') + 1),
-                           concat(to_string(p.from_state), '.', substring(l, position(l, '=') + 1))), p.link) AS link_key
+                           concat(to_string(p.from_state), '.', substring(l, position(l, '=') + 1))), p.link) AS link_key,
+         -- the package an Install names, in small letters: a link on its target ignores capitals (a page says Playwright). Not a
+         -- path, a URL, a git repository or a package file: there capitals matter, and a link compares the values as they are
+         if(x.action = 'install', array_map(t -> lower(t), array_filter(t -> match(t, '^(@[\\w.-]+/)?[\\w.-]+$') AND NOT match(t, '\\.(tgz|gz|zip|whl|gem|deb|rpm|vsix)$'), x.facts['target'])), []) AS package
   FROM (SELECT _tp_time, event_time, session_id, agent_type, agent_id, deployment_id, run_id, event_id, tool_name, call_id, action, segment, facts, akey
         FROM {{ .DB }}.agentguard_action ARRAY JOIN array_concat([action, 'any'], groups) AS akey) AS x
   JOIN {{ .DB }}.agentguard_pattern AS p ON x.akey = p.action
@@ -33,5 +36,5 @@ WHERE b.event_time >= a.event_time
   -- a later action: a later event, or a later segment of the same tool call
   AND (a.event_id != b.event_id OR a.segment < b.segment)
   -- every link holds: the two facts share a value
-  AND array_all((f, k) -> has_any(b.facts[f], a.seen[k]), b.link_fact, b.link_key)
+  AND array_all((f, k) -> has_any(b.facts[f], a.seen[k]) OR (f = 'target' AND has_any(b.package, array_map(n -> lower(n), a.seen[k]))), b.link_fact, b.link_key)
 SETTINGS max_join_range = 3600
