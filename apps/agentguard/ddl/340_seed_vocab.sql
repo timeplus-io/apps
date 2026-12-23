@@ -1,5 +1,6 @@
 -- Generated from rules/actions.mjs by `make seeds`. Edit the source, not this file.
 -- The definitions of actions and facts the rule framework ships with (timeplus-io/apps#217).
+-- A row that is stored already is left as it is: a user may have changed it or switched it off.
 INSERT INTO {{ .DB }}.agentguard_vocab (kind, name, part, op, value, gives, needs, enabled, updated_by)
 SELECT s.1, s.2, s.3, s.4, s.5, s.6, s.7, true, 'install'
 FROM (SELECT array_join([
@@ -40,12 +41,15 @@ FROM (SELECT array_join([
     ('action', 'call', 'known', '', 'ToolSearch', '', ''),
     ('action', 'call', 'known', '', 'BashOutput', '', ''),
     ('action', 'call', 'known', '', 'TaskOutput', '', ''),
+    ('action', 'call', 'known', '', 'Edit', '', ''),
+    ('action', 'call', 'known', '', 'Write', '', ''),
     ('action', 'call', 'known', '', 'update_plan', '', ''),
     ('action', 'call', 'known', '', 'view_image', '', ''),
     ('action', 'call', 'known', '', 'list_dir', '', ''),
     ('action', 'call', 'known', '', 'read_file', '', ''),
     ('action', 'call', 'known', '', 'grep_files', '', ''),
     ('action', 'call', 'known', '', 'request_user_input', '', ''),
+    ('action', 'call', 'known', '', 'apply_patch', '', ''),
     ('action', 'call', 'known', '', 'search_files', '', ''),
     ('action', 'call', 'known', '', 'todo', '', ''),
     ('action', 'call', 'known', '', 'clarify', '', ''),
@@ -732,3 +736,4 @@ FROM (SELECT array_join([
     ('action', 'fetch', 'not', '', 'data=yes', '', ''),
     ('action', 'destroy', 'line', 'matches', '^(sudo )?rm (.* )?(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive) (.* )?(/|~/?|\\$HOME/?|\\$\\{HOME\\}/?|/(etc|usr|usr/bin|usr/sbin|usr/lib|usr/local|bin|sbin|lib|lib64|boot|var|opt|root|home|Users|System|Library|Applications)/?)\\*?( |$)', 'system', '')
   ]) AS s)
+WHERE NOT has((SELECT group_array(concat(kind, '\t', name, '\t', part, '\t', op, '\t', value, '\t', needs)) FROM table({{ .DB }}.agentguard_vocab)), concat(s.1, '\t', s.2, '\t', s.3, '\t', s.4, '\t', s.5, '\t', s.7))

@@ -31,7 +31,7 @@ test('the shipped definitions: one shape, known kinds, parts and ops, no tab or 
   assert.equal(ddl(VOCAB_FILE), renderVocab(), 'run `make seeds`');
 });
 
-test('the list Known: rows of the action Call, in the roll-up, and nothing on it that runs, sends, installs, deletes or changes', () => {
+test('the list Known: rows of the action Call, in the roll-up, and of what changes files only Edit, Write and apply_patch', () => {
   const kr = rows.filter(r => r[0] === 'action' && r[2] === 'known');
   assert.deepEqual(kr.map(r => r[4]).sort(), [...KNOWN].sort());
   for (const r of kr) assert.deepEqual([r[1], r[3], r[5], r[6]], ['call', '', '', ''], JSON.stringify(r));
@@ -40,10 +40,16 @@ test('the list Known: rows of the action Call, in the roll-up, and nothing on it
   // a Known name is no program of Run or Send, and none of the tools and programs left out on purpose
   const others = new Set(rows.filter(r => r[0] === 'action' && r[1] !== 'call' && r[2] === 'program').map(r => r[4]));
   for (const k of KNOWN) assert.ok(!others.has(k), `${k} is a program of another action`);
-  for (const k of ['Write', 'Edit', 'MultiEdit', 'apply_patch', 'write_file', 'write', 'edit', 'patch', 'Task', 'Agent', 'Bash', 'exec', 'terminal',
+  for (const k of ['Edit', 'Write', 'apply_patch']) assert.ok(KNOWN.includes(k), `${k}: known by the owner's decision of 2026-12-23`);
+  for (const k of ['MultiEdit', 'write_file', 'write', 'edit', 'patch', 'Task', 'Agent', 'Bash', 'exec', 'terminal',
     'process', 'execute_code', 'delegate_task', 'memory', 'make', 'tee', 'sed', 'awk', 'find', 'xargs', 'env', 'export', 'chmod', 'rm', 'mv', 'cp',
     'date', 'hostname', 'kill', 'KillShell', 'crontab', 'ssh', 'psql'])
     assert.ok(!KNOWN.includes(k), `${k} is left out of Known`);
+  // Known says only that a tool is recognised: what is written is read as before
+  for (const [tool, input] of [['Write', { file_path: 'CLAUDE.md', content: 'x' }], ['Edit', { file_path: 'CLAUDE.md', old_string: 'a', new_string: 'b' }],
+    ['apply_patch', { command: '*** Begin Patch\n*** Update File: CLAUDE.md\n@@\n-a\n+b\n*** End Patch' }]]) {
+    assert.deepEqual(JSON.parse(parse(tool, input)).file_paths, ['CLAUDE.md'], `${tool}: the file it writes is read`);
+  }
   // the comment's case: names nothing covers stay unrecognised
   for (const k of ['xurl', 'unknown-tool']) assert.ok(!CONF.known.includes(k), k);
 });

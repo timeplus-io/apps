@@ -9,9 +9,12 @@
 // 5. A definition a user adds (`xurl` to Send) is used on a later event, with no view restarted, and switched off.
 // 6. A plain Call is recognised or not; an unknown program is named, and is covered once it is in Fetch, in an action
 //    a user defines, or in Known.
+// 7. Edit, Write and apply_patch are Known, and what they write is read as before.
+// 8. The seed run again over settings in use adds what is missing and leaves what a user changed or switched off.
 //
 //   TIMEPLUS_URL=http://localhost:8123 TIMEPLUS_USER=... TIMEPLUS_PASSWORD=... make test-actions
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { AGENTS, hookRows, client, cleanup, FAKE } from '../lib/agents.mjs';
 import { CONF, fit, scan, parse } from './harness.mjs';
 import { rows as shipped } from '../../rules/actions.mjs';
@@ -166,8 +169,34 @@ for (const [name, row, action] of KNOWN_CASES) {
   await setRow(row, false); await inForce(row, false);
 }
 
-console.log(`ok: ${shipped.length} definitions seeded and rolled up as in Node; ag_fit and ag_scan the same on the server; ${AGENTS.join(', ')} give the same actions; ${CASES.length} commands of the design; a user's row used at once and switched off; recognised and not recognised`);
+// ---- 7. the tools that write a file are Known, and what they write is read as before ----
+const edits = path => [['Write', { file_path: path, content: 'x' }], ['Edit', { file_path: path, old_string: 'a', new_string: 'b' }],
+  ['apply_patch', { command: `*** Begin Patch\n*** Update File: ${path}\n@@\n-a\n+b\n*** End Patch` }]];
+const byTool = path => edits(path).map(([tool, input]) => ({ kind: 'mcp', tool, input }));
+await insertHooks([...hookRows('claudecode', `${TAG}-w0`, byTool('src/app.py')), ...hookRows('claudecode', `${TAG}-w1`, byTool('CLAUDE.md'))]);
+const wrote = (await until(() => read(`${TAG}-w`), g => g.filter(r => r.segment > 0).length >= 6)).filter(r => r.segment > 0);
+const seen = s => wrote.filter(r => r.session_id === `${TAG}-${s}`).map(r => `${r.tool_name} ${r.action} ${f(r, 'recognised').join(',')} ${f(r, 'unknown').join(',')} ${f(r, 'writes').join(',')}`.replace(/ +/g, ' ')).sort();
+assert.deepEqual(seen('w0'), ['Edit call yes src/app.py', 'Write call yes src/app.py', 'apply_patch call yes src/app.py'], 'known, with the file written');
+assert.deepEqual(seen('w1'), ['Edit change_startup CLAUDE.md', 'Write change_startup CLAUDE.md', 'apply_patch change_startup CLAUDE.md'], 'a file of the agent is still Change startup');
+
+// ---- 8. the seed run again, as over an install in use whose settings are older and changed ----
+const known = name => ['action', 'call', 'known', '', name, '', ''], SEED = readFileSync(new URL('../../ddl/340_seed_vocab.sql', import.meta.url), 'utf8').replaceAll('{{ .DB }}', db);
+const seed = () => post(SEED.replace(/^--.*\n/gm, ''));
+const stored = async (...names) => Object.fromEntries((await rows(`SELECT value, enabled, updated_by FROM table(${db}.agentguard_vocab) WHERE part = 'known' AND value IN (${names.map(lit).join(', ')})`)).map(r => [r.value, `${r.enabled} ${r.updated_by}`]));
+await setRow(known('Edit'), false);                                     // the user switched it off
+await setRow([...known('grep').slice(0, 5), 'mine', ''], true);         // the user changed it
+await post(`DELETE FROM ${db}.agentguard_vocab WHERE part = 'known' AND value IN ('Write', 'apply_patch')`);   // the older version had none
+assert.deepEqual(Object.keys(await until(() => stored('Write', 'apply_patch'), g => !Object.keys(g).length, 20)), [], 'two rows less');
+await seed();
+assert.deepEqual(await until(() => stored('Write', 'apply_patch', 'Edit', 'grep'), g => Object.keys(g).length === 4, 20),
+  { Write: 'true install', apply_patch: 'true install', Edit: `false ${TAG}`, grep: `true ${TAG}` }, 'what was missing is added, what a user set stays');
+await until(current, v => v.known.includes('Write') && !v.known.includes('Edit'), 30);
+assert.ok(!(await current()).known.includes('Edit'), 'switched off stays switched off for the running rules');
+
+console.log(`ok: ${shipped.length} definitions seeded and rolled up as in Node; ag_fit and ag_scan the same on the server; ${AGENTS.join(', ')} give the same actions; ${CASES.length} commands of the design; a user's row used at once and switched off; recognised and not recognised; Edit, Write and apply_patch known and still read; the seed run again keeps a user's settings`);
 } catch (e) { failure = e; }
 await post(`ALTER STREAM ${db}.agentguard_vocab DELETE WHERE updated_by = ${lit(TAG)}`).catch(() => post(`DELETE FROM ${db}.agentguard_vocab WHERE updated_by = ${lit(TAG)}`).catch(() => {}));
+// a shipped row this test set as a user is written again as shipped
+await post(readFileSync(new URL('../../ddl/340_seed_vocab.sql', import.meta.url), 'utf8').replaceAll('{{ .DB }}', db).replace(/^--.*\n/gm, ''));
 await cleanup(api, TAG);
 if (failure) throw failure;

@@ -126,7 +126,7 @@ test('the Actions page: programs with the same conditions share one line', () =>
 test('the Actions page: Call has the list Known, the shared facts, how a call is read and the secrets', () => {
   const call = openAction('call');
   assert.match(text(call), /Known Harmless tools and programs\. A segment with only these counts as recognised/);
-  assert.match(call, /<code>AskUserQuestion<\/code>/); assert.doesNotMatch(call, /<code>whoami<\/code>/); assert.match(call, />and 66 more</, 'a long list shows its first values');
+  assert.match(call, /<code>AskUserQuestion<\/code>/); assert.doesNotMatch(call, /<code>whoami<\/code>/); assert.match(call, new RegExp(`>and ${A.KNOWN.length - 12} more<`), 'a long list shows its first values');
   assert.match(openAction('call', shipped(), { 'action:call|known': true }), /<code>whoami<\/code>/);
   assert.match(text(call), /Shared facts Set on any segment, so every action can carry them/);
   assert.deepEqual([...call.matchAll(/<th>([^<]*)<\/th>/g)].map(m => m[1]), ['Fact', 'Looks at', 'Test', 'Value', 'The fact takes']);

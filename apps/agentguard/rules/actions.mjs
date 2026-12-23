@@ -22,7 +22,7 @@
 // Values hold no tab and no line break: the roll-up (ddl/355) joins them with these.
 //
 // The rows were made once from the definitions of 0.26.2 by the converter of #217 (comment of 2026-12-22,
-// `convert.mjs`), which keeps the shipped lists as they were: 648 rows. Added to them: the list Known (78 rows).
+// `convert.mjs`), which keeps the shipped lists as they were: 648 rows. Added to them: the list Known (81 rows).
 
 export const KINDS = ['action', 'fact', 'call', 'install', 'secret'];
 export const PARTS = ['tool', 'mcp', 'program', 'script', 'line', 'env', 'host', 'reads', 'writes', 'code', 'package', 'secret', 'result', 'text', 'event'];
@@ -59,16 +59,17 @@ export const VIEW_FACTS = ['kind', 'target', 'named_by_user', 'gives', 'uses', '
 // The list Known of the action Call (comment of 2026-12-18 on #217, "recognised and not recognised calls"):
 // everyday tools and programs that only read or show, so that a call made of them alone is recognised. It only
 // answers recognised / not recognised: a name on it that also fits another action keeps that action (`cat .env`
-// is still Read secrets). Left out on purpose: whatever can run code, send data, install, delete or change settings
-// or files (Write, Edit, apply_patch, write_file, Task and other agents, make, tee, sed, awk, find, xargs, env,
-// export, chmod, date, hostname). A program that another action names (git, curl, npm, ...) is recognised already.
+// is still Read secrets). The tools that write a file in Claude Code and Codex (Edit, Write, apply_patch) are on it by
+// the owner's decision of 2026-12-23: what they write is still read (the fact writes, Change startup, Weaken guard).
+// Left out on purpose: whatever else can run code, send data, install, delete or change settings or files (write_file
+// and the like of other agents, Task and other agents, make, tee, sed, awk, find, xargs, env, export, chmod, date, hostname). A program that another action names (git, curl, npm, ...) is recognised already.
 // Each name is a row ['action', 'call', 'known', '', name, '', '']; a user adds to it or switches a row off.
 export const KNOWN = [
   // Claude Code
   'Read', 'Grep', 'Glob', 'LS', 'NotebookRead', 'TodoWrite', 'TodoRead', 'ExitPlanMode', 'EnterPlanMode', 'AskUserQuestion',
-  'ToolSearch', 'BashOutput', 'TaskOutput',
+  'ToolSearch', 'BashOutput', 'TaskOutput', 'Edit', 'Write',
   // Codex
-  'update_plan', 'view_image', 'list_dir', 'read_file', 'grep_files', 'request_user_input',
+  'update_plan', 'view_image', 'list_dir', 'read_file', 'grep_files', 'request_user_input', 'apply_patch',
   // Hermes (read_file as Codex)
   'search_files', 'todo', 'clarify', 'skills_list', 'skill_view', 'session_search',
   // OpenClaw

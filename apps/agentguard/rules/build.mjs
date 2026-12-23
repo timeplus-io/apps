@@ -1,8 +1,10 @@
 // Writes the settings AgentGuard ships from their sources in this directory: `make seeds`.
 // `--check` writes nothing and fails when a ddl file is not what the source gives (unit test).
 //
-// Until the official release AgentGuard is installed clean (#202): every seed writes all its rows, and
-// nothing reads what an earlier version stored. Every seed writes its rows from its source: an
+// Until the official release AgentGuard is installed clean (#202, ddl/001): every seed writes all its rows, and
+// nothing reads what an earlier version stored. The one exception is the seed of the definitions, which leaves out a
+// row that is stored already: run over an install in use it adds what is new, and a row that a user changed or
+// switched off stays as it is (rows are switched off, never deleted). Every seed writes its rows from its source: an
 // INSERT … SELECT that reads what an earlier file of the same install wrote may read none.
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as actions from './actions.mjs';
@@ -42,9 +44,12 @@ export function renderVocab() {
     }
   }
   const tuples = actions.rows.map(r => `    (${r.map(lit).join(', ')})`);
+  const key = c => `concat(${c.join(", '\\t', ")})`;       // the primary key; no value holds a tab
   return head('actions.mjs') + `-- The definitions of actions and facts the rule framework ships with (timeplus-io/apps#217).\n` +
+    `-- A row that is stored already is left as it is: a user may have changed it or switched it off.\n` +
     `INSERT INTO {{ .DB }}.agentguard_vocab (kind, name, part, op, value, gives, needs, enabled, updated_by)\n` +
-    `SELECT s.1, s.2, s.3, s.4, s.5, s.6, s.7, true, 'install'\nFROM (SELECT array_join([\n${tuples.join(',\n')}\n  ]) AS s)\n`;
+    `SELECT s.1, s.2, s.3, s.4, s.5, s.6, s.7, true, 'install'\nFROM (SELECT array_join([\n${tuples.join(',\n')}\n  ]) AS s)\n` +
+    `WHERE NOT has((SELECT group_array(${key(['kind', 'name', 'part', 'op', 'value', 'needs'])}) FROM table({{ .DB }}.agentguard_vocab)), ${key(['s.1', 's.2', 's.3', 's.4', 's.5', 's.7'])})\n`;
 }
 
 // The names step 1 makes, as ag_compile checks them: 'action:fetch', 'group:leaves', 'fact:secret'.
