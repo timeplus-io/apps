@@ -246,7 +246,8 @@ test('a rule\'s Settings tab: its patterns only, without the tabs of the other r
   const x = fw(), ui = {};
   const one = draw('rules', x, ui, 'rp-004'), all = draw('rules', x, { ...ui, tab: 'rp-004' });
   assert.match(all, /role="tablist"/); assert.doesNotMatch(one, /role="tablist"/);
-  assert.match(one, /lookalike_name/); assert.doesNotMatch(one, /web_code_run/, 'not the patterns of another rule');
+  const table = one.slice(0, one.indexOf('</table>'));
+  assert.match(table, /lookalike_name/); assert.doesNotMatch(table, /web_code_run/, 'not the patterns of another rule');
   assert.doesNotMatch(one, /data-fw="add-rule"|New rule/, 'no new rule from a rule\'s tab');
   assert.match(draw('rules', x, ui, 'nope'), /No rule\./);
 });

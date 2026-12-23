@@ -79,17 +79,24 @@ const ddl = Object.fromEntries(readdirSync(new URL('ddl/', ROOT)).filter(f => /_
   const sql = readFileSync(new URL('ddl/' + f, ROOT), 'utf8').replaceAll('{{ .DB }}', 'ag');
   return [(/CREATE MATERIALIZED VIEW IF NOT EXISTS ag\.(\w+)/.exec(sql) || [])[1], sql.split('\n').filter(l => !l.startsWith('--')).join('\n')];
 }));
-// The Settings pages of the rule framework (#217): the rows AgentGuard ships, as `make seeds` writes them
-const { seeds } = await import(new URL('tests/threat-monitor/fixtures/seeds.mjs', ROOT));
-const S = seeds(), FW = { vocab: S.vocab, pattern_source: S.sources, pattern: S.patterns, rule: S.rules, rule_pattern: S.rulePatterns };
+// The Settings pages of the rule framework (#217): the rows AgentGuard ships, as `make seeds` writes them, and longer
+// patterns beside them (in no rule): those of tests/patterns/examples.agp that branch, and the rest of the language. What is
+// saved on the pages is applied, and gone when the stand-in ends.
+const { Server } = await import(new URL('tests/threat-monitor/fixtures/server.mjs', ROOT)), { seeds } = await import(new URL('tests/threat-monitor/fixtures/seeds.mjs', ROOT)), { sentences } = await import(new URL('rules/patterns.mjs', ROOT));
+const settings = () => { const s = seeds(), more = sentences(readFileSync(new URL('tests/patterns/examples.agp', ROOT), 'utf8') + '\n' + readFileSync(new URL('tests/threat-monitor/fixtures/more.agp', ROOT), 'utf8'));
+  const x = new Server({ ...s, sources: [...s.sources, ...more.map(m => ({ kind: m.kind, name: m.name, text: m.text, version: 1, enabled: true, label: '', note: '', shipped: false }))] }); x.rebuild(); return x; };
+let FW = settings();
 
 // What fits no action (the Actions page): more names than the line shows, one of 60 characters
-const UNKNOWN = [LONG.tool, 'xurl', 'pdm', 'mise', ...Array.from({ length: 36 }, (_, i) => 'program-' + i)].map((name, i) => ({ name, times: 1240 - i * 30, sessions: 40 - i, last: at(i) }));
+const UNKNOWN = [LONG.tool, 'xurl', 'pdm', 'mise', ...Array.from({ length: 36 }, (_, i) => 'program-' + i)].map((name, i) => ({ name, times: 1240 - i * 30, sessions: 40 - i, last: at(i), tool: i === 0 }));
+
+/** The settings as they were at the start, and the stand-in's store of them. */
+export const reset = () => (FW = settings());
 
 /** The rows the page gets for one of its statements. */
 export function answer(sql) {
   const has = s => sql.includes(s);
-  for (const t of ['vocab_current', 'pattern_source', 'rule_pattern', 'pattern', 'vocab', 'rule']) if (has(`agentguard_${t})`) || has(`agentguard_${t} `)) return t === 'vocab_current' ? [{ ts: Date.now() }] : FW[t];
+  const set = FW.answer(sql); if (set) return set;
   if (has('system.tables')) return Object.entries(ddl).filter(([name]) => has(`'${name}'`)).map(([name, sql]) => ({ name, sql }));
   if (has('v_failed_mat_views') || has('local_system_states')) return [];
   if (has('agentguard_finding_status')) return [];
@@ -142,7 +149,8 @@ export function start(port = 0) {
       req.on('data', c => { body += c; }).on('end', () => {
         let sql = ''; try { sql = JSON.parse(body).sql || ''; } catch { /* answered as an empty result */ }
         if (PROXY) { forward(sql, res).catch(e => { res.writeHead(502); res.end(String(e)); }); return; }
-        res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.end(sse(answer(sql)));
+        let out; try { out = sse(answer(sql)); } catch (e) { res.writeHead(400, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ message: e.message })); return; }
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.end(out);
       });
       return;
     }

@@ -1,8 +1,6 @@
 // The Settings pages of the rule framework (timeplus-io/apps#217): the model the pages read, and what the pages
 // draw. The fixtures are the rows AgentGuard ships, made from rules/*.mjs as `make seeds` writes them.
-// Read only in this version: the layout is that of step 6 of #217, its editing comes later. The
-// tests of the editor of 0.26.2 (and of its Test page, which ran ag_actions) are listed at the end as todo, each
-// with what replaces it; they are not deleted, so step 6 starts from them.
+// What a viewer changes and saves is in editor.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,12 +9,14 @@ import * as P from '../../rules/patterns.mjs';
 import * as R from '../../rules/rules.mjs';
 import { seeds } from './fixtures/seeds.mjs';
 import { Framework, ACTIONS, SEVERITIES, BASE, SET_FACTS, pieces, oneLine, unknownSQL, UNKNOWN_MAX } from '../../web/threat-monitor/src/fw/model.js';
-import { draw, head, PAGES, READ_ONLY, ONE_FINDING } from '../../web/threat-monitor/src/fw/view.js';
+import { draw, ONE_FINDING, head } from '../../web/threat-monitor/src/fw/view.js';
+import { Server } from './fixtures/server.mjs';
 import { createController } from '../../web/threat-monitor/src/fw/controller.js';
 
 const read = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 const shipped = () => new Framework(seeds());
-const page = (p, fw = shipped(), ui = {}) => draw(p, fw, { ...ui });
+// a page as the controller draws it, over the rows of `fw` (an opened pattern needs what the controller knows of it)
+const page = (p, fw = shipped(), ui = {}) => { const c = createController({ db: 'ag', render() {}, rows: async () => [] }); c.st.settings.load({ vocab: fw.every, sources: fw.sources, patterns: fw.patterns, rules: fw.rules, rulePatterns: fw.rulePatterns }); c.st.ui.tabs = ui.tabs || {}; return draw(p, fw, { ...ui }, '', { choices: fw.choices(), facts: fw.factNames(), editor: c.editor }); };
 
 test('the page carries the actions of rules/actions.mjs: names, labels and meanings', () => {
   assert.deepEqual(ACTIONS, A.ACTIONS);
@@ -49,8 +49,9 @@ const openAction = (name, fw = shipped(), more = {}) => {
   return html.slice(html.indexOf(`data-id="action:${name}"`)).split('<div class="fwitem')[0];
 };
 // the lines of an opened action: [title, its hint, each line's values, conditions and facts as one text]
-const lines = html => [...html.matchAll(/<div class="fwlay"><div class="fwlab">(.*?)<\/div><div class="fwlines">([\s\S]*?)<\/div><\/div>(?=<div class="fwlay|<h3|<\/div>|<table|$)/g)]
-  .map(m => [text(m[1].replace('</b><span>', '</b> | <span>')), m[2].split('<div class="fwline">').slice(1).map(l => text(l.replace(/<\/code>/g, '</code> ')).replace(/\s+/g, ' ').trim())]);
+// (what is chosen in a list counts, a control that adds does not)
+const lines = html => [...html.replace(/<select[\s\S]*?<option[^>]* selected>([^<]*)<[\s\S]*?<\/select>/g, '$1').replace(/<button class="(link|btn)" [^>]*data-fw="(?!more)[\s\S]*?<\/button>/g, '').matchAll(/<div class="fwlay"><div class="fwlab">(.*?)<\/div><div class="fwlines">([\s\S]*?)<\/div><\/div>(?=<div class="fwlay|<h3|<\/div>|<table|$)/g)]
+  .map(m => [text(m[1].replace('</b><span>', '</b> | <span>')), m[2].split(/<div class="fwline"[^>]*>/).slice(1).map(l => text(l.replace(/<\/code>/g, '</code> ')).replace(/\s+/g, ' ').trim())]);
 
 // rows AgentGuard does not ship, one for each way a definition could fall between the lists
 const row = (kind, name, part, op, value, gives = '', needs = '', enabled = true) => ({ kind, name, part, op, value, gives, needs, enabled, note: '' });
@@ -129,7 +130,7 @@ test('the Actions page: Call has the list Known, the shared facts, how a call is
   assert.match(openAction('call', shipped(), { 'action:call|known': true }), /<code>whoami<\/code>/);
   assert.match(text(call), /Shared facts Set on any segment, so every action can carry them/);
   assert.deepEqual([...call.matchAll(/<th>([^<]*)<\/th>/g)].map(m => m[1]), ['Fact', 'Looks at', 'Test', 'Value', 'The fact takes']);
-  const facts = [...call.matchAll(/<tr>(<td><code>[\s\S]*?)<\/tr>/g)].map(m => m[1].split('</td>').map(text));
+  const facts = [...call.matchAll(/<tr>(<td>(?:<button[^>]*>)?<code>[\s\S]*?)<\/tr>/g)].map(m => m[1].split('</td>').map(text));
   assert.deepEqual(facts.find(f => f[0] === 'host').slice(0, 5), ['host', 'Host', 'any', '', 'the text']);
   assert.deepEqual(facts.find(f => f[0] === 'data').filter((_, i) => i !== 3).slice(0, 4), ['data', 'Command', 'matches', 'yes']);
   assert.match(facts.find(f => f[0] === 'instructions')[3], /and 9 more$/);
@@ -140,7 +141,7 @@ test('the Actions page: Call has the list Known, the shared facts, how a call is
 });
 
 test('Not recognised: the programs and tools of the last 7 days that fit no action, and the list of them', async () => {
-  assert.equal(unknownSQL('ag'), `SELECT name, count() AS times, count_distinct(session_id) AS sessions, max(event_time) AS last FROM (SELECT session_id, event_time, array_join(facts['unknown']) AS name FROM table(ag.agentguard_action) WHERE event_time > add_hours(now(), -168) AND action = 'call' AND has(facts['recognised'], 'no')) WHERE name != '' GROUP BY name ORDER BY times DESC, name LIMIT ${UNKNOWN_MAX}`);
+  assert.equal(unknownSQL('ag'), `SELECT name, count() AS times, count_distinct(session_id) AS sessions, max(event_time) AS last, max(name = tool_name) AS tool FROM (SELECT session_id, event_time, tool_name, array_join(facts['unknown']) AS name FROM table(ag.agentguard_action) WHERE event_time > add_hours(now(), -168) AND action = 'call' AND has(facts['recognised'], 'no')) WHERE name != '' GROUP BY name ORDER BY times DESC, name LIMIT ${UNKNOWN_MAX}`);
   const seen = (unknown, open = {}) => { const h = page('actions', shipped(), { unknown, open }); return h.slice(h.indexOf('fwunknown'), h.indexOf('</section>')); };
   const rows = n => ({ rows: Array.from({ length: n }, (_, i) => ({ name: 'p<' + i, times: 1000 - i, sessions: 2 })) });
   assert.match(text(seen(rows(3))), /Not recognised3 programs and tools in the last 7 days fit no action:\s*p<0p<1p<2Review/);
@@ -153,7 +154,7 @@ test('Not recognised: the programs and tools of the last 7 days that fit no acti
   assert.match(list, />and 5 more</); assert.match(list, />Close</);
   // read when Actions is opened, not with the settings; a failure leaves the page
   const sent = [], c = createController({ db: 'ag', render() {}, rows: async sql => { sent.push(sql); if (/array_join/.test(sql)) throw new Error('no stream'); return []; } });
-  await c.load(); await c.enter('patterns'); assert.equal(sent.length, 5);
+  await c.load(); assert.equal(sent.length, 5); await c.enter('rules'); assert.equal(sent.length, 5);
   await c.enter('actions'); assert.equal(sent.at(-1), unknownSQL('ag'));
   assert.match(c.draw('actions'), /could not be read: no stream/); assert.match(c.draw('actions'), /<h2>Base actions<\/h2>/);
 });
@@ -174,12 +175,13 @@ test('the Patterns page: the syntax, one line a pattern, the names after them; a
   assert.match(html, /page <b class="fwkey">THEN<\/b> <b class="fwkey">WITHIN<\/b> 10m risky <b class="fwkey">WHERE<\/b> named_by_user = no <b class="fwkey">AND<\/b> target = page\.names/);
   assert.doesNotMatch(page('patterns', new Framework({ ...seeds(), sources: seeds().sources.map(s => ({ ...s, shipped: false })) })), /Added here/);
   // the full text of every sentence, comment included
-  const opened = page('patterns', shipped(), { open: all });
+  const opened = page('patterns', shipped(), { open: all, tabs: new Proxy({}, { get: () => 'text' }) });
   for (const s of P.SENTENCES) assert.ok(text(opened).includes(s.text), s.name);
   assert.match(text(opened.slice(opened.indexOf('pattern:web_code_run'))), /Used inDangerous commands · CriticalA finding calls it “Web code run”\./);
   assert.match(opened, /href="#settings\/rules\/rp-002">Sensitive data · Warning</);
   const none = new Framework({ ...seeds(), rulePatterns: [], sources: seeds().sources.map(s => ({ ...s, enabled: false })) });
-  assert.match(text(page('patterns', none, { open: all })), /Off[\s\S]*In no rule[\s\S]*Used inno rule, so it makes no finding/);
+  assert.match(text(page('patterns', none, { open: all })), /In no rule[\s\S]*Used inno rule, so it makes no finding/);
+  assert.match(page('patterns', none), /aria-checked="false" data-fw="flip" data-id="web_code_run"/); assert.doesNotMatch(page('patterns', none), /aria-checked="true"/);
   // what a pattern starts from, as the Observed tab reads it
   assert.deepEqual(shipped().starts('web_code_run'), [{ action: 'run', needs: ['source=fetch'], alone: true }]);
   assert.deepEqual(shipped().starts('steered_by_a_name'), [{ action: 'result', needs: ['of=fetch', 'outcome=ran'], alone: false }]);
@@ -190,7 +192,7 @@ test('the Rules page: a tab per rule, its patterns and their severity; a rule\'s
   assert.deepEqual(fw.ruleList().map(r => [r.id, r.patterns.length]), R.RULES.map(r => [r.id, r.patterns.length]));
   const html = page('rules', fw, { tab: 'rp-004' });
   assert.match(html, /Supply chain <span class="mut">5<\/span>/);
-  assert.match(html, /<code class="fwname">lookalike_name<\/code><\/td><td data-h="Sentence"><code>install <b class="fwkey">WHERE<\/b> lookalike = yes<\/code><\/td><td data-h="Severity"><span class="badge critical">Critical<\/span><\/td>/);
+  assert.match(html, /<code class="fwname">lookalike_name<\/code><\/td><td data-h="Sentence"><code>install <b class="fwkey">WHERE<\/b> lookalike = yes<\/code><\/td><td data-h="Severity"><select [^>]*data-id="rp-004\|lookalike_name"[^>]*><option value="critical" selected>Critical</);
   assert.match(html, /<p class="fwabout">The agent installs something, graded by what it is and where it comes from\.<\/p>/);
   // one finding per rule and event (mv_security_event), not one per pattern
   assert.equal(ONE_FINDING, 'An event gets one finding per rule, at the highest severity among the patterns that match. A pattern can be in more than one rule.');
@@ -209,48 +211,10 @@ test('a shipped rule stays shipped however the flag arrives (#213)', () => {
   assert.deepEqual(fw.ruleList().map(r => r.shipped), [true, true, true, false, false, false, false]);
 });
 
-test('read only: every page says so, and none has a box, a switch, a Save or an inline handler', () => {
-  for (const [p] of PAGES) {
-    const html = head(p) + page(p, shipped(), { open: all });
-    assert.ok(html.startsWith(head(p) + `<p class="mut fwro" role="note">${READ_ONLY}</p>`), p);
-    assert.doesNotMatch(html, /<input|<select|<textarea|data-fwin|savebar|>(Save|Add|Remove|New [a-z]+|Form|SQL|Full syntax)</, p);
-    assert.doesNotMatch(html, /\son[a-z]+=/i, p);
-    assert.doesNotMatch(html, /undefined|NaN|\[object/, p);
+test('no page has an inline handler or an unfinished text; before the settings are read a page says so', () => {
+  for (const p of ['actions', 'patterns', 'rules']) {
+    const html = head(p) + page(p, shipped(), { open: all, more: all });
+    assert.doesNotMatch(html, /\son[a-z]+=/i, p); assert.doesNotMatch(html, /undefined|NaN|\[object/, p + ': ' + (/.{60}(undefined|NaN|\[object).{30}/.exec(html) || [])[0]); assert.doesNotMatch(html, /Read only|fwro"/, p);
   }
   assert.match(draw('actions', null, { error: 'The settings of the framework could not be read: x.' }), /could not be read/);
 });
-
-test('read only: the settings code writes nothing, and its controls only open and close', async () => {
-  const src = ['model.js', 'view.js', 'controller.js'].map(f => read(`web/threat-monitor/src/fw/${f}`)).join('\n');
-  assert.doesNotMatch(src, /INSERT|ALTER|DELETE|saveSQL|updated_by/);
-  const sent = [];
-  let drawn = 0;
-  const c = createController({ db: 'ag', render: () => drawn++, rows: async sql => { sent.push(sql); return []; } });
-  await c.load();
-  assert.equal(sent.length, 5);
-  for (const sql of sent) assert.match(sql, /^SELECT [\s\S]* FROM table\(ag\.agentguard_(vocab|pattern_source|pattern|rule|rule_pattern)\)$/);
-  c.click({ dataset: { fw: 'open', id: 'action:run' } });
-  assert.equal(c.st.ui.open['action:run'], true);
-  c.click({ dataset: { fw: 'open', id: 'action:call' } });
-  assert.deepEqual(Object.values(c.st.ui.open), [true, true], 'more than one can be open');
-  c.click({ dataset: { fw: 'save' } });
-  assert.equal(drawn, 3, 'a control the page does not know is ignored');
-  assert.equal(c.dirty, false);
-  assert.deepEqual(c.pages.map(p => p[0]), ['actions', 'patterns', 'rules']);
-});
-
-// ---- the editor of 0.26.2: replaced by step 6 of #217 (the Settings editor) ----
-const STEP6 = 'step 6 of #217: the editor of the new settings';
-for (const [name, why] of [
-  ['a value added, removed and put back; the draft and its statement', 'the rows of agentguard_vocab have a new shape (kind, name, part, op, value, gives, needs); nothing is edited in this version'],
-  ['a new action and a new fact', 'an action or fact is now rows of agentguard_vocab; adding one is the editor'],
-  ['patterns: a B removed is switched off, never deleted; the window is at most 30 minutes', 'a pattern is now a sentence of agentguard_pattern_source, compiled by ag_compile; editing one is the editor'],
-  ['rules: the rows per rule, a severity changed, a row removed as off, a row added', 'a rule is now its patterns (agentguard_rule_pattern); changing a severity is the editor'],
-  ['the Test page: download then run is found, as the views find it; outside its window it is not', 'the Test page ran ag_actions and the matcher of 0.26.2 in the browser; both are gone (open point of #217: the test box)'],
-  ['the test query reads each call as it starts and as it completes, with the names in force', 'the same Test page'],
-  ['the pages draw, with no inline handler, and what is typed survives a redraw', 'nothing is typed; drawing without inline handlers is tested above'],
-  ['a pattern cannot start with Call or Message: the matcher does not keep them (#198)', 'checked by ag_compile when a sentence is saved; the editor shows its error'],
-  ['a shipped rule has no text box of its own; a rule a user adds has a name and a description, changed with Rename (#213)', 'adding and renaming a rule is the editor; a description shown as plain text is tested above'],
-  ['two rules never show the same name (#213)', 'checked when a rule is added or renamed: the editor'],
-  ['the forms of a rule start clean (#213)', 'the forms of the editor'],
-]) test.todo(`${name}: ${STEP6}. ${why}`);

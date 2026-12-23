@@ -13,6 +13,7 @@ import { observedList, PAGE } from './observed.js';
 import { viewsOf, viewState, viewNotice } from './steps.js';
 import { ruleLineage, lineageMode, drawLineage } from './lineage.js';
 import { createController } from './fw/controller.js';
+import { morph } from './fw/morph.js';
 
 const cfg = getContext({ db: 'ag', theme: 'light' });
 // The helper keeps <html data-theme> current. The Lineage tab also depends on what the console can do
@@ -40,8 +41,9 @@ const state = {
 
 async function rows(sql) { const out = []; await runQuery(cfg, sql, { onRows: r => out.push(...r) }); return out; }
 // The settings of the rule framework (#198): its pages at #settings/<page>, and the rules and names this page shows
-const fw = createController({ rows, db: cfg.db, render: () => render() });
-const FW = () => fw.st.fw;
+const kept = (() => { try { return window.sessionStorage; } catch { return null; } })();      // changes not saved yet, for a reload of this tab
+const fw = createController({ rows, db: cfg.db, render: () => render(), store: kept });
+const FW = () => fw.st.fw;      // as saved: what is changed and not saved yet is only on the Settings pages
 /** The rules to list: those of the settings that are on, and any rule a finding names that the settings do not. */
 function rules() {
   const list = FW() ? FW().ruleList().filter(r => r.enabled).map(r => ({ id: r.id, name: r.name, description: r.description })) : [];
@@ -215,11 +217,11 @@ const split = list => ({
 const sessions = () => `${num(state.context.sessions)} ${Number(state.context.sessions) === 1 ? 'session' : 'sessions'}`;
 
 function drawNav() {
-  const list = rules(), total = list.reduce((n, r) => n + tally(r.id).review, 0);
+  const unsaved = fw.unsaved(), list = rules(), total = list.reduce((n, r) => n + tally(r.id).review, 0);
   const count = n => n ? `<span class="count">${num(n)}</span>` : '';
   $('nav').innerHTML = `<a class="nav${state.page === 'attention' ? ' on' : ''}" href="#attention"><span>Needs attention</span>${count(total)}</a><h3>RULES</h3>` +
     list.map(r => `<a class="nav${r.id === state.page ? ' on' : ''}" href="#${esc(r.id)}/findings"><span>${esc(r.name)}</span>${count(tally(r.id).review)}</a>`).join('') +
-    `<h3>SETTINGS</h3>` + fw.pages.map(([id, name]) => `<a class="nav${state.page === 'fw' && state.fwPage === id ? ' on' : ''}" href="#settings/${id}"><span>${esc(name)}</span></a>`).join('');
+    `<h3>SETTINGS</h3>` + fw.pages.map(([id, name]) => `<a class="nav${state.page === 'fw' && state.fwPage === id ? ' on' : ''}" href="#settings/${id}"><span>${esc(name)}</span>${unsaved.has(id) ? '<span class="fwdot" role="img" aria-label="Changes not saved" title="Changes not saved"></span>' : ''}</a>`).join('');
   const sel = $('agent'), opts = '<option value="">All agents</option>' + state.agents.map(a => `<option value="${esc(a.agent_id)}" ${a.agent_id === state.agent ? 'selected' : ''}>${esc(a.agent_id)}${KINDS[a.agent_type] ? ' · ' + esc(KINDS[a.agent_type]) : ''}</option>`).join('');
   if (sel._h !== opts && document.activeElement !== sel) { sel._h = opts; sel.innerHTML = opts; }
 }
@@ -267,16 +269,32 @@ function drawRule() {
   return state.tab === 'observed' ? drawObserved() : state.tab === 'settings' ? drawRuleSettings() : drawFindings(mine);
 }
 
+// A box that is left reports its change before the click that left it: the page is drawn after that click, not under it.
+let held = false, owed = false;
+document.addEventListener('pointerdown', e => { held = !!e.target.closest('button, a'); }, true);
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => setTimeout(() => { held = false; if (owed) render(); }), true);
+window.addEventListener('blur', () => { held = false; });
+
 function render() {
+  if (held) { owed = true; return; }
+  owed = false;
   // a link to a rule there is none of (an old address, a rule taken away) opens the start page; known once the rules are read
   if (isRule() && FW() && !FW().ruleList().some(r => r.id === state.page) && !state.findings.some(e => e.rule_id === state.page)) { location.hash = '#attention'; return; }
   drawNav();
   if (!isRule()) $('tabs').hidden = true;
-  if (state.page === 'fw') $('head').innerHTML = fw.head(state.fwPage);
+  if (state.page === 'fw') morph($('head'), fw.head(state.fwPage));
   const body = state.page === 'attention' ? drawAttention() : state.page === 'fw' ? fw.draw(state.fwPage) : drawRule();
-  // a control of the framework's pages that was used keeps the focus when the page is drawn again
-  const el = $('body'), a = document.activeElement, used = a && el.contains(a) && a.dataset.fw;
-  const keep = used ? `[data-fw="${CSS.escape(a.dataset.fw)}"][data-id="${CSS.escape(a.dataset.id || '')}"]` : '';
+  const el = $('body'), a = document.activeElement;
+  const settings = state.page === 'fw' || (isRule() && state.tab === 'settings'), where = settings ? state.page + state.fwPage : '';
+  if (settings) {
+    // the Settings pages are drawn after every change: what is typed in, and where, stays as it is (fw/morph.js)
+    if (el._w === where) morph(el, body); else el.innerHTML = body;
+    el._h = body; el._w = where;
+    const to = document.getElementById(fw.takeGoto() || ' ');
+    if (to) { to.scrollIntoView({ block: 'nearest' }); const box = to.querySelector('input, textarea'); if (box) box.focus({ preventScroll: true }); }
+    return;
+  }
+  el._w = '';
   if (el._h !== body) {
     // a list keeps its place when a finding opens or the page reads again
     const focus = a && el.contains(a) && a.dataset.find, seen = a && el.contains(a) && a.dataset.seen, y = window.scrollY;
@@ -287,13 +305,12 @@ function render() {
     if (seen) { const n = [...el.querySelectorAll('[data-seen]')].find(t => t.dataset.seen === seen); if (n) n.focus({ preventScroll: true }); }
     window.scrollTo(0, y);
   }
-  if (keep && document.activeElement !== el.querySelector(keep)) { const n = el.querySelector(keep); if (n) n.focus({ preventScroll: true }); }
 }
 
 // ---- events ----
 const findingOf = key => state.findings.find(x => findingId(x) === key);
 document.addEventListener('click', e => {
-  // the framework's pages (read only, #217): a part opened or closed, a rule's tab
+  // the framework's pages (#217)
   const f = e.target.closest('[data-fw]');
   if (f && f.tagName === 'BUTTON') { fw.click(f); return; }
   const b = e.target.closest('[data-act]');
@@ -314,14 +331,24 @@ document.addEventListener('click', e => {
   else if (act === 'lineage') loadLineage();
 });
 document.addEventListener('keydown', e => {
+  // Enter in a box does what its button does; not while a character is being composed
+  const enter = e.key === 'Enter' && !e.isComposing && e.target.dataset && e.target.dataset.enter;
+  if (enter) { e.preventDefault(); fw.input(e.target); const b = document.querySelector(`[data-fw="${enter}"][data-id="${CSS.escape(e.target.dataset.id)}"]`); if (b) fw.click(b); return; }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('tr[data-find]')) { e.preventDefault(); const x = findingOf(e.target.dataset.find); if (x) openFinding(x); }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-seen]')) { e.preventDefault(); openSeen(e.target.dataset.seen); }
 });
 document.addEventListener('change', e => {
   const t = e.target;
+  if (t.dataset.fwin) { fw.change(t); return; }
   if (t.id === 'range') { state.hours = Number(t.value); load(); return; }
   if (t.id === 'agent') { state.agent = t.value; load(); return; }
 });
+document.addEventListener('input', e => {
+  if (!e.target.dataset.fwin) return;
+  fw.input(e.target); if (e.target.dataset.fwin === 'text') render();      // the colours follow the text
+});
+// changes are kept over the pages of this app; leaving the app asks first
+window.addEventListener('beforeunload', e => { if (fw.dirty) { e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('hashchange', () => {
   const before = state.page + state.tab; readHash();
   if (before !== state.page + state.tab) { state.base = {}; state.observed = []; state.open = {}; state.more = {}; state.seen = {}; state.shown = {}; }

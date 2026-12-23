@@ -1,12 +1,15 @@
 // The settings of the rule framework (timeplus-io/apps#217) as the Settings pages show them. Pure: rows in, a
-// model out. Read only in this version: the pages have the layout of step 6 of #217, the editing comes after it, so
-// nothing here writes a row. Five settings streams, each a mutable stream:
-//   agentguard_vocab            (kind, name, part, op, value, needs)   the definitions of actions and facts (step 1)
+// model out. What a viewer changed and did not save is draft.js, the pattern language is language.js.
+// Five settings streams, each a mutable stream:
+//   agentguard_vocab            (kind, name, part, op, value, needs)   the definitions of actions and facts (step 1). Rows of
+//                                kind label hold the name and meaning of an action of this workspace; only the pages read them
 //   agentguard_pattern_source   (kind, name)                           a pattern or a DEFINE, as its sentence (step 2)
 //   agentguard_pattern          (pattern, from_state, to_state, action) the rows a sentence compiles to
 //   agentguard_rule             (rule_id)                              a rule's name and description (step 3)
 //   agentguard_rule_pattern     (rule_id, pattern)                     the severity of each pattern in a rule
 import { ident } from '../queries.js';
+import { oneLine, noComments } from './language.js';
+export * from './language.js';
 
 export const SEVERITIES = ['critical', 'warning', 'info', 'off'];
 // The actions AgentGuard ships, their names on the pages and what they mean: rules/actions.mjs ACTIONS (a unit test
@@ -39,6 +42,11 @@ export const BASE = ['call', 'result', 'message'];
 // The facts AgentGuard sets on these itself (mv_action, and ag_scan for a package); there is no row for them
 export const SET_FACTS = { result: ['outcome', 'of'], message: ['kind'], install: ['kind', 'ecosystem', 'registry', 'lookalike', 'resembles', 'denied', 'malicious'] };
 
+// What the views set beside the rows (rules/actions.mjs VIEW_FACTS, compared by a unit test), and the groups no row makes
+export const VIEW_FACTS = ['kind', 'target', 'named_by_user', 'gives', 'uses', 'source', 'call_id', 'turn', 'outcome', 'recognised',
+  'unknown', 'of', 'piped', 'ecosystem', 'registry', 'lookalike', 'resembles', 'denied', 'malicious'];
+export const FIXED_GROUPS = ['call', 'any'];
+
 // ---- how a definition is said ----
 // What a row looks at (its part), by name
 const LOOKS = { program: 'Program', script: 'Script file', tool: 'Tool name', mcp: 'MCP tool', line: 'Command', code: 'Inline code', reads: 'File read', writes: 'File written',
@@ -49,10 +57,11 @@ const LISTS = [
   ['program|is', 'Programs', 'In a command'], ['script|matches', 'Scripts', 'Patterns on the file that is run'],
   ['tool|is', 'Tools', 'By name'], ['tool|has', 'Tool words', "In a tool's name"], ['tool|matches', 'Tool patterns', "On a tool's name"], ['mcp|any', 'MCP tools', 'Any of them'],
   ['line|command', 'Commands', 'By their first words'], ['line|starts', 'Commands', 'By how they start'], ['line|has', 'Command words', 'In a command'], ['line|matches', 'Patterns', 'On a command'],
+  ['code|matches', 'Code patterns', 'On code given inline'], ['host|host', 'Hosts', 'By name or address'],
   ['reads|path', 'Files read', 'By path'], ['writes|path', 'Files written', 'By path'], ['env|is', 'Variables', 'Set in a command'],
   ['package|any', 'Packages', 'Any package a command installs'], ['event|is', 'Events', 'What was recorded'],
 ];
-const listOf = r => LISTS.find(l => l[0] === `${r.part}|${r.op}`) || [`${r.part}|${r.op}`, looksAt(r.part), r.op];
+const listOf = r => LISTS.find(l => l[0] === `${r.part}|${r.op}`) || [`${r.part}|${r.op}`, r.part.startsWith('arg:') ? 'Arguments' : looksAt(r.part), r.part.startsWith('arg:') ? `${r.op}, on ${r.part.slice(4)}` : r.op];
 /** A condition as the pages write it: `data=yes` is `data = yes`. */
 export const cond = text => String(text).replace(/^([\w.]+)\s*(!?=)\s*/, '$1 $2 ');
 // What a row sets on its action (its gives), as facts
@@ -69,6 +78,29 @@ const by = (rows, key) => { const m = new Map(); for (const r of rows) (m.get(ke
 const alpha = (a, b) => a.localeCompare(b, 'en') || (a < b ? -1 : a > b ? 1 : 0);
 const one = r => ({ text: valueText(r), rows: [r] });
 
+// ---- what can be added: [id, what the list calls it, the row, what to type, what else is asked] ----
+const own = (id, label, op, ask = '') => [id, label, { kind: 'action', part: id.split('|')[0], op }, ask];
+export const ADD = [own('program|is', 'Program', 'is', 'A program: xurl'), own('line|command', 'Command', 'command', 'The first words of a command: gh gist create'), own('line|has', 'Command word', 'has', 'A word in a command'),
+  own('line|matches', 'Command pattern', 'matches', 'A regular expression on a command'), own('script|matches', 'Script', 'matches', 'A regular expression on the file that is run'), own('code|matches', 'Code pattern', 'matches', 'A regular expression on code given inline'),
+  own('tool|is', 'Tool', 'is', 'The name of a tool'), own('tool|has', 'Tool word', 'has', "A word in a tool's name"), own('tool|matches', 'Tool pattern', 'matches', "A regular expression on a tool's name"),
+  ['arg|matches', 'Argument pattern', { kind: 'action', part: 'arg:', op: 'matches' }, 'A regular expression on the argument', ['arg', 'Argument, such as query']],
+  own('reads|path', 'File read', 'path', 'A path: ~/.ssh/id_*'), own('writes|path', 'File written', 'path', 'A path: ~/.zshrc'), own('host|host', 'Host', 'host', 'A host: example.com'), own('env|is', 'Variable', 'is', 'A variable set in a command')];
+// Run: what a program is, as the parser of a command needs it (`bash -c`, `python3 -c`)
+export const RUN_KINDS = [['shell', 'a shell'], ['interpreter', 'an interpreter'], ['', 'neither']];
+export const ADD_INSTALL = [['install', 'Install command', { kind: 'install', name: 'install', part: 'line', op: 'starts' }, 'How the command starts: pdm add', ['gives', 'Ecosystem, such as npm']],
+  ['registry', 'Registry', { kind: 'install', name: 'registry', part: 'package_source', op: 'is', gives: 'trusted' }, 'The host of a registry you trust'],
+  ['lookalike', 'Popular package', { kind: 'install', name: 'lookalike', part: 'package', op: 'near', gives: 'yes' }, 'Ecosystem and name: npm:react'],
+  ['denied', 'Denied package', { kind: 'install', name: 'denied', part: 'package', op: 'is', gives: 'yes' }, 'Ecosystem and name: npm:evil-package']];
+export const ADD_CALL = CALL_LISTS.map(([part, title]) => [part, title, { kind: 'call', name: 'call', part, op: '' }, part === 'mcp_name' ? 'A regular expression: group 1 the server, group 2 the tool' : 'The name of an argument']);
+export const ADD_SECRET = [['finds', 'Secret pattern', { kind: 'secret', name: 'secret', part: 'secret', op: 'finds' }, 'A regular expression', ['gives', 'What it finds, such as API token']],
+  ['allow', 'Never a secret', { kind: 'secret', name: 'secret', part: 'secret', op: 'allow' }, 'An example value']];
+export const ADDS = { action: ADD, install: ADD_INSTALL, call: ADD_CALL, secret: ADD_SECRET };
+// The tests of a fact, and the parts of an event it can look at
+export const TESTS = ['is', 'has', 'starts', 'matches', 'command', 'path', 'host', 'any'];
+export const PARTS = Object.keys(LOOKS).filter(p => p !== 'package_source' && p !== 'secret');
+// What the target of an action can be: a part of the event, or an argument by its name
+export const TARGETS = ['host', 'package', 'reads', 'writes', 'line', 'script', 'code', 'tool'];
+
 /** The rows of one list as lines: values that set the same facts under the same conditions share a line. A value has one
  *  row per condition, so each value keeps the rows it stands for: a row left out of the page is a row no value holds. */
 export function linesOf(rows) {
@@ -76,7 +108,7 @@ export function linesOf(rows) {
     .map(g => ({ text: valueText(g[0]), rows: g, when: [...g.map(r => r.needs).filter(Boolean).map(cond).sort(alpha), ...(g[0].kind === 'secret' && /\/entropy$/.test(g[0].gives) ? ['the value looks random'] : [])], sets: setsOf(g[0]) }))
     .sort((a, b) => alpha(a.text, b.text));
   return [...by(values, v => JSON.stringify([v.when, v.sets])).values()]
-    .map(g => ({ when: g[0].when, sets: g[0].sets, values: g.map(({ text, rows }) => ({ text, rows })) }))
+    .map(g => ({ when: g[0].when, by: g[0].when.map(c => g.flatMap(v => v.rows.filter(r => r.needs && cond(r.needs) === c))), sets: g[0].sets, values: g.map(({ text, rows }) => ({ text, rows })) }))
     .sort((a, b) => a.when.length - b.when.length || a.sets.length - b.sets.length);
 }
 const list = (id, title, says, rows) => ({ id, title, says, lines: linesOf(rows) });
@@ -93,54 +125,42 @@ export function cut(text, id, ui, n = 200) {
   return { id, text: long && !open ? s.slice(0, n) + '…' : s, long, open, length: s.length };
 }
 
-// ---- the pattern language, for reading ----
-const KEYWORDS = new Set(['DEFINE', 'PATTERN', 'THEN', 'OR', 'WHERE', 'AND', 'WITHIN', 'AS', 'TIMES', 'ALL']);   // AGP_KEY of udf/ag_compile.js
-/** A sentence in pieces, [text, is it a keyword]: their texts together are the sentence. Not in a comment or in quotes. */
-export function pieces(text) {
-  const out = [];
-  for (const [t] of String(text).matchAll(/"[^"\n]*"|#[^\n]*|[\w.]+|[^\w."#]+|["#]/g)) {
-    const key = KEYWORDS.has(t), last = out[out.length - 1];
-    if (last && !last[1] && !key) last[0] += t; else out.push([t, key]);
-  }
-  return out;
-}
-const noComments = text => String(text).split(/\r\n|\n|\r/).map(l => /^(?:"[^"]*"|[^#"]|"(?=[^"]*$))*/.exec(l)[0]).join('\n');
-/** A sentence on one line, without its head (`PATTERN name:`) and its comments. */
-export const oneLine = text => noComments(text).replace(/\s+/g, ' ').trim().replace(/^(?:PATTERN|DEFINE)\s+[^\s:]+\s*:\s*/i, '');
-
 const bool = v => v !== false && v !== 0 && v !== 'false';
 const arr = v => Array.isArray(v) ? v : [];
 
 // ---- reading ----
-export const vocabSQL = db => `SELECT kind, name, part, op, value, gives, needs, enabled, note FROM table(${ident(db)}.agentguard_vocab)`;
+export const vocabSQL = db => `SELECT kind, name, part, op, value, gives, needs, enabled, note, to_unix_timestamp64_milli(updated_at) AS at FROM table(${ident(db)}.agentguard_vocab)`;
 export const sourcesSQL = db => `SELECT kind, name, text, version, enabled, label, note, shipped FROM table(${ident(db)}.agentguard_pattern_source)`;
 export const patternRowsSQL = db => `SELECT pattern, from_state, to_state, final, action, needs, within_s, link, enabled FROM table(${ident(db)}.agentguard_pattern)`;
-export const rulesSQL = db => `SELECT rule_id, name, description, enabled, shipped FROM table(${ident(db)}.agentguard_rule)`;
+export const rulesSQL = db => `SELECT rule_id, name, description, enabled, shipped, note, to_unix_timestamp64_milli(updated_at) AS at FROM table(${ident(db)}.agentguard_rule)`;
 // The programs and tools of the last 7 days that fit no action: the plain Calls that mv_action marked not recognised
 export const UNKNOWN_MAX = 500;
-export const unknownSQL = db => `SELECT name, count() AS times, count_distinct(session_id) AS sessions, max(event_time) AS last FROM (SELECT session_id, event_time, array_join(facts['unknown']) AS name FROM table(${ident(db)}.agentguard_action) WHERE event_time > add_hours(now(), -168) AND action = 'call' AND has(facts['recognised'], 'no')) WHERE name != '' GROUP BY name ORDER BY times DESC, name LIMIT ${UNKNOWN_MAX}`;
-export const rulePatternsSQL = db => `SELECT rule_id, pattern, severity, label FROM table(${ident(db)}.agentguard_rule_pattern)`;
+export const unknownSQL = db => `SELECT name, count() AS times, count_distinct(session_id) AS sessions, max(event_time) AS last, max(name = tool_name) AS tool FROM (SELECT session_id, event_time, tool_name, array_join(facts['unknown']) AS name FROM table(${ident(db)}.agentguard_action) WHERE event_time > add_hours(now(), -168) AND action = 'call' AND has(facts['recognised'], 'no')) WHERE name != '' GROUP BY name ORDER BY times DESC, name LIMIT ${UNKNOWN_MAX}`;
+export const rulePatternsSQL = db => `SELECT rule_id, pattern, severity, label, to_unix_timestamp64_milli(updated_at) AS at FROM table(${ident(db)}.agentguard_rule_pattern)`;
 
 /** The settings of the framework, as they are stored. */
 export class Framework {
-  constructor({ vocab = [], sources = [], patterns = [], rules = [], rulePatterns = [] } = {}) {
-    const all = vocab.map(r => ({ ...r, enabled: bool(r.enabled) }));
+  constructor({ vocab = [], sources = [], patterns = [], rules = [], rulePatterns = [], action = null } = {}) {
+    // `i` names a row on the page; `fresh` is the action being defined (draft.js)
+    const every = vocab.map((r, i) => ({ ...r, i, enabled: bool(r.enabled) })), all = every.filter(r => r.kind !== 'label');
+    this.every = every; this.labels = every.filter(r => r.kind === 'label' && r.enabled); this.fresh = action;
     this.vocab = all.filter(r => r.enabled); this.off = all.filter(r => !r.enabled);
     this.sources = sources.map(r => ({ ...r, enabled: bool(r.enabled), shipped: r.shipped === true || r.shipped === 1 || r.shipped === 'true' }));
-    this.patterns = patterns.map(r => ({ ...r, from_state: Number(r.from_state), to_state: Number(r.to_state), enabled: bool(r.enabled), needs: arr(r.needs), link: arr(r.link) })).filter(r => r.enabled);
+    this.patterns = patterns.map(r => ({ ...r, from_state: Number(r.from_state), to_state: Number(r.to_state), final: bool(r.final), within_s: Number(r.within_s) || 0, enabled: bool(r.enabled), needs: arr(r.needs), link: arr(r.link) })).filter(r => r.enabled);
     this.rules = rules.map(r => ({ ...r, enabled: bool(r.enabled), shipped: r.shipped === true || r.shipped === 1 || r.shipped === 'true' }));
     this.rulePatterns = rulePatterns;
   }
-  // Nothing is edited here; the page asks before it leaves only when something is not saved.
-  get dirty() { return false; }
+  /** The stored rows a control of the page stands for: '12,13'. */
+  rowsAt(ids) { return String(ids).split(',').filter(Boolean).map(i => this.every[Number(i)]).filter(Boolean); }
 
   // ---- actions and facts (step 1) ----
   /** The actions: those AgentGuard ships, then any a user defined, each with its rows of kind action. */
   actions() {
     const mine = name => this.vocab.filter(r => r.kind === 'action' && r.name === name);
     const out = ACTIONS.map(([name, label, meaning]) => ({ name, label, meaning, shipped: true, rows: mine(name) }));
-    for (const name of new Set(this.vocab.filter(r => r.kind === 'action').map(r => r.name)))
-      if (!out.some(a => a.name === name)) out.push({ name, label: name, meaning: 'An action defined in this workspace', shipped: false, rows: mine(name) });
+    const label = (name, part) => (this.labels.find(r => r.name === name && r.part === part) || {}).gives;
+    for (const name of new Set([...this.vocab.filter(r => r.kind === 'action').map(r => r.name), ...(this.fresh ? [this.fresh.name] : [])]))
+      if (!out.some(a => a.name === name)) out.push({ name, label: label(name, 'name') || name, meaning: label(name, 'meaning') || 'An action defined in this workspace', shipped: false, rows: mine(name) });
     return out;
   }
   /** The facts set by rows of kind fact: their name, the rows, and the actions they belong to ('' = every action of a segment). */
@@ -165,16 +185,22 @@ export class Framework {
   /** The list Known of the action Call: the tools and programs that count as recognised. */
   known() { return this.vocab.filter(r => r.kind === 'action' && r.name === 'call' && r.part === 'known').map(r => r.value).sort(); }
 
+  /** Where a program or tool is recognised: 'Known', the name of an action, or ''. The names a roll-up counts (ddl/355), and the tools an action lists. */
+  covers(name) {
+    const r = this.vocab.find(r => (r.kind === 'action' && ((r.part === 'known' || r.part === 'program' || (r.part === 'tool' && r.op === 'is')) && r.value === name || r.op === 'command' && r.value.split(' ')[0] === name)) || (r.kind === 'install' && r.op === 'starts' && r.value.split(' ')[0] === name));
+    return !r ? '' : r.part === 'known' ? 'Known' : r.kind === 'install' ? 'Install' : (this.actions().find(a => a.name === r.name) || { label: r.name }).label;
+  }
+
   /** The action whose part of the page holds a row: every stored row has one, Call when nothing else does. */
   home(r) {
-    const has = name => ACTIONS.some(a => a[0] === name) || this.vocab.some(v => v.kind === 'action' && v.name === name);
+    const has = name => ACTIONS.some(a => a[0] === name) || (this.fresh && this.fresh.name === name) || this.vocab.some(v => v.kind === 'action' && v.name === name);
     const name = r.kind === 'action' ? r.name : r.kind === 'fact' ? r.needs : r.kind === 'install' ? 'install' : 'call';
     return has(name) ? name : 'call';
   }
   /** The two sections of the Actions page: the actions in their own order, then the base actions. */
   sections() {
-    const all = this.actions().map(a => this.action(a));
-    return { actions: all.filter(a => !BASE.includes(a.name)), base: all.filter(a => BASE.includes(a.name)) };
+    const all = this.actions().map(a => this.action(a)), fresh = a => !!this.fresh && a.name === this.fresh.name;
+    return { actions: all.filter(a => !BASE.includes(a.name) && !fresh(a)), base: all.filter(a => BASE.includes(a.name)), fresh: all.find(fresh) || null };
   }
   /** One action as the page shows it. Each value holds the stored rows it stands for (`rows`); each row is held once. */
   action(a) {
@@ -188,18 +214,18 @@ export class Framework {
     const groups = about('group').map(one);
     // the lists the parse of a call reads: how it is read and the secrets under Call, the packages under Install
     const blocks = [];
-    const block = (title, says, all) => { const some = all.filter(l => l.lines.length); if (some.length) blocks.push({ title, says, lists: some }); };
+    const block = (title, says, add, all) => { const some = all.filter(l => l.lines.length); if (some.length) blocks.push({ title, says, lists: some, add }); };
     if (a.name === 'install') {
-      const L = [['install', 'Commands', 'By how they start'], ['registry', 'Registries', 'Where a package comes from'], ['lookalike', 'Popular packages', 'A name close to one of these is a lookalike']];
+      const L = [['install', 'Commands', 'By how they start'], ['registry', 'Registries', 'Where a package comes from'], ['lookalike', 'Popular packages', 'A name close to one of these is a lookalike'], ['denied', 'Denied packages', 'An install of one has the fact denied']];
       const rest = [...new Set(mine.filter(r => r.kind === 'install').map(r => r.name))].filter(n => !L.some(l => l[0] === n));
-      block('How an install is read', 'The commands that install, and the names a package is compared with', [...L, ...rest.map(n => [n, cap(n), ''])].map(([n, title, says]) => list(`install:${n}`, title, says, lists(n))));
+      block('How an install is read', 'The commands that install, and the names a package is compared with', 'install', [...L, ...rest.map(n => [n, cap(n), ''])].map(([n, title, says]) => list(`install:${n}`, title, says, lists(n))));
     }
     if (call) {
       const read = mine.filter(r => r.kind === 'call'), other = [...new Set(read.map(r => r.part))].filter(p => !CALL_LISTS.some(l => l[0] === p));
-      block('How a call is read', 'Which argument of a tool call holds what', [...CALL_LISTS, ...other.map(p => [p, p, ''])].map(([p, title, says]) => list(`call:${p}`, title, says, read.filter(r => r.part === p))));
+      block('How a call is read', 'Which argument of a tool call holds what', 'call', [...CALL_LISTS, ...other.map(p => [p, p, ''])].map(([p, title, says]) => list(`call:${p}`, title, says, read.filter(r => r.part === p))));
       const secret = mine.filter(r => r.kind === 'secret'), PACKS = { cloud_keys: 'Cloud keys', vcs_tokens: 'Repository tokens', ai_keys: 'AI keys', saas_tokens: 'Service tokens', private_keys: 'Private keys', db_urls: 'Database URLs', key_value: 'Names and values' };
       const OPS = { allow: ['Never a secret', 'Example values'], min_entropy: ['Least randomness', 'For a value to look random'] };
-      block('Secrets looked for', 'What makes the facts secret and secret_type',
+      block('Secrets looked for', 'What makes the facts secret and secret_type', 'secret',
         [...by(secret, r => r.op === 'finds' ? r.gives.split('/')[0] : `|${r.op}`)].sort((x, y) => x[0].startsWith('|') - y[0].startsWith('|'))
           .map(([g, rows]) => { const [title, says] = g.startsWith('|') ? OPS[g.slice(1)] || [cap(g.slice(1)), ''] : [PACKS[g] || cap(g), 'Patterns']; return list(`secret:${g}`, title, says, rows); }));
       const known = r => ['action', 'fact', 'install', 'secret', 'call'].includes(r.kind);
@@ -245,11 +271,19 @@ export class Framework {
   patternList() {
     return this.sources.filter(s => s.kind === 'pattern').map(s => ({
       pattern: s.name, label: (this.rulePatterns.find(r => r.pattern === s.name && r.label) || {}).label || s.label || s.name,
-      text: s.text, enabled: s.enabled, shipped: s.shipped, version: Number(s.version) || 0, note: s.note || '',
+      text: s.text, enabled: s.enabled, shipped: s.shipped, version: Number(s.version) || 0, note: s.note || '', fresh: s.fresh || '',
     }));
   }
   /** The DEFINE sentences: names a pattern can use in place of an action. */
-  defines() { return this.sources.filter(s => s.kind === 'define').map(s => ({ name: s.name, text: s.text, enabled: s.enabled })); }
+  defines() { return this.sources.filter(s => s.kind === 'define').map(s => ({ name: s.name, text: s.text, enabled: s.enabled, fresh: s.fresh || '' })); }
+  /** The rows in force of a pattern. */
+  rowsOf(pattern) { return this.patterns.filter(r => r.pattern === pattern); }
+  /** What the form of a pattern can ask for: [heading, names]. */
+  choices() {
+    const acts = this.actions().map(a => a.name).filter(n => !(this.fresh && n === 'new_action')), groups = [...new Set([...this.vocab.filter(r => r.kind === 'action' && r.part === 'group').map(r => r.value), ...FIXED_GROUPS])].filter(g => !acts.includes(g)).sort();
+    return [['Names', this.defines().filter(d => d.enabled).map(d => d.name).sort()], ['Actions', acts], ['Groups', groups]];
+  }
+  factNames() { return [...new Set([...this.vocab.filter(r => r.kind === 'fact').map(r => r.name), ...VIEW_FACTS])].sort(); }
   /** What a pattern starts from: its transitions out of the start, as the action (or group) and the facts it needs;
    *  `alone` when that step is the whole pattern. */
   starts(pattern) {
@@ -263,6 +297,7 @@ export class Framework {
     const labels = Object.fromEntries(this.patternList().map(p => [p.pattern, p.label]));
     return this.rules.map(r => ({
       id: r.rule_id, name: r.name, description: r.description || '', shipped: r.shipped, enabled: r.enabled,
+      off: this.rulePatterns.filter(p => p.rule_id === r.rule_id && p.severity === 'off').map(p => p.pattern),
       patterns: this.rulePatterns.filter(p => p.rule_id === r.rule_id && SEVERITIES.includes(p.severity) && p.severity !== 'off')
         .map(p => ({ pattern: p.pattern, label: p.label || labels[p.pattern] || p.pattern, severity: p.severity })),
     }));

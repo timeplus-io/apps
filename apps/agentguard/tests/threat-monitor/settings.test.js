@@ -42,7 +42,7 @@ test('Run: its programs, each a shell or an interpreter (#212)', () => {
   for (const kind of ['shell', 'interpreter']) {
     const line = html.split('<div class="fwline">').find(l => l.includes(`>kind = ${kind}<`) && l.includes('only when'));
     for (const [name, k] of RUN) assert.equal(line.includes(`<code>${name}</code>`), k === kind, `${name} ${kind}`);
-    assert.match(line, /only when <code class="fwcond">code_given = yes<\/code> or <code class="fwcond">piped = yes<\/code>/);
+    assert.match(line.replace(/<[^>]*>/g, ''), /only when code_given = yes or piped = yes/);
   }
 });
 

@@ -62,18 +62,13 @@ try {
       const states = [['as loaded', async () => {}]];
       if (screen === 'attention' || screen.endsWith('/findings')) states.push(['a finding open', async () => { await page.click('tr.pick'); await page.waitForSelector('tr.evidence .timeline, tr.evidence .empty'); }], ['more shown', async () => { const b = await page.$('[data-act="page"]'); if (b) await b.click(); }]);
       if (screen.endsWith('/observed')) states.push(['a row open', async () => { await page.click('.orow.pick'); await page.waitForSelector('.odetail .facts'); await page.waitForSelector('.odetail pre'); }], ['more shown', async () => { await page.click('[data-act="page"]'); }]);
-      // how a call is read (#212): a long list shown in full. The pages of the framework are read only until step 6 of #217:
-      // no box, switch or Save on them
+      // how a call is read (#212): a long list shown in full
       const more = async () => { const b = await page.$('.fwbody [data-fw="more"]'); if (b) await b.click(); };
       if (/^settings\/actions\/./.test(screen)) states.push(['a long list shown in full', more]);
       // a rule's Settings tab (#198): its patterns only
       if (/^rp-\d+\/settings$/.test(screen)) states.push(['its patterns only', async () => {
         const seen = await page.evaluate(() => ({ tabs: document.querySelectorAll('main [data-fw="tab"]').length, rows: document.querySelectorAll('.fwrule tbody tr').length, pagetabs: !document.querySelector('#tabs').hidden }));
         if (seen.tabs || !seen.rows || !seen.pagetabs) bad.push(`${width}px ${screen}: ${JSON.stringify(seen)}`);
-      }]);
-      if (screen.startsWith('settings/') || /^rp-\d+\/settings$/.test(screen)) states.push(['read only', async () => {
-        const seen = await page.evaluate(() => ({ boxes: document.querySelectorAll('main input, main select, main textarea, main .savebar').length, note: !!document.querySelector('main .fwro') }));
-        if (seen.boxes || (screen.startsWith('settings/') && !seen.note)) bad.push(`${width}px ${screen}: not read only ${JSON.stringify(seen)}`);
       }]);
       if (screen.startsWith('settings/')) states.push(['no tabs of a rule', async () => { if (!(await page.evaluate(() => document.querySelector('#tabs').hidden))) bad.push(`${width}px ${screen}: the tabs of a rule show`); }]);
       // the Test page of 0.26.2 is gone (#217): its address opens Actions
@@ -90,8 +85,33 @@ try {
           });
           if (shown !== STORED) bad.push(`${width}px ${screen}: ${shown} definitions shown of ${STORED} stored`);
         }]);
-      if (screen === 'settings/patterns') states.push(['every pattern open', async () => { for (const id of await page.$$eval('.fwpat', all => all.map(b => b.dataset.id))) await page.click(`[data-fw="open"][data-id="${id}"]`); }]);
-      if (screen === 'settings/rules') states.push(['another rule', async () => { await page.click('[data-fw="tab"][data-id="rp-002"]'); }]);
+      // the shipped patterns and the longer ones of the stand-in, each tab of all of them at once (#217); then every control of the form that opens something
+      const press = sel => page.evaluate(sel => { for (const b of [...document.querySelectorAll('main ' + sel)]) b.click(); }, sel);
+      if (screen === 'settings/patterns') {
+        states.push(['every pattern open: Form', async () => { await press('.fwpat'); await page.waitForTimeout(600);
+          const seen = await page.evaluate(() => ({ forms: document.querySelectorAll('.fwform').length, open: document.querySelectorAll('.fwitem.open').length, machines: document.querySelectorAll('.fwsm').length, define: document.querySelectorAll('[data-id^="define:"].fwpat').length, bar: !!document.querySelector('.savebar'),
+            small: [...document.querySelectorAll('.fwedge')].filter(e => getComputedStyle(e.parentElement).flexDirection === 'row' && e.getBoundingClientRect().width < 60).length }));
+          if (seen.forms !== seen.open || seen.machines !== seen.open - seen.define || seen.bar || seen.small) bad.push(`${width}px ${screen}: ${JSON.stringify(seen)}`); }],
+          ['Text', () => press('[data-fw="edtab"][data-id$="|text"]')], ['SQL', () => press('[data-fw="edtab"][data-id$="|sql"]')],
+          ['Form, a menu and a condition open', async () => { await press('[data-fw="edtab"][data-id$="|form"]'); await page.click('[data-fw="menu"][data-id="pattern:deep|s1.a1"]'); await page.click('[data-fw="cond"][data-id="pattern:deep|s1.a1.s2.a0"]'); }],
+          // typing keeps the box, its caret and the words after it; a mistake shows the saved machine and is not saved
+          ['a mistake typed, Full syntax, a new pattern and a new name', async () => {
+            await page.click('[data-fw="edtab"][data-id="pattern:secret_seen|text"]'); const box = page.locator('textarea[data-id="pattern:secret_seen"]');
+            await box.focus(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.type('\n  THEN WITHIN 45m'); await page.waitForTimeout(900); await page.keyboard.type(' send'); await page.waitForTimeout(900);
+            const seen = await page.evaluate(() => ({ text: document.activeElement.value, said: document.querySelector('.fwcode + .bad')?.textContent, old: !!document.querySelector('.fwfsm.old'), bar: document.querySelector('.savebar').textContent, dot: !!document.querySelector('.fwdot') }));
+            if (!/THEN WITHIN 45m send$/.test(seen.text) || !/30/.test(seen.said) || !seen.old || !/secret_seen has an error and is not saved/.test(seen.bar) || !seen.dot) bad.push(`${width}px ${screen}: ${JSON.stringify(seen)}`);
+            await page.click('[data-fw="syntax"]'); await page.click('[data-fw="newpattern"]'); await page.click('[data-fw="newname"]'); }],
+          ['discarded', async () => { await page.click('[data-fw="discard"]'); if (await page.$('.savebar')) bad.push(`${width}px ${screen}: Discard leaves the bar`); }]);
+      }
+      if (screen === 'settings/actions') states.push(['a new action, a fact, a condition and a wrong value', async () => {
+        await page.click('[data-fw="newaction"]'); await page.fill('[data-fwin="actname"]', 'A name of an action that is rather long for one line'); await page.keyboard.press('Tab');
+        await page.fill('#fwnew [data-fwin="addval"]', 'a b'); await page.keyboard.press('Enter');
+        if (!(await page.$eval('#fwnew', e => e.textContent)).includes('A program is one word')) bad.push(`${width}px ${screen}: a wrong value is not refused`);
+        await page.click('#fwnew [data-fw="fact"]'); await page.click('.fwitem [data-fw="cond"]'); }],
+        ['discarded', async () => { await page.click('[data-fw="discard"]'); }]);
+      if (screen === 'settings/rules') states.push(['another rule', async () => { await page.click('[data-fw="tab"][data-id="rp-002"]'); }], ['a new rule', async () => { await page.click('[data-fw="newrule"]'); await page.fill('[data-fwin="newrulename"]', 'Leaks'); await page.keyboard.press('Enter'); }],
+        // the box is left by the click on the button: the click must not be lost under the redraw
+        ['its name changed and Discard clicked at once', async () => { await page.fill('[data-fwin="rulename"]', 'Leaks of data'); await page.click('[data-fw="discard"]'); await page.waitForTimeout(50); if (await page.$('.savebar')) bad.push(`${width}px ${screen}: the click on Discard was lost`); }]);
       for (const [state, act] of states) {
         await act(); await page.waitForTimeout(80);
         const m = await page.evaluate(measure), where = `${width}px ${screen} (${state}, main column ${m.main}px)`, fail = msg => bad.push(`${where}: ${msg}`);
@@ -148,4 +168,4 @@ try {
   await page.close();
 } finally { await browser.close(); await server.close(); }
 assert.deepEqual(bad, [], 'layout');
-console.log(`ok: ${screens} screens at ${WIDTHS.join(', ')}px (the settings also at ${NARROW}px, every stored definition shown when all is open): nothing in the main column scrolls sideways or inside the page, Observed rows are one line, a finding's sentence keeps its row, a rule's Settings tab with its patterns only, how a call is read on Call and Run, the pages of the rule framework read only and with no tabs of a rule, the first finding of the start page shows at 968 × 600, the Lineage tab shows the path of each rule as a frame or as a list`);
+console.log(`ok: ${screens} screens at ${WIDTHS.join(', ')}px (the settings also at ${NARROW}px, every stored definition shown when all is open): nothing in the main column scrolls sideways or inside the page, Observed rows are one line, a finding's sentence keeps its row, a rule's Settings tab with its patterns only, how a call is read on Call and Run, the pages of the rule framework with every tab, form and Save bar, and with no tabs of a rule, the first finding of the start page shows at 968 × 600, the Lineage tab shows the path of each rule as a frame or as a list`);
