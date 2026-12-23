@@ -647,6 +647,7 @@ FROM (SELECT array_join([
     ('fact', 'common_host', 'host', 'host', 'youtube.com', 'yes', ''),
     ('fact', 'common_host', 'host', 'host', 'youtu.be', 'yes', ''),
     ('fact', 'common_host', 'host', 'host', 'google.com', 'yes', ''),
+    ('fact', 'common_host', 'host', 'host', 'www.w3.org', 'yes', ''),
     ('install', 'registry', 'package_source', 'is', 'registry.npmjs.org', 'trusted', ''),
     ('install', 'registry', 'package_source', 'is', 'pypi.org', 'trusted', ''),
     ('install', 'registry', 'package_source', 'is', 'files.pythonhosted.org', 'trusted', ''),

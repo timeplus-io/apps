@@ -728,6 +728,7 @@ export const rows = [
   ["fact", "common_host", "host", "host", "youtube.com", "yes", ""],
   ["fact", "common_host", "host", "host", "youtu.be", "yes", ""],
   ["fact", "common_host", "host", "host", "google.com", "yes", ""],
+  ["fact", "common_host", "host", "host", "www.w3.org", "yes", ""],   // the namespace address inside every SVG, not a place anything goes to
   // install: installers, registries, popular and denied packages (ag_scan)
   ["install", "registry", "package_source", "is", "registry.npmjs.org", "trusted", ""],
   ["install", "registry", "package_source", "is", "pypi.org", "trusted", ""],
