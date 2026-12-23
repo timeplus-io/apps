@@ -10,8 +10,8 @@ description: >
   It collects their traces, logs, metrics and hook events, puts them in one common
   format, and tracks tokens, cost and latency of every call.
   Four detection rules run from install: injection chains, sensitive data,
-  dangerous commands and supply chain. The Settings pages show their actions,
-  patterns and rules; editing them comes in a later version.
+  dangerous commands and supply chain. Their actions, patterns and
+  rules are edited on the Settings pages and tried out on the Test page.
   Three live pages: Threat Monitoring (findings and settings of each rule),
   Agent Monitor (what every agent is doing now, with a trace of each session)
   and Agent Rooms 3D. Eight dashboards cover usage, sessions, tool calls,
