@@ -13,7 +13,7 @@
 //   on this machine, since the views drop events older than what they have seen. Every event keeps its session, its own
 //   time and its time of arrival, so both versions get the same event ids and every window is the real one. A minute
 //   of arrivals is written at once, less where a session goes from a prompt to a call or back (the views look the last
-//   prompt up), then the replay waits until its prompts are stored and its last call is an action. Made-up canary sessions,
+//   prompt up), then the replay waits until its prompts are stored and the last call of each session is an action. Made-up canary sessions,
 //   every 6 hours of the recording, show that the matcher worked all the way. The memory of the matcher is read all along.
 //   --double writes every session twice (the double load). --live moves the times to now and writes each event when it
 //   is due: the real pace by the clock, for a part of the copy (--from, --to).
@@ -22,7 +22,7 @@
 import { readFileSync, writeFileSync, appendFileSync, createReadStream, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { client } from '../lib/agents.mjs';
-import { COLS, LEFT_OUT, CANARY, parseEnv, sourceEnv, inOrder, double, canaries, batches, lastCall, lastPrompts, tally, differ, pair, summary, about, mask, alarm } from './week-lib.mjs';
+import { COLS, LEFT_OUT, CANARY, parseEnv, sourceEnv, inOrder, double, canaries, batches, lastCalls, lastPrompts, tally, differ, pair, summary, about, mask, alarm } from './week-lib.mjs';
 
 const step = process.argv[2];
 const arg = (name, d) => { const i = process.argv.indexOf('--' + name); return i < 0 ? d : process.argv[i + 1]; };
@@ -100,17 +100,17 @@ async function replay() {
   })();
   const started = Date.now(), parts = batches(events, live ? 1000 : 60e3);
   say(`${recorded} recorded events, ${events.length} to write with ${names.size} canaries${flag('double') ? ', every session twice' : ''}, in ${parts.length} batches`);
-  let done = 0, waited = 0, timeouts = 0, newest = 0, behind = 0;
+  let done = 0, waited = 0, timeouts = 0, behind = 0;
   for (const part of parts) {
     if (live) { const due = part.at(-1).at + shift - Date.now(); if (due > 0) await sleep(due); else behind = Math.max(behind, -due); }
     for (let i = 0; i < part.length; i += 200) await write(part.slice(i, i + 200));
-    done += part.length; newest = Math.max(newest, lastCall(part));
-    if (!live && (lastCall(part) || lastPrompts(part).size)) {
-      const t0 = Date.now(), prompts = [...lastPrompts(part)]; let ok = false;
+    done += part.length;
+    if (!live && (lastCalls(part).size || lastPrompts(part).size)) {
+      const t0 = Date.now(), prompts = [...lastPrompts(part)], calls = [...lastCalls(part)]; let ok = false;
       while (!ok && Date.now() - t0 < 15000) {
         ok = true;
         if (prompts.length) { const [r] = await dst.rows(`SELECT count() AS n FROM table(${db}.agentguard_session_prompt) WHERE ${prompts.map(([s, t]) => `(session_id = ${q(s)} AND to_unix_timestamp64_milli(at) >= ${t})`).join(' OR ')}`); ok = Number(r.n) === prompts.length; }
-        if (ok && lastCall(part)) { const [a] = await dst.rows(`SELECT to_unix_timestamp64_milli(max(event_time)) AS t FROM table(${db}.agentguard_action) WHERE tool_name != ''`); ok = Number(a.t) >= newest; }
+        if (ok && calls.length) { const [r] = await dst.rows(`SELECT uniq_exact(session_id) AS n FROM table(${db}.agentguard_action) WHERE ${calls.map(([s, t]) => `(session_id = ${q(s)} AND to_unix_timestamp64_milli(event_time) = ${t})`).join(' OR ')}`); ok = Number(r.n) === calls.length; }
         if (!ok) await sleep(100);
       }
       waited += Date.now() - t0; if (!ok) timeouts++;

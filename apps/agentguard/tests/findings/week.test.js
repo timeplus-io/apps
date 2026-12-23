@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withFakes } from '../lib/agents.mjs';
-import { parseEnv, sourceEnv, inOrder, double, canaries, batches, lastCall, lastPrompts, tally, differ, pair, summary, about, mask, COLS, CANARY, COPY } from './week-lib.mjs';
+import { parseEnv, sourceEnv, inOrder, double, canaries, batches, lastCalls, lastPrompts, tally, differ, pair, summary, about, mask, COLS, CANARY, COPY } from './week-lib.mjs';
 
 const T = Date.UTC(2026, 0, 1);
 const ev = (session_id, s, o = {}) => ({ ...Object.fromEntries(COLS.map(c => [c, ''])), hook_name: 'before_tool_call', tool_name: 'Bash', session_id, t: T + s * 1000, at: T + s * 1000 + 50, sn: s, event_data: JSON.stringify({ session_id, cwd: '/work/shop', tool_input: { command: 'ls' } }), ...o });
@@ -20,8 +20,8 @@ test('events are written in the order they arrived, a minute at a time, with the
   assert.deepEqual(list.map(e => (e.t - T) / 1000), [10, 70, 5], 'a late event stays late');
   assert.deepEqual(batches(list).map(b => b.length), [1, 1, 1]);
   assert.deepEqual(batches([ev('a', 0), ev('b', 59), ev('a', 61)]).map(b => b.length), [2, 1]);
-  assert.equal(lastCall([ev('a', 3), ev('a', 9, { hook_name: 'after_tool_call' }), ev('a', 12, { hook_name: 'permission_request' })]), T + 9000, 'the rows before and after a call are waited for');
-  assert.equal(lastCall([ev('a', 3, { hook_name: 'stop', tool_name: '' })]), 0);
+  assert.deepEqual([...lastCalls([ev('a', 3), ev('b', 1), ev('a', 9, { hook_name: 'after_tool_call' }), ev('a', 12, { hook_name: 'permission_request' }), ev('c', 13, { tool_name: '' })])],
+    [['a', T + 9000], ['b', T + 1000]], 'the rows before and after a call, for each session');
 });
 
 test('no batch holds a call and a prompt of one session: the views look the last prompt up', () => {

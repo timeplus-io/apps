@@ -73,8 +73,8 @@ export function batches(events, step = 60e3) {
   return out;
 }
 
-/** The time of the last tool row of a batch, 0 without one: the views have done its calls when an action has this time. */
-export const lastCall = batch => batch.reduce((m, e) => isCall(e) ? Math.max(m, e.t) : m, 0);
+/** The last tool row of each session in a batch, session id to time: the views have done the batch when each is an action. */
+export const lastCalls = batch => { const m = new Map(); for (const e of batch) if (isCall(e)) m.set(e.session_id, Math.max(m.get(e.session_id) || 0, e.t)); return m; };
 /** The last prompt of each session in a batch: session id to time. */
 export const lastPrompts = batch => { const m = new Map(); for (const e of batch) if (said(e)) m.set(e.session_id, Math.max(m.get(e.session_id) || 0, e.t)); return m; };
 
