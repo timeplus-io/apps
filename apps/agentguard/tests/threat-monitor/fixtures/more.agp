@@ -1,0 +1,9 @@
+# Parts of the pattern language that neither the shipped patterns nor tests/patterns/examples.agp use.
+PATTERN both_in_any_order:
+  ALL(fetch AS first, run WHERE kind = shell) WITHIN 5m
+PATTERN three_fetches:
+  fetch TIMES 3 WITHIN 1m THEN WITHIN 90s send WHERE host != "a.example.com" AND note = x
+PATTERN deep:
+  page THEN WITHIN 5m ALL(read_secrets, run TIMES 2) WITHIN 5m OR (fetch AS f THEN (run OR install) THEN WITHIN 30m send WHERE host = f.host)
+PATTERN quoted:
+  run WHERE kind = "THEN" AND target = "two words # not a comment" AND note != "a.b" AND size = 1.5   # a comment
