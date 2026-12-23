@@ -349,7 +349,7 @@ document.addEventListener('input', e => {
 // changes are kept over the pages of this app; leaving the app asks first
 window.addEventListener('beforeunload', e => { if (fw.dirty) { e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('hashchange', () => {
-  const before = state.page + state.tab; readHash();
+  const before = state.page + state.tab; readHash(); fw.leave();
   if (before !== state.page + state.tab) { state.base = {}; state.observed = []; state.open = {}; state.more = {}; state.seen = {}; state.shown = {}; }
   enter();
   render(); load();

@@ -379,6 +379,8 @@ export function createController({ rows, db, render, store = null, wait = ms => 
     head: page => head(page),
     draw: (page, only) => draw(page, loaded ? set.fw : null, ui, only, !loaded ? {} : { saved: set.saved, choices: set.fw.choices(), facts: set.fw.factNames(), editor, fresh: set.fresh, action: set.action, actionError: set.actionError, bar: drawBar() }),
     pages: PAGES,
+    /** Another page opens: that a save is in use was said on the page of the save. */
+    leave() { if (bar.done) Object.assign(bar, { status: '', done: false }); },
     /** Which pages hold a change that is not saved. */
     unsaved: () => new Set(loaded ? set.changes(bad).map(c => c.page) : []),
     /** The part of the page to show after it is drawn (a form that was just opened), once. */

@@ -80,6 +80,7 @@ test('actions: a value added, removed and put back; the row is switched off, nev
   p.click('offval', curl); assert.match(p.bar(), /curl removed from Fetch/);
   p.type('addval', k, 'xurl'); p.click('addval', k); assert.match(p.c.draw('actions'), /savebar/); p.click('open', k); assert.equal((p.c.draw('actions').match(/fwadded/g) || []).length, 1); assert.match(p.c.draw('actions'), /fwadded"[^>]*><button[^>]*><code>xurl</); p.click('open', k); assert.equal(p.c.st.ui.err['addval|' + k], 'It is there already.');
   await p.c.save(); assert.match(p.bar(), /^Saved and in use\.$/);
+  assert.match(p.c.draw('actions'), /Saved and in use/); p.c.leave(); assert.equal(p.bar('patterns'), '', 'said once, on the page of the save');
   assert.equal(p.stored('vocab', { name: 'fetch', value: 'xurl' }).part, 'program'); assert.equal(p.server.vocab.length, n + 1);
   const row = p.stored('vocab', { name: 'fetch', part: 'program', value: 'curl' }); assert.equal(row.enabled, false); assert.equal(row.gives, 'web_fetch', 'it keeps what it sets');
   const off = p.set.fw.off.filter(r => r.name === 'fetch' && r.value === 'curl').map(r => r.i).join(',');
