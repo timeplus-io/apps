@@ -14,6 +14,9 @@ const DEBOUNCE = 350, CONTROL = /[\u0000-\u001f\u007f]/, NEW = 'new';
 // 'line 3: expected …' as the page says it; line 0 is where the text ends
 const lineSaid = m => /^line 0: /i.test(m) ? 'At the end of the text: ' + m.slice(8).replace(/, found ""$/, '') : m.charAt(0).toUpperCase() + m.slice(1);
 
+// A shipped sentence is stored on one line, in the columns of rules/patterns.agp: the page shows it a step to a line. One with line breaks or comments, and what was saved here, stays as it was written
+const laidOut = text => { if (/[\n#]/.test(text)) return text; try { const f = toForm(text), out = fileText(f); return f.patterns.length === 1 && JSON.stringify(toForm(out)) === JSON.stringify(f) ? out : text; } catch { return text; } };
+
 export function createController({ rows, db, render, store = null, go = () => {}, wait = ms => new Promise(r => setTimeout(r, ms)), later = setTimeout }) {
   const main = new Settings(), make = new Settings(), KEPT = new Map([[main, 'agentguard.settings.' + db], [make, 'agentguard.newrule.' + db]]);
   for (const s of [main, make]) s.bar = { busy: false, error: '', status: '', done: false };
@@ -29,7 +32,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
   // ---- reading ----
   async function read() {
     const [vocab, sources, patterns, rules, rulePatterns] = await Promise.all([vocabSQL, sourcesSQL, patternRowsSQL, rulesSQL, rulePatternsSQL].map(f => rows(f(db))));
-    const stored = { vocab, sources, patterns, rules, rulePatterns }; main.load(stored); make.load(stored); readAt = Date.now();
+    const stored = { vocab, sources: sources.map(r => r.kind === 'pattern' && Number(r.version) === 1 && r.shipped !== false ? { ...r, text: laidOut(r.text) } : r), patterns, rules, rulePatterns }; main.load(stored); make.load(stored); readAt = Date.now();
   }
   async function load() {
     try {
