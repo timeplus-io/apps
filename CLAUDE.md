@@ -159,7 +159,7 @@ make -C apps/agentguard test-actions                     # live: the actions and
 make -C apps/agentguard test-patterns                    # live: the pattern language and the matcher of the rule framework (#217)
 make -C apps/agentguard test-findings                    # live: every pattern of the four rules, fitting and not (#217)
 make -C apps/agentguard test-rules                       # live: the app's own rule cases in every agent format (#217)
-make -C apps/agentguard test-trial                       # live: "Try a command" and the last 7 days give what the running views give (#217, #224)
+make -C apps/agentguard test-trial                       # live: "Try a command", the last 7 days and the SQL tab of a pattern give what the running views give (#217, #224)
 make -C apps/agentguard simulate SIM="--preset demo"     # simulated Claude Code and Codex sessions (apps/agentguard/tests/simulator/README.md)
 ```
 

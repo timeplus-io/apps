@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as P from '../../rules/patterns.mjs';
-import { pieces, oneLine, hasComments, toForm, toText, patternText, rowsSQL, inOrder, itemsOf } from '../../web/threat-monitor/src/fw/language.js';
+import { pieces, oneLine, hasComments, toForm, toText, patternText } from '../../web/threat-monitor/src/fw/language.js';
 
 const EXAMPLES = P.sentences(readFileSync(new URL('../patterns/examples.agp', import.meta.url), 'utf8'));
 // parts of the language that neither the shipped patterns nor the examples of #217 use
@@ -57,19 +57,4 @@ test('comments and keywords in the text', () => {
   assert.ok(hasComments(MORE[3].text)); assert.ok(!hasComments('PATTERN p: a WHERE b = "x # y"'));
   assert.equal(pieces(MORE[3].text).map(p => p[0]).join(''), MORE[3].text);
   assert.equal(oneLine('PATTERN x:   # why\n  a WHERE b = "#1"\n  THEN c'), 'a WHERE b = "#1" THEN c');
-});
-
-test('the rows as SQL: every column of agentguard_pattern, aligned, in the order of the states', () => {
-  const rows = inOrder(rowsOf(EXAMPLES.find(s => s.name === 'secret_to_the_source').text)), sql = rowsSQL(rows).map(p => p[0]).join('');
-  assert.equal(sql, `-- The rows this pattern compiles to, one per transition. Nothing here is edited by hand.
-INSERT INTO agentguard_pattern
-  (pattern, from_state, to_state, final, action, needs, within_s, link, enabled)
-VALUES
-  ('secret_to_the_source', 0, 1, false, 'result',       ['of=fetch', 'outcome=ran'], 0,   [],              true),
-  ('secret_to_the_source', 1, 2, false, 'read_secrets', [],                          600, [],              true),
-  ('secret_to_the_source', 2, 3, true,  'leaves',       [],                          600, ['host=1.host'], true);`);
-  const ddl = readFileSync(new URL('../../ddl/385_agentguard_pattern.sql', import.meta.url), 'utf8');
-  assert.deepEqual([...ddl.matchAll(/^ {2}(\w+) +(?:string|uint8|uint32|bool|array)/gm)].map(m => m[1]), sql.match(/\(pattern,[^)]*\)/)[0].slice(1, -1).split(', '), 'the columns of the stream');
-  assert.match(rowsSQL(inOrder(rowsOf("PATTERN p: run WHERE k = \"it's \\\\\"")))[4][0], /'k=it\\'s \\\\\\\\'/);
-  assert.equal(itemsOf(toForm(MORE[2].text).patterns[0].steps).length, 7);
 });

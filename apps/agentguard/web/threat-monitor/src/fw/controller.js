@@ -137,8 +137,9 @@ export function createController({ rows, db, render, store = null, go = () => {}
     let form = null, defs = [], syntax = ''; try { const f = toForm(s.text); form = f.patterns.length === 1 ? f.patterns[0] : null; defs = f.defines; } catch (e) { syntax = lineSaid(e.message); }
     if (!form && !syntax) syntax = ownError(s);
     const inForce = s.saved ? inOrder(set.saved.rowsOf(s.name)) : [], changed = s.fresh || s.text !== s.saved, savedRows = inForce.length ? inForce : null;
+    const rows = error && !s.saved ? null : c && c.rows && changed && !error ? c.rows : !changed ? savedRows : c && c.rows, moved = ui.tab === 'sql' && rows ? changeFor(set, rows) : null;
     return { ...s, tab: ui.tab, form, defines: defs, syntax, comments: hasComments(s.text) && !ui.formok[s.key], error, answer: fresh ? c.answer : null, checking: !fresh, late: !!ui.late[s.key],
-      rows: error && !s.saved ? null : c && c.rows && changed && !error ? c.rows : !changed ? savedRows : c && c.rows, savedRows, stale: !!error && !!s.saved };
+      rows, savedRows, stale: !!error && !!s.saved, db, differs: !moved ? '' : moved.add.length || moved.remove.length ? 'unsaved' : moved.touched.length ? 'lately' : '' };
   }
 
   // ---- try a command ----

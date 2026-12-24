@@ -1,12 +1,14 @@
 // The definition of a rule and of a pattern (timeplus-io/apps#224): a rule's patterns, a pattern as Form, Text and SQL, one
 // at a time, with what it matched in the last 7 days under each of them (or a command to try), and the search for what to detect. Pure: what the controller knows in, HTML out.
-//   ed = { name, text, saved, tab, form, defines, syntax, comments, rows, savedRows, enabled, answer, error, checking, late, stale }
+//   ed = { name, text, saved, tab, form, defines, syntax, comments, rows, savedRows, enabled, answer, error, checking, late, stale, db, differs }
 //     form     the text as a form, or null while the text has a syntax mistake (`syntax` says which)
 //     comments the text has comments, which an edit in the form loses: the form waits for a word
 //     rows     what the text compiles to; savedRows what the saved version compiles to; `stale`: the text has an error
+//     differs  the Match line reads the calls with names the recorded actions were not made with: 'unsaved', 'lately' or ''
 import { esc } from '../evidence.js';
 import { icon, menu } from '../icons.js';
-import { pieces, minutesOf, earlier, canRemove, condText, condShown, itemsOf, rowsSQL, MAX_MINUTES, TIMES } from './language.js';
+import { pieces, minutesOf, earlier, canRemove, condText, condShown, itemsOf, toForm, MAX_MINUTES, TIMES } from './language.js';
+import { matchSQL, calledIn, sqlPieces } from './patternsql.js';
 import { DAYS } from './past.js';
 import { ACTIONS, NAMES, KINDS, BASE, FIXED_GROUPS, cond } from './model.js';
 
@@ -59,7 +61,7 @@ const TABS = [['form', 'Form'], ['text', 'Text'], ['sql', 'SQL']];
 export function drawPattern(fw, ui, cx, ed, rule) {
   const tab = TABS.some(t => t[0] === ed.tab) ? ed.tab : 'form', also = fw.rulesOf(ed.name).filter(r => r.id !== rule.id).map(r => r.name);
   return `<section class="card work"><div class="psh cap"><h3>What it matches</h3><div class="seg" role="tablist">${TABS.map(([id, t]) => `<button type="button" role="tab" class="sg${id === tab ? ' on' : ''}" aria-selected="${id === tab}" data-fw="edtab" data-id="${id}">${t}</button>`).join('')}</div></div>` +
-    (ed.late ? drawLate(ed) : '') + (tab === 'text' ? drawText(ed) : tab === 'sql' ? drawSQL(ed) : drawForm(fw, ui, cx, ed, rule)) + drawMatch(fw, ui, cx, ed, rule, tab === 'form' && !!ed.form) +
+    (ed.late ? drawLate(ed) : '') + (tab === 'text' ? drawText(ed) : tab === 'sql' ? drawSQL(fw, ed, rule) : drawForm(fw, ui, cx, ed, rule)) + drawMatch(fw, ui, cx, ed, rule, tab === 'form' && !!ed.form) +
     (also.length ? `<div class="cap md mut">This pattern is also in ${esc(names(also))}.</div>` : '') + '</section>';
 }
 // someone else saved this sentence while it was edited here: their version, and what to do
@@ -73,10 +75,17 @@ const says = ed => ed.error ? `<p class="bad" role="alert">${esc(ed.error)}</p>$
 const warned = w => { const s = w.replace(/^pattern [^:]+: /, ''); return s.charAt(0).toUpperCase() + s.slice(1) + '.'; };
 
 // ---- SQL ----
-function drawSQL(ed) {
-  const rows = ed.stale ? ed.savedRows : ed.rows;
-  if (!rows) return `<div class="cap md">${ed.error ? `<p class="bad">There are no rows while the text has an error: ${esc(ed.error)}</p>` : '<p class="mut">Compiling…</p>'}</div>`;
-  return `<div class="cap">${ed.stale ? '<p class="md bad">The text has an error, so these are the rows of the saved version.</p>' : ''}<pre class="pre ro">${esc(rowsSQL(rows, ed.enabled).map(([t]) => t).join(''))}</pre></div>`;
+const NOTE = { unsaved: 'An action has changes that are not saved', lately: `An action was changed in the last ${DAYS} days` };
+/** The query that finds what the pattern matches, for reading and for the SQL editor. */
+export function patternSQL(fw, ed, rule) {
+  const rows = ed.stale ? ed.savedRows : ed.rows, all = [...fw.vocab, ...fw.off].filter(r => r.kind === 'action'), acts = new Set([...fw.actions(), ...all].map(r => r.name)), groups = new Set([...FIXED_GROUPS, ...all.filter(r => r.part === 'group').map(r => r.value)]);
+  const read = text => { try { return toForm(text); } catch { return { defines: [], patterns: [] }; } }, own = read(ed.stale ? ed.saved : ed.text), defines = [...fw.defines().filter(d => d.enabled).flatMap(d => read(d.text).defines), ...own.defines];
+  return matchSQL(rows, { db: ed.db, title: (rule.patterns.find(p => p.pattern === ed.name) || {}).label || ed.name, called: calledIn(own.patterns[0], defines), isAction: n => acts.has(n), isGroup: n => groups.has(n),
+    note: ed.differs ? `${NOTE[ed.differs]}: the Match line reads the calls again with it,\n-- this query reads the actions as they were recorded, so the two can differ.` : '' });
+}
+function drawSQL(fw, ed, rule) {
+  if (!(ed.stale ? ed.savedRows : ed.rows)) return `<div class="cap md">${ed.error ? `<p class="bad">There is no query while the text has an error: ${esc(ed.error)}</p>` : '<p class="mut">Compiling…</p>'}</div>`;
+  return `<div class="cap">${ed.stale ? '<p class="md bad">The text has an error, so this is the query of the saved version.</p>' : ''}<pre class="pre ro">${sqlPieces(patternSQL(fw, ed, rule)).map(([t, key]) => key ? `<span class="kw">${esc(t)}</span>` : esc(t)).join('')}</pre></div>`;
 }
 
 // ---- Match ----

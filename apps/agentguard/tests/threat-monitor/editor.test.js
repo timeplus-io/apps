@@ -296,10 +296,10 @@ test('Text: checked by the compiler while it is written, saved, and its rows put
   p.type('text', k, 'PATTERN web_code_run:\n  run WHERE source =\n  THEN x'); await p.check();
   assert.match(p.body(), /At the end of the text: expected a name/); assert.match(p.body(), /The saved version stays in use\./);
   assert.match(p.bar(), /Web code run has an error and is not saved/); assert.match(p.c.draw().bar, /data-fw="save" data-id="" disabled/); await p.c.save(); assert.equal(p.stored('sources', { name: 'web_code_run' }).version, 1);
-  p.click('edtab', 'sql'); assert.match(p.body(), /these are the rows of the saved version/);
+  p.click('edtab', 'sql'); assert.match(p.body(), /this is the query of the saved version/);
   p.type('text', k, 'PATTERN web_code_run:\n  run WHERE source = fetch AND nofact = 1 THEN WITHIN 5m nothing'); await p.check();
   p.click('edtab', 'text'); assert.match(p.body(), /no step 1 definition makes the action or group "nothing"/i);
-  p.click('edtab', 'sql'); assert.match(p.body(), /'web_code_run', 0, 1, false, 'run'/);
+  p.click('edtab', 'sql'); assert.match(p.body(), /run AS \(.*has\(facts\['nofact'\], '1'\).*= 'nothing'/);
   await p.c.save(); assert.equal(p.bar(), SAVED); assert.deepEqual([p.stored('sources', { name: 'web_code_run' }).version, p.server.patterns.filter(r => r.pattern === 'web_code_run' && r.enabled).length], [2, 2]);
   p.type('text', k, P.SENTENCES.find(s => s.name === 'web_code_run').text); await p.c.save();
   assert.deepEqual(p.server.patterns.filter(r => r.pattern === 'web_code_run').map(r => r.enabled).sort().reverse(), [true, false], 'rows no longer made are switched off, not deleted');
@@ -312,6 +312,15 @@ test('Text: the name stays, one pattern a box, and names of its own', async () =
   assert.match(await says('DEFINE send: fetch\nPATTERN secret_seen:\n  send'), /send is an action or a group already/);
   assert.equal(await says('DEFINE upload: send WHERE data = yes\nPATTERN secret_seen:\n  upload WHERE secret = yes'), ''); assert.deepEqual(p.c.editor('secret_seen').rows.map(r => [r.action, r.needs]), [['send', ['data=yes', 'secret=yes']]]);
   await p.c.save(); assert.equal(p.bar(), SAVED);
+});
+
+test('SQL: the query of the pattern on the screen, saved or not, and when the Match line can differ from it', async () => {
+  const n = 'steered_by_a_name', p = await open(DEF('rp-001', n)), body = () => p.body(), w = n + '|within|s1';
+  p.click('edtab', 'sql'); assert.match(body(), /-- The events of the last 7 days that match Steered by a name\./); assert.match(body(), /WITH actions AS \( SELECT .* page AS \( SELECT DISTINCT/); assert.match(body(), /<= 600 /); assert.doesNotMatch(body(), /INSERT INTO|agentguard_pattern\b|can differ/);
+  p.click('edtab', 'form'); p.choose('form', w, '15'); await p.check(); p.click('edtab', 'sql'); assert.match(body(), /<= 900 /, 'the draft, not saved');
+  p.type('text', 'pattern:' + n, `PATTERN ${n}:\n  page THEN`); await p.check(); assert.match(body(), /this is the query of the saved version\..*<= 600 /);
+  const q = await open(DEF('rp-002', 'secret_file_read')); q.click('edtab', 'sql'); assert.doesNotMatch(q.body(), /can differ/); q.click('edtab', 'form');
+  q.type('name', 'secret_file_read|s0.a0', 'vault.yml'); q.click('addname', 'secret_file_read|s0.a0'); q.click('take', 'secret_file_read'); await q.check(); q.click('edtab', 'sql'); assert.match(q.body(), /-- An action has changes that are not saved: the Match line reads the calls again with it, -- this query reads the actions as they were recorded, so the two can differ\./);
 });
 
 test('the form edits the text, in step; comments are asked about once', async () => {

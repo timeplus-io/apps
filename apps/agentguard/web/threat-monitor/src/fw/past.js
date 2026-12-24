@@ -93,9 +93,10 @@ export async function past({ db, query, days = DAYS }) {
 
   /** The matches of one pattern, or of several, as a SELECT. `rows`: their transition rows, as ag_compile gives them for the text of the draft. */
   function matches(rows, table = actions()) {
-    // one more step for each state of the pattern. The range join is for a stream: the window itself (within_s) is another
-    // condition of the same statement. agentguard_pattern_match is replaced last, as its table holds the other two.
-    const next = V.mv_pattern_step.body.replace(/\s+AND date_diff_within\([^()]*\)/, ''), by = {}, all = [];
+    // one more step for each state of the pattern. The range join is for a stream: here its 30 minutes, the longest a step
+    // waits, are a plain condition beside the window itself (within_s). agentguard_pattern_match is replaced last, as its
+    // table holds the other two.
+    const next = V.mv_pattern_step.body.replace(/\s+AND date_diff_within\((\d+)m, ([^(),]+), ([^(),]+)\)([\s\S]*?\bWHERE\b)/, (_, m, a, b, rest) => `${rest} date_diff('second', ${a}, ${b}) <= ${m * 60} AND `), by = {}, all = [];
     if (next === V.mv_pattern_step.body) throw new Error('The view mv_pattern_step is not as this page expects it.');
     for (const r of rows) (by[r.pattern] = by[r.pattern] || []).push(r);
     // the numbers of steps a pattern can end after: only these are asked for, each with the patterns that do

@@ -172,11 +172,11 @@ test('Definition of a pattern: every shipped one as a form, with a sentence in p
 });
 
 const oneSpace = t => t.replace(/\s+/g, ' ');
-test('the tabs of a pattern: the whole text with its comments, and the rows it compiles to', async () => {
+test('the tabs of a pattern: the whole text with its comments, and the query that finds its matches', async () => {
   for (const s of P.SENTENCES.filter(x => x.kind === 'pattern')) {
     const [r] = shipped().rulesOf(s.name), c = (await control(shipped(), `#${r.id}/pattern/${s.name}/definition`));
     await c.click({ dataset: { fw: 'edtab', id: 'text' } }); assert.ok(oneSpace(text(c.draw().body)).includes(oneSpace(s.text)), s.name);
-    await c.click({ dataset: { fw: 'edtab', id: 'sql' } }); assert.match(text(c.draw().body), new RegExp(`INSERT INTO agentguard_pattern[\\s\\S]*'${s.name}', 0, 1, `));
+    await c.click({ dataset: { fw: 'edtab', id: 'sql' } }); assert.match(text(c.draw().body), /-- The events of the last 7 days that match [\s\S]*SELECT DISTINCT [\s\S]*FROM [\s\S]*ORDER BY event_time DESC\s+SETTINGS max_execution_time = 60/);
   }
 });
 
