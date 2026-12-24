@@ -55,7 +55,11 @@ try {
   const matched = async table => new Set((await Q(`SELECT DISTINCT event_id FROM (${P.matches(files, table)})`)).map(r => r.event_id)), [was, more, less] = await Promise.all([matched(P.actions()), matched(P.actions({ add: [file] })), matched(P.actions({ remove: secrets }))]), diff = (x, y) => [...x].filter(e => !y.has(e)).length;
   assert.deepEqual(await timed('the effect of a file added', () => effect({ add: [file] })), { a: [diff(more, was), 0], b: [0, 0] }); assert.deepEqual((await effect({ remove: secrets })).a, [0, diff(was, less)]);
   assert.deepEqual(await effect({ add: [file] }, [['secret_file_read', 'a'], ['web_code_run', 'a']]), { a: [diff(more, was), 0] }, 'one finding of an event and a rule');
-  assert.deepEqual((await query(P.effect({ rows: [], table: '', rules: [] }, { rows: files, table: P.actions(), rules })))[0], { rule: 'a', added: was.size, gone: 0 }, 'a new rule');
+  assert.deepEqual((await query(P.effect({ rows: [], table: '', rules: [] }, { rows: files, table: P.actions(), rules })))[0], { rule: 'a', added: was.size, gone: 0, was: 0 }, 'a new rule');
+  // "This is fine": a target that is left out hides the events with that target, and no other
+  const S = by.startup_changed, without = t => S.map(r => r.final ? { ...r, needs: [...r.needs, `target!=${t}`] } : r), hid = async t => { const table = P.actions(), rules = [['startup_changed', 'r'], ['startup_changed', '*']], [x] = (await query(P.effect({ rows: S, table, rules }, { rows: without(t), table, rules }))).filter(x => x.rule === '*'); return [Number(x.gone), Number(x.was)]; };
+  const targets = async t => Number((await Q(`SELECT count_distinct(event_id) AS n FROM (${P.matches(S, P.actions())})${t ? ` WHERE event_id IN (SELECT event_id FROM table(${db}.agentguard_action) WHERE action = 'change_startup' AND has(facts['target'], '${t}'))` : ''}`))[0].n);
+  const zsh = await timed('a target left out', () => hid('~/.zshrc')); assert.deepEqual(zsh, [await targets('~/.zshrc'), await targets('')]); assert.ok(zsh[0] >= 1); assert.deepEqual(await hid('~/.nobody'), [0, zsh[1]], 'another target');
   assert.deepEqual(changeOf([{ row: file }], () => null), { add: [file], remove: [] });
 
   // 4  what the agents ran, and how often the known actions happened
