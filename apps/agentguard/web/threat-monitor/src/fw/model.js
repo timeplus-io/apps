@@ -141,7 +141,7 @@ const bool = v => v !== false && v !== 0 && v !== 'false';
 const arr = v => Array.isArray(v) ? v : [];
 
 // ---- reading ----
-export const vocabSQL = db => `SELECT kind, name, part, op, value, gives, needs, enabled, note, to_unix_timestamp64_milli(updated_at) AS at FROM table(${ident(db)}.agentguard_vocab)`;
+export const vocabSQL = db => `SELECT kind, name, part, op, value, gives, needs, enabled, note, updated_by != 'install' AS mine, to_unix_timestamp64_milli(updated_at) AS at FROM table(${ident(db)}.agentguard_vocab)`;
 export const sourcesSQL = db => `SELECT kind, name, text, version, enabled, label, note, shipped FROM table(${ident(db)}.agentguard_pattern_source)`;
 export const patternRowsSQL = db => `SELECT pattern, from_state, to_state, final, action, needs, within_s, link, enabled FROM table(${ident(db)}.agentguard_pattern)`;
 export const rulesSQL = db => `SELECT rule_id, name, description, enabled, shipped, note, to_unix_timestamp64_milli(updated_at) AS at FROM table(${ident(db)}.agentguard_rule)`;
@@ -353,7 +353,7 @@ export class Framework {
     const mine = this.vocab.filter(r => (r.kind === 'action' && r.name === name) || (name === 'install' && r.kind === 'install' && r.name === 'install' && r.op === 'starts'));
     return NAMES.map(([id, title]) => {
       const rows = mine.filter(r => id === 'line|command' ? r.part === 'line' && (r.op === 'command' || r.op === 'starts') : id === 'tool|is' ? r.part === 'tool' && (r.op === 'is' || r.op === 'has') : `${r.part}|${r.op}` === id);
-      return { id, title, values: [...by(rows, r => r.op + r.value).values()].map(g => ({ text: g[0].op === 'has' ? `*${g[0].value}*` : g[0].value, rows: g })).sort((a, b) => alpha(a.text, b.text)) };
+      return { id, title, values: [...by(rows, r => r.op + r.value).values()].map(g => ({ text: g[0].op === 'has' ? `*${g[0].value}*` : g[0].value, rows: g, mine: g.some(r => r.mine === true || r.mine === 1 || r.mine === 'true') })).sort((a, b) => b.mine - a.mine || alpha(a.text, b.text)) };     // those added here first, so that a folded list shows them
     }).filter(g => g.values.length);
   }
 }

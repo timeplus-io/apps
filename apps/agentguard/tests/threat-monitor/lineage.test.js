@@ -151,7 +151,7 @@ test('the markup of the tab', () => {
   assert.ok(framed.includes('src="/default/console/embed/datalineage?db=ag&amp;nodes=%60ag%60.%60agentguard_cim_event%60,') && framed.includes('&amp;theme=light"'));
   assert.ok(framed.includes(',%60ag%60.%60agentguard_security_events%60,%60ag_about%60,%60ag_fit%60,%60ag_has%60,%60ag_scan%60,%60ag_segments_of%60,%60ag_tool_extract%60&amp;theme'), 'the functions follow the path in the frame address');
   assert.ok(!/function/i.test(framed.replace(/src="[^"]*"/, '')), 'an older console draws no function, so the text around the frame does not speak of them');
-  assert.ok(framed.includes('title="Data lineage of Dangerous commands"') && framed.includes('16 resources') && framed.includes('href="#rp-003/settings"'));
+  assert.ok(framed.includes('title="Data lineage of Dangerous commands"') && framed.includes('16 resources') && framed.includes('href="#rp-003/definition"'));
   assert.ok(!framed.includes('lin-list') && !framed.includes('<code>'), 'the graph names the resources; the page does not repeat them');
   assert.equal(drawLineage({ graph }, x('graph')), framed, 'the same markup again, so a refresh of the page leaves the frame alone');
 
@@ -171,12 +171,12 @@ test('the markup of the tab', () => {
   assert.ok(tab.includes('href="/default/console/datalineage?db=ag&amp;id=%60ag%60.%60mv_security_event%60"') && !old.includes('console/datalineage'), 'only a page that is not in a frame can leave for the console');
 });
 
-test('the page: a fifth tab, one read of the topology, and no list of streams kept', () => {
+test('the page: in the menu of a rule, one read of the topology, and no list of streams kept', () => {
   const main = read('web/threat-monitor/src/main.js'), lineage = read('web/threat-monitor/src/lineage.js');
-  assert.ok(main.includes("['lineage', 'Lineage']") && /\(findings\|observed\|settings\|lineage\)/.test(main));
+  assert.ok(/href="#\$\{esc\(rule\.id\)\}\/lineage">Lineage</.test(read('web/threat-monitor/src/frame.js')) && main.includes("at.page === 'lineage' ? drawTheLineage(rule)"));
   assert.equal((main.match(/api\/v1beta2\/topology/g) || []).length, 1);
   assert.ok(/api\/v1beta2\/topology\?db=\$\{[^}]+\}&extraResources=udf`/.test(main), 'without extraResources=udf the topology has no function');
-  assert.ok(/state\.tab === 'lineage' && !\(state\.lineage/.test(main), 'read when the tab opens, not on the timer');
+  assert.ok(/at\.page === 'lineage' && !\(state\.lineage/.test(main), 'read when it opens, not on the timer');
   // the page names the two ends and nothing between them
   assert.deepEqual([...new Set(lineage.replace(/^\s*\/\/.*$/gm, '').match(/\b(agentguard_\w+|mv_\w+)/g))].sort(), ['agentguard_cim_event', 'agentguard_security_events', 'mv_security_event']);
   assert.equal(lineage.replace(/^\s*\/\/.*$/gm, '').match(/\bag_\w+/), null, 'and no function by name');

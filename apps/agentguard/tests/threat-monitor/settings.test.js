@@ -1,18 +1,19 @@
-// How a tool call is read, as the Settings pages show it (timeplus-io/apps#212, #217): the argument names and the
+// How a tool call is read, as the full definitions of Call and Run show it (timeplus-io/apps#212, #217): the argument names and the
 // MCP name form are rows of kind call, the programs that run code are rows of the action Run, each a shell or an
 // interpreter. Their editing is in editor.test.js,
-// the rest of the pages in framework.test.js, the Test page in trial.test.js.
+// the rest of the definitions in framework.test.js, Try a command in trial.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { ARGS, RUN } from '../../rules/shared.mjs';
 import { Framework, CALL_LISTS } from '../../web/threat-monitor/src/fw/model.js';
 import { draw } from '../../web/threat-monitor/src/fw/view.js';
+import { placeOf, hrefOf } from '../../web/threat-monitor/src/frame.js';
 import { seeds } from './fixtures/seeds.mjs';
 
 const read = f => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
 const shipped = () => new Framework(seeds());
-const page = (fw, open, more = {}) => draw('actions', fw, { open: { [open]: true }, more });
+const page = (fw, open, more = {}) => draw({ page: 'action', action: open.split(':')[1] }, fw, { more }).body;
 
 test('Call holds how a call is read: the argument names and the MCP name form AgentGuard ships', () => {
   const lists = shipped().lists().filter(l => l.kind === 'call');
@@ -22,7 +23,7 @@ test('Call holds how a call is read: the argument names and the MCP name form Ag
   assert.deepEqual(lists.find(l => l.name === 'mcp_name').rows.map(r => r.value), ['^mcp__(.+?)__(.+)$']);
 });
 
-test('the Actions page: Call shows How a call is read, a list per kind of argument', () => {
+test('the full definition: Call shows How a call is read, a list per kind of argument', () => {
   const html = page(shipped(), 'action:call');
   for (const [, title, says] of CALL_LISTS) assert.ok(html.includes(`<b>${title}</b><span>${says.replace(/'/g, '&#39;')}</span>`), title);
   assert.match(html, /<h3>How a call is read <span>/);
@@ -56,10 +57,18 @@ test('Shared settings is gone: no page, no route and no stream (#212)', () => {
   for (const f of ['ddl/365_mv_tool_event.sql', 'ddl/368_mv_call.sql']) assert.match(read(f), /ag_tool_extract\(.*, vc\.parse\) AS x/, f);
 });
 
-test('a link to a rule there is none of opens the start page', () => {
-  assert.match(read('web/threat-monitor/src/main.js'), /isRule\(\) && FW\(\) && !FW\(\)\.ruleList\(\)\.some\(r => r\.id === state\.page\)[^\n]*location\.hash = '#attention'/);
+test('a link to a rule or a pattern there is none of leads to the start page, or to the rule', () => {
+  const main = read('web/threat-monitor/src/main.js');
+  assert.match(main, /if \(!r && !state\.findings\.some\(e => e\.rule_id === at\.rule\)\) \{ location\.replace\('#attention'\)/);
+  assert.match(main, /location\.replace\(hrefOf\(at\.page, at\.rule\)\)/);
 });
 
-test('the Test page has its route; #settings alone opens Actions', () => {
-  assert.match(read('web/threat-monitor/src/main.js'), /#settings\(\?:\\\/\(test\|actions\|patterns\|rules\)\)\?[^\n]*\n[^\n]*\n[^\n]*state\.fwPage = fp\[1\] \|\| 'actions'/);
+test('the addresses: the places of the page, and where those of 0.27.0 lead (#224)', () => {
+  const of = h => { const { lead, ...p } = placeOf(h, 'rp-001'); return lead || Object.entries(p).filter(e => e[1]).map(e => e.join('=')).join(' '); };
+  const want = { '': 'page=attention', '#attention': 'page=attention', '#attention/unknown': 'page=unknown', '#new': 'page=new', '#rp-002': 'page=findings rule=rp-002', '#rp-002/findings': 'page=findings rule=rp-002', '#rp-002/definition': 'page=definition rule=rp-002', '#rp-002/lineage': 'page=lineage rule=rp-002',
+    '#rp-002/pattern/secret_seen': 'page=findings rule=rp-002 pattern=secret_seen', '#rp-002/pattern/secret_seen/definition': 'page=definition rule=rp-002 pattern=secret_seen', '#settings/actions/read_secrets': 'page=action action=read_secrets', '#rp-002/findings/rp-002%7Cab12': 'page=findings rule=rp-002 finding=rp-002|ab12', '#my-rule/definition': 'page=definition rule=my-rule',
+    // 0.27.0
+    '#attention/findings': 'page=attention', '#rp-002/observed': '#rp-002/definition', '#rp-002/settings': '#rp-002/definition', '#settings': '#attention/unknown', '#settings/actions': '#attention/unknown', '#settings/patterns': '#rp-001/definition', '#settings/rules': '#rp-001/definition', '#settings/rules/rp-003': '#rp-003/definition', '#settings/test': '#attention', '#no such place': '#attention' };
+  for (const [hash, to] of Object.entries(want)) assert.equal(of(hash), to, hash);
+  assert.equal(hrefOf('definition', 'rp-002', 'secret_seen'), '#rp-002/pattern/secret_seen/definition'); assert.equal(hrefOf('findings', 'rp-002'), '#rp-002/findings');
 });

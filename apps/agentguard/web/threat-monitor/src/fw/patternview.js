@@ -59,7 +59,7 @@ const warned = w => { const s = w.replace(/^pattern [^:]+: /, ''); return s.char
 function drawSQL(ed) {
   const rows = ed.stale ? ed.savedRows : ed.rows;
   if (!rows) return `<div class="cap md">${ed.error ? `<p class="bad">There are no rows while the text has an error: ${esc(ed.error)}</p>` : '<p class="mut">Compiling…</p>'}</div>`;
-  return `<div class="cap">${ed.stale ? '<p class="md bad">The text has an error, so these are the rows of the saved version.</p>' : ''}<pre class="pre ro">${rowsSQL(rows, ed.enabled).map(([t, k]) => k === 'key' ? `<span class="kw">${esc(t)}</span>` : k === 'comment' ? `<span class="mut">${esc(t)}</span>` : esc(t)).join('')}</pre></div>`;
+  return `<div class="cap">${ed.stale ? '<p class="md bad">The text has an error, so these are the rows of the saved version.</p>' : ''}<pre class="pre ro">${esc(rowsSQL(rows, ed.enabled).map(([t]) => t).join(''))}</pre></div>`;
 }
 
 // ---- Match ----

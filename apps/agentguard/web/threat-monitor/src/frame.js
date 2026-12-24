@@ -45,7 +45,7 @@ export function drawPanel(x) {
     <a class="nb${on(at.page === 'attention' || at.page === 'unknown')}" id="nav-attention" href="#attention" title="Needs attention" aria-label="Needs attention, ${num(x.total)} to review">${icon('bell')}<span class="g lab">Needs attention</span>${cnt(x.total)}</a>
     <button type="button" class="nb rail${on(!!at.rule)}" id="nav-rules" data-act="panel" title="Rules" aria-label="Rules">${icon('rule')}</button><span class="nh lab">Rules</span>
     ${x.rules.map(r => { const open = at.rule === r.id; return `<div class="lab" id="nav-${esc(r.id)}"><a class="nb${open ? at.pattern ? ' cur' : ' on' : ''}${r.enabled ? '' : ' off'}" href="${esc(hrefOf(x.tab, r.id))}" aria-expanded="${open}"${open && !at.pattern ? ' aria-current="page"' : ''}${r.enabled ? '' : ' title="This rule is off"'}>${icon('rule')}<span class="g">${esc(r.name)}</span>${cnt(r.n)}</a>${open ? pats(r) : ''}</div>`; }).join('')}
-    <a class="nb new${on(at.page === 'new' && !x.making.at)}" id="nav-new" href="#new" title="New rule" aria-label="New rule">${icon('plus')}<span class="g lab">New rule</span></a>
+    <a class="nb new${at.page !== 'new' ? '' : x.making.at ? ' cur' : ' on'}" id="nav-new" href="#new" title="New rule" aria-label="New rule">${icon('plus')}<span class="g lab">New rule</span></a>
     ${at.page === 'new' ? x.making.patterns.map(p => `<button type="button" class="nb sub lab${on(p.pattern === x.making.at)}" data-fw="newat" data-id="${esc(p.pattern)}">${icon('pattern')}<span class="g">${esc(p.label)}</span></button>`).join('') : ''}`;
 }
 

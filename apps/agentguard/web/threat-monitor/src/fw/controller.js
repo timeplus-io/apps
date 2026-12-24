@@ -212,7 +212,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
       const ed = editor(f.pattern), step = ed && ed.form && partAt(ed.form, f.path.split('.').slice(0, -1).join('.')), mate = step && step.alts.filter(a => plainAct(a) && set.fw.actions().some(x => !x.shipped && x.name === a.action) && set.fw.uses(a.action).every(r => r.id === rule())).pop();
       if (mate) { set.addNames(mate.action, all); hot(...all.map(r => r.value)); ui.find = null; changed(); return; }
     }
-    hot(...all.map(r => r.value)); choose(set.newAction(all, others()), said);
+    if (at.page !== 'new') hot(...all.map(r => r.value)); choose(set.newAction(all, others()), said);
   }
   /** A pattern of another rule, or of none, in this rule too. */
   function take(name) { set.severity(rule(), name, (set.fw.rulePatterns.find(r => r.pattern === name && r.severity !== 'off') || { severity: 'warning' }).severity); openNew(name); }
@@ -316,7 +316,10 @@ export function createController({ rows, db, render, store = null, go = () => {}
   /** "Only in this rule": what other rules use goes back to how it was, and this rule gets its own. */
   async function onlyHere() {
     const w = main.wide(), r = w[0] && w[0].from && w[0].from.rule; if (!r || !w.every(x => x.from && x.from.rule === r && main.canSplit(x))) return;
-    relocate(main.split(r, [make])); keep(); return save();
+    const seen = new Set(main.fw.actions().map(a => a.name)); relocate(main.split(r, [make]));
+    const p = pattern(), f = p && main.fw.form(p), own = f && f.steps.flatMap((s, i) => s.alts.map((a, j) => [a.action, `s${i}.a${j}`])).find(([a]) => a && !seen.has(a));
+    if (own) ui.step = { ...ui.step, [p]: own[1] };      // the action this rule has now stands open
+    keep(); return save();
   }
 
   // ---- what each button does ----

@@ -223,9 +223,10 @@ function drawPlace() {
   const { body, bar } = fw.draw();
   if (at.page === 'attention' || at.page === 'unknown') return [homeHead(at, state.findings.filter(needsLook).length, fw.unknownLeft()) + (at.page === 'unknown' ? body : drawAttention()), bar];
   if (!at.rule) return [body, bar];
-  const rule = ruleOf(at.rule), about = at.pattern ? fw.about(at.pattern) : rule.description;
+  // while it is chosen what a pattern detects, the header is that of its rule
+  const rule = ruleOf(at.rule), here = at.page === 'definition' && fw.st.ui.find ? { ...at, pattern: '' } : at, about = here.pattern ? fw.about(at.pattern) : rule.description;
   const inner = at.page === 'lineage' ? drawTheLineage(rule) : at.page === 'definition' ? viewNotice(rule.id, state.views && viewState(rule.id, state.views)) + (rule.stray ? nothing('This rule is not in the settings', 'Its findings are kept.') : body) : drawFindings(rule);
-  return [ruleHead({ at, rule, n: tally(at.rule, at.pattern), about, ui: fw.st.ui }) + inner, bar];
+  return [ruleHead({ at: here, rule, n: tally(at.rule, here.pattern), about, ui: fw.st.ui }) + inner, bar];
 }
 
 // A box that is left reports its change before the click that left it: the page is drawn after that click, not under it.
