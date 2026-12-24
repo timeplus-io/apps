@@ -188,7 +188,6 @@ export function createController({ rows, db, render, store = null, go = () => {}
     return { add: c.add.filter(mine), remove: c.remove.filter(mine), touched: lately(S).filter(mine) };
   }
   const keyOf = (list, change) => JSON.stringify([list.map(r => [r.pattern, r.from_state, r.to_state, r.final, r.action, r.needs, r.within_s, r.link]), ...['add', 'remove', 'touched'].map(k => change[k].map(r => [vkey(r), r.gives, r.enabled]))]);
-  const some = c => c.add.length + c.remove.length + c.touched.length > 0;
   /** The rows a pattern compiles to on the page, or null: not checked yet, or with a mistake. */
   const rowsNow = (name, S = set) => {
     const s = sentence('pattern:' + name, S), was = s && (S.at.sources.get('pattern\u0000' + name) || {}).text; if (!s) return null;
@@ -215,7 +214,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
     } else seek('counts', null);
     // a rule that was just made: what it would have found
     const just = at.page === 'findings' && ui.just && ui.just.id === at.rule && !at.pattern && set.saved.ruleList().find(x => x.id === at.rule);
-    if (just) { const list = just.patterns.filter(p => p.severity !== 'off').flatMap(p => set.saved.rowsOf(p.pattern)); if (list.length) seek('just', foundIn(just.id, list)); } else seek('just', null);
+    if (just) { const list = just.patterns.filter(p => p.severity !== 'off').flatMap(p => set.saved.rowsOf(p.pattern)); if (list.length) seek('just', { subject: just.id, key: just.id, read: (P, ask) => found(P, ask, list, { add: [], remove: [], touched: lately(main) }) }); } else seek('just', null);
     // the search: what the agents ran, and how often the known actions happened
     if (def && ui.find) {
       const q = ui.find.q.trim(), known = q ? set.fw.actions().filter(a => fits(a, q)).map(a => a.name).filter(n => !['call', 'result', 'message'].includes(n)) : [];
@@ -313,8 +312,8 @@ export function createController({ rows, db, render, store = null, go = () => {}
   const guess = t => /^[~./]|\.[a-z]{2,5}$/i.test(t) && !/\s/.test(t) ? 'reads|path' : 'line|command';
   const nameRow = (kind, value, gives = '') => { const [part, op] = kind.split('|'); return { part, op, value: part === 'program' ? value.toLowerCase() : value, gives }; };
   /** Names that no known action has: one action of this rule holds them all. */
-  function detect() {
-    const f = ui.find, q = f.q.trim(), list = [...f.sel, ...(q ? [{ kind: f.kind || guess(q), value: q }] : [])]; if (!list.length) return;
+  function detect(alone = false) {
+    const f = ui.find, q = f.q.trim(), list = [...f.sel, ...(q && alone ? [{ kind: f.kind || guess(q), value: q }] : [])]; if (!list.length) return;
     const all = list.map(x => nameRow(x.kind, x.value)), bad = all.map(r => valueError({ kind: 'action', ...r })).find(Boolean); if (err('find', '', bad)) return;
     const said = all.map(r => r.value).join(', ');
     if (f.mode === 'or') {      // beside an action of this rule: one more name of that action
@@ -457,14 +456,14 @@ export function createController({ rows, db, render, store = null, go = () => {}
       case 'say': ui.find = { ...ui.find, q: id, kind: '' }; break;
       case 'choose': choose(id); break;
       case 'take': take(id); break;
-      case 'another': { const f = ui.find, q = f.q.trim(), kind = f.kind || guess(q); if (err('find', '', valueError({ kind: 'action', ...nameRow(kind, q) }) || (f.sel.some(x => x.kind === kind && x.value === q) ? 'It is there already.' : ''))) break; ui.find = { ...f, q: '', kind: '', sel: [...f.sel, { kind, value: q }] }; ui.goto = 'find'; break; }
+      case 'another': { const f = ui.find, q = f.q.trim(); if (!q) break; const kind = f.kind || guess(q); if (err('find', '', valueError({ kind: 'action', ...nameRow(kind, q) }) || (f.sel.some(x => x.kind === kind && x.value === q) ? 'It is there already.' : ''))) break; ui.find = { ...f, q: '', kind: '', sel: [...f.sel, { kind, value: q }] }; ui.goto = 'find'; break; }
       case 'pick': { const [kind, value] = [id.slice(0, id.indexOf(' ')), id.slice(id.indexOf(' ') + 1)], sel = ui.find.sel, on = sel.some(x => x.kind === kind && x.value === value); err('find', '', '');
-        ui.find = { ...ui.find, sel: on ? sel.filter(x => !(x.kind === kind && x.value === value)) : [...sel, { kind, value }] }; break; }
+        ui.find = { ...ui.find, sel: on ? sel.filter(x => !(x.kind === kind && x.value === value)) : [...sel, { kind, value, times: ((((seen('ran') || {}).data || {}).rows || []).find(x => x.name === value && kind.startsWith(x.kind)) || {}).times }] }; break; }
       // Match: the last 7 days, or one command
       case 'trycmd': ui.cmd = true; tryIt(); ui.goto = 'match'; break;
       case 'showpast': ui.cmd = false; tryIt(); break;
       case 'again': { const s = slots.get(id); if (s) s.again = true; break; }
-      case 'detect': detect(); break;
+      case 'detect': detect(id === 'typed'); break;
       // definitions
       case 'offval': { const all = set.fw.rowsAt(id); set.off(all); full(all[0] && set.fw.home(all[0])); break; }
       case 'onval': { const all = set.fw.rowsAt(id); for (const r of all) set.vocab(r, true); full(all[0] && all[0].kind === 'action' ? all[0].name : ''); break; }
@@ -623,7 +622,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
     open(id) { ui.open = { ...ui.open, [id]: true }; },
     draw: () => { if (loaded) look(); return draw(at, loaded ? set.fw : null, ui, !loaded ? {} : { past: seen, saved: main.saved, facts: set.fw.factNames(), editor, rule: rule(), pattern: pattern(), store: main, bar: drawBar(), name: ui.newName, busy: set.bar.busy }); },
     /** What a rule that was just made would have found, as the text and the rows of its card. */
-    before7() { const s = seen('just'), now = 'New events are checked from now on.'; return !s ? [now] : s.data ? [`${now} In the ${DAYS} days before, the rule would have found ${s.data.n ? 'these. They are not findings.' : 'nothing.'}`, matchRows(s.data, true)] : [now, pastSays(s, 'just')]; },
+    before7() { const s = seen('just'), now = 'New events are checked from now on.'; return !s ? [now] : s.data ? [`${now} In the ${DAYS} days before, the rule would have found ${s.data.n ? 'these. They are not findings.' : 'nothing.'}`, `<div>${matchRows(s.data, ui, 'just', 10)}</div>`] : [now, pastSays(s, 'just')]; },
     /** The patterns of the rule being made, for the panel. */
     get making() { const r = loaded && make.fw.ruleList().find(x => x.id === ui.newId); return r ? { patterns: r.patterns, at: ui.newAt } : { patterns: [], at: '' }; },
     unknownLeft: () => !loaded || !ui.unknown || !ui.unknown.rows ? null : ui.unknown.rows.filter(r => !main.saved.covers(r.name)).length,

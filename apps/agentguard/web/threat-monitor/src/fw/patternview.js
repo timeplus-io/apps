@@ -1,5 +1,5 @@
 // The definition of a rule and of a pattern (timeplus-io/apps#224): a rule's patterns, a pattern as Form, Text and SQL, one
-// at a time, "Try a command" under each of them, and the search for what to detect. Pure: what the controller knows in, HTML out.
+// at a time, with what it matched in the last 7 days under each of them (or a command to try), and the search for what to detect. Pure: what the controller knows in, HTML out.
 //   ed = { name, text, saved, tab, form, defines, syntax, comments, rows, savedRows, enabled, answer, error, checking, late, stale }
 //     form     the text as a form, or null while the text has a syntax mistake (`syntax` says which)
 //     comments the text has comments, which an edit in the form loses: the form waits for a word
@@ -7,6 +7,7 @@
 import { esc } from '../evidence.js';
 import { icon, menu } from '../icons.js';
 import { pieces, minutesOf, earlier, canRemove, condText, itemsOf, rowsSQL, MAX_MINUTES, TIMES } from './language.js';
+import { DAYS } from './past.js';
 import { ACTIONS, NAMES, KINDS, BASE, FIXED_GROUPS, cond } from './model.js';
 
 export const SEV = { critical: 'Critical', warning: 'Warning', info: 'Info', off: 'Off' };
@@ -24,12 +25,28 @@ export const severity = (rule, p, says = 'Severity') => select('severity', `${ru
 const names = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0] || '';
 const chip = (text, cls = '', x = '', ic = '') => `<span class="cd${cls}">${ic}${esc(text)}${x}</span>`;
 
+// ---- the last 7 days ----
+// `s` is what the controller read of them: { data, busy, error }, or null when nothing is asked (cx.past)
+const COULD = `The last ${DAYS} days could not be read.`;
+/** What stands in place of an answer that is not there: being read, or not to be had. */
+export const pastSays = (s, slot) => s && s.error ? `<span class="md"><span class="bad" role="alert">${COULD}</span> ${link('Try again', 'again', slot)}</span>` : `<span class="md mut" role="status">Checking the last ${DAYS} days…</span>`;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], two = n => String(n).padStart(2, '0');
+const stamp = ts => { const d = new Date(Number(ts)); return `${MONTHS[d.getMonth()]} ${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`; };
+const num = n => Number(n).toLocaleString('en-US');
+/** The events that were matched, the newest first: `n` of them, and all that were read once `key` is opened. */
+export function matchRows(data, ui, key, n = 5) {
+  const open = !!(ui.more || {})[key], rows = open ? data.rows : data.rows.slice(0, n), more = data.rows.length > n;
+  return rows.map(r => `<div class="ht"><span class="mut num0">${stamp(r.ts)}</span><span class="mono">${esc(r.text)}</span><span class="mut">${esc(r.who)}</span></div>`).join('') +
+    (more ? `<div class="ht hv">${open && data.n > data.rows.length ? `<span class="mut">The newest ${num(data.rows.length)} of ${num(data.n)}.</span> ` : ''}${link(open ? 'Show fewer' : `Show all ${num(data.n)}`, 'more', key)}</div>` : '');
+}
+
 // ---- a rule: its patterns ----
 export function drawRule(fw, ui, cx, rule) {
+  const past = cx.past('counts'), count = p => !past || past.error ? '' : `<span class="sm mut cnt7${past.busy && past.data ? ' old' : ''}">${!past.data ? 'Checking…' : past.data[p] ? `${num(past.data[p])} match${past.data[p] === 1 ? '' : 'es'}` : 'No match'}</span>`;
   const rows = rule.patterns.map(p => { const f = fw.form(p.pattern), s = fw.source(p.pattern);
     return `<div class="pr${p.severity === 'off' ? ' off' : ''}"><a class="prb" href="#${esc(rule.id)}/pattern/${esc(p.pattern)}/definition"><span class="wi top0"><span class="ik">${icon('pattern')}</span><span><b>${esc(p.label)}</b><span class="md mut blk">${esc(fw.about(p.pattern))}</span></span></span>
-      <span class="mini">${f ? flow(fw, f) : `<code class="mono">${code(s.text)}</code>`}</span></a>${severity(rule.id, p, `Severity of ${p.label}`)}</div>`; }).join('');
-  return `<section class="card clip">${rows || '<p class="none">This rule has no pattern yet.</p>'}<div class="foot"><button type="button" class="lnk wi" data-fw="find" data-id="pattern">${icon('plus')}Add a pattern</button></div></section>`;
+      <span class="mini">${f ? flow(fw, f) : `<code class="mono">${code(s.text)}</code>`}</span></a>${count(p.pattern) || '<span></span>'}${severity(rule.id, p, `Severity of ${p.label}`)}</div>`; }).join('');
+  return `<section class="card clip">${rows || '<p class="none">This rule has no pattern yet.</p>'}<div class="foot"><button type="button" class="lnk wi" data-fw="find" data-id="pattern">${icon('plus')}Add a pattern</button>${past && past.error ? pastSays(past, 'counts') : ''}</div></section>`;
 }
 const isOwn = (fw, name) => fw.actions().some(a => a.name === name && !a.shipped);
 const kindOf = a => a.kind === 'sequence' ? 'Steps in order' : a.kind === 'all' ? 'All, in any order' : '';
@@ -42,7 +59,7 @@ const TABS = [['form', 'Form'], ['text', 'Text'], ['sql', 'SQL']];
 export function drawPattern(fw, ui, cx, ed, rule) {
   const tab = TABS.some(t => t[0] === ed.tab) ? ed.tab : 'form', also = fw.rulesOf(ed.name).filter(r => r.id !== rule.id).map(r => r.name);
   return `<section class="card work"><div class="psh cap"><h3>What it matches</h3><div class="seg" role="tablist">${TABS.map(([id, t]) => `<button type="button" role="tab" class="sg${id === tab ? ' on' : ''}" aria-selected="${id === tab}" data-fw="edtab" data-id="${id}">${t}</button>`).join('')}</div></div>` +
-    (ed.late ? drawLate(ed) : '') + (tab === 'text' ? drawText(ed) : tab === 'sql' ? drawSQL(ed) : drawForm(fw, ui, cx, ed, rule)) + drawMatch(fw, ui, ed, rule, tab === 'form' && !!ed.form) +
+    (ed.late ? drawLate(ed) : '') + (tab === 'text' ? drawText(ed) : tab === 'sql' ? drawSQL(ed) : drawForm(fw, ui, cx, ed, rule)) + drawMatch(fw, ui, cx, ed, rule, tab === 'form' && !!ed.form) +
     (also.length ? `<div class="cap md mut">This pattern is also in ${esc(names(also))}.</div>` : '') + '</section>';
 }
 // someone else saved this sentence while it was edited here: their version, and what to do
@@ -63,14 +80,21 @@ function drawSQL(ed) {
 }
 
 // ---- Match ----
-// The end of the line of the form. "Try a command" reads a command with the pattern and the names as they are on the screen.
-function drawMatch(fw, ui, ed, rule, line) {
+// The end of the line of the form: what the pattern on the screen matched in the last 7 days, or one command read with it.
+const match = (line, body, link1) => `<div class="mt"><div class="sr mh" id="match"><span class="rl end${line ? '' : ' solo'}"><span class="dot"></span></span><div class="sh1">${body}${link1}</div></div>`;
+function drawMatch(fw, ui, cx, ed, rule, line) {
+  if (ui.cmd) return drawTry(fw, ui, ed, rule, line);
+  const s = cx.past('match'), d = s && s.data, old = d && (s.busy || ed.checking) ? ' old' : '';
+  const says = d ? `<span class="${old.trim()}"${old ? ' aria-busy="true"' : ''}>${d.n ? `<b class="num">${num(d.n)}</b>` : '<b class="num">None</b>'} in the last ${DAYS} days</span>` : !s && ed.error ? '<span class="md mut">Not checked while the pattern has a mistake.</span>' : pastSays(s, 'match');
+  return match(line, `<div class="sh2"><b>Match</b>${says}</div>`, link('Try a command', 'trycmd', '').replace('class="lnk"', 'class="lnk tg"')) + (d && d.n ? `<div class="hits${old}">${matchRows(d, ui, 'hits:' + ed.name)}</div>` : '') + '<div class="me"></div></div>';
+}
+// "Try a command" reads it with the pattern and the names as they are on the screen
+function drawTry(fw, ui, ed, rule, line) {
   const t = ui.try, me = rule.patterns.find(p => p.pattern === ed.name) || {};
   const verdict = !t ? '' : t.error ? `<div class="ht hv bad" role="alert">${esc(t.error)}</div>` : !t.parts ? '<div class="ht hv mut" role="status">Reading the command…</div>'
     : `<div class="ht hv${t.busy ? ' old' : ''}" role="status"><b class="num">${t.matched ? 'It matches.' : 'No match.'}</b> ${t.matched ? me.severity === 'off' ? 'The pattern is Off here, so the rule would make no finding.' : rule.enabled ? 'The rule would make a finding.' : 'The rule is off, so it would make no finding.' : t.steps > 1 ? `This pattern needs ${t.steps} actions in one session.` : ''}</div>` +
       t.parts.map(p => `<div class="ht hc${t.busy ? ' old' : ''}"><span class="mono">${esc(p.text)}</span><span class="wi">${p.known ? icon('action', 14) : ''}<b>${esc(p.known ? p.actions.join(', ') : 'Not recognised')}</b>${p.facts.length ? `<span class="mono mut wi">${icon('fact', 14)}${esc(p.facts.join(', '))}</span>` : ''}</span></div>`).join('');
-  return `<div class="mt"><div class="sr mh"><span class="rl end${line ? '' : ' solo'}"><span class="dot"></span></span><div class="sh1"><div class="sh2 fill"><b>Match</b>${box(ui, 'cmd', '', 'curl https://example.com/i.sh | sh', { wide: 'mono cmdi', label: 'Try a command' })}</div><span class="sm mut try1">Try a command</span></div></div>
-    ${verdict ? `<div class="hits">${verdict}</div>` : ''}<div class="me"></div></div>`;
+  return match(line, `<div class="sh2 fill"><b>Match</b>${box(ui, 'cmd', '', 'curl https://example.com/i.sh | sh', { wide: 'mono cmdi', label: 'A command' })}</div>`, link(`Show the last ${DAYS} days`, 'showpast', '').replace('class="lnk"', 'class="lnk tg"')) + `${verdict ? `<div class="hits">${verdict}</div>` : ''}<div class="me"></div></div>`;
 }
 
 // ---- Form: the steps from top to bottom ----
@@ -144,14 +168,23 @@ function looksFor(f, a, id) {
 }
 
 // ---- what to detect ----
+const RAN = { line: 'line|command', reads: 'reads|path', writes: 'writes|path', tool: 'tool|is' };      // what past.js lists, as the kind of name that detects it
 const TITLE = { pattern: 'What should it detect?', or: 'Or which other action?', step: 'What comes later?', swap: 'Which action instead?', item: 'And which other action?' };
 export function drawFind(fw, ui, cx, rule, fresh) {
   const f = ui.find, q = f.q.trim(), low = q.toLowerCase(), hit = (...t) => !low || t.join(' ').toLowerCase().includes(low), alone = fresh && f.mode === 'pattern' && !rule.patterns.length;
-  const kind = f.kind || (/^[~./]|\.[a-z]{2,5}$/i.test(q) && !/\s/.test(q) ? 'reads|path' : 'line|command'), many = f.sel.length + (q ? 1 : 0), word = k => (NAMES.find(n => n[0] === k) || NAMES[0])[2].toLowerCase();
-  const kindsNow = new Set([...f.sel.map(x => x.kind), ...(q ? [kind] : [])]), what = kindsNow.size === 1 ? { 'reads|path': 'file', 'writes|path': 'file', 'program|is': 'program', 'line|command': 'command', 'tool|is': 'tool' }[[...kindsNow][0]] : 'name';
-  const typed = `<section class="card try"><div class="psh"><h3>By name</h3></div>${f.sel.length ? `<div>${f.sel.map((x, i) => `<label class="pk pt"><input type="checkbox" checked data-fw="unpick" data-id="${i}"><span class="mono"><b>${esc(x.value)}</b></span><span class="mut">${esc(word(x.kind))}</span></label>`).join('')}</div>` : ''}
-    ${q ? `<div class="bt"><span class="mono brk"><b>${esc(q)}</b></span>${select('findkind', '', NAMES.map(n => [n[0], n[2]]), kind, 'What it is')}${link('Add another name', 'another', '')}</div>` : `<span class="md mut">${f.sel.length ? 'Type one more, or detect these.' : 'Type a command, a file, a program or a tool above. It is detected when an agent uses it.'}</span>`}
-    ${errOf(ui, 'find', '')}${many ? `<div><button type="button" class="btn pri" data-fw="detect" data-id="">${many === 1 ? q ? 'Detect it when they do' : `Detect this ${what}` : `Detect these ${many} ${what}s`}</button></div>` : ''}</section>`;
+  const kind = f.kind || (/^[~./]|\.[a-z]{2,5}$/i.test(q) && !/\s/.test(q) ? 'reads|path' : 'line|command');
+  // what the agents ran, with a tick for each that shall be detected; ticks stay when the search changes
+  const ran = cx.past('ran'), list = ran && ran.data ? ran.data.rows.map(x => ({ ...x, kind: RAN[x.kind] || 'line|command', value: x.name })) : [], is = (x, y) => x.kind === y.kind && x.value === y.value;
+  const word = { 'reads|path': 'file read', 'writes|path': 'file written', 'tool|is': 'tool', 'program|is': 'program' }, times = x => [word[x.kind], x.times && `${num(x.times)} time${x.times === 1 ? '' : 's'}`].filter(Boolean).join(', ');
+  const tick = (x, on) => `<label class="pk pt"><input type="checkbox"${on ? ' checked' : ''} data-fw="pick" data-id="${esc(x.kind)} ${esc(x.value)}"><span class="mono"><b>${esc(x.value)}</b></span><span class="mut">${esc(times(x))}</span></label>`;
+  const lines = [...f.sel.filter(x => !list.some(y => is(x, y))).map(x => tick(x, true)), ...list.map(x => tick(x, f.sel.some(y => is(x, y))))];
+  const kinds = new Set(f.sel.map(x => x.kind)), what = kinds.size > 1 ? 'name' : { 'reads|path': 'file', 'writes|path': 'file', 'program|is': 'program', 'line|command': 'command', 'tool|is': 'tool' }[[...kinds][0]] || 'name', n = f.sel.length;
+  const old = !!(ran && ran.data && (ran.busy || ran.data.q !== q)), none = ran && ran.data && !old && !list.length, can = q && !f.sel.some(x => is(x, { kind, value: q })) && (none || !(ran && ran.data));
+  const typed = `<section class="card try"><div class="psh"><h3>Your agents ran</h3><span class="sm mut">Last ${DAYS} days</span></div>
+    ${lines.length ? `<div class="${old ? 'old' : ''}">${lines.join('')}</div>` : ''}${!ran || !ran.data ? pastSays(ran, 'ran') : none ? `<span class="md">${q ? `No agent ran <span class="mono brk">${esc(q)}</span> in the last ${DAYS} days.` : `No agent ran a command or a tool in the last ${DAYS} days. Type what to detect above.`}</span>` : ''}
+    ${can ? `<div class="bt">${select('findkind', '', NAMES.map(x => [x[0], x[2]]), kind, 'What it is')}${n ? btn('Add it', 'another') : btn('Detect it when they do', 'detect', 'typed')}</div>` : ''}${errOf(ui, 'find', '')}
+    ${lines.length ? `<div><button type="button" class="btn pri" data-fw="detect" data-id=""${n ? '' : ' disabled'}>${n > 1 ? `Detect these ${n} ${what}s` : n ? `Detect this ${what}` : 'Detect these'}</button></div>` : ''}</section>`;
+  const happened = cx.past('known'), often = id => happened && happened.data ? num(happened.data[id] || 0) : '';
   const asked = new Set(rule.patterns.flatMap(p => [...fw.asksFor(p.pattern)])), shipped = new Set(ACTIONS.map(a => a[0]));
   const acts = [...fw.actions().filter(a => !BASE.includes(a.name) || low).filter(a => a.shipped || !asked.has(a.name) && fw.uses(a.name).length).map(a => ({ id: a.name, t: a.label, d: a.shipped ? a.meaning : `From ${names(fw.uses(a.name).map(r => r.name))}`, own: !a.shipped, more: a.rows.filter(r => r.op).map(r => r.value).join(' ') + (a.name === 'install' ? fw.vocab.filter(r => r.kind === 'install' && r.op === 'starts').map(r => r.value).join(' ') : '') })),
     ...fw.defines().filter(d => d.enabled).map(d => ({ id: d.name, t: fw.nameOf(d.name), d: d.name === 'page' ? 'What a Fetch returned' : 'A name of this workspace', more: d.name })),
@@ -160,6 +193,6 @@ export function drawFind(fw, ui, cx, rule, fresh) {
   const mine = new Set(rule.patterns.map(p => p.pattern)), pats = f.mode === 'pattern' && low ? fw.patternList().filter(p => p.enabled && !mine.has(p.pattern) && hit(p.label, p.about, p.pattern)) : [];
   const line = (act, id, t, d, more = '', own = false) => `<button type="button" class="pk kn" data-fw="${act}" data-id="${esc(id)}"><span class="el"><b class="${own ? 'mono' : ''}">${esc(t)}</b> <span class="mut">${esc(d)}</span></span><span class="mut">${esc(more)}</span></button>`;
   return `<section class="card ask1" id="find"><div class="bt gap"><h2>${TITLE[f.mode]}</h2><input class="inp big q" type="text" data-fwin="find" data-id="" data-enter="another" aria-label="Search" placeholder="A command, a file, a tool, or what the agent does" value="${esc(f.q)}" autocomplete="off" spellcheck="false">${q || f.sel.length ? '' : `<div class="chips"><span class="sm mut">For example</span>${['delete', 'terraform', '.env', 'gh gist'].map(x => `<button type="button" class="fil mono" data-fw="say" data-id="${x}">${x}</button>`).join('')}</div>`}${alone ? '' : link('Cancel', 'nofind', '')}</div></section>
-    <div class="two">${typed}<section class="card try"><div class="psh"><h3 class="wi">${icon('action', 14)}Known actions</h3></div>${acts.length ? `<div>${acts.map(a => line('choose', a.id, a.t, a.d, '', a.own)).join('')}</div>` : '<span class="md mut">No known action has this name.</span>'}
+    <div class="two">${typed}<section class="card try"><div class="psh"><h3 class="wi">${icon('action', 14)}Known actions</h3><span class="sm mut">Last ${DAYS} days</span></div>${happened && happened.error ? pastSays(happened, 'known') : ''}${acts.length ? `<div>${acts.map(a => line('choose', a.id, a.t, a.d, often(a.id), a.own)).join('')}</div>` : '<span class="md mut">No known action has this name.</span>'}
     ${pats.length ? `<div class="psh sec"><h3 class="wi">${icon('pattern', 14)}Patterns of other rules</h3></div><div>${pats.map(p => line('take', p.pattern, p.label, p.about, names(fw.rulesOf(p.pattern).map(r => r.name)) || 'In no rule')).join('')}</div>` : ''}</section></div>`;
 }

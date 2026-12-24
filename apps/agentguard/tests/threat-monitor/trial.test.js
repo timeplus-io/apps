@@ -17,7 +17,7 @@ async function open(hash, server = new Server()) {
   const due = new Map(); let n = 0;
   const c = createController({ db: 'ag', render() {}, rows: async sql => server.answer(sql) ?? [], wait: async () => {}, later: f => { due.set(++n, f); return n; } }); await c.load(); c.place(placeOf(hash));
   const run = async () => { for (let i = 0; i < 10 && due.size; i++) for (const [k, f] of [...due]) { due.delete(k); await f(); } };
-  return { c, server, run, page: () => c.draw().body, type: async v => { c.input({ dataset: { fwin: 'cmd', id: '' }, value: v }); await run(); }, tried: () => server.log.filter(s => /mv_action \*\//.test(s)) };
+  return { c, server, run, page: () => c.draw().body, type: async v => { c.click({ dataset: { fw: 'trycmd', id: '' } }); c.input({ dataset: { fwin: 'cmd', id: '' }, value: v }); await run(); }, tried: () => server.log.filter(s => /mv_action \*\//.test(s)) };
 }
 
 test('a line is a shell command, a call of another tool, a prompt or a result', () => {
@@ -78,7 +78,7 @@ test('a command is tried with what is on the screen: a name added, a sentence ch
   p.c.input({ dataset: { fwin: 'name', id: 'secret_file_read|s0.a0' }, value: "va'ult.yml" }); p.c.click({ dataset: { fw: 'addname', id: 'secret_file_read|s0.a0' } }); await p.run();
   sql = p.tried().at(-1); assert.match(sql, /\['action\\tread_secrets|action\tread_secrets/); assert.ok(sql.includes("va\\'ult.yml")); assert.match(sql, /FROM table\(ag\.agentguard_vocab_current\)/, 'over the saved ones');
   p.c.input({ dataset: { fwin: 'text', id: 'pattern:secret_file_read' }, value: 'PATTERN secret_file_read:\n  read_secrets WHERE kind = system' }); await p.run();
-  const start = p.server.log.filter(s => /mv_pattern_start \*\//.test(s)).at(-1); assert.match(start, /'secret_file_read' AS pattern[\s\S]*\(to_uint8\(0\), to_uint8\(1\), true, 'read_secrets', \['kind=system'\]/);
+  const start = p.server.log.filter(s => /mv_pattern_start \*\//.test(s)).at(-1); assert.match(start, /\(to_uint8\(0\), to_uint8\(1\), true, 'read_secrets', \['kind=system'\], to_uint32\(0\), cast\(\[\], 'array\(string\)'\), 'secret_file_read'\)/);
   assert.equal(p.server.log.some(s => /^INSERT/.test(s)), false);
 });
 
