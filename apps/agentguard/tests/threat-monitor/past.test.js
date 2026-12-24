@@ -131,7 +131,7 @@ test('the statements read tables of the app over 7 days, stop after 60 seconds a
   const rows = P.compile('PATTERN a:\n  page THEN WITHIN 10m risky THEN send', '').rows || []; for (const r of rows) r.pattern = 'a';
   const change = { add: [row()], remove: [row({ value: '.env' })], touched: [] };
   const all = [T.counts(rows, T.actions(change)), T.found(rows), T.called([[5, "e'1", 1]]), T.effect({ rows, table: T.actions(change, { saved: true }), rules: [['a', 'r']] }, { rows, table: T.actions(change), rules: [['a', 'r']] }), T.known([{ name: 'page', action: 'result', needs: ['of=fetch'] }]), T.ran("de'l", ['destroy']), T.ran()];
-  for (const s of all) { assert.match(s, /^SELECT /); assert.match(s, / SETTINGS max_execution_time = 60$/); assert.doesNotMatch(s, /\b(INSERT|CREATE|DROP|ALTER|EMIT)\b|date_diff_within/); for (const m of s.matchAll(/(.{6})ag\.(agentguard_\w+)/gs)) assert.equal(m[1], 'table(', m[2]);
+  for (const s of all) { assert.match(s, /^SELECT /); assert.match(s, / SETTINGS max_execution_time = 60, max_memory_usage = 2000000000$/); assert.doesNotMatch(s, /\b(INSERT|CREATE|DROP|ALTER|EMIT)\b|date_diff_within/); for (const m of s.matchAll(/(.{6})ag\.(agentguard_\w+)/gs)) assert.equal(m[1], 'table(', m[2]);
     for (const m of s.matchAll(/table\(ag\.agentguard_(call|action)\)( AS \w+)? WHERE (.{0,40})/gs)) assert.match(m[3], /^event_time >/); }
   assert.ok(all[0].includes("va\\'ult.yml")); assert.ok(all[0].includes("['ult.yml']") || all[0].includes("['vault.yml']"), 'only calls that hold the longest word are read again'); assert.ok(all[5].includes("de\\'l"));
   // a fact of every action, or a regular expression, can be in every call
@@ -150,9 +150,16 @@ test('calls that are read again for a change are read once, and written into the
   const { P: T } = await make(), file = { kind: 'action', name: 'read_secrets', part: 'reads', op: 'path', value: 'vault.yml', gives: '', needs: '', enabled: true }, rows = P.compile('PATTERN a:\n  read_secrets', '').rows; for (const r of rows) r.pattern = 'a';
   const asked = [], few = async sql => { asked.push(sql); return [{ new: true, row: '[1,"it\'s"]' }, { new: false, row: 'e1' }]; };
   assert.equal(await T.read({}, rows, few), T.actions()); assert.equal(asked.length, 0, 'nothing to read again');
-  const table = await T.read({ add: [file] }, rows, few), s = T.counts(rows, table); assert.equal(asked.length, 1); assert.match(asked[0], /^SELECT \/\* past again \*\//); assert.match(asked[0], /LIMIT 5001 SETTINGS max_execution_time = 60$/);
-  assert.match(s, /^WITH '\[\[1,"it\\'s"\]\]' AS past_rows_1, '\["e1"\]' AS past_ids_1 SELECT \/\* past counts \*\//); assert.doesNotMatch(s, /table\(ag\.agentguard_call\)/, 'the calls are not read a second time'); assert.doesNotMatch(T.counts(rows), /^WITH/, 'only a statement that uses them holds them');
+  const table = await T.read({ add: [file] }, rows, few), s = T.counts(rows, table); assert.equal(asked.length, 1); assert.match(asked[0], /^SELECT \/\* past again \*\//); assert.match(asked[0], /LIMIT 5001 SETTINGS max_execution_time = 60, max_memory_usage = 2000000000$/);
+  assert.match(s, /^SELECT \/\* past counts \*\//); assert.ok(s.includes(`json_extract('[[1,"it\\'s"]]', 'array(tuple(`) && s.includes(`json_extract('["e1"]', 'array(string)')`)); assert.doesNotMatch(s, /table\(ag\.agentguard_call\)|past_rows_|WITH/, 'the calls are not read a second time');
   // what the page saved a moment ago is read again on the side of before too; what is only on the screen is not
   assert.equal(await T.read({ add: [file] }, rows, few, { saved: true }), T.actions()); assert.notEqual(await T.read({ touched: [file] }, rows, few, { saved: true }), T.actions());
-  const inPlace = T.actions({ add: [file] }); assert.equal(await T.read({ add: [file] }, rows, async () => Array(5001).fill({ new: true, row: '[]' })), inPlace); assert.equal(await T.read({ add: [file] }, rows, async () => [{ new: true, row: 'é'.repeat(40000) }]), inPlace, 'a statement holds 256 KB');
+  const inPlace = T.actions({ add: [file] }); assert.equal(await T.read({ add: [file] }, rows, async () => Array(5001).fill({ new: true, row: '[]' })), inPlace); assert.equal(await T.read({ add: [file] }, rows, async () => [{ new: true, row: 'x'.repeat(130000) }]), inPlace);
+  // 256 KB is the most a statement can have: with the rows in too many places it reads the calls itself
+  const big = await T.read({ add: [file] }, rows, async () => [{ new: true, row: '"' + 'é'.repeat(45000) + '"' }]), two = P.compile('PATTERN a:\n  read_secrets THEN WITHIN 5m send THEN WITHIN 5m post', '').rows.map(r => ({ ...r, pattern: 'a' })); assert.match(T.counts(rows, big), /éé/); assert.doesNotMatch(T.counts(two, big), /éé|past_rows_/); assert.match(T.counts(two, big), /table\(ag\.agentguard_call\)/);
+});
+
+test('a pattern is read as often as it has steps, and only with the numbers of steps it can end after', async () => {
+  const { P: T } = await make(), of = (name, text) => P.compile(`PATTERN ${name}:\n  ${text}`, '').rows.map(r => ({ ...r, pattern: name })), reads = rows => T.counts(rows, 'the_actions').match(/the_actions/g).length;
+  assert.deepEqual([of('a', 'send'), of('a', 'page THEN WITHIN 5m send'), of('a', 'page THEN WITHIN 5m run THEN WITHIN 5m post THEN WITHIN 5m send'), [...of('a', 'send'), ...of('b', 'page THEN WITHIN 5m send')], of('a', '(page THEN WITHIN 5m send) OR post')].map(reads), [1, 2, 4, 3, 3]);
 });

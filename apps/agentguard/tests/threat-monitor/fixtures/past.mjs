@@ -36,12 +36,11 @@ export function past(sql, vocab, long = null) {
   }
   if (kind === 'known') return Object.entries(KNOWN).map(([name, n]) => ({ name, n }));
   if (kind === 'called') return all.filter(e => sql.includes(`'${e.id}'`)).map(e => ({ event_id: e.id, row: JSON.stringify([e.agent, 'Bash', [], [['line', e.line, 1], ...e.reads.map(r => ['reads', r, 1])]]) }));
-  // calls that are read again are one statement, and its rows are written before the next one under a name: here they say which definitions they were read with
+  // calls that are read again are one statement, and its rows are written into the next one: here they say which definitions they were read with
   if (kind === 'again') { const list = re => { const m = re.exec(sql); return m ? [...m[1].matchAll(/'((?:\\.|[^'\\])*)'/g)].map(x => literal(`'${x[1]}'`, 0)[0]) : []; };
     return [{ new: true, row: JSON.stringify({ cut: list(/l NOT IN \(([^)]*)\)/), add: list(/split_by_char\('\\n', fit\)\), (\[(?:'(?:\\.|[^'\\])*'(?:, )?)*\])/) }) }]; }
-  const heads = Object.fromEntries([...sql.matchAll(/('(?:\\.|[^'\\])*') AS (past_rows_\d+)/g)].map(m => [m[2], JSON.parse(literal(m[1], 0)[0])[0]]));
   // the definitions a part of the statement reads: the stored ones, without those it leaves out and with those it adds
-  const rowsOf = part => { const h = heads[(/json_extract\((past_rows_\d+)/.exec(part) || [])[1]];
+  const rowsOf = part => { const at = /json_extract\(('\[\{(?:\\.|[^'\\])*'), 'array\(tuple/.exec(part), h = at && JSON.parse(literal(at[1], 0)[0])[0];
     if (h) return [...vocab.filter(r => r.enabled !== false && r.kind === 'action' && r.op).map(r => [r.kind, r.name, r.part, r.op, r.value, r.gives || '', r.needs || '']), ...h.add.map(t => t.split(T))].filter(r => !h.cut.includes(r.join(T)));
     const text = [...part.matchAll(/'((?:\\.|[^'\\])*)'/g)].map(m => literal(`'${m[1]}'`, 0)[0]).filter(s => /^(action|fact)\t/.test(s));
     const cut = /l NOT IN \(([^)]*)\)/.exec(part), out = new Set(cut ? [...cut[1].matchAll(/'((?:\\.|[^'\\])*)'/g)].map(m => literal(`'${m[1]}'`, 0)[0]) : []);

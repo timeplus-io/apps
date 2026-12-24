@@ -4,11 +4,12 @@
 //
 // No second engine, as in trial.js: each step is the statement of the app's own materialized view (mv_action,
 // mv_pattern_start, mv_pattern_step), read from the server, with its source stream replaced by a table of the past or by
-// the draft. Every statement is a SELECT over the last 7 days that stops after 60 seconds, and nothing is written.
+// the draft. Every statement is a SELECT over the last 7 days that stops after 60 seconds or at 2 GB of memory, and
+// nothing is written.
 import { q as lit, ident } from '../queries.js';
 import { parseView, tableOf, isTime } from './trial.js';
 
-export const DAYS = 7, SHOWN = 200, SECONDS = 60, HELD = 150000;      // HELD: a statement has at most 256 KB, and the rows read again are most of it
+export const DAYS = 7, SHOWN = 200, SECONDS = 60, MEMORY = 2e9, LONGEST = 240000;      // LONGEST: the server takes a statement of at most 256 KB
 const VIEWS = ['mv_action', 'mv_pattern_start', 'mv_pattern_step'];
 const strings = a => a.length ? `[${a.map(lit).join(', ')}]` : "cast([], 'array(string)')";
 const line = r => [r.kind, r.name, r.part, r.op, r.value, r.gives || '', r.needs || ''].join('\t');      // a definition row as the roll-up `fit` holds it
@@ -47,9 +48,13 @@ export async function past({ db, query, days = DAYS }) {
   const tables = body => body.replace(new RegExp(`\\b(FROM|JOIN)(\\s+)(${db}\\.agentguard_\\w+)`, 'g'), '$1$2table($3)');
   const COLS = Object.keys(V.mv_action.columns).join(', '), MATCH = Object.keys(V.mv_pattern_start.columns).join(', ');
   const stored = `SELECT ${COLS} FROM table(${db}.agentguard_action) WHERE event_time > ${since}`;
-  // rows that were read again are written before the statement, once, under a name
+  // rows that were read again stand in a statement under a name until it is sent, and are written in their places then; not
+  // before it with WITH, as the engine copies such a text into every step below it. When they make the statement too long,
+  // it reads the calls again itself.
   const held = new Map(); let kept = 0;
-  const bounded = sql => { const head = [...held].filter(([name]) => new RegExp(`\\b${name}\\b`).test(sql)).map(([name, text]) => `${lit(text)} AS ${name}`); return `${head.length ? `WITH ${head.join(', ')} ` : ''}${sql} SETTINGS max_execution_time = ${SECONDS}`; };
+  const written = (sql, how) => sql.replace(/\bpast_rows_\d+\b/g, n => held.get(n)[how]);
+  const bounded = sql => { let out = written(sql, 'rows'); if (new TextEncoder().encode(out).length > LONGEST) out = written(sql, 'inside');
+    return `${out} SETTINGS max_execution_time = ${SECONDS}, max_memory_usage = ${MEMORY}`; };
 
   /** The actions of the last days as a table. `add`, `remove`: definition rows of agentguard_vocab (kind action or fact, with
    *  an op) that the draft has more or less than what is saved. `touched`: rows that were saved within these days, as the
@@ -80,24 +85,26 @@ export async function past({ db, query, days = DAYS }) {
   SELECT true AS new, to_json_string((${types.map(([c, t]) => isTime(t) ? `to_unix_timestamp64_milli(${c})` : c).join(', ')})) AS row FROM (${r.again}) WHERE ${asked}
   UNION ALL SELECT DISTINCT false AS new, event_id AS row FROM (${stored}) WHERE ${asked} AND event_id IN ${r.ids}) LIMIT 5001`));
     const now = `[${got.filter(x => isTrue(x.new)).map(x => x.row).join(',')}]`, was = JSON.stringify(got.filter(x => !isTrue(x.new)).map(x => x.row));
-    if (got.length > 5000 || new TextEncoder().encode(now + was).length > HELD / 2) return r.table;
-    const n = ++kept, a = `past_rows_${n}`, b = `past_ids_${n}`; held.set(a, now).set(b, was); for (const k of held.keys()) if (held.size > 40) held.delete(k);
-    return `(SELECT ${COLS}, event_time AS _tp_time FROM (${stored} AND event_id NOT IN (SELECT array_join(json_extract(${b}, 'array(string)'))) UNION ALL SELECT ${COLS} FROM ${tableOf(V.mv_action.columns, [], a)}))`;
+    if (got.length > 5000 || now.length + was.length > LONGEST / 2) return r.table;
+    const name = `past_rows_${++kept}`; for (const k of held.keys()) if (held.size > 40) held.delete(k);
+    held.set(name, { inside: r.table, rows: `(SELECT ${COLS}, event_time AS _tp_time FROM (${stored} AND event_id NOT IN (SELECT array_join(json_extract(${lit(was)}, 'array(string)'))) UNION ALL SELECT ${COLS} FROM ${tableOf(V.mv_action.columns, [], now)}))` });
+    return name;
   }
 
   /** The matches of one pattern, or of several, as a SELECT. `rows`: their transition rows, as ag_compile gives them for the text of the draft. */
   function matches(rows, table = actions()) {
-    const pat = pattern(rows), states = {};
-    for (const r of rows) (states[r.pattern] = states[r.pattern] || new Set()).add(Number(r.from_state));
-    let last = swap(swap(V.mv_pattern_start.body, 'agentguard_action', table, 'mv_pattern_start'), 'agentguard_pattern', pat, 'mv_pattern_start');
-    const all = [last];
     // one more step for each state of the pattern. The range join is for a stream: the window itself (within_s) is another
     // condition of the same statement. agentguard_pattern_match is replaced last, as its table holds the other two.
-    const next = V.mv_pattern_step.body.replace(/\s+AND date_diff_within\([^()]*\)/, '');
+    const next = V.mv_pattern_step.body.replace(/\s+AND date_diff_within\([^()]*\)/, ''), by = {}, all = [];
     if (next === V.mv_pattern_step.body) throw new Error('The view mv_pattern_step is not as this page expects it.');
-    for (let i = Math.max(...Object.values(states).map(s => s.size)) - 1; i > 0; i--) {
-      last = swap(swap(swap(next, 'agentguard_action', table, 'mv_pattern_step'), 'agentguard_pattern', pat, 'mv_pattern_step'),
-        'agentguard_pattern_match', `(SELECT *, event_time AS _tp_time FROM (${last}))`, 'mv_pattern_step');
+    for (const r of rows) (by[r.pattern] = by[r.pattern] || []).push(r);
+    // the numbers of steps a pattern can end after: only these are asked for, each with the patterns that do
+    const ends = {};
+    for (const own of Object.values(by)) for (let at = new Set([0]), n = 1; at.size && n <= own.length; n++) {
+      const go = own.filter(r => at.has(Number(r.from_state))); if (go.some(r => isTrue(r.final))) (ends[n] = ends[n] || []).push(...own); at = new Set(go.map(r => Number(r.to_state))); }
+    for (const [n, some] of Object.entries(ends)) {
+      const pat = pattern(some); let last = swap(swap(V.mv_pattern_start.body, 'agentguard_action', table, 'mv_pattern_start'), 'agentguard_pattern', pat, 'mv_pattern_start');
+      for (let i = 1; i < n; i++) last = swap(swap(swap(next, 'agentguard_action', table, 'mv_pattern_step'), 'agentguard_pattern', pat, 'mv_pattern_step'), 'agentguard_pattern_match', `(SELECT *, event_time AS _tp_time FROM (${last}))`, 'mv_pattern_step');
       all.push(last);
     }
     return `SELECT ${MATCH} FROM (${all.map(s => `SELECT ${MATCH} FROM (${s})`).join(' UNION ALL ')}) WHERE final`;
