@@ -10,7 +10,7 @@ import { placeOf } from '../../web/threat-monitor/src/frame.js';
 import { events, parseView, tableOf, trial, VIEWS } from '../../web/threat-monitor/src/fw/trial.js';
 
 const read = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
-const text = html => html.replace(/<[^>]*>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+const text = html => html.replace(/<option[^>]*>[^<]*<\/option>/g, '').replace(/<[^>]*>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ');
 const [ONE, MANY] = TRIAL.runs;
 /** The definition of a pattern with a command in its box; `run` runs what the page put off (the check and the trial). */
 async function open(hash, server = new Server()) {
