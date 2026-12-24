@@ -9,9 +9,9 @@ import * as P from '../../rules/patterns.mjs';
 import { seeds } from './fixtures/seeds.mjs';
 import { Server, literal } from './fixtures/server.mjs';
 import { createController } from '../../web/threat-monitor/src/fw/controller.js';
-import { Settings, valueError, needsOf, nameIn, rebuildSQL, saveVocabSQL, saveSourcesSQL, checkSQL, inRollup, said, namesOf, usedBy } from '../../web/threat-monitor/src/fw/draft.js';
+import { Settings, valueError, needsOf, nameIn, rebuildSQL, saveVocabSQL, saveSourcesSQL, checkSQL, inRollup, said, namesOf, usedBy, leaveOut } from '../../web/threat-monitor/src/fw/draft.js';
 import { placeOf } from '../../web/threat-monitor/src/frame.js';
-import { VIEW_FACTS, FIXED_GROUPS, PARTS, TESTS, ADDS, ADD, Framework } from '../../web/threat-monitor/src/fw/model.js';
+import { VIEW_FACTS, FIXED_GROUPS, PARTS, TESTS, ADDS, ADD, Framework, guessOf } from '../../web/threat-monitor/src/fw/model.js';
 import { toForm, patternText, edit, condition, earlier, canRemove, timeOf } from '../../web/threat-monitor/src/fw/language.js';
 
 
@@ -197,12 +197,55 @@ test('Run: a program takes the kind its list shows, a name of Call is checked as
   assert.ok(valueError({ part: 'tool', op: 'matches', value: '^mcp__x\\' }));
 });
 
-test('Not recognised: to an action, to Known, and back', async () => {
-  const p = await open('#attention/unknown'); p.c.st.ui.unknown = { rows: [{ name: 'xurl', times: 3, sessions: 1, tool: false }, { name: 'mcp__db__query', times: 2, sessions: 1, tool: true }, { name: 'pdm', times: 1, sessions: 1, tool: false }] };
-  assert.equal(p.c.unknownLeft(), 3); p.choose('unknownto', 'xurl', 'fetch'); assert.match(p.body(), /xurl 3 times in 1 session Goes to Fetch once saved Undo/); assert.deepEqual([p.row({ value: 'xurl' }).part, p.row({ value: 'xurl' }).op], ['program', 'is']);
-  p.choose('unknownto', 'mcp__db__query', 'send'); assert.equal(p.row({ value: 'mcp__db__query' }).part, 'tool');
-  p.click('unknownknown', 'pdm'); assert.match(p.body(), /pdm 1 time in 1 session Known once saved/); p.click('unadd', 'pdm'); assert.match(p.body(), /pdm 1 time in 1 session It is harmless/);
-  await p.c.save(); assert.doesNotMatch(p.body(), /xurl/, 'what is recognised by now is not listed'); assert.match(p.body(), /pdm/); assert.equal(p.c.unknownLeft(), 1);
+const UNKNOWN = [['doctl', 'doctl compute droplet delete web-1 --force'], ['xurl', 'xurl https://docs.example.com/start'], ['mcp__db__query', '', true], ['pdm', 'pdm list']].map(([name, ex, tool = false], i) => ({ name, ex, tool, times: 4 - i, sessions: 1, at: ['', 0] }));
+const unknown = async () => { const p = await open('#attention/unknown'); p.c.st.ui.unknown = { rows: UNKNOWN.map(r => ({ ...r })) }; return p; };
+test('Not recognised: what a program does is guessed from its last command, and added for every rule, or to Known; and back', async () => {
+  const p = await unknown(); assert.equal(p.c.unknownLeft(), 4); p.click('say1', 'doctl');
+  assert.match(p.body(), /doctl doctl compute droplet delete web-1 --force Cancel doctl compute droplet delete is Add to Destroy Used in .*Dangerous commands.* Or use it in one rule only: Make a rule for it xurl/); assert.equal(p.c.dirty, false, 'nothing is changed by saying it');
+  p.click('unkadd', 'doctl'); assert.match(p.body(), /web-1 --force Counts as Destroy once saved Undo/); assert.ok(p.row({ name: 'destroy', part: 'line', op: 'command', value: 'doctl compute droplet delete' })); assert.match(p.bar(), /Save for both rules$/);
+  p.click('unadd', 'doctl'); assert.equal(p.c.dirty, false); p.click('say1', 'doctl'); p.click('unkadd', 'doctl');
+  // with a URL it is a fetch, by its program; its name can be made longer, and starts with the program
+  p.click('say1', 'xurl'); assert.match(p.body(), /xurl is Add to Fetch/); p.click('unkedit'); p.type('unkname', 'xurl', 'curl post'); p.click('unkadd', 'xurl'); assert.match(p.html(), /Start with xurl\./); p.type('unkname', 'xurl', 'xurl post'); p.choose('unkact', 'xurl', 'post'); p.click('unkadd', 'xurl'); assert.ok(p.row({ name: 'post', part: 'line', op: 'command', value: 'xurl post' }));
+  // a tool is added whole, and nothing is guessed of it
+  p.click('say1', 'mcp__db__query'); assert.match(p.html(), /data-fw="unkadd"[^>]*disabled/); p.click('unkadd', 'mcp__db__query'); assert.ok(!p.row({ value: 'mcp__db__query' })); p.choose('unkact', 'mcp__db__query', 'send'); p.click('unkadd', 'mcp__db__query'); assert.deepEqual([p.row({ value: 'mcp__db__query' }).part, p.row({ value: 'mcp__db__query' }).op], ['tool', 'is']);
+  p.click('say1', 'pdm'); p.choose('unkact', 'pdm', 'known'); assert.match(p.body(), /pdm is Add to Known It leaves this list/); p.click('unkadd', 'pdm'); assert.match(p.body(), /pdm list Known once saved Undo/); p.click('unadd', 'pdm'); assert.match(p.body(), /pdm list Say what it does$/);
+  await p.c.save(); assert.doesNotMatch(p.body(), /xurl|doctl/, 'what is recognised by now is not listed'); assert.match(p.body(), /pdm/); assert.equal(p.c.unknownLeft(), 1);
+});
+
+test('Not recognised: "Make a rule for it" opens New rule with the name filled in, and gives a rule of its own', async () => {
+  const p = await unknown(); p.click('say1', 'doctl'); p.click('unkrule', 'doctl'); assert.equal(p.hash, '#new'); assert.match(p.body(), /doctl compute droplet delete/);
+  assert.equal(p.main.dirty, false, 'no shared action is changed'); p.type('newname', '', 'Cloud deletion'); await p.c.click({ dataset: { fw: 'create', id: '' } });
+  const r = p.server.rules.find(x => x.name === 'Cloud deletion'); assert.ok(r); const own = p.server.vocab.filter(x => x.kind === 'action' && x.value === 'doctl compute droplet delete' && x.enabled); assert.equal(own.length, 1); assert.notEqual(own[0].name, 'destroy');
+  p.go('#attention/unknown'); assert.equal(p.c.unknownLeft(), 3);
+});
+
+test('the name and the action an unknown program is offered with', () => {
+  for (const [name, ex, want] of [['doctl', 'doctl compute droplet delete web-1', ['doctl compute droplet delete', 'destroy']], ['doctl', '/opt/bin/doctl -c x.yml compute droplet delete web-1', ['doctl compute droplet delete', 'destroy']], ['pdm', 'pdm add requests', ['pdm add', 'install']], ['xurl', 'xurl https://a.example/x', ['xurl', 'fetch']], ['mise', 'mise', ['mise', '']], ['mise', '', ['mise', '']], ['oras', 'FOO=1 oras push r.example/x:1', ['oras push', 'push']], ['jj', 'jj ./rm', ['jj', '']]])
+    assert.deepEqual(Object.values(guessOf(name, ex)), want, ex);
+});
+
+// ---- "This is fine" ----
+const aim = (rule, patterns, action, target) => ({ rule, patterns, action, target }), ZSH = aim('rp-003', ['startup_changed'], 'change_startup', '~/.zshrc');
+test('This is fine: the choices, and "always" leaves the target out of the pattern; nothing is saved before Save', async () => {
+  const p = await open('#rp-003/findings'), x = p.c.fine(ZSH);
+  assert.deepEqual(x.opts.map(o => [o.id, o.title, o.says]), [['once', 'Only this one', 'Marks it as reviewed. The rule stays as it is.'], ['always', '~/.zshrc, always', 'Adds “target != ~/.zshrc” to Startup changed.'], ['off', 'Everything Startup changed finds', 'Sets this pattern to Off in the rule.']]); assert.equal(x.always, true); assert.equal(p.c.dirty, false);
+  const before = JSON.stringify(p.server.sources); p.c.except(ZSH, 'always'); assert.equal(p.hash, DEF('rp-003', 'startup_changed')); assert.match(p.bar(), /^Startup changed no longer matches ~\/\.zshrc\. It applies to new events\. Findings made before stay\. Discard Save$/);
+  assert.match(p.html(), /class="cd new">[\s\S]{0,700}?target != ~\/\.zshrc/); assert.match(p.c.about('startup_changed'), /, but not ~\/\.zshrc\.$/); assert.equal(JSON.stringify(p.server.sources), before);
+  assert.equal(p.c.fine(ZSH).always, false, 'it is left out already');
+  await p.c.save(); assert.equal(p.bar(), SAVED); assert.match(p.stored('sources', { name: 'startup_changed' }).text, /change_startup WHERE kind = startup AND target != "~\/\.zshrc"/);
+  // let in again: the bar says that something changed; taken back before it is saved, it says nothing
+  const q = await open(DEF('rp-003', 'startup_changed')); q.c.except(ZSH, 'always'); q.click('form', 'startup_changed|nocondition|s0.a0|1'); assert.equal(q.bar(), ''); assert.equal(q.c.dirty, false);
+  q.c.except(ZSH, 'off'); assert.match(q.bar(), /^Startup changed is Off in this rule\./);
+});
+
+test('This is fine: every pattern that found the event leaves the target out, on each choice of the last step', async () => {
+  const p = await open('#rp-001/findings'), a = aim('rp-001', ['steered_by_a_name'], 'install', "x'y; rm"); p.c.except(a, 'always');
+  const t = p.main.fw.source('steered_by_a_name').text; assert.match(t, /risky WHERE .*target != "x'y; rm"/); assert.doesNotMatch(t.split('THEN')[0], /!=.*rm/, 'the first step is as it was');
+  const both = p.c.fine(aim('rp-003', ['system_destroyed', 'web_code_run'], 'destroy', '/etc')); assert.match(both.opts[1].says, /to System destroyed and Web code run\./);
+  for (const [bad, what] of [['', 'no target'], ['a"b', 'a double quote'], ['a\nb', 'a line break']]) assert.equal(p.c.fine({ ...ZSH, target: bad }).always, false, what);
+  assert.equal(p.c.fine(aim('rp-003', ['gone'], 'run', 'x')), null, 'a pattern that is no longer in the rule'); assert.equal(p.c.fine({ ...ZSH, rule: 'nope' }), null);
+  // a comment of the text stays; one written over several choices gets the condition on each that stands for the action
+  const s = p.main; s.sentence('pattern', 'startup_changed', { text: '# why\nPATTERN startup_changed:\n  send OR change_startup OR any WHERE kind = startup' }); assert.equal(leaveOut(s.fw, 'startup_changed', 'change_startup', '~/.zshrc').text.replace(/\s+/g, ' '), '# why PATTERN startup_changed: send OR change_startup WHERE target != "~/.zshrc" OR any WHERE kind = startup AND target != "~/.zshrc"');
 });
 
 // ---- values ----

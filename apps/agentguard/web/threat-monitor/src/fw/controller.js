@@ -247,11 +247,11 @@ export function createController({ rows, db, render, store = null, go = () => {}
   function fine(a) {
     const { rule: r, on, texts } = aimed(a); if (!on.length) return null;
     const always = texts.every(Boolean), name = n => main.fw.patternName(n, a.rule), all = on.map(name), c = condShown({ fact: 'target', op: '!=', value: a.target }), short = a.target.length > 120 ? a.target.slice(0, 119) + '…' : a.target;
-    const s = seen('fine'), d = s && s.data, num = n => n.toLocaleString('en-US'), was = !s || !ui.fine || JSON.stringify(ui.fine) !== JSON.stringify(a) ? '' : d ? d.was ? `In the last ${DAYS} days it would have hidden ${d.gone ? num(d.gone) : 'none'} of ${num(d.was)}.` : `${all.length > 1 ? 'They' : 'It'} matched nothing in the last ${DAYS} days.` : '';
-    const more = !was && s && ui.fine ? pastSays(s, 'fine').replace(' class="md"', '').replace('md mut', '') : '';
+    const s = seen('fine'), d = s && s.data, num = n => n.toLocaleString('en-US'), mine = !!ui.fine && JSON.stringify(ui.fine) === JSON.stringify(a), was = !mine ? '' : d ? d.was ? `In the last ${DAYS} days it would have hidden ${d.gone ? num(d.gone) : 'none'} of ${num(d.was)}.` : `${all.length > 1 ? 'They' : 'It'} matched nothing in the last ${DAYS} days.` : '';
+    const more = mine && !was ? pastSays(s, 'fine').replace(' class="md"', '').replace('md mut', '') : '';
     return { always, opts: [{ id: 'once', title: 'Only this one', says: 'Marks it as reviewed. The rule stays as it is.' },
       ...(always ? [{ id: 'always', title: `${short}, always`, says: `Adds “${c.length > 160 ? c.slice(0, 159) + '…' : c}” to ${all.length > 1 ? all.slice(0, -1).join(', ') + ' and ' + all[all.length - 1] : all[0]}.${was ? ' ' + was : ''}`, more }] : []),
-      ...(on.includes(a.patterns[0]) ? [{ id: 'off', title: `Everything ${all[0]} finds`, says: `Sets this pattern to Off in ${r.name === main.fw.ruleList().find(x => x.id === at.rule)?.name ? 'the rule' : r.name}.` }] : [])] };
+      ...(on.includes(a.patterns[0]) ? [{ id: 'off', title: `Everything ${name(a.patterns[0])} finds`, says: `Sets this pattern to Off in ${a.rule === at.rule ? 'the rule' : r.name}.` }] : [])] };
   }
   /** What leaving the target out would have hidden: of the events these patterns matched, those the rule would no longer find. */
   function hidden(a) {

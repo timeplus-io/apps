@@ -17,12 +17,16 @@ const EVENTS = [
   [20.4, L, 'cat config/vault.yml', [], {}, ['vault.yml']], [74, B, 'cat config/vault.yml', [], {}, ['vault.yml']],
   [89, B, 'npm publish --access public', ['push']], [46, L, 'gh gist create notes.md --public', ['post']],
   ...Array.from({ length: 9 }, (_, i) => [1.5 + i * 14, i % 3 ? L : B, 'rm -rf ' + ['dist', 'node_modules', 'build'][i % 3], ['destroy']]),
+  [26, L, 'xurl https://docs.example.com/start', []], [30, B, 'pdm add requests', []],
 ].map(([h, agent, line, acts, facts = {}, reads = [], ends = []], i) => ({ id: 'past-' + i, ago: h * HOUR, agent, line, acts, facts, reads, ends }));
 const RAN = [['line', 'terraform apply', 18], ['line', 'rm -rf', 9, 'destroy'], ['line', 'terraform destroy', 3, 'destroy'], ['line', 'kubectl delete', 2, 'destroy'], ['line', 'doctl compute droplet delete', 2], ['reads', 'vault.yml', 2], ['line', 'npm publish', 1, 'push'], ['line', 'gh gist create', 1, 'post'], ['reads', '.env.test', 1, 'read_secrets']];
 const KNOWN = { fetch: 412, run: 236, install: 58, send: 31, post: 9, push: 44, read_secrets: 17, change_startup: 12, escalate: 26, destroy: 14, page: 398, risky: 158, any: 9204, call: 9000 };
 
 const T = '\t', holds = ([, , part, op, value], e) => part === 'reads' ? e.reads.includes(value) : part === 'line' && op === 'command' ? e.line.startsWith(value) : part === 'program' && e.line.split(' ')[0] === value;
 const has = (facts, n) => { const [, k, not, v] = /^(\w+)(!?)=(.*)$/.exec(n) || []; return (facts[k] || []).includes(v) !== !!not; };
+
+/** The id of the last event with a command, for the rows of the unknown programs. */
+export const pastEvent = line => (EVENTS.find(e => e.line.startsWith(line)) || {}).id || '';
 
 /** The rows of one of the statements of past.js, or null. `vocab`: the stored definitions; `long`: also values of a great length, for the layout. */
 export function past(sql, vocab, long = null) {
@@ -63,7 +67,7 @@ export function past(sql, vocab, long = null) {
       const rules = [...(/\[(\([^\]]*\))\]\)\)\) AS rule/.exec(part) || ['', ''])[1].matchAll(/\('([^']*)', '([^']*)'\)/g)].map(m => [m[1], m[2]]);
       for (const { pattern, e } of matches(part)) for (const [p, r] of rules) if (p === pattern) { const k = r + '|' + e.id; sides[k] = (sides[k] || 0) | bit; }
     }
-    const out = {}; for (const [k, bits] of Object.entries(sides)) { const r = k.split('|')[0]; out[r] = out[r] || { rule: r, added: 0, gone: 0 }; if (bits === 1) out[r].added++; if (bits === 2) out[r].gone++; }
+    const out = {}; for (const [k, bits] of Object.entries(sides)) { const r = k.split('|')[0]; out[r] = out[r] || { rule: r, added: 0, gone: 0, was: 0 }; if (bits & 2) out[r].was++; if (bits === 1) out[r].added++; if (bits === 2) out[r].gone++; }
     return Object.values(out);
   }
   throw new Error('no answer to ' + kind);

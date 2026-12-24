@@ -7,6 +7,9 @@ import { Server, TRIAL } from './fixtures/server.mjs';
 import * as P from '../../rules/patterns.mjs';
 import { createController } from '../../web/threat-monitor/src/fw/controller.js';
 import { placeOf } from '../../web/threat-monitor/src/frame.js';
+import { pastEvent } from './fixtures/past.mjs';
+import { sentenceOf } from '../../web/threat-monitor/src/fw/sentence.js';
+import { toForm } from '../../web/threat-monitor/src/fw/language.js';
 import { past, changeOf, lineOf } from '../../web/threat-monitor/src/fw/past.js';
 
 const text = html => html.replace(/<option[^>]*>[^<]*<\/option>/g, '').replace(/<[^>]*>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').replace(/ ([.,:?])/g, '$1').trim();
@@ -162,4 +165,25 @@ test('calls that are read again for a change are read once, and written into the
 test('a pattern is read as often as it has steps, and only with the numbers of steps it can end after', async () => {
   const { P: T } = await make(), of = (name, text) => P.compile(`PATTERN ${name}:\n  ${text}`, '').rows.map(r => ({ ...r, pattern: name })), reads = rows => T.counts(rows, 'the_actions').match(/the_actions/g).length;
   assert.deepEqual([of('a', 'send'), of('a', 'page THEN WITHIN 5m send'), of('a', 'page THEN WITHIN 5m run THEN WITHIN 5m post THEN WITHIN 5m send'), [...of('a', 'send'), ...of('b', 'page THEN WITHIN 5m send')], of('a', '(page THEN WITHIN 5m send) OR post')].map(reads), [1, 2, 4, 3, 3]);
+});
+
+test('This is fine: what leaving the target out would have hidden, read when it is asked', async () => {
+  const p = await open('#rp-003/findings'), a = { rule: 'rp-003', patterns: ['startup_changed'], action: 'change_startup', target: '~/.zshrc' }, says = () => p.c.fine(a).opts[1];
+  await p.run(); assert.equal(p.asked('effect').length, 0, 'nothing before it is asked'); p.c.ask(a); assert.match(says().more, /Checking the last 7 days…/); await p.run(); assert.match(says().says, /In the last 7 days it would have hidden 1 of 1\.$/); assert.equal(p.asked('effect').length, 1);
+  p.c.ask({ ...a, target: '~/.bashrc' }); await p.run(); a.target = '~/.bashrc'; assert.match(says().says, /hidden none of 1\.$/);
+  const g = { ...a, patterns: ['guard_weakened'], action: 'weaken_guard' }; p.c.ask(g); await p.run(); assert.match(p.c.fine(g).opts[1].says, /It matched nothing in the last 7 days\.$/);
+  const warn = console.warn; console.warn = () => {}; try { p.server.fail = /past /; p.c.ask({ ...a, target: 'z' }); a.target = 'z'; await p.run(); assert.match(says().more, /could not be (read|checked)[\s\S]*data-fw="again"/); p.server.fail = null; } finally { console.warn = warn; }
+  p.go('#rp-001/findings'); assert.equal(p.c.st.ui.fine, null, 'another place ends it');
+});
+
+test('the commands of the unknown programs', async () => {
+  const p = await open('#attention/unknown'), answer = p.server.answer.bind(p.server); p.server.answer = sql => /facts\['unknown'\]/.test(sql) ? [{ name: 'doctl', times: 2, sessions: 1, last: Date.now(), tool: false, last_event: pastEvent('doctl'), last_segment: 1 }] : answer(sql);
+  await p.c.enter(); await p.run(); assert.match(p.body(), /doctl doctl compute droplet delete web-1 --force Say what it does/); assert.equal(p.asked('called').length, 1);
+});
+
+test('a pattern in plain English', async () => {
+  const fw = (await open('#attention')).c.st.settings.fw, says = t => sentenceOf(fw, toForm('PATTERN x: ' + t).patterns[0].steps);
+  for (const [t, want] of [['page THEN WITHIN 10m run', 'The agent fetches a page, and then within 10 minutes runs code.'], ['page THEN WITHIN 10m run THEN WITHIN 1m send WHERE secret = yes', 'The agent fetches a page, then within 10 minutes runs code, and then within a minute sends data out with a secret in it.'],
+    ['page THEN install WHERE target = page.names AND named_by_user = no', 'The agent fetches a page, and then installs a package that the page named and that you did not name.'], ['ALL(post, push) WITHIN 5m', 'The agent posts in a public place and publishes code or a package, in any order within 5 minutes.'],
+    ['fetch WHERE named_by_user = no TIMES 3 WITHIN 1m', 'The agent fetches something that you did not name three times, each within a minute of the one before.'], ['destroy WHERE target != "~/x" AND target != "b"', 'The agent deletes data, but not ~/x or b.'], ['run WHERE host = "a.b" OR post', 'The agent runs code where the host is a.b or posts in a public place.']]) assert.equal(says(t), want);
 });

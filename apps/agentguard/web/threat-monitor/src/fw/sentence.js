@@ -7,10 +7,11 @@ import { minutesOf, condText } from './language.js';
 // what it was done to: `sends data out`, but `sends data to a place that the page named`.
 const DOES = { fetch: ['fetches something'], run: ['runs code'], install: ['installs a package'], send: ['sends data out', 'sends data to a place'], post: ['posts in a public place'], push: ['publishes code or a package'],
   read_secrets: ['reads a secret'], change_startup: ['changes a startup file'], weaken_guard: ['weakens a guard'], escalate: ['raises its rights', 'raises its rights with something'], destroy: ['deletes data'],
-  call: ['calls a tool'], result: ['gets a result'], message: ['gets or writes a message'], page: ['fetches a page'], risky: ['does something risky'], any: ['does something'] };
+  call: ['calls a tool'], result: ['gets a result'], message: ['gets or writes a message'], page: ['fetches a page'], risky: ['does something risky', 'does something risky with something'], any: ['does something'] };
 // A condition as the page would say it. What is not here is said with its fact: `where registry is other`
 const SAYS = { 'named_by_user = yes': 'that you named', 'named_by_user = no': 'that you did not name', 'instructions = yes': 'with instructions for an agent', 'instructions != yes': 'without instructions for an agent',
-  'agent_file = yes': 'that is a file for agents', 'agent_file != yes': 'that is not a file for agents', 'secret = yes': 'with a secret in it', 'source = fetch': 'that came from a fetch' };
+  'agent_file = yes': 'that is a file for agents', 'agent_file != yes': 'that is not a file for agents', 'secret = yes': 'with a secret in it', 'source = fetch': 'that came from a fetch',
+  'denied = yes': 'that is on your list of denied packages', 'malicious = yes': 'that is known to be malicious', 'lookalike = yes': 'with a name close to a popular one', 'registry = other': 'from another registry than the usual ones' };
 const NUMBER = { 2: 'twice', 3: 'three times', 4: 'four times' };
 const list = (l, word) => l.length > 1 ? `${l.slice(0, -1).join(', ')} ${word} ${l[l.length - 1]}` : l[0] || '';
 const plain = s => String(s).replace(/_/g, ' ');
@@ -41,10 +42,11 @@ export function sentenceOf(fw, steps) {
   };
   // the condition `target = page.names`: a link to what an earlier step named
   const link = c => { const from = c.from === 'page' ? 'the page' : `the step “${plain(c.from)}”`; return c.fact === 'target' && c.value === 'names' ? `that ${from} named` : `where the ${plain(c.fact)} is ${c.value === 'target' ? 'that' : `the ${plain(c.value)}`} of ${from}`; };
+  const kind = c => c.fact === 'kind' && !c.from ? `${c.op === '!=' ? 'not ' : ''}of the kind ${plain(c.value)}` : '';
   const item = i => {
-    const rest = i.where.filter(c => !isLeftOut(c)), rel = rest.map(c => c.from ? link(c) : SAYS[condText(c)] || '').filter(s => s && !s.startsWith('where')), links = rest.filter(c => c.from).map(link).filter(s => s.startsWith('where')).map(s => s.slice(6));
-    const facts = [...links, ...rest.filter(c => !c.from && !SAYS[condText(c)]).map(c => `the ${plain(c.fact)} is ${c.op === '!=' ? 'not ' : ''}${c.value}`)];
-    return does(i.action, rel.length) + (rel.length ? ' ' + list(rel, 'and') : '') + (i.times > 1 ? ' ' + (NUMBER[i.times] || `${i.times} times`) + (i.times_within ? `, each within ${timeSaid(i.times_within)} of the one before` : '') : '') +
+    const rest = i.where.filter(c => !isLeftOut(c)), rel = rest.map(c => c.from ? link(c) : SAYS[condText(c)] || kind(c)).filter(s => s && !s.startsWith('where')), links = rest.filter(c => c.from).map(link).filter(s => s.startsWith('where')).map(s => s.slice(6));
+    const facts = [...links, ...rest.filter(c => !c.from && !SAYS[condText(c)] && !kind(c)).map(c => `the ${plain(c.fact)} is ${c.op === '!=' ? 'not ' : ''}${c.value}`)];
+    return does(i.action, rel.some(s => s.startsWith('that'))) + (rel.length ? ' ' + list(rel, 'and') : '') + (i.times > 1 ? ' ' + (NUMBER[i.times] || `${i.times} times`) + (i.times_within ? `, each within ${timeSaid(i.times_within)} of the one before` : '') : '') +
       (facts.length ? ` where ${list(facts, 'and')}` : '') + butNot(i.where.filter(isLeftOut).map(c => c.value));
   };
   const alt = a => a.kind === 'sequence' ? all(a.steps) : a.kind === 'all' ? `${list(a.items.map(item), 'and')}, in any order${a.within ? ` within ${timeSaid(a.within)}` : ''}` : item(a);
