@@ -99,6 +99,9 @@ let FW = settings();
 // What fits no action (Not recognised): more names than the list shows at first, one of 60 characters
 const UNKNOWN = [LONG.tool, 'xurl', 'pdm', 'mise', ...Array.from({ length: 36 }, (_, i) => 'program-' + i)].map((name, i) => ({ name, times: 1240 - i * 30, sessions: 40 - i, last: at(i), tool: i === 0 }));
 
+/** The last 7 days cannot be read (true): the page says so where they stand. */
+export const failPast = on => { FW.fail = on ? /\/\* past / : null; };
+
 /** The settings as they were at the start, and the stand-in's store of them. */
 export const reset = () => (FW = settings());
 /** Puts the longer patterns into a rule of their own, so that they have a page. */
@@ -107,6 +110,7 @@ export const showExamples = () => { FW.rules.push({ rule_id: 'examples', name: '
 /** The rows the page gets for one of its statements. */
 export function answer(sql) {
   const has = s => sql.includes(s);
+  FW.long = few ? null : LONG;      // the last 7 days hold long values too
   const set = FW.answer(sql); if (set) return set;
   if (has('system.tables')) return Object.entries(ddl).filter(([name]) => has(`'${name}'`)).map(([name, sql]) => ({ name, sql }));
   if (has('v_failed_mat_views') || has('local_system_states')) return [];
@@ -130,7 +134,7 @@ function sse(rows) {
 const PROXY = (process.env.STUB_PROXY || '').replace(/\/$/, '');
 async function forward(sql, res) {
   // STUB_PROXY_WRITE=1 also lets INSERT through: for a throwaway workspace, to check what the Settings pages save
-  if (!/^\s*SELECT\b/i.test(sql) && !(process.env.STUB_PROXY_WRITE === '1' && /^\s*INSERT INTO\b/i.test(sql))) { res.writeHead(400, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ message: 'the stand-in only reads' })); return; }
+  if (!/^\s*(SELECT|WITH)\b/i.test(sql) && !(process.env.STUB_PROXY_WRITE === '1' && /^\s*INSERT INTO\b/i.test(sql))) { res.writeHead(400, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ message: 'the stand-in only reads' })); return; }
   const db = process.env.STUB_PROXY_DB || 'ag', auth = 'Basic ' + Buffer.from(`${process.env.STUB_PROXY_USER || ''}:${process.env.STUB_PROXY_PASSWORD || ''}`).toString('base64');
   const r = await fetch(`${PROXY}/default/api/v1beta2/queries`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', Authorization: auth },
     body: JSON.stringify({ sql: db === 'ag' ? sql : sql.replace(/\bag\./g, db + '.').replace(/database = 'ag'/g, `database = '${db}'`) }) });

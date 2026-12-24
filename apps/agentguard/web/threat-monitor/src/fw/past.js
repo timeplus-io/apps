@@ -6,9 +6,9 @@
 // mv_pattern_start, mv_pattern_step), read from the server, with its source stream replaced by a table of the past or by
 // the draft. Every statement is a SELECT over the last 7 days that stops after 60 seconds, and nothing is written.
 import { q as lit, ident } from '../queries.js';
-import { parseView } from './trial.js';
+import { parseView, tableOf, isTime } from './trial.js';
 
-export const DAYS = 7, SHOWN = 200, SECONDS = 60;
+export const DAYS = 7, SHOWN = 200, SECONDS = 60, HELD = 150000;      // HELD: a statement has at most 256 KB, and the rows read again are most of it
 const VIEWS = ['mv_action', 'mv_pattern_start', 'mv_pattern_step'];
 const strings = a => a.length ? `[${a.map(lit).join(', ')}]` : "cast([], 'array(string)')";
 const line = r => [r.kind, r.name, r.part, r.op, r.value, r.gives || '', r.needs || ''].join('\t');      // a definition row as the roll-up `fit` holds it
@@ -47,25 +47,42 @@ export async function past({ db, query, days = DAYS }) {
   const tables = body => body.replace(new RegExp(`\\b(FROM|JOIN)(\\s+)(${db}\\.agentguard_\\w+)`, 'g'), '$1$2table($3)');
   const COLS = Object.keys(V.mv_action.columns).join(', '), MATCH = Object.keys(V.mv_pattern_start.columns).join(', ');
   const stored = `SELECT ${COLS} FROM table(${db}.agentguard_action) WHERE event_time > ${since}`;
-  const bounded = sql => `${sql} SETTINGS max_execution_time = ${SECONDS}`;
+  // rows that were read again are written before the statement, once, under a name
+  const held = new Map(); let kept = 0;
+  const bounded = sql => { const head = [...held].filter(([name]) => new RegExp(`\\b${name}\\b`).test(sql)).map(([name, text]) => `${lit(text)} AS ${name}`); return `${head.length ? `WITH ${head.join(', ')} ` : ''}${sql} SETTINGS max_execution_time = ${SECONDS}`; };
 
   /** The actions of the last days as a table. `add`, `remove`: definition rows of agentguard_vocab (kind action or fact, with
    *  an op) that the draft has more or less than what is saved. `touched`: rows that were saved within these days, as the
    *  running views read the calls before that with the definitions of then. Only the calls that can differ are read again: those
    *  that hold the longest word of a name that is on, and those that have the action now, with their results.
    *  `saved: true` reads the same calls with what is saved, to compare a draft with. */
-  function actions({ add = [], remove = [], touched = [] } = {}, { saved = false } = {}) {
-    const all = [...add, ...remove, ...touched];
-    if (!all.length) return `(SELECT ${COLS}, event_time AS _tp_time FROM (${stored}))`;
+  function actions(change, how) { return reread(change, how).table; }
+  function reread({ add = [], remove = [], touched = [] } = {}, { saved = false } = {}) {
+    const all = saved ? touched : [...add, ...remove, ...touched], plain = { table: `(SELECT ${COLS}, event_time AS _tp_time FROM (${stored}))` };
+    if (!all.length) return plain;
     const again = where => `SELECT ${COLS} FROM (${tables(swap(swap(V.mv_action.body, 'agentguard_vocab_current', vocab(db, saved ? {} : { add, remove }), 'mv_action'), 'agentguard_call', `(SELECT * FROM table(${db}.agentguard_call) WHERE event_time > ${since}${where})`, 'mv_action'))})`;
-    if (all.some(r => !moves(r))) return `(SELECT ${COLS}, event_time AS _tp_time FROM (${again('')}))`;      // a fact of every action
+    if (all.some(r => !moves(r))) return { table: `(SELECT ${COLS}, event_time AS _tp_time FROM (${again('')}))` };      // a fact of every action
     const names = strings([...new Set(all.map(moves))]);
     // a regular expression has no word to look for: then every call is read. A fact lands only where its action is
     const words = [...add, ...touched.filter(r => r.enabled !== false)].filter(r => r.kind === 'action').map(r => (r.op === 'matches' ? '' : (r.value.toLowerCase().match(/[a-z0-9_.-]{2,}/g) || ['']).sort((a, b) => b.length - a.length)[0]));
     const has = `SELECT event_id FROM table(${db}.agentguard_action) WHERE event_time > ${since} AND (has(${names}, action) OR has_any(facts['of'], ${names}))`;
     const holds = words.includes('') ? 'true' : words.length ? `array_exists(t -> multi_search_any(lower(t), ${strings([...new Set(words)])}), part_text)` : 'false';
     const ids = `(SELECT event_id FROM table(${db}.agentguard_call) WHERE event_time > ${since} AND (${holds} OR event_id IN (${has})))`;
-    return `(SELECT ${COLS}, event_time AS _tp_time FROM (${stored} AND event_id NOT IN ${ids} UNION ALL ${again(` AND event_id IN ${ids}`)}))`;
+    return { table: `(SELECT ${COLS}, event_time AS _tp_time FROM (${stored} AND event_id NOT IN ${ids} UNION ALL ${again(` AND event_id IN ${ids}`)}))`, ids, again: again(` AND event_id IN ${ids}`) };
+  }
+  /** The same table for the patterns with these transition rows, with the calls read again once: a statement that asks for the
+   *  actions in many places (a step of a pattern, a side of a comparison) would read them again in each. `ask(sql)` as `query`.
+   *  Too many for a statement: the table of `actions`, which is as right and slower. */
+  async function read(change, rows, ask = query, how = {}) {
+    const r = reread(change, how); if (!r.again) return r.table;
+    const names = [...new Set(rows.map(x => x.action))], asked = names.includes('any') ? 'true' : `(action IN (${names.map(lit).join(', ')}) OR has_any(groups, ${strings(names)}))`, types = Object.entries(V.mv_action.columns);
+    const got = await ask(bounded(`SELECT /* past again */ new, row FROM (
+  SELECT true AS new, to_json_string((${types.map(([c, t]) => isTime(t) ? `to_unix_timestamp64_milli(${c})` : c).join(', ')})) AS row FROM (${r.again}) WHERE ${asked}
+  UNION ALL SELECT DISTINCT false AS new, event_id AS row FROM (${stored}) WHERE ${asked} AND event_id IN ${r.ids}) LIMIT 5001`));
+    const now = `[${got.filter(x => isTrue(x.new)).map(x => x.row).join(',')}]`, was = JSON.stringify(got.filter(x => !isTrue(x.new)).map(x => x.row));
+    if (got.length > 5000 || new TextEncoder().encode(now + was).length > HELD / 2) return r.table;
+    const n = ++kept, a = `past_rows_${n}`, b = `past_ids_${n}`; held.set(a, now).set(b, was); for (const k of held.keys()) if (held.size > 40) held.delete(k);
+    return `(SELECT ${COLS}, event_time AS _tp_time FROM (${stored} AND event_id NOT IN (SELECT array_join(json_extract(${b}, 'array(string)'))) UNION ALL SELECT ${COLS} FROM ${tableOf(V.mv_action.columns, [], a)}))`;
   }
 
   /** The matches of one pattern, or of several, as a SELECT. `rows`: their transition rows, as ag_compile gives them for the text of the draft. */
@@ -137,7 +154,7 @@ FROM table(${db}.agentguard_call) WHERE event_time >= from_unix_timestamp64_mill
 ) WHERE match(name, '[A-Za-z0-9]') AND ${found} GROUP BY kind, name ORDER BY times DESC, name LIMIT ${Number(limit)}`);
   }
 
-  return { actions, matches, counts, found, called, effect, known, ran, draft: (rows, change) => draft(db, rows, change), since };
+  return { actions, read, bounded, matches, counts, found, called, effect, known, ran, draft: (rows, change) => draft(db, rows, change), since };
 }
 
 const cut = (s, n = 200) => { s = String(s ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };

@@ -145,3 +145,14 @@ test('a change as rows of the definitions, and an event in one line', () => {
   assert.equal(lineOf(['x', 'Bash', [[], [1]], [['line', 'curl https://a', 1], ['line', 'sh', 2]]], 2), 'curl https://a | sh'); assert.equal(lineOf(['x', 'Read', [], [['reads', '/Users/someone/.env', 0]]], 0), 'Read ~/.env');
   assert.equal(lineOf(['x', 'WebFetch', [], [['host', 'a.example', 0], ['arg:url', 'https://a.example/b', 0]]], 0), 'WebFetch https://a.example/b'); assert.equal(lineOf(['x', '', [], [['text', 'Hello\n there', 0]]], 0), 'Hello there'); assert.equal(lineOf(['x', 'Task', [], []], 0), 'Task'); assert.equal(lineOf(['x', 'Bash', [], [['line', 'y'.repeat(300), 1]]], 1).length, 200);
 });
+
+test('calls that are read again for a change are read once, and written into the next statement; too many are read in place', async () => {
+  const { P: T } = await make(), file = { kind: 'action', name: 'read_secrets', part: 'reads', op: 'path', value: 'vault.yml', gives: '', needs: '', enabled: true }, rows = P.compile('PATTERN a:\n  read_secrets', '').rows; for (const r of rows) r.pattern = 'a';
+  const asked = [], few = async sql => { asked.push(sql); return [{ new: true, row: '[1,"it\'s"]' }, { new: false, row: 'e1' }]; };
+  assert.equal(await T.read({}, rows, few), T.actions()); assert.equal(asked.length, 0, 'nothing to read again');
+  const table = await T.read({ add: [file] }, rows, few), s = T.counts(rows, table); assert.equal(asked.length, 1); assert.match(asked[0], /^SELECT \/\* past again \*\//); assert.match(asked[0], /LIMIT 5001 SETTINGS max_execution_time = 60$/);
+  assert.match(s, /^WITH '\[\[1,"it\\'s"\]\]' AS past_rows_1, '\["e1"\]' AS past_ids_1 SELECT \/\* past counts \*\//); assert.doesNotMatch(s, /table\(ag\.agentguard_call\)/, 'the calls are not read a second time'); assert.doesNotMatch(T.counts(rows), /^WITH/, 'only a statement that uses them holds them');
+  // what the page saved a moment ago is read again on the side of before too; what is only on the screen is not
+  assert.equal(await T.read({ add: [file] }, rows, few, { saved: true }), T.actions()); assert.notEqual(await T.read({ touched: [file] }, rows, few, { saved: true }), T.actions());
+  const inPlace = T.actions({ add: [file] }); assert.equal(await T.read({ add: [file] }, rows, async () => Array(5001).fill({ new: true, row: '[]' })), inPlace); assert.equal(await T.read({ add: [file] }, rows, async () => [{ new: true, row: 'é'.repeat(40000) }]), inPlace, 'a statement holds 256 KB');
+});

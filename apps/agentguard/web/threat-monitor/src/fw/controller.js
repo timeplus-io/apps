@@ -196,7 +196,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
   };
   /** The matches themselves: { n, rows: [{ ts, text, who }] }, the newest 200. */
   const found = async (P, ask, list, change) => {
-    const [r] = await ask(P.found(list, P.actions(change))), last = r ? JSON.parse(r.last) : []; if (!last.length) return { n: 0, rows: [] };
+    const [r] = await ask(P.found(list, await P.read(change, list, ask))), last = r ? JSON.parse(r.last) : []; if (!last.length) return { n: 0, rows: [] };
     const of = new Map((await ask(P.called(last))).map(c => [c.event_id, JSON.parse(c.row)]));
     return { n: Number(r.n), rows: last.map(([ts, id, seg]) => { const c = of.get(id); return { ts: Number(ts), text: c ? lineOf(c, seg) : 'The call is no longer stored', who: c ? c[0] : '' }; }) };
   };
@@ -210,7 +210,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
     // the patterns of a rule, each with its number
     if (at.page === 'definition' && !name && !ui.find && r) {
       const list = r.patterns.flatMap(p => rowsNow(p.pattern) || []), change = changeFor(set, list);
-      if (list.length) seek('counts', { subject: r.id, key: keyOf(list, change), read: async (P, ask) => Object.fromEntries((await ask(P.counts(list, P.actions(change)))).map(x => [x.pattern, Number(x.n)])) });
+      if (list.length) seek('counts', { subject: r.id, key: keyOf(list, change), read: async (P, ask) => Object.fromEntries((await ask(P.counts(list, await P.read(change, list, ask)))).map(x => [x.pattern, Number(x.n)])) });
     } else seek('counts', null);
     // a rule that was just made: what it would have found
     const just = at.page === 'findings' && ui.just && ui.just.id === at.rule && !at.pattern && set.saved.ruleList().find(x => x.id === at.rule);
@@ -239,7 +239,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
     const make1 = sides => { const pats = new Map(), rules = []; for (const id of ids) for (const p of sides[id] || []) { pats.set(p.pattern, p.rows); rules.push([p.pattern, id]); } return { rows: [...pats.values()].flat(), rules }; };
     const a = make1(before), b = make1(after), change = changeFor(main, [...a.rows, ...b.rows]);
     return { subject: 'effect', key: JSON.stringify([keyOf(a.rows, change), keyOf(b.rows, change), a.rules, b.rules]), read: async (P, ask) => {
-      const out = (await ask(P.effect({ ...a, table: P.actions(change, { saved: true }) }, { ...b, table: P.actions(change) }))).map(x => [x.rule, { added: Number(x.added), gone: Number(x.gone) }]);
+      const out = (await ask(P.effect({ ...a, table: await P.read(change, a.rows, ask, { saved: true }) }, { ...b, table: await P.read(change, b.rows, ask) }))).map(x => [x.rule, { added: Number(x.added), gone: Number(x.gone) }]);
       return { ids, by: Object.fromEntries(out) };
     } };
   }

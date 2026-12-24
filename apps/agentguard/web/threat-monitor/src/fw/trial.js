@@ -57,14 +57,14 @@ export function parseView(query) {
   return { columns, body: m[1].replace(/\s+EMIT TIMEOUT \S+\s*$/, '').replace(/\s+SETTINGS\s+[\w\s=,']+$/, '') };
 }
 
-const isTime = t => /^datetime/.test(t);
-/** Rows as a table of a statement. They travel as one quoted JSON text, so no value can change the statement. */
-export function tableOf(types, rows) {
+export const isTime = t => /^datetime/.test(t);
+/** Rows as a table of a statement. They travel as one quoted JSON text, so no value can change the statement. `name`: the
+ *  text is given a name before the statement, which reads it in several places. */
+export function tableOf(types, rows, name = '') {
   const names = Object.keys(types);
   const type = `array(tuple(${names.map(n => isTime(types[n]) ? 'int64' : types[n].replace(/low_cardinality\((\w+)\)/, '$1')).join(', ')}))`;
-  const data = JSON.stringify(rows.map(r => names.map(n => r[n])));
   const cols = names.map((n, i) => isTime(types[n]) ? `from_unix_timestamp64_milli(r.${i + 1}) AS ${n}` : `r.${i + 1} AS ${n}`);
-  return `(SELECT ${cols.join(', ')}, event_time AS _tp_time FROM (SELECT array_join(json_extract(${lit(data)}, ${lit(type)})) AS r))`;
+  return `(SELECT ${cols.join(', ')}, event_time AS _tp_time FROM (SELECT array_join(json_extract(${name || lit(JSON.stringify(rows.map(r => names.map(n => r[n]))))}, ${lit(type)})) AS r))`;
 }
 
 const swap = (body, from, to, view) => {

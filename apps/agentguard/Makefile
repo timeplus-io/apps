@@ -71,9 +71,11 @@ test-findings:
 test-rules:
 	node tests/rules/replay.mjs
 
-# Live check of "Try a command" of Threat Monitoring (#217, same settings): what its bounded statements make of a session is what the running views made of it.
+# Live check of "Try a command" and of the last 7 days in Threat Monitoring (#217, #224, same settings): what their bounded statements
+# make of a session is what the running views made of it.
 test-trial:
 	node tests/findings/trial.mjs
+	node tests/findings/past.mjs
 
 # Live check of the brief the Agent Monitor hands to Tabby (#133): every statement of every brief of a stored
 # session runs and returns within Tabby's default caps. Reads only. It asks the app server, not the engine:
