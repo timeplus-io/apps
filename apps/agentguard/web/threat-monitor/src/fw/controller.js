@@ -368,6 +368,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
       case 'unadd': for (const [key, d] of Object.entries(set.changed.vocab)) if (d.row.value === id && d.row.enabled) delete set.changed.vocab[key]; set.touch(); changed(); break;
       // the menus of a rule and a pattern
       case 'rename': ui.renaming = ui.renaming ? '' : id || rule(); ui.err = {}; ui.goto = ui.renaming ? 'rename' : ''; break;
+      case 'renamed': ui.renaming = ''; break;      // the box said its text when it was left
       case 'offrule': set.rule(id, { enabled: false }); changed(); break;
       case 'onrule': set.rule(id, { enabled: true }); changed(); break;
       case 'droprule': { const fresh = !set.at.rules.has(id); set.rule(id, { enabled: false }); changed(); if (fresh) go('#attention'); break; }
@@ -509,6 +510,8 @@ export function createController({ rows, db, render, store = null, go = () => {}
     unknownLeft: () => !loaded || !ui.unknown || !ui.unknown.rows ? null : ui.unknown.rows.filter(r => !main.saved.covers(r.name)).length,
     /** Where Cancel of a new rule leads back to. */
     before(hash) { ui.before = hash; },
+    /** The sentence of a pattern, with what is not saved yet. */
+    about: name => loaded ? set.fw.about(name) : '',
     get just() { return ui.just; },
     /** The part of the page to show after it is drawn (a box that was just opened), once. */
     takeGoto() { const g = ui.goto; ui.goto = ''; return g; },

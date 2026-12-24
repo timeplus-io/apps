@@ -115,7 +115,7 @@ export function drawLineage(lin, x) {
   if (lin.error) return `<section class="card">${lead}<p class="empty">The lineage could not be read: ${esc(lin.error)}</p><button class="btn" type="button" data-act="lineage">Try again</button></section>`;
   const g = lin.graph;
   if (!g.nodes.length) return `<section class="card">${lead}<p class="empty">The views of this threat were not found in this workspace.</p><button class="btn" type="button" data-act="lineage">Read again</button></section>`;
-  const foot = `<p class="mut lin-foot">${g.nodes.length} resources · This threat also reads <a href="#${esc(x.rule)}/settings">your settings</a>, which are not on this path. What each agent sends before the first stream is left out.</p>`;
+  const foot = `<p class="mut lin-foot">${g.nodes.length} resources · This threat also reads <a href="#${esc(x.rule)}/definition">your settings</a>, which are not on this path. What each agent sends before the first stream is left out.</p>`;
   if (x.mode === 'graph') return `<section class="card lin">${lead}
     <div class="lin-wrap" tabindex="0" role="group" aria-label="Data lineage of ${esc(x.title)}"><iframe class="lin-frame" title="Data lineage of ${esc(x.title)}" src="${esc(embedURL(x.workspace, x.db, g.nodes.concat(g.functions || []).map(n => n.id), x.theme))}"></iframe></div>${foot}</section>`;
   const final = g.nodes.find(n => n.name === g.finals[0]);

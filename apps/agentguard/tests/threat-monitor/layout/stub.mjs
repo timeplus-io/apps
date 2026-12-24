@@ -64,7 +64,7 @@ for (let i = 0; i < 40; i++) {
     finding(i * 4, 'rp-001', sev, 'Steered by a name', [page, STEP('install', { target: [PKG], named_by_user: ['no'], registry: ['other'] })]),
     finding(i * 4 + 1, 'rp-002', sev, 'Secret seen', [STEP('call', { target: [LONG.tool], secret: ['yes'], secret_type: ['AWS access key'] })]),
     finding(i * 4 + 2, 'rp-003', sev, 'Web code run', [STEP('run', { target: [LONG.command], source: ['fetch'], kind: ['shell'] })]),
-    finding(i * 4 + 3, 'rp-004', sev, 'Outside the registries', [STEP('install', { target: [PKG], registry: ['other'], ecosystem: ['npm'], lookalike: ['no'] })]));
+    finding(i * 4 + 3, 'rp-004', sev, 'Outside registries', [STEP('install', { target: [PKG], registry: ['other'], ecosystem: ['npm'], lookalike: ['no'] })]));
 }
 // What a rule is about, for its Observed tab: actions of agentguard_action, with long targets and many facts
 // (#217: the target is the fact target; the facts are those of agentguard_action)

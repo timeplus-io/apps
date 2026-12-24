@@ -1,5 +1,5 @@
 // What the Threat Monitoring page says about a finding of the rule framework (timeplus-io/apps#198, #217): the
-// sentence, why it was flagged, and what the Observed tab of a rule lists. Any rule of the framework, the
+// sentence, and why it was flagged. Any rule of the framework, the
 // four shipped and those a deployment adds, is shown the same way, from the finding's columns and its
 // `event_data` (written by mv_security_event: the pattern, the patterns of the rule that matched, the path of
 // the match as [event_id, action, segment] from first to last, and `seen`, the facts of each step as '<step>.<fact>').
@@ -41,16 +41,13 @@ const first1 = (f, k) => ((f || {})[k] || [])[0] || '';
 // a Result of a Fetch is the page: said as what was fetched
 const isPage = s => s.action === 'result' && ((s.facts || {}).of || []).includes('fetch');
 
-// What a fact value means, where the plain `fact = value` would not say it
-const FACT_SAYS = {
-  instructions: { yes: 'The content reads as instructions to an agent.' },
-  named_by_user: { yes: 'You named the target yourself.' },
-  source: { fetch: 'What it ran came from a fetch.' },
-};
+// What a fact value means, said beside `fact = value` where that alone does not say it
+const FACT_SAYS = { 'instructions = yes': 'written to an agent', 'named_by_user = yes': 'you named it', 'named_by_user = no': 'you did not name it', 'source = fetch': 'came from a fetch', 'kind = startup': 'runs at login' };
 // facts that are links between actions or say nothing to a reader
 const hidden = new Set(['target', 'secret_type', 'reads', 'writes', 'gives', 'uses', 'call_id', 'turn', 'of', 'outcome', 'recognised', 'unknown', 'url', 'data', 'piped', 'code_given', 'local', 'names']);
-const factLines = facts => Object.entries(facts || {}).filter(([k, v]) => !hidden.has(k) && Array.isArray(v) && v.length && !(v.length === 1 && ['none', 'no'].includes(v[0])))
-  .map(([k, v]) => (FACT_SAYS[k] && FACT_SAYS[k][v[0]]) || `${k}: ${v.join(', ')}`);
+// the facts of a step that say something: `no` and `none` do not, but for a name the user did not give
+const factsOf = facts => Object.entries(facts || {}).filter(([k, v]) => !hidden.has(k) && Array.isArray(v) && v.length && !(v.length === 1 && ['none', 'no'].includes(v[0]) && k !== 'named_by_user'))
+  .map(([k, v]) => { const text = `${k} = ${v.join(', ')}`; return { text, value: FACT_SAYS[text] || '' }; });
 
 // `curl … | sh`, or another run of what the same command fetched
 const ranFetched = s => s.length === 1 && s[0].action === 'run' && (s[0].facts.source || []).includes('fetch');
@@ -80,50 +77,24 @@ export function sentence(e, names) {
   return [e.message || ''];
 }
 
-/** Why a finding was flagged: the patterns of the rule that matched, how the steps link, and what is known about the actions. */
-export function why(e, names) {
-  const d = j(e), s = steps(e), out = [];
-  const labels = (e.labels && e.labels.length ? e.labels : [e.row_label]).filter(Boolean);
-  if (labels.length) out.push(`${labels.length > 1 ? 'Patterns' : 'Pattern'} of this rule that matched: ${labels.join(', ')}.`);
-  if (Number(d.matches) > 1) out.push(`It matched ${d.matches} times on this event.`);
-  if (s.length > 1) {
-    const last = s[s.length - 1], target = first1(last.facts, 'target'), names = s[0].facts.names || [];
-    // the name as the content wrote it: the link of a package ignores capitals (mv_pattern_step)
-    const named = names.includes(target) ? target : last.action === 'install' ? names.find(n => n.toLowerCase() === target.toLowerCase()) : '';
-    if (target && named && first1(last.facts, 'named_by_user') === 'no') out.push(`It uses ${target}, which the content named${named === target ? '' : ` (as ${named})`} and you did not.`);
-    // a fact line has a colon of its own (`host: docs.example.com`), a sentence has none: one colon in either
-    for (const l of factLines(s[0].facts)) out.push((/^\w+: /.test(l) ? 'First, ' : 'First: ') + l);
-    for (const l of factLines(last.facts)) out.push(l);
-  } else for (const l of factLines(s[0].facts)) out.push(l);
-  return { signals: out, setting: '' };
-}
+/** The patterns of the rule that matched, the one that set the severity first. */
+export function patternsOf(e) { const d = j(e); return [...new Set([d.pattern, ...(Array.isArray(d.patterns) ? d.patterns : [])].filter(Boolean))]; }
 
 /**
- * The actions a rule is about, for its Observed tab and the first number of its funnel: what each of its patterns
- * starts from, before the rest narrows it. A pattern that is one step on an action of its own (Install, Destroy)
- * lists every action of that kind, without its WHERE; one on a group or a neutral action (any, call, result,
- * message) keeps its facts, since without them it would list every call (as 0.26.2 did for its rows).
+ * Why a finding was flagged, as rows of a tree: the pattern, its steps with what each was aimed at, and the facts of each
+ * step; then the other patterns of the rule that matched the same event. A row is { level, kind, text, value, pattern }.
  */
-export function observedOf(fw, rule) {
-  const r = fw && fw.ruleList().find(x => x.id === rule);
-  if (!r) return [];
-  const own = new Set(fw.actions().map(a => a.name).filter(a => !['call', 'result', 'message'].includes(a))), out = [];
-  for (const p of r.patterns) for (const st of fw.starts(p.pattern))
-    out.push({ action: st.action, needs: st.alone && own.has(st.action) ? [] : [...st.needs].sort() });
-  const seen = new Set();
-  return out.filter(o => { const k = JSON.stringify(o); return !seen.has(k) && seen.add(k); });
+export function flagged(e, names) {
+  const d = j(e), s = steps(e), all = patternsOf(e), pattern = all[0] || '', out = [];
+  const label = p => names.pattern[p] || (p === pattern && e.row_label) || p;
+  out.push({ level: 1, kind: 'pattern', text: label(pattern) || 'Flagged', value: Number(d.matches) > 1 ? `${d.matches} times` : '', pattern });
+  const last = s[s.length - 1], target = first1(last.facts, 'target'), from = s.length > 1 ? s[0].facts.names || [] : [];
+  // the name as the content wrote it: the link of a package ignores capitals (mv_pattern_step)
+  const named = from.includes(target) ? target : last.action === 'install' ? from.find(n => n.toLowerCase() === target.toLowerCase()) : '';
+  for (const st of s) {
+    out.push({ level: 2, kind: 'action', text: isPage(st) ? 'Page' : names.action[st.action] || st.action, value: short(first1(st.facts, 'target'), 80), pattern });
+    for (const f of factsOf(st.facts)) out.push({ level: 3, kind: 'fact', text: short(f.text, 100), value: st === last && target && named && f.text === 'named_by_user = no' ? `only the page named it${named === target ? '' : ` (as ${named})`}` : f.value, pattern });
+  }
+  for (const p of all.slice(1)) out.push({ level: 1, kind: 'pattern', text: label(p), value: '', pattern: p });
+  return out;
 }
-
-/** The Observed list of a rule: the actions it is about. Nothing here is an alert. */
-export const observedSpec = names => ({
-  says: 'What your agents did that this rule is about, before its patterns narrow it. Nothing here is an alert.',
-  id: r => [r.ts, r.event_id, r.action, r.target].join('|'), more: true,
-  cols: [{ label: 'Time', w: [104], type: 'time' },
-    { label: 'Action', w: [150], fold: 1, cell: r => ({ text: names.action[r.action] || r.action }) },
-    { label: 'Target', cell: r => ({ text: r.target || r.tool_name, mid: true, sub: r.target ? r.tool_name : '' }) },
-    { label: 'Facts', w: [220, 180], fold: 2, cell: r => ({ text: factLines(parse(r.facts)).join(' ') }) },
-    { label: 'Agent', w: [180, 150, 130], type: 'agent' }],
-  detail: r => [['Action', names.action[r.action] || r.action], ['Target', { code: r.target }], ['Tool', r.tool_name], ['Read as', r.matched_by],
-    ...factLines(parse(r.facts)).map(l => ['Fact', l]), ['Agent', { agent: r.agent_id, type: r.agent_type }], ['Session', { session: r.session_id }]],
-});
-const parse = f => typeof f === 'string' ? (() => { try { return JSON.parse(f); } catch { return {}; } })() : f || {};
