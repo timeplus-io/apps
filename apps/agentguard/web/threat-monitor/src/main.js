@@ -5,7 +5,7 @@
 // it queries with the viewer's session and loads nothing from another host.
 import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context.js';
 import { runQuery } from '../../agent-rooms/src/timeplus.js';
-import { RANGES, findingsSQL, statusSQL, setStatusSQL, agentsSQL, viewsSQL, stoppedSQL, stoppedLocalSQL, evidenceSQL, askedSQL, resultSQL, invokeSQL, rawEventSQL, failedCallsSQL } from './queries.js';
+import { RANGES, findingsSQL, statusSQL, setStatusSQL, agentsSQL, viewsSQL, stoppedSQL, stoppedLocalSQL, evidenceSQL, askedSQL, resultSQL, invokeSQL, rawEventSQL, failedCallsSQL, calledSQL } from './queries.js';
 import { sentence, fetchedRunCall, addedCalls, flagged, patternsOf } from './finding.js';
 import { esc, evidencePairs, findingDetail } from './evidence.js';
 import { placeOf, hrefOf, drawPanel, homeHead, ruleHead, findingList, quietList, nothing, PAGE } from './frame.js';

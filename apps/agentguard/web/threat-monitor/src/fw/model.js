@@ -152,7 +152,7 @@ export const rulePatternsSQL = db => `SELECT rule_id, pattern, severity, label, 
 
 /** The settings of the framework, as they are stored. */
 export class Framework {
-  constructor({ vocab = [], sources = [], patterns = [], rules = [], rulePatterns = [] } = {}) {
+  constructor({ vocab = [], sources = [], patterns = [], rules = [], rulePatterns = [], order = rulePatterns } = {}) {
     // `i` names a row on the page
     const every = vocab.map((r, i) => ({ ...r, i, enabled: bool(r.enabled) })), all = every.filter(r => r.kind !== 'label');
     this.every = every; this.labels = every.filter(r => r.kind === 'label' && r.enabled);
@@ -160,7 +160,7 @@ export class Framework {
     this.sources = sources.map(r => ({ ...r, enabled: bool(r.enabled), shipped: r.shipped === true || r.shipped === 1 || r.shipped === 'true' }));
     this.patterns = patterns.map(r => ({ ...r, from_state: Number(r.from_state), to_state: Number(r.to_state), final: bool(r.final), within_s: Number(r.within_s) || 0, enabled: bool(r.enabled), needs: arr(r.needs), link: arr(r.link) })).filter(r => r.enabled);
     this.rules = rules.map(r => ({ ...r, enabled: bool(r.enabled), shipped: r.shipped === true || r.shipped === 1 || r.shipped === 'true' }));
-    this.rulePatterns = rulePatterns;
+    this.rulePatterns = rulePatterns; this.order = new Map(order.map(p => [p.rule_id + '|' + p.pattern, SEVERITIES.indexOf(p.severity)]));
   }
   /** The stored rows a control of the page stands for: '12,13'. */
   rowsAt(ids) { return String(ids).split(',').filter(Boolean).map(i => this.every[Number(i)]).filter(Boolean); }
@@ -339,12 +339,14 @@ export class Framework {
   // ---- rules (step 3) ----
   /** The rules, each with its patterns. A pattern that is Off in a rule stays in it (its row keeps a label, if only its
    *  own id); one that was taken out has the severity off and no label. */
+  // The shipped rules, then those of this workspace. In a rule the most serious pattern first, by the saved severity: a row stays where it is while its severity is being changed.
   ruleList() {
     if (this._rules) return this._rules;
-    return (this._rules = this.rules.map(r => ({
+    return (this._rules = [...this.rules].sort((a, b) => b.shipped - a.shipped || (a.shipped ? alpha(a.rule_id, b.rule_id) : alpha(a.name, b.name))).map(r => ({
       id: r.rule_id, name: r.name, description: r.description || '', shipped: r.shipped, enabled: r.enabled, live: r.enabled || r.shipped,
       patterns: this.rulePatterns.filter(p => p.rule_id === r.rule_id && SEVERITIES.includes(p.severity) && (p.severity !== 'off' || p.label) && this.source(p.pattern))
-        .map(p => ({ pattern: p.pattern, label: this.patternName(p.pattern, r.rule_id), severity: p.severity })),
+        .map(p => ({ pattern: p.pattern, label: this.patternName(p.pattern, r.rule_id), severity: p.severity, at: this.order.get(p.rule_id + '|' + p.pattern) ?? 9 }))
+        .sort((a, b) => a.at - b.at || (a.at === 9 ? 0 : alpha(a.label, b.label))).map(({ at, ...p }) => p),
     })));
   }
 

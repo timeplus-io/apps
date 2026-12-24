@@ -13,6 +13,7 @@ import { draw } from '../../web/threat-monitor/src/fw/view.js';
 import { Server } from './fixtures/server.mjs';
 import { placeOf } from '../../web/threat-monitor/src/frame.js';
 import { createController } from '../../web/threat-monitor/src/fw/controller.js';
+import { Settings } from '../../web/threat-monitor/src/fw/draft.js';
 
 const read = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 const shipped = () => new Framework(seeds());
@@ -190,4 +191,12 @@ test('no place has an inline handler or an unfinished text; before the settings 
     assert.doesNotMatch(html, /\son[a-z]+=/i, hash); assert.doesNotMatch(html, /undefined|NaN|\[object/, hash + ': ' + (/.{60}(undefined|NaN|\[object).{30}/.exec(html) || [])[0]);
   }
   assert.match(draw({ page: 'definition' }, null, { error: 'The settings of the framework could not be read: x.' }).body, /could not be read/);
+});
+
+test('#224: the rules that ship come first, and in a rule the most serious pattern; a severity being changed moves no row', () => {
+  const stored = seeds(), own = { rule_id: 'a-rule', name: 'A rule', description: '', enabled: true, shipped: false, note: '' }; stored.rules = [own, ...[...stored.rules].reverse()];
+  const s = new Settings(stored), order = id => s.fw.ruleList().find(r => r.id === id).patterns.map(p => p.pattern);
+  assert.deepEqual(s.fw.ruleList().map(r => r.id), ['rp-001', 'rp-002', 'rp-003', 'rp-004', 'a-rule']);
+  assert.deepEqual(order('rp-001'), ['steered_by_a_name', 'instructions_seen']);
+  s.severity('rp-001', 'steered_by_a_name', 'off'); assert.deepEqual(order('rp-001'), ['steered_by_a_name', 'instructions_seen']);
 });

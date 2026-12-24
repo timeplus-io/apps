@@ -45,7 +45,7 @@ const measure = () => {
 
 const server = await start(), browser = await chromium.launch(), bad = [];
 let screens = 0;
-const errors = page => { page.on('pageerror', e => bad.push('an error in the page: ' + e.message)); page.on('console', m => { if (m.type() === 'error') bad.push('the console says: ' + m.text()); }); };
+const errors = page => { page.on('pageerror', e => bad.push('an error in the page: ' + e.message)); page.on('console', m => { if (['error', 'warning'].includes(m.type())) bad.push('the console says: ' + m.text()); }); };
 const open = async (page, hash) => { await page.goto('about:blank'); await page.goto(server.url + PAGE + '#' + hash); await page.waitForFunction(() => document.querySelector('#conn-t').textContent.startsWith('Updated') && !/Reading the|Compiling/.test(document.querySelector('main').textContent)); };
 const look = async (page, where, still) => {
   await page.waitForTimeout(60);
