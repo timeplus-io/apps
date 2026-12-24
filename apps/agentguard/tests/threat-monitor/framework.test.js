@@ -166,7 +166,7 @@ test('Definition of a rule: its patterns, each with its sentence and its severit
 test('Definition of a pattern: every shipped one as a form, with a sentence in plain words', async () => {
   for (const s of P.SENTENCES.filter(x => x.kind === 'pattern')) {
     const [r] = shipped().rulesOf(s.name), c = await control(shipped(), `#${r.id}/pattern/${s.name}/definition`), html = c.draw().body;
-    assert.match(flat(html), /^What it matches Form Text SQL 1 /, s.name); assert.doesNotMatch(html, /undefined|NaN|\[object/, s.name);
+    assert.match(flat(html), /^What it matches Edit Form Text SQL 1 /, s.name); assert.doesNotMatch(html, /undefined|NaN|\[object/, s.name);
     assert.match(c.about(s.name), /^[A-Z].{8,}\.$/, s.name); assert.doesNotMatch(c.about(s.name), /WHERE|THEN/, s.name + ': ' + c.about(s.name));
   }
 });

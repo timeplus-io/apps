@@ -114,7 +114,7 @@ test('a name added to a shipped action: "Only in this rule" gives the rule an ac
   const p = await open(), list = names(p, 'read_secrets'); await addVault(p);
   assert.match(p.bar(), /^vault\.yml counts as Read secrets\. Read secrets is also used in Injection chains and Dangerous commands\. Checking the last 7 days… Discard Save for all 3 rules Only in this rule$/);
   await p.click('onlyhere'); assert.equal(p.bar(), SAVED); assert.deepEqual(names(p, 'read_secrets'), list, 'the shipped list is as it was'); assert.deepEqual(names(p, 'vault_yml'), ['vault.yml']);
-  assert.match(p.body(), /Read secrets Change or vault\.yml Close/, 'the new action stands open'); assert.match(p.body(), /Looks for Only in this rule/);
+  assert.match(p.body(), /Read secrets What counts or vault\.yml What counts Looks for Only in this rule/, 'the new action stands open'); assert.match(p.body(), /Looks for Only in this rule/);
   assert.deepEqual(p.server.patterns.filter(r => r.pattern === 'secret_file_read' && r.enabled).map(r => r.action).sort(), ['read_secrets', 'vault_yml']);
   // a second name goes to the action the rule has by now
   p.type('name', 'secret_file_read|s0.a0', 'master.key'); p.click('addname', 'secret_file_read|s0.a0'); await p.click('onlyhere'); assert.deepEqual(names(p, 'vault_yml'), ['master.key', 'vault.yml']);
@@ -325,7 +325,7 @@ test('SQL: the query of the pattern on the screen, saved or not, and when the Ma
 
 test('the form edits the text, in step; comments are asked about once', async () => {
   const n = 'steered_by_a_name', p = await open(DEF('rp-001', n)), k = 'pattern:' + n, body = () => p.c.editor(n), saved = body().text, w = n + '|within|s1', s = n + '|s1.a0';
-  p.choose('form', w, '15'); assert.match(body().text, /WITHIN 15m/); assert.match(p.bar(), /Steered by a name: time changed\./);
+  p.click('edit'); p.choose('form', w, '15'); assert.match(body().text, /WITHIN 15m/); assert.match(p.bar(), /Steered by a name: time changed\./);
   p.choose('form', w, 'x'); assert.match(p.body(), /A number of minutes/); assert.match(body().text, /WITHIN 15m/);
   p.choose('form', w, '10'); assert.equal(body().text, saved, 'back to the saved form is back to the saved text'); assert.equal(p.c.dirty, false);
   p.choose('form', w, '45'); await p.check(); assert.match(p.body(), /At most 30 minutes\./); p.choose('form', w, '0.5'); assert.match(body().text, /WITHIN 30s/);
@@ -357,6 +357,58 @@ test('the form: every change writes a text that reads back as that form', () => 
   assert.equal(canRemove(f, 's1.a0'), true); f = same(edit(f, 'remove', 's1.a0')); f = same(edit(f, 'remove', 's1.a0')); assert.equal(f.steps.length, 1, 'the last choice takes its step along'); assert.equal(canRemove(f, 's0.a0'), false);
   assert.deepEqual(earlier(of('PATTERN x:\n  page AS p THEN run'), 's1.a0'), ['p']); assert.deepEqual([timeOf(''), timeOf('10'), timeOf('-1')], ['', '10m', null]);
   assert.throws(() => condition('host', '=', '', []), /value/i);
+});
+
+// ---- for reading, and for changing ----
+const LANG = 'page AS first\n  THEN WITHIN 10m (read_secrets THEN WITHIN 5m send WHERE target = first.names) OR ALL(post, push) WITHIN 5m\n  THEN fetch WHERE named_by_user = no TIMES 3 WITHIN 1m';
+const controls = h => [...new Set([...h.matchAll(/data-fw="(\w+)"/g)].map(m => m[1]))].sort(), boxes = h => [...h.matchAll(/data-fwin="(\w+)"/g)].map(m => m[1]), READ = ['again', 'edit', 'edtab', 'more', 'step', 'trycmd'];
+const reads = (p, why) => { const h = p.html(); assert.equal(p.c.st.ui.editing, false, why); assert.deepEqual(controls(h).filter(x => !READ.includes(x)), [], why); assert.deepEqual(boxes(h), [], why); assert.match(h, /data-fw="edit"/, why); assert.doesNotMatch(h, /<textarea|<select|<input|class="xb"|<details/, why); };
+const edits = (p, why) => { assert.equal(p.c.editor(p.hash === '#new' ? p.c.making.at : p.hash.split('/')[2]).editing, true, why); assert.doesNotMatch(p.html(), /data-fw="edit"/, why); };
+test('a pattern opens for reading: in Form and Text nothing can be changed, also with every step open', async () => {
+  for (const r of new Framework(seeds()).ruleList()) for (const x of r.patterns) {
+    const p = await open(DEF(r.id, x.pattern)); await p.check(); reads(p, x.pattern); const f = p.c.editor(x.pattern).form;
+    for (const [i, s] of f.steps.entries()) for (const [j, a] of s.alts.entries()) { p.click('step', `${x.pattern}|s${i}.a${j}`); reads(p, `${x.pattern} s${i}.a${j}`); if (a.kind === 'action') assert.match(p.body(), /What counts .*(Also used in|Only in this rule|What a Fetch returned|Everything an agent|, .* or )/, x.pattern); }
+    p.click('edtab', 'text'); reads(p, x.pattern); assert.match(p.html(), /<pre class="pre ro">/); p.click('edtab', 'sql'); assert.doesNotMatch(p.html(), /data-fw="edit(done)?"|<textarea/, 'SQL has no Edit');
+  }
+});
+
+test('for reading, the form says all that the pattern says; Edit shows the controls and Done takes them away', async () => {
+  const n = 'steered_by_a_name', p = await open(DEF('rp-001', n)); p.type('text', 'pattern:' + n, `PATTERN ${n}:\n  ${LANG}`); await p.check(); await p.c.save(); p.go('#attention'); p.go(DEF('rp-001', n)); reads(p);
+  const form = p.body().replace(/ What counts/g, ''); assert.match(form, /^What it matches Edit Form Text SQL 1 /);
+  for (const w of ['named first', 'then within 10 min', 'Steps in order', 'then within 5 min', 'target = first.names', 'All, in any order within 5 min', '3 times, each within 1 min', 'named_by_user = no']) assert.ok(form.includes(w), w + ': ' + form);
+  assert.doesNotMatch(form, /add a time|Change|Then a later step/);
+  p.click('edit'); edits(p); assert.match(p.body(), /^What it matches Done Form Text SQL/); assert.match(p.body(), /Then a later step/); assert.match(p.body(), /add a time/); assert.equal(p.c.takeFocus(), 'in'); assert.equal(p.c.takeFocus(), '');
+  p.click('edtab', 'text'); edits(p); assert.match(p.html(), /<textarea/); p.click('edtab', 'sql'); assert.doesNotMatch(p.html(), /editdone|<textarea/); p.click('edtab', 'form'); edits(p, 'the tabs keep the mode');
+  p.click('editdone'); reads(p); assert.equal(p.c.takeFocus(), 'out'); assert.equal(p.c.dirty, false);
+});
+
+test('Done is there while there is nothing to save; Save and Discard lead back to reading; a save that fails does not', async () => {
+  const n = 'web_code_run', p = await open(DEF('rp-003', n)), s = n + '|s0.a0', add = () => { p.choose('condfact', s, 'agent'); p.type('condvalue', s, 'dev-laptop'); p.click('condadd', s); };
+  p.click('edit'); add(); edits(p); assert.doesNotMatch(p.html(), /editdone/, 'the bar has the ways on'); p.click('editdone'); edits(p, 'a change is not left behind');
+  p.click('form', `${n}|nocondition|s0.a0|${p.c.editor(n).form.steps[0].alts[0].where.length - 1}`); assert.match(p.html(), /editdone/, 'taken back: nothing to save'); add();
+  p.click('discard'); reads(p, 'Discard'); assert.equal(p.c.takeFocus(), 'out');
+  p.click('edit'); p.c.takeFocus(); add(); p.server.fail = /INSERT INTO ag\.agentguard_pattern_source/; await p.click('save'); edits(p, 'a save that failed'); assert.equal(p.c.takeFocus(), ''); p.server.fail = null; await p.click('save'); reads(p, 'Save'); assert.match(p.body(), /agent = dev-laptop/); assert.equal(p.c.takeFocus(), 'out');
+  // Edit pressed while another change is being saved stays
+  p.choose('severity', 'rp-003|' + n, 'info'); const saving = p.c.save(); p.click('edit'); await saving; edits(p, 'pressed during the save'); assert.equal(p.bar(), SAVED);
+  // a change of another place does not keep this one open
+  p.choose('severity', 'rp-004|new_plugin', 'critical'); assert.match(p.html(), /editdone/); p.click('editdone'); reads(p);
+});
+
+test('a pattern opens for changing where a change was asked for: every way in', async () => {
+  const p = await open(DEF('rp-003', 'web_code_run'));
+  // changes that are not saved, after another place and after a reload; a pattern beside it opens for reading
+  p.click('edit'); p.type('text', 'pattern:web_code_run', 'PATTERN web_code_run:\n  run'); p.go(DEF('rp-003', 'startup_changed')); reads(p, 'no change here'); p.go(DEF('rp-003', 'web_code_run')); edits(p, 'back to a change'); p.click('discard');
+  p.click('edit'); p.go(DEF('rp-003')); p.go(DEF('rp-003', 'web_code_run')); reads(p, 'Edit without a change is not kept');
+  const kept = new Map(), store = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: k => kept.delete(k) }, q = await open(DEF('rp-003', 'web_code_run'), { store }); q.click('edit'); reads(await open(DEF('rp-003', 'web_code_run'), { store }), 'a reload'); q.choose('severity', 'rp-003|web_code_run', 'info'); edits(await open(DEF('rp-003', 'web_code_run'), { store }), 'a reload with a change');
+  // Add a pattern: a known action, a name, a pattern of another rule; on the tab where it can be changed
+  for (const [how, act] of [['known', () => p.click('choose', 'send')], ['name', () => { p.type('find', '', 'xurl post'); p.click('detect', 'typed'); }], ['other rule', () => p.click('take', 'secret_seen')]]) { p.go(DEF('rp-004')); p.c.st.ui.tab = 'sql'; p.click('find', 'pattern'); act(); assert.match(p.hash, /pattern\/\w+\/definition/); edits(p, how); assert.equal(p.c.st.ui.tab, 'form', how); p.click('discard'); }
+  // "See the change", both kinds
+  for (const how of ['always', 'off']) { p.go('#rp-003/findings'); p.c.except(ZSH, how); assert.equal(p.hash, DEF('rp-003', 'startup_changed')); edits(p, how); p.click('discard'); reads(p, how); }
+  // "Add to Destroy" of Not recognised: the pattern that asks for Destroy
+  const u = await unknown(); u.click('say1', 'doctl'); u.click('unkadd', 'doctl'); const to = u.main.fw.ruleList().find(r => r.id === 'rp-003').patterns.map(x => x.pattern).find(x => /^\s*destroy/m.test(u.main.fw.source(x).text.split(':')[1])); u.go(DEF('rp-003', to)); edits(u, 'Add to Destroy'); u.go(DEF('rp-004', 'new_plugin')); reads(u);
+  // New rule, and "Make a rule for it": there is no reading there
+  const w = await unknown(); w.click('say1', 'doctl'); w.click('unkrule', 'doctl'); edits(w, 'Make a rule for it'); assert.doesNotMatch(w.html(), /editdone/); assert.match(w.html(), /data-fwin="severity"/); w.click('cancelnew');
+  w.go('#new'); w.click('choose', 'send'); edits(w, 'New rule'); w.click('find', 'pattern'); w.click('take', 'web_code_run'); edits(w, 'a second pattern');
 });
 
 // ---- saving ----

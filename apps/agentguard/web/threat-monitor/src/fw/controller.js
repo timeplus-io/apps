@@ -22,7 +22,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
   const main = new Settings(), make = new Settings(), KEPT = new Map([[main, 'agentguard.settings.' + db], [make, 'agentguard.newrule.' + db]]);
   for (const s of [main, make]) s.bar = { busy: false, error: '', status: '', done: false };
   let set = main, at = { page: '', rule: '', pattern: '' };
-  const ui = { open: {}, more: {}, step: {}, unknown: null, unk: null, fine: null, text: {}, err: {}, tab: 'form', formok: {}, late: {}, hot: [], find: null, newAt: '', newId: NEW, newName: '', renaming: '', confirm: '' };
+  const ui = { open: {}, more: {}, step: {}, unknown: null, unk: null, fine: null, text: {}, err: {}, tab: 'form', formok: {}, late: {}, hot: [], find: null, newAt: '', newId: NEW, newName: '', renaming: '', confirm: '', editing: null, turned: 0, focus: '' };
   const checks = new Map();       // the last answer of ag_compile for a sentence: key -> { token, answer, error, rows }
   let loaded = false, behind = false, readAt = 0, timer = null, running = null, trying = null, tries = 0, reader = null, reading = 0;
   const slots = new Map(), waiting = [];      // what is read of the last 7 days
@@ -54,12 +54,22 @@ export function createController({ rows, db, render, store = null, go = () => {}
   function place(to) {
     const same = to.page === at.page && to.rule === at.rule && to.pattern === at.pattern && to.action === at.action;
     at = to; set = at.page === 'new' ? make : main;
-    if (!same) { Object.assign(ui, { cmd: false, find: null, renaming: '', naming: '', cond: '', edit: '', fact: '', err: {}, unk: null, fine: null }); if (main.bar.done) Object.assign(main.bar, { status: '', done: false }); if (at.page !== 'findings' || !ui.just || ui.just.id !== at.rule) ui.just = null; }
+    if (!same) { Object.assign(ui, { cmd: false, find: null, renaming: '', naming: '', cond: '', edit: '', fact: '', err: {}, unk: null, fine: null, editing: null }); if (main.bar.done) Object.assign(main.bar, { status: '', done: false }); if (at.page !== 'findings' || !ui.just || ui.just.id !== at.rule) ui.just = null; }
     if (!loaded) return;
     if (at.page === 'new' && !make.fw.rules.some(r => r.rule_id === ui.newId)) { ui.newId = NEW; ui.newAt = ''; make.put('rules', { rule_id: NEW, name: '', description: '', enabled: true, shipped: false, note: '' }); }
     if (at.page === 'new' && !ui.newAt && !ui.find) ui.find = { mode: 'pattern', q: '', sel: [] };
+    // a pattern opens for reading, unless a change was asked for already: a new rule, or changes that are not saved
+    if (ui.editing === null) ui.editing = at.page === 'new' || (at.page === 'definition' && !!at.pattern && unsaved(at.pattern));
     check(); tryIt();
   }
+  /** Has a pattern changes that are not saved: its text, its place in the rule, or the names of an action it asks for? */
+  function unsaved(name) {
+    const { sources, rulePatterns, vocab } = set.changed, asks = new Set(); if (Object.values(sources).some(d => d.row.kind === 'pattern' && d.row.name === name) || Object.values(rulePatterns).some(d => d.row.rule_id === rule() && d.row.pattern === name)) return true;
+    try { const f = toForm(set.fw.source(name).text); for (const a of itemsOf(f.patterns[0].steps)) asks.add(a.action); for (const d of f.defines) asks.add(d.item.action); } catch { return false; }
+    return Object.values(vocab).some(d => d.row.kind === 'action' && asks.has(d.row.name));
+  }
+  /** Back to reading, once nothing of this pattern is left to save. */
+  function leave() { if (!ui.editing || at.page === 'new' || (at.pattern && unsaved(at.pattern))) return; Object.assign(ui, { editing: false, naming: '', focus: 'out' }); }
   // What a place reads when it is opened: the programs and tools that fit no action; and whether the rows in force are
   // those of the saved sentences (a rebuild that failed). The settings do not wait for it.
   async function enter() {
@@ -139,7 +149,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
     const inForce = s.saved ? inOrder(set.saved.rowsOf(s.name)) : [], changed = s.fresh || s.text !== s.saved, savedRows = inForce.length ? inForce : null;
     const rows = error && !s.saved ? null : c && c.rows && changed && !error ? c.rows : !changed ? savedRows : c && c.rows, moved = ui.tab === 'sql' && rows ? changeFor(set, rows) : null;
     return { ...s, tab: ui.tab, form, defines: defs, syntax, comments: hasComments(s.text) && !ui.formok[s.key], error, answer: fresh ? c.answer : null, checking: !fresh, late: !!ui.late[s.key],
-      rows, savedRows, stale: !!error && !!s.saved, db, differs: !moved ? '' : moved.add.length || moved.remove.length ? 'unsaved' : moved.touched.length ? 'lately' : '' };
+      rows, savedRows, stale: !!error && !!s.saved, db, editing: !!ui.editing, dirty: at.page === 'definition' && unsaved(name), differs: !moved ? '' : moved.add.length || moved.remove.length ? 'unsaved' : moved.touched.length ? 'lately' : '' };
   }
 
   // ---- try a command ----
@@ -357,7 +367,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
     ui.find = null; ui.step = { ...ui.step, [f.pattern]: '' }; setForm(f.pattern, edit(ed.form, f.mode, f.path, action));
   }
   function openNew(name) {
-    ui.find = null; ui.step = { ...ui.step, [name]: '' }; changed();
+    ui.find = null; ui.step = { ...ui.step, [name]: '' }; if (ui.tab === 'sql') ui.tab = 'form'; changed();
     if (at.page === 'new') { ui.newAt = name; check(); } else go(`#${at.rule}/pattern/${name}/definition`);
   }
   // what is typed is a file when it looks like one, else a command
@@ -465,7 +475,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
     if (!ui.unk || !unkName(id)) return; const row = unkRow(id);
     if (!make.fw.rules.some(r => r.rule_id === ui.newId)) { ui.newId = NEW; ui.newName = ''; make.put('rules', { rule_id: NEW, name: '', description: '', enabled: true, shipped: false, note: '' }); }
     const name = make.newPattern(ui.newId, make.newAction([row], [main]), 'warning', [main]);
-    ui.unk = null; ui.newAt = name; Object.assign(make.bar, { error: '', status: '', done: false }); go('#new'); keep(); check();
+    ui.unk = null; ui.newAt = name; if (ui.tab === 'sql') ui.tab = 'form'; Object.assign(make.bar, { error: '', status: '', done: false }); go('#new'); keep(); check();
   }
 
   // ---- rules ----
@@ -508,6 +518,8 @@ export function createController({ rows, db, render, store = null, go = () => {}
       case 'open': ui.open = { ...ui.open, [id]: !ui.open[id] }; break;
       case 'more': ui.more = { ...ui.more, [id]: !ui.more[id] }; break;
       case 'edtab': ui.tab = id; break;
+      case 'edit': ui.editing = true; ui.turned++; ui.focus = 'in'; break;
+      case 'editdone': leave(); break;
       // the form of a pattern
       case 'step': ui.step = { ...ui.step, [first]: rest }; ui.naming = ''; ui.err = {}; break;
       case 'theirs': delete ui.late[id]; setText(id, sentence(id).saved); break;
@@ -569,7 +581,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
       case 'cancelnew': cancelNew(); go(ui.before || '#attention'); break;
       case 'create': return create();
       // the bar
-      case 'discard': set.discard(); Object.assign(ui, { text: Object.fromEntries(Object.entries(ui.text).filter(([k]) => k === 'cmd|')), err: {}, late: {}, formok: {}, hot: [], cond: '', edit: '', fact: '', naming: '', renaming: '', find: null }); changed();
+      case 'discard': set.discard(); Object.assign(ui, { text: Object.fromEntries(Object.entries(ui.text).filter(([k]) => k === 'cmd|')), err: {}, late: {}, formok: {}, hot: [], cond: '', edit: '', fact: '', naming: '', renaming: '', find: null }); changed(); leave();
         if (at.pattern && !set.fw.ruleList().some(r => r.id === at.rule && r.patterns.some(p => p.pattern === at.pattern))) go(`#${at.rule}/definition`); else if (at.rule && !set.fw.ruleList().some(r => r.id === at.rule && r.live)) go('#attention'); break;
       case 'save': return save();
       case 'onlyhere': return onlyHere();
@@ -624,7 +636,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
     return false;
   }
   async function save(only = false, S = set) {
-    const bar = S.bar, bad = badIn(S);
+    const bar = S.bar, bad = badIn(S), turned = ui.turned;
     if (main.bar.busy || make.bar.busy) return false;
     Object.assign(bar, { busy: true, error: '', status: 'Saving…', done: false }); ui.restored = false; render();
     const done = [], fail = []; let written = [], needs = only || behind, stop = '', late = false;
@@ -668,7 +680,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
       else bar.status = 'Saved and in use.';
     } else bar.status = done.length ? 'Saved and in use.' : '';
     if (fail.length && done.length && bar.status) bar.status = `${list(what.length ? what : ['the patterns'])} saved and in use.`.replace(/^t/, 'T');
-    bar.done = !bar.error && !!done.length; bar.busy = false; if (!S.dirty) ui.hot = []; render(); return !fail.length;
+    bar.done = !bar.error && !!done.length; bar.busy = false; if (!S.dirty) ui.hot = []; if (!fail.length && ui.turned === turned) leave(); render(); return !fail.length;
   }
   // someone else saved first: their rows are read, and the changes of this page stay over them until Save or Discard
   async function meanwhile(S) {
@@ -697,7 +709,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
     ask(a) { ui.fine = a; },
     /** Open one item of a full definition (a link named it): 'action:call'. */
     open(id) { ui.open = { ...ui.open, [id]: true }; },
-    draw: () => { if (loaded) look(); return draw(at, loaded ? set.fw : null, ui, !loaded ? {} : { past: seen, saved: main.saved, facts: set.fw.factNames(), editor, rule: rule(), pattern: pattern(), store: main, bar: drawBar(), name: ui.newName, busy: set.bar.busy }); },
+    draw: () => { if (loaded) look(); return draw(at, loaded ? set.fw : null, ui, !loaded ? {} : { past: seen, saved: main.saved, facts: set.fw.factNames(), making: at.page === 'new', editor, rule: rule(), pattern: pattern(), store: main, bar: drawBar(), name: ui.newName, busy: set.bar.busy }); },
     /** What a rule that was just made would have found, as the text and the rows of its card. */
     before7() { const s = seen('just'), now = 'New events are checked from now on.'; return !s ? [now] : s.data ? [`${now} In the ${DAYS} days before, the rule would have found ${s.data.n ? 'these. They are not findings.' : 'nothing.'}`, `<div>${matchRows(s.data, ui, 'just', 10)}</div>`] : [now, pastSays(s, 'just')]; },
     /** The patterns of the rule being made, for the panel. */
@@ -710,6 +722,8 @@ export function createController({ rows, db, render, store = null, go = () => {}
     get just() { return ui.just; },
     /** The part of the page to show after it is drawn (a box that was just opened), once. */
     takeGoto() { const g = ui.goto; ui.goto = ''; return g; },
+    /** Where the focus goes after Edit ('in'), or after the way back ('out'), once. */
+    takeFocus() { const f = ui.focus; ui.focus = ''; return f; },
     get dirty() { return loaded && (main.dirty || newDirty() || main.bar.busy || make.bar.busy); },
   };
 }

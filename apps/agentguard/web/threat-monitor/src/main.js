@@ -246,7 +246,7 @@ function drawPlace() {
   // while it is chosen what a pattern detects, the header is that of its rule
   const rule = ruleOf(at.rule), here = at.page === 'definition' && fw.st.ui.find ? { ...at, pattern: '' } : at, about = here.pattern ? fw.about(at.pattern) : rule.description;
   const inner = at.page === 'lineage' ? drawTheLineage(rule) : at.page === 'definition' ? viewNotice(rule.id, state.views && viewState(rule.id, state.views)) + (rule.stray ? nothing('This rule is not in the settings', 'Its findings are kept.') : body) : drawFindings(rule);
-  return [ruleHead({ at: here, rule, n: tally(at.rule, here.pattern), about, ui: fw.st.ui }) + inner, bar];
+  return [ruleHead({ at: here, rule, n: tally(at.rule, here.pattern), about, ui: fw.st.ui, edit: at.page === 'definition' && fw.st.ui.editing }) + inner, bar];
 }
 
 // A box that is left reports its change before the click that left it: the page is drawn after that click, not under it.
@@ -272,7 +272,11 @@ function render() {
   drawn = where; morph($('bar'), bar);
   const to = document.getElementById(fw.takeGoto() || ' ');
   if (to) { to.scrollIntoView({ block: 'nearest' }); const b = to.querySelector('input, textarea'); if (b) b.focus({ preventScroll: true }); }
+  // Edit leads into the card, and back to Edit, where the focus is not in use elsewhere by then
+  const f = fw.takeFocus(), now = document.activeElement;
+  if (f && (f === 'in' || !now || now === document.body || now.closest('#bar'))) { const e = document.querySelector(f === 'in' ? INTO : '#work [data-fw="edit"], #work [role="tab"][aria-selected="true"]'); if (e) e.focus({ preventScroll: true }); }
 }
+const INTO = '#work textarea, #work .cap:not(.psh) button, #work .steps button:enabled';
 
 // ---- events ----
 const findingOf = key => state.findings.find(x => findingId(x) === key);

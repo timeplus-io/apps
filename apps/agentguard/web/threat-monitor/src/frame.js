@@ -2,7 +2,7 @@
 // place, and the lists of findings. Pure: what main.js knows in, HTML out.
 import { esc, findingRow, quietRow } from './evidence.js';
 import { icon, menu } from './icons.js';
-import { SEV, box, errOf, link, severity } from './fw/patternview.js';
+import { SEV, box, errOf, link, severity, sevLabel } from './fw/patternview.js';
 
 export const PAGE = 25;     // findings of a list shown at once, and added by each "Show more"
 const num = n => (Number(n) || 0).toLocaleString('en-US');
@@ -55,7 +55,7 @@ const seg = (items, says) => `<div class="seg" role="tablist" aria-label="${says
 export const homeHead = (at, total, unknown) => `<section class="hd"><h1>${icon('bell', 20)}Needs attention</h1>${seg([[`Findings ${num(total)}`, '#attention', at.page === 'attention'], [`Not recognised${unknown === null ? '' : ' ' + num(unknown)}`, '#attention/unknown', at.page === 'unknown']], 'Needs attention')}</section>`;
 
 const act = (label, what, id) => `<button type="button" data-fw="${what}" data-id="${esc(id)}">${esc(label)}</button>`;
-/** The header of a rule, or of one pattern of it. `x` = { at, rule, n (findings to review), about, ui }. */
+/** The header of a rule, or of one pattern of it. `x` = { at, rule, n (findings to review), about, ui, edit (its definition is being changed) }. */
 export function ruleHead(x) {
   const { at, rule, ui } = x, p = at.pattern && (rule.patterns.find(q => q.pattern === at.pattern) || { pattern: at.pattern, label: at.pattern, severity: '' });
   const id = p ? `${rule.id}|${p.pattern}` : rule.id, naming = ui.renaming === id, name = (what, now, says) => `<span id="rename">${box(ui, what, id, says, { now, wide: p ? 'pname' : 'rname' })}</span>`;
@@ -65,7 +65,7 @@ export function ruleHead(x) {
   const more = p ? p.severity ? menu('More', [act('Rename', 'rename', id), act('Remove from this rule', 'takeout', p.pattern)]) : ''
     : menu('More', [rule.shipped ? '' : act('Rename', 'rename', id), act('Duplicate', 'copyrule', id), `<a href="#${esc(rule.id)}/lineage">Lineage</a>`, rule.shipped ? act(rule.enabled ? 'Turn off' : 'Turn on', rule.enabled ? 'offrule' : 'onrule', id) : act('Remove', 'droprule', id)]);
   const about = naming && !p ? `<div class="hd2">${box(ui, 'ruleabout', id, 'What it detects', { now: rule.description, wide: 'grow', label: 'Description of the rule' })}${link('Done', 'renamed', '')}</div>` : x.about ? `<p>${esc(x.about)}</p>` : '';
-  return `<section class="hd">${title}${naming && p ? link('Done', 'renamed', '') : ''}${tabs}${p && p.severity ? severity(rule.id, p) : ''}${!p && !rule.enabled ? `<span class="sev off">${SEV.off}</span>` : ''}${more}${about}${naming ? errOf(ui, p ? 'patname' : 'rulename', id) + errOf(ui, 'ruleabout', id) : ''}</section>`;
+  return `<section class="hd">${title}${naming && p ? link('Done', 'renamed', '') : ''}${tabs}${p && p.severity ? x.edit ? severity(rule.id, p) : sevLabel(p) : ''}${!p && !rule.enabled ? `<span class="sev off">${SEV.off}</span>` : ''}${more}${about}${naming ? errOf(ui, p ? 'patname' : 'rulename', id) + errOf(ui, 'ruleabout', id) : ''}</section>`;
 }
 
 // ---- lists of findings ----

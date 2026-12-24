@@ -161,13 +161,14 @@ test('the panel: what is to review, the rules, the patterns of the open rule, an
   assert.match(draw('#new', { making: { patterns: [{ pattern: 'x', label: 'X' }], at: 'x' } }), /class="nb new cur"[\s\S]*data-fw="newat" data-id="x"/); assert.match(draw('#attention', { shut: true }), /data-act="panel"[^>]*aria-expanded="false"/);
 });
 
-test('the headers: two tabs, the severity of a pattern, and what a rule can do (#224)', () => {
+test('the headers: two tabs, the severity of a pattern (a list only while it is edited), and what a rule can do (#224)', () => {
   assert.match(homeHead(placeOf('#attention'), 12, null), /Findings 12<\/a>[\s\S]*>Not recognised<\/a>/); assert.match(homeHead(placeOf('#attention/unknown'), 12, 3), /aria-selected="true" href="#attention\/unknown">Not recognised 3</);
-  const rule = { id: 'rp-001', name: 'One <b>', shipped: true, enabled: true, description: '', patterns: [{ pattern: 'a_b', label: 'A', severity: 'critical' }] }, head = (hash, more = {}, ui = {}) => ruleHead({ at: placeOf(hash), rule: { ...rule, ...more }, n: 4, about: 'Why <b>', ui });
+  const rule = { id: 'rp-001', name: 'One <b>', shipped: true, enabled: true, description: '', patterns: [{ pattern: 'a_b', label: 'A', severity: 'critical' }] }, head = (hash, more = {}, ui = {}, edit = false) => ruleHead({ at: placeOf(hash), rule: { ...rule, ...more }, n: 4, about: 'Why <b>', ui, edit });
   const acts = h => [...h.matchAll(/data-fw="(\w+)"/g)].map(m => m[1]), one = head('#rp-001/findings');
   assert.match(one, /Findings 4<\/a><a role="tab" class="sg" aria-selected="false" href="#rp-001\/definition">Definition</); assert.match(one, /Why &lt;b&gt;/); assert.deepEqual(acts(one), ['copyrule', 'offrule']); assert.match(one, /href="#rp-001\/lineage">Lineage</);
   assert.deepEqual(acts(head('#rp-001', { shipped: false })), ['rename', 'copyrule', 'droprule']); assert.match(head('#rp-001', { enabled: false }), /<span class="sev off">Off<\/span>[\s\S]*data-fw="onrule"/);
-  const p = head('#rp-001/pattern/a_b/definition'); assert.match(p, /href="#rp-001\/definition">[\s\S]*One &lt;b&gt;<\/a>/); assert.match(p, /<option value="critical" selected>/); assert.deepEqual(acts(p), ['rename', 'takeout']);
+  for (const h of ['#rp-001/pattern/a_b/definition', '#rp-001/pattern/a_b']) { assert.match(head(h), /<span class="sev critical">Critical<\/span>/); assert.doesNotMatch(head(h), /<select/); }
+  const p = head('#rp-001/pattern/a_b/definition', {}, {}, true); assert.doesNotMatch(p, /class="sev/); assert.match(p, /href="#rp-001\/definition">[\s\S]*One &lt;b&gt;<\/a>/); assert.match(p, /<option value="critical" selected>/); assert.deepEqual(acts(p), ['rename', 'takeout']);
   assert.match(head('#rp-001/pattern/a_b', {}, { renaming: 'rp-001|a_b' }), /data-fwin="patname" data-id="rp-001\|a_b"[^>]*value="A"/); assert.doesNotMatch(one + p, /undefined|\son[a-z]+=/);
 });
 
