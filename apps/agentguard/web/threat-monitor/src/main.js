@@ -36,7 +36,7 @@ const state = {
   loaded: false,
 };
 
-async function rows(sql) { const out = []; await runQuery(cfg, sql, { onRows: r => out.push(...r) }); return out; }
+async function rows(sql, signal) { const out = []; await runQuery(cfg, sql, { signal, onRows: r => out.push(...r) }); return out; }
 // The settings of the rule framework (#217). What is changed and not saved yet is kept for a reload of this tab.
 const store = kind => { try { return window[kind]; } catch { return null; } };
 const fw = createController({ rows, db: cfg.db, render: () => render(), store: store('sessionStorage'), go: hash => { if (location.hash === hash) render(); else location.hash = hash; } });
@@ -218,7 +218,7 @@ function drawAttention() {
 }
 function drawFindings(rule) {
   const { review, recorded, reviewed } = split(state.findings.filter(e => isOf(e, at.rule, at.pattern))), just = fw.just && fw.just.id === at.rule ? fw.just : null;
-  const none = !state.loaded ? reading() : just ? nothing(`Watching since ${clock(just.at)}`, 'New events are checked from now on.') : nothing(at.pattern && !recorded.length && !reviewed.length ? `No finding in the ${range()}` : 'Nothing needs attention', rule.enabled ? 'New findings appear here as they happen.' : 'This rule is off, so it makes no findings.');
+  const none = !state.loaded ? reading() : just ? nothing(`Watching since ${clock(just.at)}`, ...fw.before7()) : nothing(at.pattern && !recorded.length && !reviewed.length ? `No finding in the ${range()}` : 'Nothing needs attention', rule.enabled ? 'New findings appear here as they happen.' : 'This rule is off, so it makes no findings.');
   const quiet = (title, key, list) => quietList(title, key, list, row(false, true), !!state.more[key], state.shown[key]);
   return (review.length ? findingList(review, row(false), state.shown.review, 'review') : none) + quiet('Recorded, nothing to do', 'recorded', recorded) + quiet('Already reviewed', 'reviewed', reviewed.sort((a, b) => b.ts - a.ts));
 }
@@ -286,7 +286,7 @@ wide.addEventListener('change', () => render());
 document.addEventListener('keydown', e => {
   // Enter in a box does what its button does; not while a character is being composed
   const enter = e.key === 'Enter' && !e.isComposing && e.target.dataset && e.target.dataset.enter;
-  if (enter) { e.preventDefault(); fw.input(e.target); const b = document.querySelector(`[data-fw="${enter}"][data-id="${CSS.escape(e.target.dataset.id)}"]`); if (b && !b.disabled) fw.click(b); return; }
+  if (enter) { e.preventDefault(); fw.input(e.target); const b = document.querySelector(`[data-fw="${enter}"][data-id="${CSS.escape(e.target.dataset.id)}"]`); if (b ? !b.disabled : enter === 'another') fw.click(b || { dataset: { fw: enter } }); return; }
   if (e.key === 'Escape') for (const d of document.querySelectorAll('details.mn[open]')) { d.open = false; d.querySelector('summary').focus(); }
 });
 document.addEventListener('change', e => {

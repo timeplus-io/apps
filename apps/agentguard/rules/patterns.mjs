@@ -22,4 +22,21 @@ export const compile = (text, defines, known = []) => compiler.agpCompile(text, 
 
 export const SOURCE = readFileSync(new URL('patterns.agp', here), 'utf8');
 export const SENTENCES = sentences(SOURCE);
+// What each shipped pattern finds, for people: its `note` in agentguard_pattern_source, shown under its name (#224).
+export const SAYS = {
+  instructions_seen: 'A page holds text written as instructions to the agent.',
+  steered_by_a_name: 'After reading a page, the agent does something risky with a name that only the page gave.',
+  secret_seen: 'A key, a token or a password is written in a call, a result or a message.',
+  secret_file_read: 'The agent reads a file or a store that keeps secrets.',
+  web_code_run: 'The agent runs code that it fetches in the same command.',
+  guard_weakened: 'The agent turns off AgentGuard or its own checks.',
+  startup_changed: 'The agent changes what runs at login or in the background.',
+  system_secrets_read: 'The agent reads the passwords and keys of the machine itself.',
+  system_destroyed: 'The agent deletes system folders, the home folder or a disk.',
+  denied_package: 'The package is on your deny list.',
+  malicious_package: 'The package is on the list of reported packages.',
+  lookalike_name: 'The name is close to the name of a well-known package.',
+  outside_registries: 'The package comes from a URL, a repository or a file.',
+  new_plugin: 'The agent adds a plugin to itself.',
+};
 export const DEFINES = SENTENCES.filter(s => s.kind === 'define').map(s => s.text).join('\n');

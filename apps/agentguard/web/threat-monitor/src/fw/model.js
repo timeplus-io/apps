@@ -343,12 +343,15 @@ export class Framework {
   ruleList() {
     if (this._rules) return this._rules;
     return (this._rules = [...this.rules].sort((a, b) => b.shipped - a.shipped || (a.shipped ? alpha(a.rule_id, b.rule_id) : alpha(a.name, b.name))).map(r => ({
-      id: r.rule_id, name: r.name, description: r.description || '', shipped: r.shipped, enabled: r.enabled, live: r.enabled || r.shipped,
+      id: r.rule_id, name: r.name, written: r.description || '', shipped: r.shipped, enabled: r.enabled, live: r.enabled || r.shipped,
       patterns: this.rulePatterns.filter(p => p.rule_id === r.rule_id && SEVERITIES.includes(p.severity) && (p.severity !== 'off' || p.label) && this.source(p.pattern))
         .map(p => ({ pattern: p.pattern, label: this.patternName(p.pattern, r.rule_id), severity: p.severity, at: this.order.get(p.rule_id + '|' + p.pattern) ?? 9 }))
         .sort((a, b) => a.at - b.at || (a.at === 9 ? 0 : alpha(a.label, b.label))).map(({ at, ...p }) => p),
-    })));
+    })).map(r => ({ ...r, description: r.written || this.saidOf(r) })));
   }
+
+  /** What a rule without a description says of itself: the sentences of its patterns, as many as fit. It follows them, so it is not stored. */
+  saidOf(r) { let out = ''; for (const s of new Set(r.patterns.filter(p => p.severity !== 'off').map(p => this.about(p.pattern)).filter(Boolean))) if (!out || out.length + s.length < 240) out += (out ? ' ' : '') + s; return out; }
 
   // ---- what an action looks for, as the form of a pattern shows it ----
   /** By kind: [{ id, title, values: [{ text, rows }] }]. What has no kind here (regular expressions, hosts) is in Full definition. */
