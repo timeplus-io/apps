@@ -68,7 +68,9 @@ The four Core Protection rules run from the moment the app is installed: Injecti
 SYSTEM PAUSE MATERIALIZED VIEW ag.mv_finding;
 ```
 
-The rules are checked by `make test` and, against a Timeplus with the app installed, by `make test-actions`, `make test-patterns`, `make test-findings`, `make test-rules` and `make test-trial`: every pattern of a rule with actions that fit it and ones that do not, and the app's own cases replayed as each agent.
+The rules are checked by `make test` and, against a Timeplus with the app installed, by `make test-actions`, `make test-patterns`, `make test-findings`, `make test-rules` and `make test-trial`: every pattern of a rule with actions that fit it and ones that do not, the app's own cases replayed as each agent, and what the page says about a command and about the last 7 days.
+
+A name with several words, such as `kubectl delete`, is found with options between them: `kubectl -n shop delete pod x`, `git -C /repo push`. The word after an unknown option may be its value, so `npm --silent run publish` counts as `npm publish`.
 
 (The package deliberately does not pause rules at install time: a `SYSTEM PAUSE` issued right after a distributed `CREATE` fails on multi-node clusters.)
 
@@ -187,7 +189,7 @@ The addresses of the earlier pages (`#<rule>/observed`, `#<rule>/settings`, `#se
 
 ### How a rule is defined
 
-**Definition of a rule** has one row per pattern: its name, its sentence, its steps in one line and its severity in this rule (Critical, Warning, Info or Off). "Add a pattern" takes a known action or a pattern of another rule, or makes one from the names you type. The "…" menu has Duplicate, Lineage and Turn off (or Turn on); a rule of your own also has Rename and Remove. A notice says when a view of the rules is missing or stopped: reinstalling AgentGuard creates it again.
+**Definition of a rule** has one row per pattern: its name, its sentence, its steps in one line, how many events of the last 7 days it matches, and its severity in this rule (Critical, Warning, Info or Off). "Add a pattern" takes a known action or a pattern of another rule, or makes one from the names you type. The "…" menu has Duplicate, Lineage and Turn off (or Turn on); a rule of your own also has Rename and Remove. A notice says when a view of the rules is missing or stopped: reinstalling AgentGuard creates it again.
 
 **Definition of a pattern** is one card with three tabs on the same draft:
 
@@ -195,7 +197,13 @@ The addresses of the earlier pages (`#<rule>/observed`, `#<rule>/settings`, `#se
 - **Text**: the sentence as it is stored. `ag_compile` checks it while you type, and mistakes stand under it. The form cannot keep comments, so a pattern with comments is changed here only.
 - **SQL**: the rows it compiles to (`agentguard_pattern`).
 
-Below them, **Try a command** says whether a command would match, and shows each part of it with its action and facts. A line is a shell command, `Tool {json}`, `user: …` or `result: …`. It uses the draft on the screen, saved or not. No rule runs in the browser: the page reads the statements of the app's own views (`mv_call`, `mv_action`, `mv_pattern_start`, `mv_pattern_step`, `mv_rule_match`, `mv_finding`) from `system.tables` and runs each as a bounded SELECT over the made-up rows (`web/threat-monitor/src/fw/trial.js`). The command is not run and nothing is stored. The 30-minute join of the running step is left out there, and the window of each step (`within_s`) applies. `make test-trial` checks on a server that it gives what the running views give.
+Under all three tabs stands **Match**: how many events of the last 7 days the pattern on the screen matches, saved or not, and the newest five of them with their time, command and agent ("Show all" lists up to 200). It follows a change after a moment, and waits while a text has a mistake. **Try a command** puts a line in their place and says whether it would match, with the action and the facts of each part; "Show the last 7 days" brings the matches back. A line is a shell command, `Tool {json}`, `user: …` or `result: …`. The command is not run.
+
+**The last 7 days** ([#224](https://github.com/timeplus-io/apps/issues/224)) are always these 7 days, whatever the time range in the header, and are for looking only: they make no findings and nothing is stored. They stand in five places: Match, the numbers of the patterns of a rule, "Your agents ran" and the numbers of the known actions in a search, what a change would have added in the save bar, and what a new rule would have found. When they cannot be read, the place says so and has "Try again"; Save does not wait for them.
+
+- **No rule runs in the browser.** The page reads the statements of the app's own views (`mv_call`, `mv_action`, `mv_pattern_start`, `mv_pattern_step`, `mv_rule_match`, `mv_finding`) from `system.tables` and runs them as bounded SELECTs: over made-up rows for a command (`web/threat-monitor/src/fw/trial.js`), over the recorded rows of the 7 days for the rest (`web/threat-monitor/src/fw/past.js`). The 30-minute join of the running step is left out there, and the window of each step (`within_s`) applies.
+- **What bounds them.** Each statement reads 7 days, is stopped after 60 seconds, and at most two run at a time; a question that is no longer asked is ended. An answer is kept for 5 minutes. With a changed definition only the calls that can differ are read again: those that hold the longest word of the name, and those that have the action now. They are read once and written into the statement that asks for them, up to 5,000 rows or 75 KB; above that they are read inside the statement, which gives the same and takes longer.
+- `make test-trial` checks on a server that both give what the running views give, and that a change gives what a full second reading gives.
 
 **Shared or not.** An action or a pattern belongs to the rule it is made in, and is shared once a second rule uses it. This follows from use; no setting or column holds it. When you change something shared, the bar at the foot of the page names the other rules that use it and offers two buttons:
 
@@ -205,9 +213,13 @@ Below them, **Try a command** says whether a command would match, and shows each
 | A name added to or taken from a shared action of your own | This rule gets its own copy with the change | The shared action changes |
 | A shared pattern changed | This rule gets its own copy of the pattern | The shared pattern changes |
 
-What only this rule uses has one button, **Save**. Own actions are not part of the group Any risky action, so the rule Injection chains does not take them up by itself.
+What only this rule uses has one button, **Save**. The bar also says what the change would have done in the last 7 days: "it would have added 2 findings here and none there". It says nothing where it does not count: for a change of a group, a target, an exception, the commands that install, a secret pattern or how a call is read.
 
-**New rule** (`#new`): a name, then "What should it detect?". The search finds the known actions, also by the names they look for, and the patterns of other rules, including those no rule uses. What it does not find can be typed: a command, a file read or written, or a tool, several at once; they make one own action, called by its names. **Create rule** stores the rule with its actions and patterns in one go. It watches from then on; what happened before makes no findings.
+Own actions are not part of the group Any risky action, so the rule Injection chains does not take them up by itself.
+
+**New rule** (`#new`): a name, then "What should it detect?". **Your agents ran** lists the commands, files and tools of the last 7 days with how often, also those the known actions of that name found (a search for `delete` lists `terraform destroy`). Tick what to detect, over several searches if you like; the ticked names make one own action, called by them. A name that no agent ran can be typed and is detected when one does. Beside it stand the known actions, found also by the names they look for, with how often each happened, and the patterns of other rules, including those no rule uses. **Create rule** stores the rule with its actions and patterns in one go. It watches from then on; until its first finding the page lists what it would have found in the 7 days before, which are not findings. "Add a pattern", "Or another action" and "Then a later step" open the same search.
+
+**Sentences.** Each pattern AgentGuard ships has a sentence (`SAYS` in `rules/patterns.mjs`, stored as its note). It is kept until the meaning of the pattern is changed; then, and for a pattern of your own, the page writes one from the steps. The description of a rule of your own follows its patterns until you write one, and does again when you clear it.
 
 **Full definition** of an action (`#settings/actions/<action>`, the link in a step of a shipped action): every value it is recognised by and its conditions (`only when`), what cancels it, its target, its groups and its facts. **Call** has the list **Known** (tools and programs that count as recognised, and make no action), the **shared facts** any action can carry, how a call is read (the argument names of each kind and the MCP name form) and the secrets looked for; **Install** has the commands that install and the package lists. Every enabled row of `agentguard_vocab` is shown once, and a row switched off under "Switched off" of its action (a unit test counts them). A value holds no tab and no line break, and a regular expression is checked where it is typed. A change here is for every rule that uses the action.
 
