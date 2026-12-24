@@ -2,13 +2,13 @@
 // main.js says which place is open (place()), hands over the clicks on [data-fw] and what is typed or chosen in
 // [data-fwin], and draws what draw() returns. A change is kept on the page (draft.js) until Save; nothing else writes.
 // A new rule is written apart from the changes of the other rules: Create rule saves the rule and nothing else.
-import { vocabSQL, sourcesSQL, patternRowsSQL, rulesSQL, rulePatternsSQL, unknownSQL, ADDS, ADD, NAMES, VIEW_FACTS, FIXED_GROUPS } from './model.js';
-import { toForm, edit, partAt, condition, condText, earlier, hasComments, timeOf, inOrder, itemsOf } from './language.js';
-import { Settings, NAME, nameIn, valueError, needsOf, namesOf, usedBy, checkSQL, saveVocabSQL, saveSourcesSQL, saveRulesSQL, saveRulePatternsSQL, rebuildSQL, compiledSQL, rebuilt, rollupSQL, inRollup, said, isLate, fileText, plainAct, vkey } from './draft.js';
+import { vocabSQL, sourcesSQL, patternRowsSQL, rulesSQL, rulePatternsSQL, unknownSQL, guessOf, KNOWN, ADDS, ADD, NAMES, VIEW_FACTS, FIXED_GROUPS } from './model.js';
+import { toForm, edit, partAt, condition, condText, condShown, earlier, hasComments, timeOf, inOrder, itemsOf } from './language.js';
+import { Settings, NAME, nameIn, valueError, needsOf, namesOf, usedBy, checkSQL, saveVocabSQL, saveSourcesSQL, saveRulesSQL, saveRulePatternsSQL, rebuildSQL, compiledSQL, rebuilt, rollupSQL, inRollup, said, isLate, fileText, plainAct, vkey, leaveOut, LEFT_OUT } from './draft.js';
 import { draw } from './view.js';
-import { matchRows, pastSays } from './patternview.js';
+import { matchRows, pastSays, link } from './patternview.js';
 import { events, trial, parts } from './trial.js';
-import { past, draft, changeOf, lineOf, DAYS } from './past.js';
+import { past, draft, changeOf, lineOf, commandOf, DAYS } from './past.js';
 
 const DEBOUNCE = 350, TYPING = 600, KEEP = 5 * 60000, CONTROL = /[\u0000-\u001f\u007f]/, NEW = 'new';
 
@@ -22,7 +22,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
   const main = new Settings(), make = new Settings(), KEPT = new Map([[main, 'agentguard.settings.' + db], [make, 'agentguard.newrule.' + db]]);
   for (const s of [main, make]) s.bar = { busy: false, error: '', status: '', done: false };
   let set = main, at = { page: '', rule: '', pattern: '' };
-  const ui = { open: {}, more: {}, step: {}, unknown: null, text: {}, err: {}, tab: 'form', formok: {}, late: {}, hot: [], find: null, newAt: '', newId: NEW, newName: '', renaming: '', confirm: '' };
+  const ui = { open: {}, more: {}, step: {}, unknown: null, unk: null, fine: null, text: {}, err: {}, tab: 'form', formok: {}, late: {}, hot: [], find: null, newAt: '', newId: NEW, newName: '', renaming: '', confirm: '' };
   const checks = new Map();       // the last answer of ag_compile for a sentence: key -> { token, answer, error, rows }
   let loaded = false, behind = false, readAt = 0, timer = null, running = null, trying = null, tries = 0, reader = null, reading = 0;
   const slots = new Map(), waiting = [];      // what is read of the last 7 days
@@ -54,7 +54,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
   function place(to) {
     const same = to.page === at.page && to.rule === at.rule && to.pattern === at.pattern && to.action === at.action;
     at = to; set = at.page === 'new' ? make : main;
-    if (!same) { Object.assign(ui, { cmd: false, find: null, renaming: '', naming: '', cond: '', edit: '', fact: '', err: {} }); if (main.bar.done) Object.assign(main.bar, { status: '', done: false }); if (at.page !== 'findings' || !ui.just || ui.just.id !== at.rule) ui.just = null; }
+    if (!same) { Object.assign(ui, { cmd: false, find: null, renaming: '', naming: '', cond: '', edit: '', fact: '', err: {}, unk: null, fine: null }); if (main.bar.done) Object.assign(main.bar, { status: '', done: false }); if (at.page !== 'findings' || !ui.just || ui.just.id !== at.rule) ui.just = null; }
     if (!loaded) return;
     if (at.page === 'new' && !make.fw.rules.some(r => r.rule_id === ui.newId)) { ui.newId = NEW; ui.newAt = ''; make.put('rules', { rule_id: NEW, name: '', description: '', enabled: true, shipped: false, note: '' }); }
     if (at.page === 'new' && !ui.newAt && !ui.find) ui.find = { mode: 'pattern', q: '', sel: [] };
@@ -68,9 +68,22 @@ export function createController({ rows, db, render, store = null, go = () => {}
       try { const was = behind; behind = !rebuilt(main.stored.patterns, await rows(compiledSQL(db)), main.stored.sources); if (behind || was) render(); } catch { /* the page shows the definition all the same */ }
     }
     if (at.page !== 'unknown' && at.page !== 'attention') return;
-    try { ui.unknown = { rows: (await rows(unknownSQL(db))).map(r => ({ name: String(r.name), times: Number(r.times), sessions: Number(r.sessions), last: r.last, tool: r.tool === true || Number(r.tool) === 1 || r.tool === 'true' })) }; }
+    try { ui.unknown = { rows: (await rows(unknownSQL(db))).map(r => ({ name: String(r.name), times: Number(r.times), sessions: Number(r.sessions), last: Number(r.last) || 0, tool: r.tool === true || Number(r.tool) === 1 || r.tool === 'true', at: [String(r.last_event || ''), Number(r.last_segment) || 0], ex: '' })) }; }
     catch (e) { ui.unknown = { error: String(e.message || e) }; }
-    render();
+    render(); if (at.page === 'unknown') await examples(ui.unknown.rows || []);
+  }
+
+  /** The last command of each unknown program, for the list: by the ids of their calls, 200 at a time. Without it a row has only its name. */
+  async function examples(list) {
+    const all = list.filter(r => r.at[0]);
+    try {
+      const P = all.length ? await views() : null;
+      for (let i = 0; i < all.length; i += 200) {
+        const some = all.slice(i, i + 200), of = new Map((await rows(P.called(some.map(r => [r.last, r.at[0], r.at[1]])))).map(c => [c.event_id, JSON.parse(c.row)]));
+        for (const r of some) if (of.has(r.at[0])) r.ex = (r.tool ? lineOf : commandOf)(of.get(r.at[0]), r.at[1]);
+        render();
+      }
+    } catch (e) { console.warn('The commands of the unknown programs could not be read: ' + said(e)); }
   }
 
   // ---- the check of the sentences ----
@@ -223,7 +236,42 @@ export function createController({ rows, db, render, store = null, go = () => {}
       seek('known', { subject: 'known', key: JSON.stringify([touched.map(r => [vkey(r), r.gives, r.enabled]), names]), read: async (P, ask) => Object.fromEntries((await ask(P.known(names, P.actions({ touched })))).map(x => [x.name, Number(x.n)])) });
     } else { seek('ran', null); seek('known', null); }
     seek('effect', set === main ? effectOf() : null);
+    seek('fine', ui.fine ? hidden(ui.fine) : null);
   }
+  // ---- "This is fine" ----
+  /** The patterns of a finding that can leave its target out, each with its new text. A finding is made of every pattern of the
+   *  rule that matched the event, so each of them has to, or the same target would be found again. `a`: finding.js aimOf(). */
+  const aimed = a => { const r = loaded && main.fw.ruleList().find(x => x.id === a.rule), on = r ? a.patterns.filter(n => r.patterns.some(p => p.pattern === n && p.severity !== 'off')) : [];
+    return { rule: r, on, texts: on.map(n => leaveOut(main.fw, n, a.action, a.target, n === a.patterns[0])) }; };
+  /** The answers to "This is fine" for a finding: { opts: [{ id, title, says, more }], always }, or null when there is only one. */
+  function fine(a) {
+    const { rule: r, on, texts } = aimed(a); if (!on.length) return null;
+    const always = texts.every(Boolean), name = n => main.fw.patternName(n, a.rule), all = on.map(name), c = condShown({ fact: 'target', op: '!=', value: a.target }), short = a.target.length > 120 ? a.target.slice(0, 119) + '…' : a.target;
+    const s = seen('fine'), d = s && s.data, num = n => n.toLocaleString('en-US'), was = !s || !ui.fine || JSON.stringify(ui.fine) !== JSON.stringify(a) ? '' : d ? d.was ? `In the last ${DAYS} days it would have hidden ${d.gone ? num(d.gone) : 'none'} of ${num(d.was)}.` : `${all.length > 1 ? 'They' : 'It'} matched nothing in the last ${DAYS} days.` : '';
+    const more = !was && s && ui.fine ? pastSays(s, 'fine').replace(' class="md"', '').replace('md mut', '') : '';
+    return { always, opts: [{ id: 'once', title: 'Only this one', says: 'Marks it as reviewed. The rule stays as it is.' },
+      ...(always ? [{ id: 'always', title: `${short}, always`, says: `Adds “${c.length > 160 ? c.slice(0, 159) + '…' : c}” to ${all.length > 1 ? all.slice(0, -1).join(', ') + ' and ' + all[all.length - 1] : all[0]}.${was ? ' ' + was : ''}`, more }] : []),
+      ...(on.includes(a.patterns[0]) ? [{ id: 'off', title: `Everything ${all[0]} finds`, says: `Sets this pattern to Off in ${r.name === main.fw.ruleList().find(x => x.id === at.rule)?.name ? 'the rule' : r.name}.` }] : [])] };
+  }
+  /** What leaving the target out would have hidden: of the events these patterns matched, those the rule would no longer find. */
+  function hidden(a) {
+    const { rule: r, on, texts } = aimed(a); if (!r || !on.length || !texts.every(Boolean)) return null;
+    const live = r.patterns.filter(p => p.severity !== 'off').map(p => p.pattern), now = live.map(n => rowsNow(n, main)); if (!now.every(Boolean)) return slots.has('fine') ? { subject: slots.get('fine').subject, key: slots.get('fine').key } : null;
+    const before = now.flat(), change = changeFor(main, before), pairs = [...live.map(n => [n, r.id]), ...on.map(n => [n, '*'])];
+    return { subject: JSON.stringify(a), key: JSON.stringify([a, keyOf(before, change), texts]), read: async (P, ask) => {
+      const left = await Promise.all(texts.map(async t => { const x = JSON.parse((await ask(checkSQL('pattern', t.text, defines(main), names(main))))[0].answer); if (!x.ok) throw new Error(x.error); return [t.pattern, x.rows]; })), by = new Map(left);
+      const table = await P.read(change, before, ask), out = Object.fromEntries((await ask(P.effect({ rows: before, table, rules: pairs }, { rows: live.flatMap((n, i) => by.get(n) || now[i]), table, rules: pairs }))).map(x => [x.rule, x]));
+      return { was: Number((out['*'] || {}).was) || 0, gone: Number((out[r.id] || {}).gone) || 0 };
+    } };
+  }
+  /** "See the change": the target is left out ('always'), or the pattern is Off in the rule ('off'). Nothing is saved: the definition opens with the change. */
+  function except(a, how) {
+    const { on, texts } = aimed(a), first = a.patterns[0], n = on.includes(first) ? first : on[0]; if (!n) return;
+    if (how === 'off') main.severity(a.rule, first, 'off');
+    else for (const t of texts.filter(Boolean)) { main.sentence('pattern', t.pattern, { text: t.text }); main.made['pattern ' + t.pattern] = { rule: a.rule, pattern: t.pattern }; say(t.pattern, LEFT_OUT + (a.target.length > 80 ? a.target.slice(0, 79) + '…' : a.target)); hot(t.cond); }
+    ui.fine = null; ui.tab = 'form'; ui.cmd = false; changed(); go(`#${a.rule}/pattern/${n}/definition`);
+  }
+
   const fits = (a, q) => [a.label, a.meaning, a.name, ...a.rows.filter(r => r.op).map(r => r.value)].join(' ').toLowerCase().includes(q.toLowerCase());
   /** What the change on the page does to the findings of the rules: each rule before and after it. Null when no rule can find another event by it. */
   function effectOf() {
@@ -286,13 +334,16 @@ export function createController({ rows, db, render, store = null, go = () => {}
     }
     if (op === 'nocondition') v = Number(v);
     const was = op === 'step' && !path ? null : partAt(ed.form, path);
-    say(name, { within: 'time changed', timeswithin: 'time changed', times: v > 1 ? `${partSaid(was)} ${v} times` : 'once', label: v ? `a step is named ${v}` : 'a name of a step removed', condition: op === 'condition' && `only where ${condText(v)}`,
+    // a target that was left out here and is let in again: neither is said
+    const back = op === 'nocondition' ? LEFT_OUT + was.where[v].value : '', said1 = set.says[name] || [];
+    if (back && isOut(was.where[v]) && said1.includes(back)) set.says[name] = said1.filter(x => x !== back); else say(name, { within: 'time changed', timeswithin: 'time changed', times: v > 1 ? `${partSaid(was)} ${v} times` : 'once', label: v ? `a step is named ${v}` : 'a name of a step removed', condition: op === 'condition' && `only where ${condText(v)}`,
       nocondition: op === 'nocondition' && `“${condText(was.where[v])}” removed`, remove: op === 'remove' && `${partSaid(was)} removed`, action: v === '(steps)' ? 'steps in order' : v === '(all)' ? 'all, in any order' : 'changed' }[op] || 'changed');
     if (op === 'condition') hot(condText(v));
     ui.naming = '';
     if (op === 'remove' || op === 'action') ui.step = { ...ui.step, [name]: '' };
     setForm(name, edit(ed.form, op, path, v ?? ''));
   }
+  const isOut = c => c.fact === 'target' && c.op === '!=';
   const split = id => { const i = id.indexOf('|'); return [id.slice(0, i), id.slice(i + 1)]; };
 
   // ---- what to detect: the search of New rule, Add a pattern, and the steps of a pattern ----
@@ -391,11 +442,29 @@ export function createController({ rows, db, render, store = null, go = () => {}
   }
   const ruleNameError = (name, id) => !name ? 'Give the rule a name.' : name.length > 60 ? 'A name has at most 60 characters.' : CONTROL.test(name) ? 'A name holds no tab and no line break.' : main.fw.ruleList().some(r => r.live && r.id !== id && r.name.trim().toLowerCase() === name.toLowerCase()) ? `There is a rule ${name} already. Choose another name.` : '';
   const aboutError = text => text.length > 400 ? 'A description has at most 400 characters.' : CONTROL.test(text) ? 'A description holds no tab and no line break.' : '';
-  /** Not recognised: a program is said to be known, or added to an action for every rule that uses it. */
-  function unknown(name, to) {
-    const u = ((ui.unknown || {}).rows || []).find(r => r.name === name), tool = u && u.tool;
-    if (to === 'known') set.vocab({ kind: 'action', name: 'call', part: 'known', op: '', value: name }); else set.vocab({ kind: 'action', name: to, part: tool ? 'tool' : 'program', op: 'is', value: name });
-    full(to === 'known' ? '' : to);
+  // ---- Not recognised: what an unknown program does ----
+  const unknownRow = name => ((ui.unknown || {}).rows || []).find(r => r.name === name);
+  function sayWhat(name) { const r = unknownRow(name); if (!r) return; const g = guessOf(r.name, r.ex, r.tool); ui.err = {}; clear('unkname|' + name); ui.unk = { of: name, name: g.name, act: g.act, edit: false }; }
+  /** The name as it is typed: the program, with the first words of its command. */
+  function unkName(id) {
+    const v = typed('unkname', id).trim().replace(/\s+/g, ' '), kind = /\s/.test(v) ? 'line|command' : 'program|is';
+    if (!ui.unk || !ui.unk.edit || ui.text['unkname|' + id] === undefined) { if (ui.unk) ui.unk = { ...ui.unk, edit: false }; return true; }
+    if (err('unkname', id, v.split(' ')[0].toLowerCase() !== id.toLowerCase() ? `Start with ${id}.` : valueError({ kind: 'action', ...nameRow(kind, v) }))) return false;
+    ui.unk = { ...ui.unk, name: v, edit: false }; clear('unkname|' + id); return true;
+  }
+  const unkRow = id => { const r = unknownRow(id), n = ui.unk.name; return nameRow(r && r.tool ? 'tool|is' : /\s/.test(n) ? 'line|command' : 'program|is', n); };
+  /** Added to an action, for every rule that uses it, or to the list Known. */
+  function unkAdd(id) {
+    if (!ui.unk || !ui.unk.act || !unkName(id)) return; const to = ui.unk.act;
+    if (to === KNOWN) set.vocab({ kind: 'action', name: 'call', part: 'known', op: '', value: id }); else set.addNames(to, [unkRow(id)]);
+    ui.unk = null; full(to === KNOWN ? '' : to);
+  }
+  /** "Make a rule for it": New rule with the name filled in, as an action of its own. A new rule that is being made gets it as one more pattern. */
+  function unkRule(id) {
+    if (!ui.unk || !unkName(id)) return; const row = unkRow(id);
+    if (!make.fw.rules.some(r => r.rule_id === ui.newId)) { ui.newId = NEW; ui.newName = ''; make.put('rules', { rule_id: NEW, name: '', description: '', enabled: true, shipped: false, note: '' }); }
+    const name = make.newPattern(ui.newId, make.newAction([row], [main]), 'warning', [main]);
+    ui.unk = null; ui.newAt = name; Object.assign(make.bar, { error: '', status: '', done: false }); go('#new'); keep(); check();
   }
 
   // ---- rules ----
@@ -480,8 +549,13 @@ export function createController({ rows, db, render, store = null, go = () => {}
       case 'fact': openFact(id); break;
       case 'addfact': addFact(id); break;
       case 'dropaction': { const by = usedBy(set.fw, [id]).map(p => set.fw.patternName(p)); if (err('label', id, by.length ? `${by.join(', ')} ${by.length > 1 ? 'use' : 'uses'} it: change ${by.length > 1 ? 'them' : 'it'} first.` : '')) break; set.dropAction(id); full(id); break; }
-      case 'unknownknown': unknown(id, 'known'); break;
-      case 'unadd': for (const [key, d] of Object.entries(set.changed.vocab)) if (d.row.value === id && d.row.enabled) delete set.changed.vocab[key]; set.touch(); changed(); break;
+      case 'say1': sayWhat(id); break;
+      case 'unsay': ui.unk = null; break;
+      case 'unkedit': ui.unk = { ...ui.unk, edit: true }; ui.goto = 'say'; break;
+      case 'unkok': unkName(id); break;
+      case 'unkadd': unkAdd(id); break;
+      case 'unkrule': unkRule(id); break;
+      case 'unadd': for (const [key, d] of Object.entries(set.changed.vocab)) if (d.row.enabled && (d.row.value === id || d.row.op === 'command' && d.row.value.split(' ')[0] === id)) delete set.changed.vocab[key]; set.touch(); changed(); break;
       // the menus of a rule and a pattern
       case 'rename': ui.renaming = ui.renaming ? '' : id || rule(); ui.err = {}; ui.goto = ui.renaming ? 'rename' : ''; break;
       case 'renamed': ui.renaming = ''; break;      // the box said its text when it was left
@@ -526,7 +600,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
       case 'targetarg': if (err('targetarg', id, /^[\w-]{1,60}$/.test(v.trim()) ? '' : 'Name the argument: letters, digits, _ and -')) break; clear(`target|${id}`, `${act}|${id}`); setTarget(id, 'arg:' + v.trim()); break;
       case 'label': case 'meaning': { const a = set.fw.actions().find(x => x.name === id), t = v.trim(); if (err('label', id, t.length > 200 || CONTROL.test(t) ? 'At most 200 characters, with no tab or line break.' : '')) break;
         clear(`${act}|${id}`); set.labelAction(id, act === 'label' ? t : a.named ? a.label : '', act === 'meaning' ? t : a.meaning); changed(); break; }
-      case 'unknownto': clear(`${act}|${id}`); if (v) unknown(id, v); break;
+      case 'unkact': clear(`${act}|${id}`); if (ui.unk) ui.unk = { ...ui.unk, act: v }; break;
       case 'findkind': clear(`${act}|${id}`); ui.find = { ...ui.find, kind: v }; break;
       case 'addkind': case 'factpart': case 'factop': case 'facttakes': case 'addrun': case 'condop': case 'condfact': case 'namekind': case 'namegives': break;
       default: return;      // a box with a button of its own waits for the button
@@ -617,7 +691,9 @@ export function createController({ rows, db, render, store = null, go = () => {}
   /** The rules for the panel, with what is not saved yet: a rule that ships and is off stays, an own one that was taken away goes once that is saved. */
   const rules = () => !loaded ? [] : main.fw.ruleList().filter(r => r.live || main.changed.rules[r.id]);
   return {
-    st, load, place, enter, click, input, change, save, rules, editor, runChecks,
+    st, load, place, enter, click, input, change, save, rules, editor, runChecks, fine, except,
+    /** The finding whose "This is fine" is open, by its aim, or null: what the change would have hidden is read for it. */
+    ask(a) { ui.fine = a; },
     /** Open one item of a full definition (a link named it): 'action:call'. */
     open(id) { ui.open = { ...ui.open, [id]: true }; },
     draw: () => { if (loaded) look(); return draw(at, loaded ? set.fw : null, ui, !loaded ? {} : { past: seen, saved: main.saved, facts: set.fw.factNames(), editor, rule: rule(), pattern: pattern(), store: main, bar: drawBar(), name: ui.newName, busy: set.bar.busy }); },

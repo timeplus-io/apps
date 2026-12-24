@@ -6,7 +6,7 @@
 import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context.js';
 import { runQuery } from '../../agent-rooms/src/timeplus.js';
 import { RANGES, findingsSQL, statusSQL, setStatusSQL, agentsSQL, viewsSQL, stoppedSQL, stoppedLocalSQL, evidenceSQL, askedSQL, resultSQL, invokeSQL, rawEventSQL, failedCallsSQL, calledSQL } from './queries.js';
-import { sentence, fetchedRunCall, addedCalls, flagged, patternsOf } from './finding.js';
+import { sentence, fetchedRunCall, addedCalls, flagged, patternsOf, aimOf } from './finding.js';
 import { esc, evidencePairs, findingDetail } from './evidence.js';
 import { placeOf, hrefOf, drawPanel, homeHead, ruleHead, findingList, quietList, nothing, PAGE } from './frame.js';
 import { viewsOf, viewState, viewNotice } from './steps.js';
@@ -30,6 +30,7 @@ const state = {
   hours: 168, agent: '', findings: [], statuses: new Map(), agents: [], want: '',      // want: a finding to open (an address named it)
   lineage: null,   // Lineage: { loading, error, topology } of the database, read when it opens
   views: null,     // what is known about the views that run the rules: { loaded, running, stopped }
+  fine: null, // the finding of which "This is fine" was said, and the choice: { key, at }
   open: {},   // the findings that are open, by finding id: { loading, items, note, raw, finding }
   more: {},   // the folded lists that are open: { recorded, reviewed }
   shown: {},  // how many rows of a list are shown, by list: 25, and 25 more with each "Show more"
@@ -71,7 +72,7 @@ function follow() {
   const was = at; at = to; if (['findings', 'definition'].includes(at.page)) tab = at.page;
   if (to.finding) state.want = to.finding;
   if (at.page === 'new' && was.page !== 'new') fw.before(was.rule ? hrefOf(was.page === 'lineage' ? tab : was.page, was.rule, was.pattern) : '#attention');
-  if (['page', 'rule', 'pattern', 'action'].some(k => was[k] !== at[k])) { state.open = {}; state.more = {}; state.shown = {}; $('main').scrollTop = 0; for (const d of document.querySelectorAll('details.mn[open]')) d.open = false; }
+  if (['page', 'rule', 'pattern', 'action'].some(k => was[k] !== at[k])) { state.open = {}; state.more = {}; state.shown = {}; state.fine = null; $('main').scrollTop = 0; for (const d of document.querySelectorAll('details.mn[open]')) d.open = false; }
   fw.place({ page: at.page, rule: at.rule, pattern: at.pattern, action: at.action });
 }
 
@@ -131,7 +132,7 @@ const isOf = (e, rule, pattern = '') => e.rule_id === rule && (!pattern || patte
 const tally = (rule, pattern) => state.findings.filter(e => isOf(e, rule, pattern) && needsLook(e)).length;
 async function openFinding(e) {
   const key = findingId(e);
-  if (state.open[key]) { delete state.open[key]; render(); return; }
+  if (state.open[key]) { delete state.open[key]; if (state.fine && state.fine.key === key) sayFine(null); render(); return; }
   const mine = state.open[key] = { loading: true, items: [], note: '', raw: {}, finding: e };
   render();
   const alive = () => state.open[key] === mine;
@@ -159,6 +160,15 @@ async function openFinding(e) {
     if (alive()) { Object.assign(mine, { loading: false, items, note }); render(); }
   } catch (err) { if (alive()) { Object.assign(mine, { loading: false, items: [], note: 'The events could not be read: ' + (err.message || err) }); render(); } }
 }
+/** "This is fine": the choices of a finding are shown (null: no longer), and what the change would have hidden is read. */
+function sayFine(key) {
+  const e = key && findingOf(key), can = e && fw.fine(aimOf(e));
+  state.fine = can ? { key, at: can.always ? 'always' : 'once' } : null; fw.ask(can ? aimOf(e) : null);
+}
+function finePicked(key) {
+  const e = findingOf(key), at = state.fine && state.fine.key === key && state.fine.at; if (!e || !at) return;
+  sayFine(null); if (at === 'once') setStatus(key, 'reviewed'); else fw.except(aimOf(e), at);
+}
 async function toggleRaw(key, id) {
   const ev = state.open[key], item = ev && ev.items.find(i => i.event_id === id);
   if (!item) return;
@@ -171,7 +181,7 @@ async function setStatus(key, status, note = '') {
   try {
     await rows(setStatusSQL(cfg.db, key, status, note, 'console'));
     state.statuses.set(key, { finding_id: key, status, note, updated_by: 'console', ts: Date.now() });
-    if (status) delete state.open[key];          // a decided finding leaves the list it was in
+    if (status) { delete state.open[key]; if (state.fine && state.fine.key === key) sayFine(null); }      // a decided finding leaves the list it was in
     render();
   } catch (e) { fail(e); }
 }
@@ -188,7 +198,8 @@ function row(withRule, quiet) {
   return e => {
     const key = findingId(e), open = state.open[key], nm = n(e.rule_id), [p] = patternsOf(e), pattern = nm.pattern[p] || e.row_label;
     const who = quiet ? [pattern, e.agent_id] : [...(withRule ? [ruleOf(e.rule_id).name] : []), pattern, e.agent_id, agentKind(e.agent_id, e.agent_type)];
-    const detail = open ? findingDetail(e, open, key, { why: flagged(e, nm), status: state.statuses.get(key), search: location.search, when, clock, href: q => hrefOf('definition', e.rule_id, ruleOf(e.rule_id).patterns.some(x => x.pattern === q) ? q : '') }) : '';
+    const can = open ? fw.fine(aimOf(e)) : null, fine = can && state.fine && state.fine.key === key ? { opts: can.opts, at: can.opts.some(o => o.id === state.fine.at) ? state.fine.at : 'once' } : null;
+    const detail = open ? findingDetail(e, open, key, { why: flagged(e, nm), can: !!can, fine, status: state.statuses.get(key), search: location.search, when, clock, href: q => hrefOf('definition', e.rule_id, ruleOf(e.rule_id).patterns.some(x => x.pattern === q) ? q : '') }) : '';
     return { key, sentence: sentence(e, nm), who: who.filter(Boolean).map(esc).join(' · '), when: short(e.ts), full: new Date(Number(e.ts)).toLocaleString('en-US'), open, detail };
   };
 }
@@ -277,6 +288,9 @@ document.addEventListener('click', e => {
   if (act === 'raw') toggleRaw(key, b.dataset.id);
   else if (act === 'review') setStatus(key, 'reviewed');
   else if (act === 'reopen') setStatus(key, '');
+  else if (act === 'fine') { sayFine(key); render(); }
+  else if (act === 'nofine') { sayFine(null); render(); }
+  else if (act === 'finedone') finePicked(key);
   else if (act === 'more') { state.more[key] = !state.more[key]; delete state.shown[key]; render(); }
   else if (act === 'page') { state.shown[key] = (state.shown[key] || PAGE) + PAGE; render(); }
   else if (act === 'lineage') loadLineage();
@@ -292,6 +306,7 @@ document.addEventListener('keydown', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.fwin) { fw.change(t); return; }
+  if (t.dataset.fine) { state.fine = { key: t.dataset.fine, at: t.value }; render(); return; }
   if (t.id === 'range') { state.hours = Number(t.value); load(); return; }
   if (t.id === 'agent') { state.agent = t.value; load(); return; }
 });

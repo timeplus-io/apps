@@ -6,7 +6,7 @@
 //     rows     what the text compiles to; savedRows what the saved version compiles to; `stale`: the text has an error
 import { esc } from '../evidence.js';
 import { icon, menu } from '../icons.js';
-import { pieces, minutesOf, earlier, canRemove, condText, itemsOf, rowsSQL, MAX_MINUTES, TIMES } from './language.js';
+import { pieces, minutesOf, earlier, canRemove, condText, condShown, itemsOf, rowsSQL, MAX_MINUTES, TIMES } from './language.js';
 import { DAYS } from './past.js';
 import { ACTIONS, NAMES, KINDS, BASE, FIXED_GROUPS, cond } from './model.js';
 
@@ -52,7 +52,7 @@ const isOwn = (fw, name) => fw.actions().some(a => a.name === name && !a.shipped
 const kindOf = a => a.kind === 'sequence' ? 'Steps in order' : a.kind === 'all' ? 'All, in any order' : '';
 // the steps of a pattern on one line, each with its action and what it asks for
 const flow = (fw, f) => f.steps.flatMap((s, i) => s.alts.map((a, j) => `<span class="wi">${j || i ? `<span class="mut sm">${j ? 'or' : 'then'}</span>` : ''}${a.kind === 'action' ? act1(fw, a) : `<span>${kindOf(a)}:</span>${itemsOf([{ alts: [a] }]).map(x => act1(fw, x)).join('')}`}</span>`)).join('');
-const act1 = (fw, a) => `${icon('action', 14)}<span class="${isOwn(fw, a.action) ? 'mono' : ''}">${esc(fw.nameOf(a.action))}</span>${a.where.map(c => chip(condText(c), ' p')).join('')}`;
+const act1 = (fw, a) => `${icon('action', 14)}<span class="${isOwn(fw, a.action) ? 'mono' : ''}">${esc(fw.nameOf(a.action))}</span>${a.where.map(c => chip(condShown(c), ' p')).join('')}`;
 
 // ---- a pattern ----
 const TABS = [['form', 'Form'], ['text', 'Text'], ['sql', 'SQL']];
@@ -123,7 +123,7 @@ function row(f, path, a, d, num, first, or) {
   const head = a.kind === 'action' ? `<button type="button" class="act" aria-expanded="${open}" data-fw="step" data-id="${esc(toggle)}">${icon('action')}<b class="${isOwn(f.fw, a.action) ? 'mono' : ''}">${esc(f.fw.nameOf(a.action))}</b></button>` : `<b>${kindOf(a)}</b>${a.kind === 'all' ? a.within ? `<span class="md">within</span>${time(f, 'within', path, a.within, 'All within')}` : link('add a time', 'form', `${op('within')}|10m`) : ''}`;
   const extra = a.kind !== 'action' ? '' : (a.label ? chip(`named ${a.label}`, ' ex', cross('form', `${op('label')}|`, `Take the name ${a.label} away`)) : '') +
     (a.times > 1 ? chip(`${a.times} times${a.times_within ? `, each within ${minutesOf(a.times_within)} min` : ''}`, ' ex', cross('form', `${op('times')}|1`, 'Once is enough')) : '') +
-    a.where.map((c, i) => chip(condText(c), (f.ui.hot || []).includes(condText(c)) ? ' new' : '', cross('form', `${op('nocondition')}|${i}`, `Remove ${condText(c)}`), icon('fact', 14))).join('');
+    a.where.map((c, i) => chip(condShown(c), (f.ui.hot || []).includes(condText(c)) ? ' new' : '', cross('form', `${op('nocondition')}|${i}`, `Remove ${condShown(c)}`), icon('fact', 14))).join('');
   return `<div class="sr${open ? ' on' : ''}${deep(d)}"${depth(d)} data-row="${esc(path)}"><span class="rl${first ? ' first' : ''}">${node}</span><div class="sb"><div class="sh1"><div class="sh2">${or ? '<span class="mut sm">or</span>' : ''}${head}${extra}</div><button type="button" class="lnk tg" data-fw="step" data-id="${esc(toggle)}">${open ? 'Close' : 'Change'}</button></div>${open ? a.kind === 'action' ? editAction(f, path, a, id, op) : editGroup(f, path, a, op) : ''}</div></div>`;
 }
 const canOr = path => path.split('.').pop()[0] === 'a';

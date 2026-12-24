@@ -128,6 +128,8 @@ export const toForm = text => new Reader(text).file();
 const plain = v => /^[^\s()=!<>,~"#]+$/.test(v) && !isLink(v) && !KEY.includes(bare(v).toLowerCase()) && !(WORDS.includes(bare(v).toLowerCase()) && bare(v) === bare(v).toUpperCase());
 const valueOf = c => c.from ? `${c.from}.${c.value}` : plain(c.value) ? c.value : `"${c.value}"`;
 export const condText = c => `${c.fact} ${c.op} ${valueOf(c)}`;
+/** The same for people: `target != ~/.zshrc`. After != a name with a dot is no link, so it needs no quotes to say so. */
+export const condShown = c => c.op === '!=' && !/\s/.test(c.value) ? `${c.fact} != ${c.value}` : condText(c);
 export function itemText(a) {
   return a.action + (a.label ? ` AS ${a.label}` : '') + (a.where.length ? ' WHERE ' + a.where.map(condText).join(' AND ') : '') +
     (a.times > 1 || a.times_within ? ` TIMES ${a.times}${a.times_within ? ` WITHIN ${a.times_within}` : ''}` : '');
@@ -142,6 +144,9 @@ export const partAt = (p, path) => part(p, path);
 
 /** Every action a form asks for, in order. */
 export const itemsOf = steps => steps.flatMap(s => s.alts.flatMap(a => a.kind === 'sequence' ? itemsOf(a.steps) : a.kind === 'all' ? a.items : [a]));
+
+/** The actions the last step of a form can end with: one of them is what a match was found on. */
+export const lastItems = steps => steps[steps.length - 1].alts.flatMap(a => a.kind === 'sequence' ? lastItems(a.steps) : a.kind === 'all' ? a.items : [a]);
 
 // ---- the rows a sentence compiles to ----
 const byState = (a, b) => a.from_state - b.from_state || a.final - b.final || a.to_state - b.to_state || (a.action < b.action ? -1 : a.action > b.action ? 1 : 0);

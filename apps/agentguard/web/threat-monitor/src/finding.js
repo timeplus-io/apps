@@ -105,3 +105,5 @@ export function flagged(e, names) {
   for (const p of all.slice(1)) out.push({ level: 1, kind: 'pattern', text: label(p), value: '', pattern: p });
   return out;
 }
+/** What "This is fine" is about: the patterns of the rule that matched, and the action and the target of the last step. */
+export function aimOf(e) { const s = steps(e), last = s[s.length - 1]; return { rule: e.rule_id, patterns: patternsOf(e), action: last.action, target: String(first1(last.facts, 'target')) }; }

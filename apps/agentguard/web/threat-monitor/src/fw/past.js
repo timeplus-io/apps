@@ -120,11 +120,11 @@ export async function past({ db, query, days = DAYS }) {
   array_filter(p -> p.1 IN ('line', 'reads', 'writes', 'tool', 'host', 'text') OR starts_with(p.1, 'arg:'), array_map((k, t, s) -> (k, substring_utf8(t, 1, 300), s), part_kind, part_text, part_seg)))) AS row
 FROM table(${db}.agentguard_call) WHERE event_time >= from_unix_timestamp64_milli(to_int64(${Math.min(...last.map(l => Number(l[0]))) - 1000})) AND event_id IN (${last.map(l => lit(l[1])).join(', ')}) LIMIT ${SHOWN * 2}`);
 
-  /** What a change does to the findings of each rule: { rule, added, gone }, counted in events, as a rule makes one finding of an
+  /** What a change does to the findings of each rule: { rule, added, gone, was }, counted in events, as a rule makes one finding of an
    *  event. A side is { rows, table, rules: [[pattern, rule]] }; one with no rows found nothing. */
   function effect(before, after) {
     const side = (bit, s) => !s.rows.length ? '' : `SELECT to_uint8(${bit}) AS side, event_id, array_join(array_map(r -> r.2, array_filter(r -> r.1 = pattern, [${s.rules.map(([p, r]) => `(${lit(p)}, ${lit(r)})`).join(', ')}]))) AS rule FROM (${matches(s.rows, s.table)})`;
-    return bounded(`SELECT /* past effect */ rule, count_if(sides = 1) AS added, count_if(sides = 2) AS gone FROM (SELECT rule, event_id, group_bit_or(side) AS sides FROM (${[side(2, before), side(1, after)].filter(Boolean).join(' UNION ALL ')}) GROUP BY rule, event_id) GROUP BY rule`);
+    return bounded(`SELECT /* past effect */ rule, count_if(sides = 1) AS added, count_if(sides = 2) AS gone, count_if(sides >= 2) AS was FROM (SELECT rule, event_id, group_bit_or(side) AS sides FROM (${[side(2, before), side(1, after)].filter(Boolean).join(' UNION ALL ')}) GROUP BY rule, event_id) GROUP BY rule`);
   }
 
   /** How many events each action, group and name had: { name, n }. `defines`: the names written with DEFINE, [{ name, action, needs }]. */
@@ -177,3 +177,5 @@ export function lineOf([, tool, fed, parts], segment) {
   const what = [...of('arg:url'), ...of('writes').map(p => ['', home(p[1])]), ...of('reads').map(p => ['', home(p[1])]), ...of('host'), ...parts.filter(p => p[0].startsWith('arg:'))][0];
   return tool ? cut(what ? `${tool} ${what[1]}` : tool) : cut((of('text')[0] || ['', ''])[1]);
 }
+/** The command of one segment of a call, else what lineOf says of it. */
+export function commandOf(row, segment) { const l = row[3].find(p => p[0] === 'line' && Number(p[2]) === Number(segment)); return l ? cut(l[1]) : lineOf(row, segment); }
