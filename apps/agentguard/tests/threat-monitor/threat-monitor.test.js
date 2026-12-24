@@ -99,7 +99,7 @@ test('a sentence without a target ends on no loose word (#217)', () => {
 test('why a finding was flagged: the patterns that matched, their steps, and the facts that matter', () => {
   const rows = (d, more) => flagged(ev('rp-001', d, { labels: [], ...more }), NAMES).map(r => `${r.level} ${r.kind} ${r.text}${r.value ? ' | ' + r.value : ''}`);
   const page = ['result', { of: ['fetch'], outcome: ['ran'], target: ['docs.example.com'], instructions: ['yes'], names: ['left-pad'], secret: ['no'] }];
-  const steered = match([page, ['install', { target: ['left-pad'], named_by_user: ['no'], registry: ['other'] }]], { pattern: 'after_outside_content', patterns: ['download_then_run', 'after_outside_content'], matches: 2 });
+  const steered = match([page, ['install', { target: ['left-pad'], named_by_user: ['no'], registry: ['other'] }]], { pattern: 'after_outside_content', patterns: [['download_then_run', 'warning'], ['after_outside_content', 'critical']], matches: 2 });
   assert.deepEqual(rows(steered), ['1 pattern After outside content | 2 times', '2 action Page | docs.example.com', '3 fact instructions = yes | written to an agent', '2 action Install | left-pad', '3 fact named_by_user = no | only the page named it', '3 fact registry = other', '1 pattern Download then run'], 'the pattern that set the severity first; links between the steps are not shown');
   assert.deepEqual(patternsOf(ev('rp-001', steered)), ['after_outside_content', 'download_then_run']);
   // the name as the content wrote it: capitals are ignored for a package, and only there
@@ -145,6 +145,8 @@ test('the finding row and its detail (#127, #129, #224)', () => {
   assert.deepEqual(evidencePairs({ evidence: [['result', 'r']] }), [{ id: 'r', action: 'result', role: 'result' }]);
   assert.deepEqual(evidencePairs({ evidence: [['result', 'a'], ['install', 'b'], ['run', 'c']] }).map(p => p.role), ['first', 'then', 'then']);
   assert.deepEqual([{ event_type: 'user_input' }, { event_type: 'llm_response' }, { event_type: 'tool_complete', role: 'result' }, { event_type: 'tool_invoke', tool_name: 'WebFetch', tool_input: '{"url": "x"}' }].map(said), ['The user asked', 'The agent wrote', 'What came back', 'The agent called WebFetch']);
+  const list = { event_type: 'tool_invoke', tool_name: 'Bash', tool_input: JSON.stringify([{ command: 'ls -a', description: 'Look' }]) };
+  assert.equal(eventText(list), 'ls -a', 'Claude Code hands its input over as a list of one'); assert.equal(said(list), 'The agent ran this command');
   assert.equal(eventText({ event_type: 'tool_complete', tool_result: 'out', tool_input: 'in' }), 'out'); assert.equal(eventText({ event_type: 'user_input', user_message: 'hi' }), 'hi'); assert.equal(esc('<&>'), '&lt;&amp;&gt;');
 });
 

@@ -84,8 +84,8 @@ export function sentence(e, names) {
   return [e.message || ''];
 }
 
-/** The patterns of the rule that matched, the one that set the severity first. */
-export function patternsOf(e) { const d = j(e); return [...new Set([d.pattern, ...(Array.isArray(d.patterns) ? d.patterns : [])].filter(Boolean))]; }
+/** The names of the patterns of the rule that matched, the one that set the severity first; `patterns` holds (name, severity). */
+export function patternsOf(e) { const d = j(e); return [...new Set([d.pattern, ...(Array.isArray(d.patterns) ? d.patterns : []).map(p => Array.isArray(p) ? p[0] : p)].filter(Boolean))]; }
 
 /**
  * Why a finding was flagged, as rows of a tree: the pattern, its steps with what each was aimed at, and the facts of each

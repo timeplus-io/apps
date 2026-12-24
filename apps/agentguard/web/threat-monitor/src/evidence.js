@@ -7,8 +7,8 @@ export const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '
 /** What an event of a finding is, in plain words. */
 export const said = i => i.event_type === 'user_input' ? 'The user asked' : i.event_type === 'llm_response' ? 'The agent wrote' : i.event_type === 'tool_complete' ? i.role === 'result' ? 'What came back' : 'The agent got this back'
   : commandOf(i) ? 'The agent ran this command' : `The agent called ${i.tool_name || 'a tool'}`;
-/** The command of a call, or '' when the call is no command. */
-function commandOf(i) { try { const c = JSON.parse(i.tool_input || '').command; return typeof c === 'string' ? c : Array.isArray(c) ? c.join(' ') : ''; } catch { return ''; } }
+/** The command of a call, or '' when the call is no command. Claude Code's input is a list of one. */
+function commandOf(i) { try { const d = JSON.parse(i.tool_input || ''), c = (Array.isArray(d) && d.length === 1 ? d[0] : d).command; return typeof c === 'string' ? c : Array.isArray(c) ? c.join(' ') : ''; } catch { return ''; } }
 /** The text of a CIM event that matters. */
 export function eventText(r) {
   if (r.event_type === 'user_input') return r.user_message || '';

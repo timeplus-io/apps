@@ -51,7 +51,7 @@ const sid = i => `${(0x5e55 + i * 7919).toString(16).padStart(8, '0')}-0000-4000
 const STEP = (action, facts = {}) => ({ action, facts });
 const finding = (i, rule, severity, row_label, steps) => ({ rule_id: rule, event_id: (0xabc000 + i).toString(16), ts: at(i), severity, row_id: row_label.toLowerCase().replace(/\W+/g, '_'), row_label, subject: steps.at(-1).action,
   agent_id: AGENTS[i % 3][0], session_id: sid(i), tool_name: i % 2 ? 'Bash' : LONG.tool, message: row_label + ': ' + LONG.command,
-  event_data: JSON.stringify({ pattern: row_label.toLowerCase().replace(/\W+/g, '_'), patterns: [row_label.toLowerCase().replace(/\W+/g, '_')], matches: 1 + (i % 2), call_id: 'c1',
+  event_data: JSON.stringify({ pattern: row_label.toLowerCase().replace(/\W+/g, '_'), patterns: [[row_label.toLowerCase().replace(/\W+/g, '_'), severity]], matches: 1 + (i % 2), call_id: 'c1',
     path: steps.map((st, k) => [k === steps.length - 1 ? 'e2' : 'e1', st.action, 1]),
     seen: Object.fromEntries(steps.flatMap((st, k) => Object.entries(st.facts).map(([f, v]) => [`${k + 1}.${f}`, v]))) }),
   evidence: steps.map((st, k) => [st.action, k === steps.length - 1 ? 'e2' : 'e1']), labels: i % 3 ? [row_label] : [row_label, 'Another pattern of this rule with a long label'], fitted: i % 3 ? 1 : 2 });
