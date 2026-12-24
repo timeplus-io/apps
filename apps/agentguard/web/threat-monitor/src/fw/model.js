@@ -1,4 +1,4 @@
-// The settings of the rule framework (timeplus-io/apps#217) as the Settings pages show them. Pure: rows in, a
+// The settings of the rule framework (timeplus-io/apps#217) as the page shows them. Pure: rows in, a
 // model out. What a viewer changed and did not save is draft.js, the pattern language is language.js.
 // Five settings streams, each a mutable stream:
 //   agentguard_vocab            (kind, name, part, op, value, needs)   the definitions of actions and facts (step 1). Rows of
@@ -296,7 +296,8 @@ export class Framework {
   /** Steps as a sentence: 'The agent runs terraform destroy, then, within 10 min, Send, where host is not example.com.' */
   sentenceOf(steps) {
     const own = Object.fromEntries(this.actions().filter(a => !a.shipped).map(a => [a.name, a]));
-    const item = i => this.nameOf(i.action) + (i.times > 1 ? ` ${i.times} times` : '') + (i.where.length ? `, where ${i.where.map(c => condText(c).replace(' != ', ' is not ').replace(' = ', ' is ')).join(' and ')}` : '');
+    const called = n => { const o = own[n], first = o && !o.named && calledBy(n, o.rows).replace(/ and \d+ more$/, ''), rest = first ? [...new Set(o.rows.filter(r => r.op).map(r => r.value).filter(v => v && v !== first))].sort(alpha) : []; return rest.length && rest.length < 3 ? [first, ...rest].join(', ').replace(/, ([^,]*)$/, ' or $1') : this.nameOf(n); };     // up to three names in full
+    const item = i => called(i.action) + (i.times > 1 ? ` ${i.times} times` : '') + (i.where.length ? `, where ${i.where.map(c => condText(c).replace(' != ', ' is not ').replace(' = ', ' is ')).join(' and ')}` : '');
     const alt = a => a.kind === 'sequence' ? `(${all(a.steps)})` : a.kind === 'all' ? `${a.items.map(item).join(' and ')} in any order` : item(a);
     const all = steps => steps.map((s, i) => (i ? `then, ${s.within ? `within ${minutesOf(s.within)} min, ` : ''}` : '') + s.alts.map(alt).join(', or ')).join(', ');
     const first = itemsOf(steps)[0], o = first && own[first.action], part = o && !o.named && (o.rows.find(r => r.op) || {}).part;
@@ -351,9 +352,10 @@ export class Framework {
   /** By kind: [{ id, title, values: [{ text, rows }] }]. What has no kind here (regular expressions, hosts) is in Full definition. */
   looksFor(name) {
     const mine = this.vocab.filter(r => (r.kind === 'action' && r.name === name) || (name === 'install' && r.kind === 'install' && r.name === 'install' && r.op === 'starts'));
+    const base = name.replace(/_\d+$/, '');
     return NAMES.map(([id, title]) => {
       const rows = mine.filter(r => id === 'line|command' ? r.part === 'line' && (r.op === 'command' || r.op === 'starts') : id === 'tool|is' ? r.part === 'tool' && (r.op === 'is' || r.op === 'has') : `${r.part}|${r.op}` === id);
-      return { id, title, values: [...by(rows, r => r.op + r.value).values()].map(g => ({ text: g[0].op === 'has' ? `*${g[0].value}*` : g[0].value, rows: g, mine: g.some(r => r.mine === true || r.mine === 1 || r.mine === 'true') })).sort((a, b) => b.mine - a.mine || alpha(a.text, b.text)) };     // those added here first, so that a folded list shows them
+      return { id, title, values: [...by(rows, r => r.op + r.value).values()].map(g => ({ text: g[0].op === 'has' ? `*${g[0].value}*` : g[0].value, rows: g, mine: g.some(r => r.mine === true || r.mine === 1 || r.mine === 'true') })).sort((a, b) => b.mine - a.mine || (idOf(b.text) === base) - (idOf(a.text) === base) || alpha(a.text, b.text)) };     // those added here first, so that a folded list shows them; an own action begins with the name it is called by
     }).filter(g => g.values.length);
   }
 }

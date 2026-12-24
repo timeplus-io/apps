@@ -82,7 +82,7 @@ test('New rule: three commands of one search are one action of its own, one patt
   p.type('newname', '', 'Supply chain'); await p.click('create'); assert.match(p.body(), /There is a rule Supply chain already/);
   p.type('newname', '', 'Cloud deletion'); p.choose('severity', 'new|terraform_destroy_2', 'critical'); await p.click('create');
   assert.equal(p.hash, '#cloud-deletion/findings'); assert.equal(p.c.just.id, 'cloud-deletion'); assert.equal(p.c.dirty, false);
-  assert.deepEqual(p.server.rules.filter(r => !r.shipped).map(r => [r.rule_id, r.name, r.description, r.enabled]), [['cloud-deletion', 'Cloud deletion', 'The agent runs terraform destroy and 2 more.', true]]);
+  assert.deepEqual(p.server.rules.filter(r => !r.shipped).map(r => [r.rule_id, r.name, r.description, r.enabled]), [['cloud-deletion', 'Cloud deletion', 'The agent runs terraform destroy, doctl compute droplet delete or kubectl delete.', true]]);
   assert.deepEqual(names(p, 'terraform_destroy'), ['doctl compute droplet delete', 'kubectl delete', 'terraform destroy']);
   assert.deepEqual(p.server.sources.filter(s => !s.shipped).map(s => [s.name, s.text]), [['terraform_destroy_2', 'PATTERN terraform_destroy_2:\n  terraform_destroy']]);
   assert.deepEqual(p.server.rulePatterns.filter(r => r.rule_id === 'cloud-deletion').map(r => [r.pattern, r.severity]), [['terraform_destroy_2', 'critical']]);

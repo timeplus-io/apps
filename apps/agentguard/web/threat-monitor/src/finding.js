@@ -22,6 +22,12 @@ const VERB = { fetch: 'Fetched', run: 'Ran', install: 'Installed', send: 'Sent d
 const VERB_ALONE = { send: 'Sent data', post: 'Posted data', read_secrets: 'Read secrets', change_startup: 'Changed a startup file', weaken_guard: 'Weakened the guard',
   escalate: 'Raised privileges', result: 'Got a result' };
 const verb = (action, names) => VERB[action] || (names.action[action] || action);
+// An action a deployment adds has a name but no verb and mostly no target: what was called says it (`e.called`, main.js)
+const CALLED = [['line', 'Ran'], ['reads', 'Read'], ['writes', 'Wrote'], ['tool', 'Called']];
+const calledOf = (e, st) => { const all = ((e.called || {})[st.event_id] || []); for (const [part, says] of CALLED) { const hit = all.find(p => p[0] === part && (part !== 'line' || Number(p[2]) === Number(st.segment))); if (hit && hit[1]) return [says, hit[1]]; } return null; };
+const isAdded = st => !!st.action && !VERB[st.action];
+/** The events whose call has to be read to say what an added action did. */
+export const addedCalls = e => steps(e).filter(st => isAdded(st) && st.event_id).map(st => st.event_id);
 const lower = s => s.charAt(0).toLowerCase() + s.slice(1);
 const what = (action, target, names) => target ? [verb(action, names) + ' ', code(target)] : [VERB_ALONE[action] || verb(action, names)];
 
@@ -57,7 +63,8 @@ export const fetchedRunCall = e => ranFetched(steps(e)) ? String(j(e).call_id ||
 /** The sentence of a finding; `e.failed` when the recorded result of its call says it failed, was blocked or was denied. `names` = { action: {name: label}, pattern: {name: label} }. */
 export function sentence(e, names) {
   const s = steps(e), last = s[s.length - 1], target = first1(last.facts, 'target');
-  const said = st => isPage(st) ? what('fetch', first1(st.facts, 'target'), names) : what(st.action, first1(st.facts, 'target'), names);
+  const added = st => { const c = isAdded(st) && calledOf(e, st); return c ? [c[0] + ' ', code(c[1])] : null; };
+  const said = st => added(st) || (isPage(st) ? what('fetch', first1(st.facts, 'target'), names) : what(st.action, first1(st.facts, 'target'), names));
   if (s.length > 1) {
     const before = said(s[0]);
     return [...said(last), ' after it ', ...before.map(p => typeof p === 'string' ? lower(p) : p), '.'];
@@ -73,7 +80,7 @@ export function sentence(e, names) {
   // what a call returned: said with the call, and the file it read when there is one
   const read = first1(last.facts, 'reads');
   if (last.action === 'result') return [...(e.tool_name ? [`${title}: what a call of `, code(e.tool_name)] : [`${title}: what a tool call`]), ' returned', ...(read ? [' from ', code(read)] : []), '.'];
-  if (last.action) return [...what(last.action, target, names), '.'];
+  if (last.action) return [...said(last), '.'];
   return [e.message || ''];
 }
 
@@ -92,7 +99,7 @@ export function flagged(e, names) {
   // the name as the content wrote it: the link of a package ignores capitals (mv_pattern_step)
   const named = from.includes(target) ? target : last.action === 'install' ? from.find(n => n.toLowerCase() === target.toLowerCase()) : '';
   for (const st of s) {
-    out.push({ level: 2, kind: 'action', text: isPage(st) ? 'Page' : names.action[st.action] || st.action, value: short(first1(st.facts, 'target'), 80), pattern });
+    out.push({ level: 2, kind: 'action', text: isPage(st) ? 'Page' : names.action[st.action] || st.action, value: short(first1(st.facts, 'target') || (isAdded(st) && calledOf(e, st) || [])[1], 80), pattern });
     for (const f of factsOf(st.facts)) out.push({ level: 3, kind: 'fact', text: short(f.text, 100), value: st === last && target && named && f.text === 'named_by_user = no' ? `only the page named it${named === target ? '' : ` (as ${named})`}` : f.value, pattern });
   }
   for (const p of all.slice(1)) out.push({ level: 1, kind: 'pattern', text: label(p), value: '', pattern: p });

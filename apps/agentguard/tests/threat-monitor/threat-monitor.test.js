@@ -5,8 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { q, ident, findingsSQL, statusSQL, setStatusSQL, agentsSQL, viewsSQL,
-  EVENT_ID, evidenceSQL, askedSQL, resultSQL, invokeSQL, rawEventSQL, failedCallsSQL } from '../../web/threat-monitor/src/queries.js';
-import { ago, sentence, flagged, patternsOf } from '../../web/threat-monitor/src/finding.js';
+  EVENT_ID, evidenceSQL, askedSQL, resultSQL, invokeSQL, rawEventSQL, failedCallsSQL, calledSQL } from '../../web/threat-monitor/src/queries.js';
+import { ago, sentence, flagged, patternsOf, addedCalls } from '../../web/threat-monitor/src/finding.js';
 import { PAGE, placeOf, drawPanel, homeHead, ruleHead, findingList, quietList } from '../../web/threat-monitor/src/frame.js';
 import { esc, said, sentenceHTML, evidencePairs, findingRow, quietRow, findingDetail, timeline, eventText } from '../../web/threat-monitor/src/evidence.js';
 
@@ -263,4 +263,18 @@ test('a piped download whose call failed reads as tried; one with an unknown out
   assert.match(sql, /FROM table\(ag\.agentguard_action\) WHERE action = 'result' AND event_time >= to_datetime64\(1796264670, 3\)/);
   assert.ok(sql.includes("(session_id, call_id) IN (('s\\'1', 'c1'), ('s2', 'c2'))"), sql);
   assert.match(sql, /HAVING min\(has_any\(facts\['outcome'\], \['failed', 'blocked', 'denied'\]\)\) = true$/);
+});
+
+test('#224: a finding of an action of this workspace says what was called', () => {
+  const names = { action: { terraform_destroy: 'terraform destroy and 2 more', vault_yml: 'vault.yml' }, pattern: {} }, text = e => sentence(e, names).map(p => typeof p === 'string' ? p : p.code).join('');
+  const e = { event_id: 'b2', event_data: JSON.stringify({ pattern: 'p', path: [['a1', 'result', 0], ['b2', 'terraform_destroy', 2]], seen: { '1.of': ['fetch'], '1.target': ['docs.example.com'] } }) };
+  const one = { event_id: 'b2', event_data: JSON.stringify({ pattern: 'p', path: [['b2', 'terraform_destroy', 2]], seen: {} }) };
+  assert.deepEqual(addedCalls(e), ['b2']); assert.deepEqual(addedCalls({ event_data: JSON.stringify({ path: [['b2', 'destroy', 1]] }) }), [], 'a shipped action has its target');
+  assert.equal(text(one), 'terraform destroy and 2 more.', 'until the call is read');
+  const called = { b2: [['tool', 'Bash', 0], ['line', 'cd infra', 1], ['line', 'kubectl delete ns demo', 2]] };
+  assert.equal(text({ ...one, called }), 'Ran kubectl delete ns demo.'); assert.equal(text({ ...e, called }), 'Ran kubectl delete ns demo after it fetched docs.example.com.');
+  assert.ok(flagged({ ...one, called }, names).some(r => r.kind === 'action' && r.value === 'kubectl delete ns demo'));
+  const file = { event_id: 'c3', event_data: JSON.stringify({ path: [['c3', 'vault_yml', 0]] }) };
+  assert.equal(text({ ...file, called: { c3: [['tool', 'Read', 0], ['reads', 'config/vault.yml', 0]] } }), 'Read config/vault.yml.'); assert.equal(text({ ...file, called: { c3: [['tool', 'web_extract', 0]] } }), 'Called web_extract.');
+  const sql = calledSQL('ag', [{ event_id: 'b2', ts: 1796264671000 }, { event_id: "x'y", ts: 1796264671000 }]); assert.match(sql, /event_id IN \('b2'\)/); assert.match(sql, /to_datetime64\(1796261071, 3\)/);
 });

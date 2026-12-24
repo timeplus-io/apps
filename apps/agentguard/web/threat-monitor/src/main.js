@@ -6,7 +6,7 @@
 import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context.js';
 import { runQuery } from '../../agent-rooms/src/timeplus.js';
 import { RANGES, findingsSQL, statusSQL, setStatusSQL, agentsSQL, viewsSQL, stoppedSQL, stoppedLocalSQL, evidenceSQL, askedSQL, resultSQL, invokeSQL, rawEventSQL, failedCallsSQL } from './queries.js';
-import { sentence, fetchedRunCall, flagged, patternsOf } from './finding.js';
+import { sentence, fetchedRunCall, addedCalls, flagged, patternsOf } from './finding.js';
 import { esc, evidencePairs, findingDetail } from './evidence.js';
 import { placeOf, hrefOf, drawPanel, homeHead, ruleHead, findingList, quietList, nothing, PAGE } from './frame.js';
 import { viewsOf, viewState, viewNotice } from './steps.js';
@@ -86,11 +86,20 @@ async function markFailed(findings) {
     for (const c of calls) c.e.failed = failed.has(JSON.stringify([c.session_id, c.call_id]));
   } catch (err) { console.warn('The outcome of the piped downloads could not be read: ' + (err.message || err)); }
 }
+// What the call of an action of this workspace was, for the sentence of the finding. Without it the sentence has the name of the action.
+async function readCalled(findings) {
+  const events = findings.flatMap(e => addedCalls(e).map(event_id => ({ event_id, ts: e.ts })));
+  if (!events.length) return;
+  try {
+    const called = Object.fromEntries((await rows(calledSQL(cfg.db, events))).map(r => [r.event_id, JSON.parse(r.parts)]));
+    for (const e of findings) e.called = called;
+  } catch (err) { console.warn('The calls of the findings could not be read: ' + (err.message || err)); }
+}
 async function load() {
   const seq = ++loadSeq, f = { hours: state.hours, agent: state.agent };
   try {
     const [findings, statuses, agents] = await Promise.all([rows(findingsSQL(cfg.db, f)), rows(statusSQL(cfg.db)), rows(agentsSQL(cfg.db, { hours: state.hours }))]);
-    await markFailed(findings);
+    await Promise.all([markFailed(findings), readCalled(findings)]);
     if (seq !== loadSeq) return;
     Object.assign(state, { findings, statuses: new Map(statuses.map(s => [s.finding_id, s])), agents, loaded: true });
     fresh();

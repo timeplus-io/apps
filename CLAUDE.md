@@ -131,7 +131,7 @@ Dashboard mistakes do not fail at install; the panel renders wrongly. Full refer
 
 ## Custom App UI
 
-An app can ship static web bundles that Timeplus serves on the console's origin (`/{workspace}/apps/{app_id}/ui/{name}/`) and lists under **Custom UI** on the app's page. Supported from Timeplus app server (neutron) 3.5.2 ([release](https://github.com/timeplus-io/neutron/releases/tag/v3.5.2)); an older server ignores `uis:` and installs the app without its pages. Full reference: `skill/references/custom-ui.md`. Working examples: `apps/agentguard/web/agent-rooms/`, `apps/agentguard/web/agent-monitor/` (a second page of the same app, which imports the first one's query client, context helper and fonts by relative path) and `apps/agentguard/web/threat-monitor/` (a page that also writes: the decision on a finding saved as a row of a mutable stream through the same query endpoint).
+An app can ship static web bundles that Timeplus serves on the console's origin (`/{workspace}/apps/{app_id}/ui/{name}/`) and lists under **Custom UI** on the app's page. Supported from Timeplus app server (neutron) 3.5.2 ([release](https://github.com/timeplus-io/neutron/releases/tag/v3.5.2)); an older server ignores `uis:` and installs the app without its pages. Full reference: `skill/references/custom-ui.md`. Working examples: `apps/agentguard/web/agent-rooms/`, `apps/agentguard/web/agent-monitor/` (a second page of the same app, which imports the first one's query client, context helper and fonts by relative path) and `apps/agentguard/web/threat-monitor/` (a page that also writes: the decision on a finding, and the rules themselves, saved as rows of mutable streams through the same query endpoint).
 
 - **Manifest**: top-level `uis:` list, parallel to `dashboards:`. It is not a resource type.
 - **Build**: the app's Makefile zips every `uis[].dir` (`scripts/check_tpapp.py --ui-dirs manifest.yaml`) and then runs `scripts/check_tpapp.py <app>.tpapp`, which applies the server's install rules (entry file exists; 8 MiB per file; 32 MiB and 2,000 files per UI; file names limited to `A-Z a-z 0-9 . _ - /`; no symlinks). Copy `apps/agentguard/Makefile` for a new app with a UI.
@@ -143,14 +143,14 @@ An app can ship static web bundles that Timeplus serves on the console's origin 
 - **AI features of a page go to Tabby** (Timeplus Web and app server 3.5.8): the page writes a brief (request, scope, where the data is, ready bounded statements; no recorded content) and the console opens its Tabby panel over the page with a new conversation limited to queries. Guide: `skill/references/tabby-handoff.md`; helper to vendor: `skill/assets/tp-brief.js` (tests: `apps/agentguard/tests/skill/`); message contract: `skill/references/custom-ui.md` → "Handing over to Tabby". Example: `apps/agentguard/web/agent-monitor/src/brief.js`, `handoff.js`, `ask.js`; `make -C apps/agentguard test-brief` runs the brief's statements against a workspace.
 - **The data lineage of a part of the app, in a page** (Timeplus Web 3.5.9, capability `lineage-embed`): the page frames the console's route `/{workspace}/console/embed/datalineage?db=&nodes=&theme=` with the resources it worked out from `GET …/topology?db=`, and keeps a list as the fallback. Functions (Timeplus Web 3.5.10): read the topology with `&extraResources=udf`, take a function by its edge to a resource of the set, and write its id as `` `name` `` with no database. Contract: `skill/references/custom-ui.md` → "Showing a data lineage". Example: `apps/agentguard/web/threat-monitor/src/lineage.js`.
 - **The query endpoint gives an `array(array(uint8))` back as base64 strings.** Return a row that is read by code as one text, `to_json_string((a, b, …))` (agentguard: `web/threat-monitor/src/fw/trial.js`).
-- **To try a materialized view on made-up rows**, read its `create_table_query` from `system.tables` and run its SELECT with the source stream replaced by a subquery and every other stream by `table(…)`; take off `EMIT`, `tumble` and `date_diff_within` (agentguard: the Test page, `trial.js`).
+- **To try a materialized view on made-up rows**, read its `create_table_query` from `system.tables` and run its SELECT with the source stream replaced by a subquery and every other stream by `table(…)`; take off `EMIT`, `tumble` and `date_diff_within` (agentguard: "Try a command", `web/threat-monitor/src/fw/trial.js`).
 - **At most three or four streaming queries open per page.** Each holds one of the browser's six connections to the host; with all six taken, the next request hangs without an error. Read history with a bounded `table()` query, then stream from the last timestamp.
 
 ```bash
 python3 -m unittest discover -s scripts -p 'test_*.py'   # tests for the package check
 python3 -m unittest discover -s registry -p 'test_*.py'  # tests for the registry index build
 make -C apps/agentguard test                             # unit tests: the two custom UI pages, dashboards, session simulator
-make -C apps/agentguard test-layout                      # browser: the Threat Monitoring page at three widths, served by a stub (npm install once)
+make -C apps/agentguard test-layout                      # browser: the Threat Monitoring page at four widths, served by a stub (npm install once)
 make -C apps/agentguard test-monitor-ui                  # browser: what the Agent Monitor shows before and after a selection, served by a stub
 make -C apps/agentguard udf seeds                        # write the ddl of the JavaScript UDFs (udf/*.js) and of the rule settings (rules/*.mjs)
 make -C apps/agentguard test-tool-extract                # live: tool parameters, replayed once per agent format
@@ -158,7 +158,7 @@ make -C apps/agentguard test-actions                     # live: the actions and
 make -C apps/agentguard test-patterns                    # live: the pattern language and the matcher of the rule framework (#217)
 make -C apps/agentguard test-findings                    # live: every pattern of the four rules, fitting and not (#217)
 make -C apps/agentguard test-rules                       # live: the app's own rule cases in every agent format (#217)
-make -C apps/agentguard test-trial                       # live: the Test page's statements give what the running views give (#217)
+make -C apps/agentguard test-trial                       # live: the statements of "Try a command" give what the running views give (#217)
 make -C apps/agentguard simulate SIM="--preset demo"     # simulated Claude Code and Codex sessions (apps/agentguard/tests/simulator/README.md)
 ```
 

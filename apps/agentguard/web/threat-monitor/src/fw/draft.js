@@ -1,4 +1,4 @@
-// What a viewer changed on the Settings pages and did not save yet (timeplus-io/apps#217), and the statements that save it.
+// What a viewer changed in the rules and did not save yet (timeplus-io/apps#217), and the statements that save it.
 // Pure: the stored rows and the changes in, a Framework with both out. A row is never deleted: what is taken away is
 // switched off (a deleted row stays in the join of a running view). Every statement is refused by the server, with nothing
 // written, when a row it changes is not as this page read it: someone else saved it first.

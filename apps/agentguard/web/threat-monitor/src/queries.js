@@ -62,6 +62,9 @@ GROUP BY x.rule_id, x.event_id ORDER BY ts DESC LIMIT ${Math.min(2000, limit | 0
  */
 export const failedCallsSQL = (db, calls) => `SELECT session_id, call_id FROM table(${ident(db)}.agentguard_action) WHERE action = 'result' AND event_time >= to_datetime64(${Math.floor(Math.min(...calls.map(c => Number(c.ts))) / 1000)}, 3)
   AND (session_id, call_id) IN (${calls.map(c => `(${q(c.session_id)}, ${q(c.call_id)})`).join(', ')}) GROUP BY session_id, call_id HAVING min(has_any(facts['outcome'], ['failed', 'blocked', 'denied'])) = true`;
+/** What these events called: [part, text, segment] of each line, file and tool (mv_call). `events` = [{ event_id, ts }]. */
+export const calledSQL = (db, events) => `SELECT event_id, to_json_string(array_map((k, t, s) -> (k, substring_utf8(t, 1, 300), s), array_filter((k, x) -> x IN ('line', 'reads', 'writes', 'tool'), part_kind, part_kind), array_filter((t, x) -> x IN ('line', 'reads', 'writes', 'tool'), part_text, part_kind), array_filter((s, x) -> x IN ('line', 'reads', 'writes', 'tool'), part_seg, part_kind))) AS parts
+  FROM table(${ident(db)}.agentguard_call) WHERE event_time >= to_datetime64(${Math.floor((Math.min(...events.map(e => Number(e.ts))) - HOUR) / 1000)}, 3) AND event_id IN (${idList([...new Set(events.map(e => e.event_id))])}) LIMIT 5000`;
 /** What people decided about findings. */
 export const statusSQL = db => `SELECT finding_id, status, note, updated_by, ${ms('updated_at')} FROM table(${ident(db)}.agentguard_finding_status) LIMIT 5000`;
 /** Records a decision about one finding: 'reviewed', 'expected', or '' to reopen it. */
