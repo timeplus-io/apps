@@ -182,7 +182,7 @@ The addresses of the earlier pages (`#<rule>/observed`, `#<rule>/settings`, `#se
 
 ### Findings
 
-- **Needs attention** is the start page: its title is the answer ("7 findings need a look", or "Nothing needs your attention"), then one list of every finding to review across rules, most serious first. A rule's Findings tab is the same list for that rule, and a pattern's for that pattern. "Recorded, nothing to do" and "Already reviewed" are each one folded line under the list.
+- **Needs attention** is the start page: one list of every finding to review across rules, most serious first, with their number on its Findings tab, or "Nothing needs attention". A rule's Findings tab is the same list for that rule, and a pattern's for that pattern; there, "Recorded, nothing to do" and "Already reviewed" are each one folded line under the list.
 - **A finding looks the same everywhere**: a row with its severity, one sentence in plain words (the command, path or value in monospace), who and when. Opening it (click its row, or Enter or Space on it) shows what happened (its events, oldest first, each with its role, its text, its tool and the full CIM row on request), why it was flagged (the pattern of the rule that matched, and the facts of its steps; the name of the pattern leads to its definition), and what you can do. "Open the session" opens the session's trace.
 - **Review state**: "Mark as reviewed" takes a finding out of "Needs attention"; "Reopen" brings it back. A decision is a row of `agentguard_finding_status` (`finding_id` is the rule and the id of the flagged event). No rule reads it.
 - **This is fine** on an open finding is for changing the rule (a finding that is fine this once is "Mark as reviewed"): it asks what is fine, and "See the change" shows it before anything is stored:
@@ -561,4 +561,4 @@ Shapes and timings are taken from recorded real sessions and checked in `make te
 
 ## Uninstall
 
-Uninstalling drops database `ag` and **all telemetry stored in it**, and removes the Agent Rooms page.
+Uninstalling drops database `ag` and **all telemetry stored in it**, and removes its dashboards and its three pages.
