@@ -168,10 +168,10 @@ test('a pattern is read as often as it has steps, and only with the numbers of s
 });
 
 test('This is fine: what leaving the target out would have hidden, read when it is asked', async () => {
-  const p = await open('#rp-003/findings'), a = { rule: 'rp-003', patterns: ['startup_changed'], action: 'change_startup', target: '~/.zshrc' }, says = () => p.c.fine(a).opts[1];
+  const p = await open('#rp-003/findings'), a = { rule: 'rp-003', patterns: ['startup_changed'], action: 'change_startup', target: '~/.zshrc' }, says = () => p.c.fine(a).opts[0];
   await p.run(); assert.equal(p.asked('effect').length, 0, 'nothing before it is asked'); p.c.ask(a); assert.match(says().more, /Checking the last 7 days…/); await p.run(); assert.match(says().says, /In the last 7 days it would have hidden 1 of 1\.$/); assert.equal(p.asked('effect').length, 1);
   p.c.ask({ ...a, target: '~/.bashrc' }); await p.run(); a.target = '~/.bashrc'; assert.match(says().says, /hidden none of 1\.$/);
-  const g = { ...a, patterns: ['guard_weakened'], action: 'weaken_guard' }; p.c.ask(g); await p.run(); assert.match(p.c.fine(g).opts[1].says, /It matched nothing in the last 7 days\.$/);
+  const g = { ...a, patterns: ['guard_weakened'], action: 'weaken_guard' }; p.c.ask(g); await p.run(); assert.match(p.c.fine(g).opts[0].says, /It matched nothing in the last 7 days\.$/);
   const warn = console.warn; console.warn = () => {}; try { p.server.fail = /past /; p.c.ask({ ...a, target: 'z' }); a.target = 'z'; await p.run(); assert.match(says().more, /could not be (read|checked)[\s\S]*data-fw="again"/); p.server.fail = null; } finally { console.warn = warn; }
   p.go('#rp-001/findings'); assert.equal(p.c.st.ui.fine, null, 'another place ends it');
 });

@@ -62,14 +62,15 @@ export function timeline(ev, key, clock) {
 /**
  * The open part of a finding: what happened at the left, why it was flagged and what can be done at the right.
  * `x` = { why (rows of finding.js flagged()), status, search, when, clock, href(pattern): where a pattern is defined,
- * can: "This is fine" has more than one answer, fine: null or { opts: [{ id, title, says, more (HTML) }], at } once it is asked }.
+ * can: the rule can be changed so that it leaves this out, fine: null or { opts: [{ id, title, says, more (HTML) }], at } once it is asked }.
  */
 export function findingDetail(e, ev, key, x) {
   const f = x.fine, act = (label, what, pri) => `<button class="btn${pri ? ' pri' : ''}" type="button" data-act="${what}" data-key="${esc(key)}">${label}</button>`;
-  const choose = f && `<div class="opts" role="radiogroup" aria-label="This is fine">${f.opts.map(o => `<label class="opt"><input type="radio" name="fine" id="fine-${o.id}" value="${o.id}" data-fine="${esc(key)}"${o.id === f.at ? ' checked' : ''}><span><b>${esc(o.title)}</b><span class="mut">${esc(o.says)}${o.more ? ' ' + o.more : ''}</span></span></label>`).join('')}</div><div class="bt">${act(f.at === 'once' ? 'Mark as reviewed' : 'See the change', 'finedone', true)}${act('Cancel', 'nofine')}</div>`;
+  const choose = f && `<div class="opts" role="radiogroup" aria-label="This is fine">${f.opts.map(o => `<label class="opt${f.opts.length < 2 ? ' one' : ''}">${f.opts.length < 2 ? '' : `<input type="radio" name="fine" id="fine-${o.id}" value="${o.id}" data-fine="${esc(key)}"${o.id === f.at ? ' checked' : ''}>`}<span><b>${esc(o.title)}</b><span class="mut">${esc(o.says)}${o.more ? ' ' + o.more : ''}</span></span></label>`).join('')}</div><div class="bt">${act('See the change', 'finedone', true)}${act('Cancel', 'nofine')}</div>`;
   const st = x.status && x.status.status;
   const decided = st ? `<p class="md mut decided">${st === 'expected' ? 'Allowed as an exception' : 'Reviewed'}${x.status.updated_by ? ' by ' + esc(x.status.updated_by) : ''}${x.status.ts ? ' · ' + esc(x.when(x.status.ts)) : ''}${x.status.note ? '. ' + esc(x.status.note) : ''}</p>` : '';
-  const why = x.why.map(w => `<a class="tn l${w.level}" href="${esc(x.href(w.pattern))}"><span class="ik" title="${{ pattern: 'Pattern', action: 'Action', fact: 'Fact' }[w.kind]}">${icon(w.kind)}</span><span class="g${w.kind === 'fact' ? ' mono' : ''}">${esc(w.text)}</span>${w.value ? `<span class="n mono">${esc(w.value)}</span>` : ''}</a>`).join('');
+  // the name of the pattern leads to its definition; its action and its facts are what was seen, not other ways there
+  const why = x.why.map(w => `<div class="tn l${w.level}"><span class="ik" title="${{ pattern: 'Pattern', action: 'Action', fact: 'Fact' }[w.kind]}">${icon(w.kind)}</span><span class="g${w.kind === 'fact' ? ' mono' : ''}">${w.kind === 'pattern' ? `<a href="${esc(x.href(w.pattern))}">${esc(w.text)}</a>` : esc(w.text)}</span>${w.value ? `<span class="n mono">${esc(w.value)}</span>` : ''}</div>`).join('');
   return `<div><h3>What happened</h3>${ev.note ? `<p class="md mut">${esc(ev.note)}</p>` : ''}${timeline(ev, key, x.clock)}<a class="lnk" href="../agent-monitor/${esc(x.search)}#s=${encodeURIComponent(e.session_id)}">Open the session</a></div>
     <div class="fdr"><div><h3>Why it was flagged</h3><div class="card why">${why}</div></div>
       <div><h3>What you can do</h3>${decided}${st ? `<div class="bt">${act('Reopen', 'reopen')}</div>` : choose || `<div class="bt">${act('Mark as reviewed', 'review', true)}${x.can ? act('This is fine', 'fine') : ''}</div>`}</div></div>`;

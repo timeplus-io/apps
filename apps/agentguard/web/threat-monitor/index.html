@@ -106,8 +106,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .opt{display:grid;grid-template-columns:16px minmax(0,1fr);gap:2px 10px;align-items:start;padding:8px 0;font-size:13px;line-height:1.45;cursor:pointer}
 .opt input{margin:2px 0 0;accent-color:var(--acc)}
 .opt b{font-weight:600}.opt .mut{display:block}.opt span{min-width:0;overflow-wrap:anywhere}.opts+.bt{margin-top:8px}
-.tn{position:relative;display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;min-height:32px;padding:3px 8px;border:0;border-radius:4px;background:none;text-align:left;font-size:13px;line-height:1.35;color:var(--fg);cursor:pointer}
-.tn:hover{background:var(--page)}
+.tn{position:relative;display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;min-height:32px;padding:3px 8px;border:0;border-radius:4px;background:none;text-align:left;font-size:13px;line-height:1.35;color:var(--fg)}
 .tn.on{background:var(--line2);box-shadow:inset 2px 0 0 var(--acc)}
 .tn .g{flex:1;min-width:0;overflow-wrap:anywhere}
 .tn.l1{font-weight:600;margin-top:4px}
@@ -171,7 +170,7 @@ details.mn>summary::-webkit-details-marker{display:none}
 .edt{flex-wrap:nowrap}.edt .btn{height:30px;padding:0 14px;font-size:13px}
 /* the box of the text puts its lines where they stand for reading */
 .fwcode{margin:-9px -11px}.fwcode+.bad,.fwcode+.warn{margin-top:17px}
-.tm{font-size:13px}.ed.ro{grid-template-columns:minmax(0,1fr)}.tg .chev{margin-top:0}
+.tm{font-size:13px}.ed.ro{grid-template-columns:minmax(0,1fr)}.act .chev{margin-top:0}.opt.one{grid-template-columns:minmax(0,1fr);cursor:auto}
 /* the steps of a pattern: a line from the first step down to the match */
 .steps{padding:0 20px}
 .sr{display:grid;grid-template-columns:24px minmax(0,1fr);gap:0 10px}
@@ -222,7 +221,7 @@ details.st2>.mu{left:0;right:auto;top:28px}
 .qt .ht:first-of-type{margin-top:8px}
 .qt .ht{font-size:13px}
 /* What the pictures do not show: links in place of buttons, the states of a page that is read, saved or wrong, small parts. */
-a.nb:hover,a.sg:hover,a.prb:hover,a.tn:hover,a.act:hover{text-decoration:none}a.sg:hover{color:var(--fg2)}a.sg.on:hover{color:var(--fg)}
+a.nb:hover,a.sg:hover,a.prb:hover{text-decoration:none}a.sg:hover{color:var(--fg2)}a.sg.on:hover{color:var(--fg)}
 a.sg,a.sg:first-child{display:inline-flex;align-items:center;box-sizing:border-box}a.nb.new:hover{color:var(--acc)}a.prb{color:var(--fg)}.pr.off a.prb{color:var(--dim)}
 .nb .g{overflow:hidden;text-overflow:ellipsis}.nb.sub .g{overflow-wrap:anywhere}.nb .ic,.hd .ic{flex:none}.hd h1{min-width:0;overflow-wrap:anywhere}
 .sep{color:var(--dim)}.crumb{color:var(--line3)}.top b{font-weight:600}

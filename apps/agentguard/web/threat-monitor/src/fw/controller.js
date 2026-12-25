@@ -254,15 +254,15 @@ export function createController({ rows, db, render, store = null, go = () => {}
    *  rule that matched the event, so each of them has to, or the same target would be found again. `a`: finding.js aimOf(). */
   const aimed = a => { const r = loaded && main.fw.ruleList().find(x => x.id === a.rule), on = r ? a.patterns.filter(n => r.patterns.some(p => p.pattern === n && p.severity !== 'off')) : [];
     return { rule: r, on, texts: on.map(n => leaveOut(main.fw, n, a.action, a.target, n === a.patterns[0])) }; };
-  /** The answers to "This is fine" for a finding: { opts: [{ id, title, says, more }], always }, or null when there is only one. */
+  /** The answers to "This is fine" for a finding: { opts: [{ id, title, says, more }] }, or null when the rule cannot leave it out. */
   function fine(a) {
     const { rule: r, on, texts } = aimed(a); if (!on.length) return null;
     const always = texts.every(Boolean), name = n => main.fw.patternName(n, a.rule), all = on.map(name), c = condShown({ fact: 'target', op: '!=', value: a.target }), short = a.target.length > 120 ? a.target.slice(0, 119) + '…' : a.target;
     const s = seen('fine'), d = s && s.data, num = n => n.toLocaleString('en-US'), mine = !!ui.fine && JSON.stringify(ui.fine) === JSON.stringify(a), was = !mine ? '' : d ? d.was ? `In the last ${DAYS} days it would have hidden ${d.gone ? num(d.gone) : 'none'} of ${num(d.was)}.` : `${all.length > 1 ? 'They' : 'It'} matched nothing in the last ${DAYS} days.` : '';
     const more = mine && !was ? pastSays(s, 'fine').replace(' class="md"', '').replace('md mut', '') : '';
-    return { always, opts: [{ id: 'once', title: 'Only this one', says: 'Marks it as reviewed. The rule stays as it is.' },
-      ...(always ? [{ id: 'always', title: `${short}, always`, says: `Adds “${c.length > 160 ? c.slice(0, 159) + '…' : c}” to ${all.length > 1 ? all.slice(0, -1).join(', ') + ' and ' + all[all.length - 1] : all[0]}.${was ? ' ' + was : ''}`, more }] : []),
-      ...(on.includes(a.patterns[0]) ? [{ id: 'off', title: `Everything ${name(a.patterns[0])} finds`, says: `Sets this pattern to Off in ${a.rule === at.rule ? 'the rule' : r.name}.` }] : [])] };
+    const opts = [...(always ? [{ id: 'always', title: `${short}, always`, says: `Adds “${c.length > 160 ? c.slice(0, 159) + '…' : c}” to ${all.length > 1 ? all.slice(0, -1).join(', ') + ' and ' + all[all.length - 1] : all[0]}.${was ? ' ' + was : ''}`, more }] : []),
+      ...(on.includes(a.patterns[0]) ? [{ id: 'off', title: `Everything ${name(a.patterns[0])} finds`, says: `Sets this pattern to Off in ${a.rule === at.rule ? 'the rule' : r.name}.` }] : [])];
+    return opts.length ? { opts } : null;
   }
   /** What leaving the target out would have hidden: of the events these patterns matched, those the rule would no longer find. */
   function hidden(a) {

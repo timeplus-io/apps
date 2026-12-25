@@ -163,11 +163,11 @@ async function openFinding(e) {
 /** "This is fine": the choices of a finding are shown (null: no longer), and what the change would have hidden is read. */
 function sayFine(key) {
   const e = key && findingOf(key), can = e && fw.fine(aimOf(e));
-  state.fine = can ? { key, at: can.always ? 'always' : 'once' } : null; fw.ask(can ? aimOf(e) : null);
+  state.fine = can ? { key, at: can.opts[0].id } : null; fw.ask(can ? aimOf(e) : null);
 }
 function finePicked(key) {
   const e = findingOf(key), at = state.fine && state.fine.key === key && state.fine.at; if (!e || !at) return;
-  sayFine(null); if (at === 'once') setStatus(key, 'reviewed'); else fw.except(aimOf(e), at);
+  sayFine(null); fw.except(aimOf(e), at);
 }
 async function toggleRaw(key, id) {
   const ev = state.open[key], item = ev && ev.items.find(i => i.event_id === id);
@@ -196,9 +196,9 @@ const agentKind = (id, type = '') => { if (type) return KINDS[type] || type; con
 function row(withRule, quiet) {
   const said = new Map(), n = rule => said.get(rule) || said.set(rule, names(rule)).get(rule);
   return e => {
-    const key = findingId(e), open = state.open[key], nm = n(e.rule_id), [p] = patternsOf(e), pattern = nm.pattern[p] || e.row_label;
+    const key = findingId(e), open = state.open[key], nm = n(e.rule_id), [p] = patternsOf(e), pattern = p && p === at.pattern ? '' : nm.pattern[p] || e.row_label;      // the header has the name of the pattern that is open
     const who = quiet ? [pattern, e.agent_id] : [...(withRule ? [ruleOf(e.rule_id).name] : []), pattern, e.agent_id, agentKind(e.agent_id, e.agent_type)];
-    const can = open ? fw.fine(aimOf(e)) : null, fine = can && state.fine && state.fine.key === key ? { opts: can.opts, at: can.opts.some(o => o.id === state.fine.at) ? state.fine.at : 'once' } : null;
+    const can = open ? fw.fine(aimOf(e)) : null, fine = can && state.fine && state.fine.key === key ? { opts: can.opts, at: can.opts.some(o => o.id === state.fine.at) ? state.fine.at : can.opts[0].id } : null;
     const detail = open ? findingDetail(e, open, key, { why: flagged(e, nm), can: !!can, fine, status: state.statuses.get(key), search: location.search, when, clock, href: q => hrefOf('definition', e.rule_id, ruleOf(e.rule_id).patterns.some(x => x.pattern === q) ? q : '') }) : '';
     return { key, sentence: sentence(e, nm), who: who.filter(Boolean).map(esc).join(' · '), when: short(e.ts), full: new Date(Number(e.ts)).toLocaleString('en-US'), open, detail };
   };
@@ -244,7 +244,7 @@ function drawPlace() {
   if (at.page === 'attention' || at.page === 'unknown') return [homeHead(at, state.findings.filter(needsLook).length, fw.unknownLeft()) + (at.page === 'unknown' ? body : drawAttention()), bar];
   if (!at.rule) return [body, bar];
   // while it is chosen what a pattern detects, the header is that of its rule
-  const rule = ruleOf(at.rule), here = at.page === 'definition' && fw.st.ui.find ? { ...at, pattern: '' } : at, about = here.pattern ? fw.about(at.pattern) : rule.description;
+  const rule = ruleOf(at.rule), here = at.page === 'definition' && fw.st.ui.find ? { ...at, pattern: '' } : at, about = here.pattern ? fw.about(at.pattern) : at.page === 'definition' && !fw.st.ui.find ? rule.written ?? rule.description : rule.description;      // a rule without a description is said by its patterns, and these stand right below
   const inner = at.page === 'lineage' ? drawTheLineage(rule) : at.page === 'definition' ? viewNotice(rule.id, state.views && viewState(rule.id, state.views)) + (rule.stray ? nothing('This rule is not in the settings', 'Its findings are kept.') : body) : drawFindings(rule);
   return [ruleHead({ at: here, rule, n: tally(at.rule, here.pattern), about, ui: fw.st.ui, edit: at.page === 'definition' && fw.st.ui.editing }) + inner, bar];
 }

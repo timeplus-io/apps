@@ -62,8 +62,8 @@ export function ruleHead(x) {
   const title = p ? `<h1><a class="lnk up" href="${esc(hrefOf(at.page === 'definition' ? 'definition' : 'findings', rule.id))}">${icon('rule', 18)}${esc(rule.name)}</a><span class="sep">${icon('chevron', 14)}</span>${icon('pattern', 18)}${naming ? name('patname', p.label, 'Name of the pattern') : `<span>${esc(p.label)}</span>`}</h1>`
     : `<h1>${icon('rule', 20)}${naming ? name('rulename', rule.name, 'Name of the rule') : esc(rule.name)}</h1>`;
   const tabs = seg([[`Findings ${num(x.n)}`, hrefOf('findings', rule.id, at.pattern), at.page === 'findings'], ['Definition', hrefOf('definition', rule.id, at.pattern), at.page === 'definition']], p ? p.label : rule.name);
-  const more = p ? p.severity ? menu('More', [act('Rename', 'rename', id), act('Remove from this rule', 'takeout', p.pattern)]) : ''
-    : menu('More', [rule.shipped ? '' : act('Rename', 'rename', id), act('Duplicate', 'copyrule', id), `<a href="#${esc(rule.id)}/lineage">Lineage</a>`, rule.shipped ? act(rule.enabled ? 'Turn off' : 'Turn on', rule.enabled ? 'offrule' : 'onrule', id) : act('Remove', 'droprule', id)]);
+  const more = p ? p.severity ? menu('More', [naming ? '' : act('Rename', 'rename', id), act('Remove from this rule', 'takeout', p.pattern)]) : ''
+    : menu('More', [rule.shipped || naming ? '' : act('Rename', 'rename', id), act('Duplicate', 'copyrule', id), `<a href="#${esc(rule.id)}/lineage">Lineage</a>`, rule.shipped ? act(rule.enabled ? 'Turn off' : 'Turn on', rule.enabled ? 'offrule' : 'onrule', id) : act('Remove', 'droprule', id)]);
   const about = naming && !p ? `<div class="hd2">${box(ui, 'ruleabout', id, 'What it detects', { now: rule.description, wide: 'grow', label: 'Description of the rule' })}${link('Done', 'renamed', '')}</div>` : x.about ? `<p>${esc(x.about)}</p>` : '';
   return `<section class="hd">${title}${naming && p ? link('Done', 'renamed', '') : ''}${tabs}${p && p.severity ? x.edit ? severity(rule.id, p) : sevLabel(p) : ''}${!p && !rule.enabled ? `<span class="sev off">${SEV.off}</span>` : ''}${more}${about}${naming ? errOf(ui, p ? 'patname' : 'rulename', id) + errOf(ui, 'ruleabout', id) : ''}</section>`;
 }

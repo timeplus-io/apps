@@ -113,7 +113,7 @@ function drawTry(fw, ui, ed, rule, line) {
 
 // ---- Form: the steps from top to bottom ----
 function drawForm(fw, ui, cx, ed, rule) {
-  if (!ed.form) return `<div class="cap md"><p>The text has a mistake in its syntax, so the form waits until it is fixed.</p><p class="bad">${esc(ed.syntax)}</p>${btn('Open Text', 'edtab', 'text')}</div>`;
+  if (!ed.form) return `<div class="cap md"><p>The text has a mistake in its syntax, so the form waits until it is fixed under Text.</p><p class="bad">${esc(ed.syntax)}</p></div>`;
   const steps = ed.form.steps, alone = steps.length === 1 && steps[0].alts.length === 1 ? 's0.a0' : '', kept = ui.step[ed.name];
   const f = { fw, ui, cx, ed, rule, p: ed.form, open: kept || (kept === undefined || kept === '' ? alone : ''), own: new Map(ed.defines.map(d => [d.name, d.item])) };
   const body = `<div class="steps">${rows(f, '', steps, 0)}<div class="sr"><span class="rl"></span><div class="then">${ed.editing ? `<button type="button" class="lnk wi" data-fw="find" data-id="step|">${icon('plus')}Then a later step</button>` : ''}</div></div></div>`;
@@ -135,17 +135,17 @@ function rows(f, at, steps, d) {
 function row(f, path, a, d, num, first, or) {
   const can = f.ed.editing, open = f.open === path && (can || a.kind === 'action'), x = (...c) => can ? cross(...c) : '', id = `${f.ed.name}|${path}`, op = o => `${f.ed.name}|${o}|${path}`, toggle = `${f.ed.name}|${open ? 'shut' : path}`;
   const node = num === '' ? '' : `<span class="${num === 'or' ? 'orn' : 'st'}">${num}</span>`;
-  const head = a.kind === 'action' ? `<button type="button" class="act" id="act-${esc(path)}" aria-expanded="${open}" data-fw="step" data-id="${esc(toggle)}">${icon('action')}<b class="${isOwn(f.fw, a.action) ? 'mono' : ''}">${esc(f.fw.nameOf(a.action))}</b></button>` : `<b>${kindOf(a)}</b>${a.kind === 'all' ? a.within ? `<span class="md">within</span>${time(f, 'within', path, a.within, 'All within')}` : can ? link('add a time', 'form', `${op('within')}|10m`) : '' : ''}`;
+  // the name is the one control that opens a step, for reading and for changing; a group has nothing to read in it. The id keeps the focus on it
+  const opens = body => `<button type="button" class="act" id="act-${esc(path)}" aria-expanded="${open}" data-fw="step" data-id="${esc(toggle)}">${body}<span class="chev${open ? ' o' : ''}">${icon('chevron', 12)}</span></button>`;
+  const head = a.kind === 'action' ? opens(`${icon('action')}<b class="${isOwn(f.fw, a.action) ? 'mono' : ''}">${esc(f.fw.nameOf(a.action))}</b>`) : `${can ? opens(`<b>${kindOf(a)}</b>`) : `<b>${kindOf(a)}</b>`}${a.kind === 'all' ? a.within ? `<span class="md">within</span>${time(f, 'within', path, a.within, 'All within')}` : can ? link('add a time', 'form', `${op('within')}|10m`) : '' : ''}`;
   const ex = can ? ' ex' : ' ex p', extra = a.kind !== 'action' ? '' : (a.label ? chip(`named ${a.label}`, ex, x('form', `${op('label')}|`, `Take the name ${a.label} away`)) : '') +
-    (a.times > 1 ? chip(`${a.times} times${a.times_within ? `, each within ${minutesOf(a.times_within)} min` : ''}`, ex, x('form', `${op('times')}|1`, 'Once is enough')) : '') +
+    (a.times > 1 && !(open && can) ? chip(`${a.times} times${a.times_within ? `, each within ${minutesOf(a.times_within)} min` : ''}`, ex, x('form', `${op('times')}|1`, 'Once is enough')) : '') +
     a.where.map((c, i) => chip(condShown(c), ((f.ui.hot || []).includes(condText(c)) ? ' new' : '') + (can ? '' : ' p'), x('form', `${op('nocondition')}|${i}`, `Remove ${condShown(c)}`), icon('fact', 14))).join('');
-  // to change a step, or only to read what its action stands for: the id keeps the focus on the button that was pressed
-  const turn = !can && a.kind !== 'action' ? '' : `<button type="button" class="lnk tg${can ? '' : ' wi'}" id="turn-${esc(path)}" data-fw="step" data-id="${esc(toggle)}" aria-expanded="${open}">${can ? open ? 'Close' : 'Change' : `What counts<span class="chev${open ? ' o' : ''}">${icon('chevron', 12)}</span>`}</button>`;
-  return `<div class="sr${open ? ' on' : ''}${deep(d)}"${depth(d)} data-row="${esc(path)}"><span class="rl${first ? ' first' : ''}">${node}</span><div class="sb"><div class="sh1"><div class="sh2">${or ? '<span class="mut sm">or</span>' : ''}${head}${extra}</div>${turn}</div>${open ? a.kind === 'action' ? editAction(f, path, a, id, op) : editGroup(f, path, a, op) : ''}</div></div>`;
+  return `<div class="sr${open ? ' on' : ''}${deep(d)}"${depth(d)} data-row="${esc(path)}"><span class="rl${first ? ' first' : ''}">${node}</span><div class="sb"><div class="sh1"><div class="sh2">${or ? '<span class="mut sm">or</span>' : ''}${head}${extra}</div></div>${open ? a.kind === 'action' ? editAction(f, path, a, id, op) : editGroup(f, path, a, op) : ''}</div></div>`;
 }
 const canOr = path => path.split('.').pop()[0] === 'a';
 function editGroup(f, path, a, op) {
-  return `<div class="ed"><div class="e1"><div class="bt wide">${a.kind === 'all' ? link('Add an action', 'find', `item|${path}`) : link('Add a step', 'find', `step|${path}`)}${canOr(path) ? link('Or another action', 'find', `or|${path}`) : ''}${canRemove(f.p, path) ? link('Remove', 'form', op('remove')) : ''}</div></div><div class="e2"><span class="md">${a.kind === 'all' ? 'Every action below, whichever comes first.' : 'The actions below, one after the other, as one of the choices.'}</span></div></div>`;
+  return `<div class="ed ro"><div class="bt wide">${a.kind === 'all' ? link('Add an action', 'find', `item|${path}`) : link('Add a step', 'find', `step|${path}`)}${canOr(path) ? link('Or another action', 'find', `or|${path}`) : ''}${canRemove(f.p, path) ? link('Remove', 'form', op('remove')) : ''}</div></div>`;
 }
 // what a condition is asked for first; the other facts come after them
 const FACTS = { read_secrets: ['kind', 'target', 'agent'], destroy: ['kind', 'target', 'agent'], change_startup: ['kind', 'target', 'agent'], install: ['registry', 'kind', 'target', 'lookalike', 'agent'], run: ['source', 'kind', 'agent'], page: ['instructions', 'agent_file', 'host'], risky: ['named_by_user', 'target', 'agent'] };
@@ -175,9 +175,8 @@ function looksFor(f, a, id) {
   const who = `<div class="nm"><b>${own ? 'Looks for' : 'What counts'}</b><div class="ln"><div class="chips">${others.length ? `<span class="md mut">Also used in</span>${others.map((r, i) => `<a class="md" href="#${esc(r.id)}/pattern/${esc(r.patterns[0])}/definition">${esc(r.name)}${i < others.length - 1 ? ',' : ''}</a>`).join('')}` : '<span class="md mut">Only in this rule</span>'}${own ? '' : `<a class="md full" href="#settings/actions/${esc(a.action)}">Full definition</a>`}</div>${base ? `<span class="md">${esc(act.meaning)}</span>` : ''}</div></div>`;
   if (base) return who;
   const groups = fw.looksFor(a.action), total = groups.reduce((n, g) => n + g.values.length, 0);
-  // the last name of an own action goes with the action, where the step can do without it
-  const last = own && total === 1 && canRemove(f.p, id.slice(f.ed.name.length + 1)) ? `${f.ed.name}|remove|${id.slice(f.ed.name.length + 1)}` : '';
-  const can = f.ed.editing, off = v => !can || !own && !v.rows.some(r => r.added) ? '' : total > 1 ? cross('dropname', `${f.ed.name}|${v.rows.map(r => r.i).join(',')}`, `Remove ${v.text}`) : last ? cross('form', last, `Remove ${v.text}`) : '';
+  // the last name of an own action has no cross: without it there is no action, and "Remove" takes that away
+  const can = f.ed.editing, off = v => !can || !own && !v.rows.some(r => r.added) || total < 2 ? '' : cross('dropname', `${f.ed.name}|${v.rows.map(r => r.i).join(',')}`, `Remove ${v.text}`);
   const lists = groups.map(g => { const k = `names:${a.action}|${g.id}`, open = !!(ui.more || {})[k], fresh = v => f.rule.id !== ui.newId && ((ui.hot || []).includes(v.text) || v.rows.some(r => r.added)), old = g.values.filter(v => !fresh(v)), n = own ? 12 : 5, show = open ? old : old.slice(0, n), rest = old.length - n;
     return `<div class="nm"><b>${g.title}</b><div class="chips">${[...show, ...g.values.filter(fresh)].map(v => { const x = off(v); return chip(v.text, `${fresh(v) ? ' new' : ''}${x ? '' : ' p'}`, x); }).join('')}${rest > 0 ? link(open ? 'Show fewer' : `${rest} more`, 'more', k) : ''}</div></div>`; }).join('');
   const kind = (ui.text || {})['namekind|' + id] || (groups[0] || { id: 'reads|path' }).id, kinds = KINDS[a.action], n = NAMES.find(x => x[0] === kind) || NAMES[0];

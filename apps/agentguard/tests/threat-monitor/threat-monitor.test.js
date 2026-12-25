@@ -133,7 +133,9 @@ test('the finding row and its detail (#127, #129, #224)', () => {
   assert.ok(detail.indexOf('The agent got this back') < detail.indexOf('The agent ran this command'), 'oldest first, in plain words');
   assert.match(detail, /&lt;b&gt;do it&lt;\/b&gt;/, 'event text is escaped'); assert.match(detail, /<pre class="pre">sudo make<\/pre>/, 'the command, not its JSON'); assert.match(detail, /Some of the events are no longer stored\./);
   assert.match(detail, /data-act="raw" data-key="rp-003\|ab12" data-id="ab12" aria-expanded="true">Hide raw event/);
-  assert.match(detail, /<a class="tn l1" href="#rp-003\/pattern\/p\/definition">/, 'a reason leads to the pattern');
+  assert.deepEqual([...detail.matchAll(/class="tn[\s\S]*?<\/div>/g)].map(m => (/<a href="([^"]*)">([^<]*)/.exec(m[0]) || []).slice(1).join(' ')), ['#rp-003/pattern/p/definition ' + flagged(f, NAMES)[0].text, ''], 'the name of the pattern leads to it, its action is text');
+  const fine = opts => findingDetail(f, open, key, { ...x, can: true, fine: { opts, at: opts[0].id } }), O = [{ id: 'always', title: 'A', says: 'a' }, { id: 'off', title: 'B', says: 'b' }];
+  assert.match(fine(O), /value="always" data-fine="[^"]*" checked>[\s\S]*value="off"[\s\S]*See the change/); assert.doesNotMatch(fine(O), /Mark as reviewed|Only this one/); assert.doesNotMatch(fine(O.slice(1)), /type="radio"/, 'one answer is not a choice'); assert.doesNotMatch(findingDetail(f, open, key, { ...x, can: false }), /This is fine/);
   assert.equal(/tool_invoke|tool_complete|title="event id"/.test(detail), false);
   assert.match(detail, /data-act="review" data-key="rp-003\|ab12">Mark as reviewed/); assert.match(detail, /href="\.\.\/agent-monitor\/\?workspace=default#s=s%3C1%3E">Open the session/);
   const decided = findingDetail(f, open, key, { ...x, status: { status: 'reviewed', note: 'ok <b>', updated_by: 'me', ts: 5 } });
@@ -169,7 +171,7 @@ test('the headers: two tabs, the severity of a pattern (a list only while it is 
   assert.deepEqual(acts(head('#rp-001', { shipped: false })), ['rename', 'copyrule', 'droprule']); assert.match(head('#rp-001', { enabled: false }), /<span class="sev off">Off<\/span>[\s\S]*data-fw="onrule"/);
   for (const h of ['#rp-001/pattern/a_b/definition', '#rp-001/pattern/a_b']) { assert.match(head(h), /<span class="sev critical">Critical<\/span>/); assert.doesNotMatch(head(h), /<select/); }
   const p = head('#rp-001/pattern/a_b/definition', {}, {}, true); assert.doesNotMatch(p, /class="sev/); assert.match(p, /href="#rp-001\/definition">[\s\S]*One &lt;b&gt;<\/a>/); assert.match(p, /<option value="critical" selected>/); assert.deepEqual(acts(p), ['rename', 'takeout']);
-  assert.match(head('#rp-001/pattern/a_b', {}, { renaming: 'rp-001|a_b' }), /data-fwin="patname" data-id="rp-001\|a_b"[^>]*value="A"/); assert.doesNotMatch(one + p, /undefined|\son[a-z]+=/);
+  assert.match(head('#rp-001/pattern/a_b', {}, { renaming: 'rp-001|a_b' }), /data-fwin="patname" data-id="rp-001\|a_b"[^>]*value="A"/); assert.ok(!acts(head('#rp-001/pattern/a_b', {}, { renaming: 'rp-001|a_b' })).includes('rename'), 'Done closes the box, the menu has no second way'); assert.doesNotMatch(one + p, /undefined|\son[a-z]+=/);
 });
 
 test('the lists: 25 findings and 25 more; what needs nothing is folded with its number (#142, #224)', () => {

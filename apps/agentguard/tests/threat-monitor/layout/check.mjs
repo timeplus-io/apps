@@ -43,6 +43,11 @@ const measure = () => {
     findings: [...main.querySelectorAll('.fr:not(.on)')].map(e => ({ h: e.getBoundingClientRect().height, share: e.querySelector('.say').getBoundingClientRect().width / e.getBoundingClientRect().width })) };
 };
 
+// One result has one control on a screen: no two that are shown lead to the same place or do the same to the same thing. The
+// panel, the tabs and the name of the rule in the header are the way around the page and stay out of it.
+const doubles = () => { const by = new Map(); for (const e of document.querySelectorAll('#body a[href], #body [data-fw], #body [data-act], #bar [data-fw]')) { if (e.closest('.seg, .up, .fwbody') || !e.checkVisibility()) continue;
+  const d = e.dataset, k = e.getAttribute('href') || [d.fw || d.act, d.id, d.key].join(' '); by.set(k, [...(by.get(k) || []), e.getAttribute('aria-label') || e.textContent.trim()]); } return [...by].filter(([, l]) => l.length > 1).map(([k, l]) => `${k}: ${l.join(' / ')}`); };
+
 const server = await start(), browser = await chromium.launch(), bad = [];
 let screens = 0;
 const errors = page => { page.on('pageerror', e => bad.push('an error in the page: ' + e.message)); page.on('console', m => { if (['error', 'warning'].includes(m.type())) bad.push('the console says: ' + m.text()); }); };
@@ -51,7 +56,8 @@ const open = async (page, hash) => { await page.goto('about:blank'); await page.
 const idle = page => page.waitForFunction(() => !/Checking the last 7 days…|Checking…/.test(document.querySelector('.app').textContent) && !document.querySelector('main .old'), null, { timeout: 8000 });
 const look = async (page, where, still) => {
   await page.waitForTimeout(60); await idle(page).catch(() => bad.push(`${where}: the last 7 days are not there`));
-  const m = await page.evaluate(measure), fail = msg => bad.push(`${where} (main column ${m.main}px): ${msg}`); screens++;
+  const m = await page.evaluate(measure), fail = msg => bad.push(`${where} (main column ${m.main}px): ${msg}`), two = await page.evaluate(doubles); screens++;
+  if (two.length) fail('two controls with one result: ' + two.join('; '));
   if (m.page[0] !== m.page[1]) fail(`the page is ${m.page[0]}px wide in a ${m.page[1]}px window`);
   if (m.wide.length) fail('wider than its box: ' + m.wide.join('; '));
   if (m.tall.length) fail('scrolls up and down inside the page: ' + m.tall.join('; '));

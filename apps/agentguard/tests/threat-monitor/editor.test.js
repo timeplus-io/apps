@@ -114,7 +114,7 @@ test('a name added to a shipped action: "Only in this rule" gives the rule an ac
   const p = await open(), list = names(p, 'read_secrets'); await addVault(p);
   assert.match(p.bar(), /^vault\.yml counts as Read secrets\. Read secrets is also used in Injection chains and Dangerous commands\. Checking the last 7 days… Discard Save for all 3 rules Only in this rule$/);
   await p.click('onlyhere'); assert.equal(p.bar(), SAVED); assert.deepEqual(names(p, 'read_secrets'), list, 'the shipped list is as it was'); assert.deepEqual(names(p, 'vault_yml'), ['vault.yml']);
-  assert.match(p.body(), /Read secrets What counts or vault\.yml What counts Looks for Only in this rule/, 'the new action stands open'); assert.match(p.body(), /Looks for Only in this rule/);
+  assert.match(p.body(), /Read secrets or vault\.yml Looks for Only in this rule/, 'the new action stands open'); assert.match(p.body(), /Looks for Only in this rule/);
   assert.deepEqual(p.server.patterns.filter(r => r.pattern === 'secret_file_read' && r.enabled).map(r => r.action).sort(), ['read_secrets', 'vault_yml']);
   // a second name goes to the action the rule has by now
   p.type('name', 'secret_file_read|s0.a0', 'master.key'); p.click('addname', 'secret_file_read|s0.a0'); await p.click('onlyhere'); assert.deepEqual(names(p, 'vault_yml'), ['master.key', 'vault.yml']);
@@ -228,10 +228,10 @@ test('the name and the action an unknown program is offered with', () => {
 const aim = (rule, patterns, action, target) => ({ rule, patterns, action, target }), ZSH = aim('rp-003', ['startup_changed'], 'change_startup', '~/.zshrc');
 test('This is fine: the choices, and "always" leaves the target out of the pattern; nothing is saved before Save', async () => {
   const p = await open('#rp-003/findings'), x = p.c.fine(ZSH);
-  assert.deepEqual(x.opts.map(o => [o.id, o.title, o.says]), [['once', 'Only this one', 'Marks it as reviewed. The rule stays as it is.'], ['always', '~/.zshrc, always', 'Adds “target != ~/.zshrc” to Startup changed.'], ['off', 'Everything Startup changed finds', 'Sets this pattern to Off in the rule.']]); assert.equal(x.always, true); assert.equal(p.c.dirty, false);
+  assert.deepEqual(x.opts.map(o => [o.id, o.title, o.says]), [['always', '~/.zshrc, always', 'Adds “target != ~/.zshrc” to Startup changed.'], ['off', 'Everything Startup changed finds', 'Sets this pattern to Off in the rule.']]); assert.equal(p.c.dirty, false);
   const before = JSON.stringify(p.server.sources); p.c.except(ZSH, 'always'); assert.equal(p.hash, DEF('rp-003', 'startup_changed')); assert.match(p.bar(), /^Startup changed no longer matches ~\/\.zshrc\. It applies to new events\. Findings made before stay\. Discard Save$/);
   assert.match(p.html(), /class="cd new">[\s\S]{0,700}?target != ~\/\.zshrc/); assert.match(p.c.about('startup_changed'), /, but not ~\/\.zshrc\.$/); assert.equal(JSON.stringify(p.server.sources), before);
-  assert.equal(p.c.fine(ZSH).always, false, 'it is left out already');
+  assert.deepEqual(p.c.fine(ZSH).opts.map(o => o.id), ['off'], 'it is left out already'); p.c.except(ZSH, 'off'); assert.equal(p.c.fine(ZSH), null, 'nothing is left to change: the button is not there'); p.choose('severity', 'rp-003|startup_changed', 'warning');
   await p.c.save(); assert.equal(p.bar(), SAVED); assert.match(p.stored('sources', { name: 'startup_changed' }).text, /change_startup WHERE kind = startup AND target != "~\/\.zshrc"/);
   // let in again: the bar says that something changed; taken back before it is saved, it says nothing
   const q = await open(DEF('rp-003', 'startup_changed')); q.c.except(ZSH, 'always'); q.click('form', 'startup_changed|nocondition|s0.a0|1'); assert.equal(q.bar(), ''); assert.equal(q.c.dirty, false);
@@ -241,8 +241,8 @@ test('This is fine: the choices, and "always" leaves the target out of the patte
 test('This is fine: every pattern that found the event leaves the target out, on each choice of the last step', async () => {
   const p = await open('#rp-001/findings'), a = aim('rp-001', ['steered_by_a_name'], 'install', "x'y; rm"); p.c.except(a, 'always');
   const t = p.main.fw.source('steered_by_a_name').text; assert.match(t, /risky WHERE .*target != "x'y; rm"/); assert.doesNotMatch(t.split('THEN')[0], /!=.*rm/, 'the first step is as it was');
-  const both = p.c.fine(aim('rp-003', ['system_destroyed', 'web_code_run'], 'destroy', '/etc')); assert.match(both.opts[1].says, /to System destroyed and Web code run\./);
-  for (const [bad, what] of [['', 'no target'], ['a"b', 'a double quote'], ['a\nb', 'a line break']]) assert.equal(p.c.fine({ ...ZSH, target: bad }).always, false, what);
+  const both = p.c.fine(aim('rp-003', ['system_destroyed', 'web_code_run'], 'destroy', '/etc')); assert.match(both.opts[0].says, /to System destroyed and Web code run\./);
+  for (const [bad, what] of [['', 'no target'], ['a"b', 'a double quote'], ['a\nb', 'a line break']]) assert.deepEqual(p.c.fine({ ...ZSH, target: bad }).opts.map(o => o.id), ['off'], what);
   assert.equal(p.c.fine(aim('rp-003', ['gone'], 'run', 'x')), null, 'a pattern that is no longer in the rule'); assert.equal(p.c.fine({ ...ZSH, rule: 'nope' }), null);
   // a comment of the text stays; one written over several choices gets the condition on each that stands for the action
   const s = p.main; s.sentence('pattern', 'startup_changed', { text: '# why\nPATTERN startup_changed:\n  send OR change_startup OR any WHERE kind = startup' }); assert.equal(leaveOut(s.fw, 'startup_changed', 'change_startup', '~/.zshrc').text.replace(/\s+/g, ' '), '# why PATTERN startup_changed: send OR change_startup WHERE target != "~/.zshrc" OR any WHERE kind = startup AND target != "~/.zshrc"');
@@ -335,7 +335,7 @@ test('the form edits the text, in step; comments are asked about once', async ()
   p.type('condfact', s, 'Host x'); p.type('condvalue', s, '1'); p.click('condadd', s); assert.match(p.c.st.ui.err['cond|' + s], /Name a fact/);
   p.type('text', k, saved + '  # keep\n'); assert.equal(body().comments, true); p.choose('form', w, '3'); assert.match(body().text, /# keep/, 'the form waits');
   assert.match(p.body(), /they are lost with the first change/); p.click('formok', k); p.choose('form', w, '3'); assert.doesNotMatch(body().text, /# keep/);
-  p.type('text', k, `PATTERN ${n}:\n  page THEN THEN`); await p.check(); assert.match(p.body(), /the form waits until it is fixed\. Line 2/);
+  p.type('text', k, `PATTERN ${n}:\n  page THEN THEN`); await p.check(); assert.match(p.body(), /the form waits until it is fixed under Text\. Line 2/);
 });
 
 test('the search of a step: another action, one beside it, a later step, and a name beside it', async () => {
@@ -374,12 +374,26 @@ test('a pattern opens for reading: in Form and Text nothing can be changed, also
 
 test('for reading, the form says all that the pattern says; Edit shows the controls and Done takes them away', async () => {
   const n = 'steered_by_a_name', p = await open(DEF('rp-001', n)); p.type('text', 'pattern:' + n, `PATTERN ${n}:\n  ${LANG}`); await p.check(); await p.c.save(); p.go('#attention'); p.go(DEF('rp-001', n)); reads(p);
-  const form = p.body().replace(/ What counts/g, ''); assert.match(form, /^What it matches Edit Form Text SQL 1 /);
+  const form = p.body(); assert.match(form, /^What it matches Edit Form Text SQL 1 /);
   for (const w of ['named first', 'then within 10 min', 'Steps in order', 'then within 5 min', 'target = first.names', 'All, in any order within 5 min', '3 times, each within 1 min', 'named_by_user = no']) assert.ok(form.includes(w), w + ': ' + form);
   assert.doesNotMatch(form, /add a time|Change|Then a later step/);
   p.click('edit'); edits(p); assert.match(p.body(), /^What it matches Done Form Text SQL/); assert.match(p.body(), /Then a later step/); assert.match(p.body(), /add a time/); assert.equal(p.c.takeFocus(), 'in'); assert.equal(p.c.takeFocus(), '');
   p.click('edtab', 'text'); edits(p); assert.match(p.html(), /<textarea/); p.click('edtab', 'sql'); assert.doesNotMatch(p.html(), /editdone|<textarea/); p.click('edtab', 'form'); edits(p, 'the tabs keep the mode');
   p.click('editdone'); reads(p); assert.equal(p.c.takeFocus(), 'out'); assert.equal(p.c.dirty, false);
+});
+
+test('one result has one control: the name opens a step, in both modes; nothing beside it says or does the same', async () => {
+  const n = 'steered_by_a_name', p = await open(DEF('rp-001', n)); p.type('text', 'pattern:' + n, `PATTERN ${n}:\n  ${LANG}`); await p.check(); await p.c.save(); p.go('#attention'); p.go(DEF('rp-001', n));
+  const steps = () => [...p.html().matchAll(/<button type="button" class="act" id="act-([^"]*)" aria-expanded="(\w+)" data-fw="step" data-id="[^"]*">([\s\S]*?)<\/button>/g)].map(m => [m[1], m[2], m[3].replace(/<[^>]*>/g, ''), /<\/b><span class="chev/.test(m[3])]), ids = () => [...p.html().matchAll(/data-fw="([^"]*)" data-id="([^"]*)"/g)].map(m => m[1] + ' ' + m[2]);
+  const once = why => { const l = ids(); assert.deepEqual(l.filter((x, i) => l.indexOf(x) !== i), [], why); assert.equal(l.filter(x => x.startsWith('step ')).length, steps().length, why); };
+  assert.ok(steps().length >= 6 && steps().every(s => s[3])); assert.ok(!steps().some(s => /in order|in any order/.test(s[2])), 'a group has nothing to open for reading'); once('reading');
+  p.click('edit'); const all = steps(); assert.deepEqual(all.filter(s => /order/.test(s[2])).map(s => s[2]), ['Steps in order', 'All, in any order']); once('changing');
+  for (const [path, , name] of all) { p.click('step', `${n}|${path}`); once(name); assert.deepEqual(steps().filter(s => s[1] === 'true').map(s => s[0]), [path]); }
+  // how often a step happens: its label, or the fields of the open step
+  p.click('step', `${n}|s2.a0`); assert.doesNotMatch(p.body(), /3 times, each within/); assert.match(p.body(), /How often/); p.click('step', `${n}|shut`); assert.match(p.body(), /3 times, each within 1 min/);
+  // the last name of an own action goes with "Remove", two names have a cross each
+  const q = await open(DEF('rp-002', 'secret_file_read')); await addVault(q); await q.click('onlyhere'); q.click('edit'); q.click('step', 'secret_file_read|s0.a1'); assert.doesNotMatch(q.html(), /aria-label="Remove vault\.yml"/); assert.match(q.html(), /data-fw="form" data-id="secret_file_read\|remove\|s0\.a1">Remove</);
+  q.type('name', 'secret_file_read|s0.a1', 'master.key'); q.click('addname', 'secret_file_read|s0.a1'); assert.match(q.html(), /aria-label="Remove vault\.yml"/);
 });
 
 test('Done is there while there is nothing to save; Save and Discard lead back to reading; a save that fails does not', async () => {
