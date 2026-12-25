@@ -67,7 +67,13 @@ export class Settings {
   /** Another value for the same rows: the old ones switched off, the new ones with the same kind and conditions. */
   replace(rows, value) { for (const r of rows) { this.vocab(r, false); this.vocab({ ...r, value }); } }
 
-  sentence(kind, name, change) { const s = this.fw.sources.find(x => x.kind === kind && x.name === name); if (s) this.put('sources', { ...s, ...change }); }
+  /** Another text for a pattern or a name. What is written down of a pattern (its note) goes with a text it no longer fits,
+   *  and comes back with the text it was written for: the page then says the pattern by its steps. A name added in this
+   *  rule only (split) stays what is written, as it would in the shared action. */
+  sentence(kind, name, change) {
+    const s = this.fw.sources.find(x => x.kind === kind && x.name === name), was = this.at.sources.get(kind + SEP + name); if (!s) return;
+    this.put('sources', { ...s, note: 'text' in change ? ([s, was].find(x => x && x.note && stillSaid(x.text, change.text)) || {}).note || '' : s.note, ...change });
+  }
   /** The severity of a pattern in a rule, which puts it in the rule. One that is Off stays in it: its row keeps a label, if
    *  only the id of the pattern, by which a row that was taken out is told apart. */
   severity(rule, pattern, severity) {
@@ -98,7 +104,7 @@ export class Settings {
     if (n) this.touch();
   }
   copyRule(id, name) {
-    const r = this.fw.ruleList().find(x => x.id === id), to = this.newRule(name, r.description), rows = this.fw.rulePatterns.filter(p => p.rule_id === id);
+    const r = this.fw.ruleList().find(x => x.id === id), to = this.newRule(name, r.written), rows = this.fw.rulePatterns.filter(p => p.rule_id === id);
     for (const p of r.patterns) this.put('rulePatterns', { ...rows.find(x => x.pattern === p.pattern), rule_id: to });
     return to;
   }
@@ -157,7 +163,7 @@ export class Settings {
    *  copied with its change. Returns where a pattern went: { old id: new id }. */
   split(rule, also) {
     const moved = {}, mine = w => w.from && w.from.rule === rule && this.canSplit(w), back = action => { const l = this.touched(action) || []; for (const d of l) delete this.changed.vocab[vkey(d.row)]; this.touch(); return l.map(d => d.row); };
-    const write = (pattern, change) => { const s = this.fw.source(pattern), file = toForm(s.text); change(file.patterns[0]); this.sentence('pattern', pattern, { text: fileText(file) }); this.made['pattern ' + pattern] = { rule, pattern }; };
+    const write = (pattern, change) => { const s = this.fw.source(pattern), file = toForm(s.text); change(file.patterns[0]); this.sentence('pattern', pattern, { text: fileText(file), note: s.note || '' }); this.made['pattern ' + pattern] = { rule, pattern }; };
     for (const w of this.wide().filter(w => w.what === 'action' && mine(w))) {
       if (w.own) {
         const now = [...this.fw.vocab, ...this.fw.labels].filter(r => ownerOf(r) === w.name), id = this.freeId(w.name.replace(/_\d+$/, ''), also); back(w.name);
@@ -270,6 +276,12 @@ export class Settings {
 const RESERVED = /^(define|pattern|then|or|where|and|within|as|times|all|no|not|across|count|sum|next|once|more)$/;
 /** The choices of a step that hold an action: [[alts, index]], at any depth but not inside ALL(…). */
 export const altsWith = (steps, action) => steps.flatMap(s => s.alts.flatMap((a, i) => a.kind === 'sequence' ? altsWith(a.steps, action) : a.kind === 'action' && a.action === action ? [[s.alts, i]] : []));
+/** Does a pattern still do what was written of it? It does with another time. */
+function stillSaid(was, now) {
+  let a, b; try { a = toForm(was).patterns[0].steps; b = toForm(now).patterns[0].steps; } catch { return true; }      // while a text has a mistake
+  const same = x => JSON.stringify(x, (k, v) => k === 'within' || k === 'times_within' ? '' : v);
+  return same(a) === same(b);
+}
 /** An action that asks for nothing else. */
 export const plainAct = a => a.kind === 'action' && !a.where.length && a.times === 1 && !a.label;
 /** A text of a pattern from its parts: the names it defines for itself stay in front. */

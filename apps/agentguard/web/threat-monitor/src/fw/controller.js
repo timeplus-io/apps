@@ -6,10 +6,11 @@ import { vocabSQL, sourcesSQL, patternRowsSQL, rulesSQL, rulePatternsSQL, unknow
 import { toForm, edit, partAt, condition, condText, earlier, hasComments, timeOf, inOrder, itemsOf } from './language.js';
 import { Settings, NAME, nameIn, valueError, needsOf, namesOf, usedBy, checkSQL, saveVocabSQL, saveSourcesSQL, saveRulesSQL, saveRulePatternsSQL, rebuildSQL, compiledSQL, rebuilt, rollupSQL, inRollup, said, isLate, fileText, plainAct, vkey } from './draft.js';
 import { draw } from './view.js';
+import { matchRows, pastSays } from './patternview.js';
 import { events, trial, parts } from './trial.js';
-import { draft, changeOf } from './past.js';
+import { past, draft, changeOf, lineOf, DAYS } from './past.js';
 
-const DEBOUNCE = 350, CONTROL = /[\u0000-\u001f\u007f]/, NEW = 'new';
+const DEBOUNCE = 350, TYPING = 600, KEEP = 5 * 60000, CONTROL = /[\u0000-\u001f\u007f]/, NEW = 'new';
 
 // 'line 3: expected …' as the page says it; line 0 is where the text ends
 const lineSaid = m => /^line 0: /i.test(m) ? 'At the end of the text: ' + m.slice(8).replace(/, found ""$/, '') : m.charAt(0).toUpperCase() + m.slice(1);
@@ -23,7 +24,8 @@ export function createController({ rows, db, render, store = null, go = () => {}
   let set = main, at = { page: '', rule: '', pattern: '' };
   const ui = { open: {}, more: {}, step: {}, unknown: null, text: {}, err: {}, tab: 'form', formok: {}, late: {}, hot: [], find: null, newAt: '', newId: NEW, newName: '', renaming: '', confirm: '' };
   const checks = new Map();       // the last answer of ag_compile for a sentence: key -> { token, answer, error, rows }
-  let loaded = false, behind = false, readAt = 0, timer = null, running = null, trying = null, tries = 0;
+  let loaded = false, behind = false, readAt = 0, timer = null, running = null, trying = null, tries = 0, reader = null, reading = 0;
+  const slots = new Map(), waiting = [];      // what is read of the last 7 days
   const others = () => [set === main ? make : main];
   /** The rule and the pattern on the page: a new rule has no address of its own yet. */
   const rule = () => at.page === 'new' ? ui.newId : at.rule || '', pattern = () => at.page === 'new' ? ui.newAt : at.pattern || '';
@@ -52,7 +54,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
   function place(to) {
     const same = to.page === at.page && to.rule === at.rule && to.pattern === at.pattern && to.action === at.action;
     at = to; set = at.page === 'new' ? make : main;
-    if (!same) { Object.assign(ui, { find: null, renaming: '', naming: '', cond: '', edit: '', fact: '', err: {} }); if (main.bar.done) Object.assign(main.bar, { status: '', done: false }); if (at.page !== 'findings' || !ui.just || ui.just.id !== at.rule) ui.just = null; }
+    if (!same) { Object.assign(ui, { cmd: false, find: null, renaming: '', naming: '', cond: '', edit: '', fact: '', err: {} }); if (main.bar.done) Object.assign(main.bar, { status: '', done: false }); if (at.page !== 'findings' || !ui.just || ui.just.id !== at.rule) ui.just = null; }
     if (!loaded) return;
     if (at.page === 'new' && !make.fw.rules.some(r => r.rule_id === ui.newId)) { ui.newId = NEW; ui.newAt = ''; make.put('rules', { rule_id: NEW, name: '', description: '', enabled: true, shipped: false, note: '' }); }
     if (at.page === 'new' && !ui.newAt && !ui.find) ui.find = { mode: 'pattern', q: '', sel: [] };
@@ -128,7 +130,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
 
   // ---- try a command ----
   // The app's own views read it, with the pattern and the names as they are on the screen. The last question wins.
-  const tryToken = () => { const ed = at.page === 'definition' || at.page === 'new' ? pattern() && editor(pattern()) : null, cmd = typed('cmd', '').trim(); return !ed || !cmd ? null : { ed, cmd, key: JSON.stringify([cmd, ed.text, Object.values(set.changed.vocab).map(d => [vkey(d.row), d.row.enabled, d.row.gives])]) }; };
+  const tryToken = () => { const ed = !ui.cmd ? null : at.page === 'definition' || at.page === 'new' ? pattern() && editor(pattern()) : null, cmd = typed('cmd', '').trim(); return !ed || !cmd ? null : { ed, cmd, key: JSON.stringify([cmd, ed.text, Object.values(set.changed.vocab).map(d => [vkey(d.row), d.row.enabled, d.row.gives])]) }; };
   function tryIt() {
     const t = loaded && tryToken();
     if (!t) { ui.try = null; return; }
@@ -149,6 +151,109 @@ export function createController({ rows, db, render, store = null, go = () => {}
       } catch (e) { if (mine !== tries) return; got.error = 'The command could not be checked: ' + said(e).replace(/\.$/, '') + '.'; }
       ui.try = got; render();
     }, 500);
+  }
+
+  // ---- the last 7 days (past.js) ----
+  // Each thing the page shows of them has a slot with its question (`key`). A new question waits until typing stops and
+  // ends the one before it, so only the last answer is shown; until then the old answer of the same `subject` stays in
+  // sight. At most two are read at a time, and Save waits for none of them.
+  const views = () => reader || (reader = past({ db, query: rows }).catch(e => { reader = null; throw e; }));
+  const turn = () => reading < 2 ? (reading++, Promise.resolve()) : new Promise(go => waiting.push(go)), next = () => { const go = waiting.shift(); if (go) go(); else reading--; };
+  function seek(name, ask) {
+    const old = slots.get(name);
+    if (!ask) { if (old) { old.stop(); slots.delete(name); } return; }
+    if (old && old.key === ask.key && !old.again && (old.busy || Date.now() - old.at < KEEP)) return;
+    if (old) old.stop();
+    const quit = new AbortController(), same = old && old.subject === ask.subject, quiet = same && old.key === ask.key && !old.again;      // read again after a while: nothing is said of it
+    let gone = false; const mine = { key: ask.key, subject: ask.subject, data: same ? old.data : null, error: '', busy: true, quiet, at: 0, stop: () => { gone = true; quit.abort(); } };
+    slots.set(name, mine);
+    later(async () => {
+      if (gone) return; await turn();
+      try { if (!gone) mine.data = await ask.read(await views(), sql => { if (gone) throw new Error('stopped'); return rows(sql, quit.signal); }); }
+      catch (e) { if (!gone) { mine.error = said(e); mine.data = null; console.warn('The last 7 days could not be read: ' + mine.error); } }
+      finally { next(); }
+      if (gone) return; Object.assign(mine, { busy: false, quiet: false, at: Date.now() }); render();
+    }, same && !quiet && !old.again ? TYPING : 30);
+  }
+  /** What a slot has to show: { data, busy, error }, or null while nothing is asked. */
+  const seen = name => { const s = slots.get(name); return s ? { data: s.data, busy: s.busy && !s.quiet, error: s.error } : null; };
+
+  // Rows that were saved within the 7 days: the calls before that were read without them
+  const lately = S => (S.stored.vocab || []).filter(r => (r.mine === true || Number(r.mine) === 1 || r.mine === 'true') && Number(r.at) > Date.now() - DAYS * 86400000 && r.op && ['action', 'fact'].includes(r.kind)).map(r => ({ ...r, enabled: !(r.enabled === false || r.enabled === 'false' || Number(r.enabled) === 0) }));
+  /** The changes of the definitions that these transition rows can feel: those of the actions they ask for, by name, by a
+   *  group, or by a condition (`source = fetch`). `any` and `call` stand for every action. */
+  function changeFor(S, list) {
+    const asked = new Set(), all = list.some(r => ['any', 'call'].includes(r.action)); for (const r of list) { asked.add(r.action); for (const fw of [S.fw, S.saved]) for (const n of fw.groupOf(r.action)) asked.add(n); for (const n of r.needs || []) { const m = /^(?:source|of)\s*!?=\s*(.+)$/.exec(n); if (m) asked.add(m[1]); } }
+    const mine = r => { const n = r.kind === 'fact' ? r.needs : r.name; return !n || all || asked.has(n); }, c = changeOf(Object.values(S.changed.vocab), r => S.at.vocab.get(vkey(r)));
+    return { add: c.add.filter(mine), remove: c.remove.filter(mine), touched: lately(S).filter(mine) };
+  }
+  const keyOf = (list, change) => JSON.stringify([list.map(r => [r.pattern, r.from_state, r.to_state, r.final, r.action, r.needs, r.within_s, r.link]), ...['add', 'remove', 'touched'].map(k => change[k].map(r => [vkey(r), r.gives, r.enabled]))]);
+  /** The rows a pattern compiles to on the page, or null: not checked yet, or with a mistake. */
+  const rowsNow = (name, S = set) => {
+    const s = sentence('pattern:' + name, S), was = s && (S.at.sources.get('pattern\u0000' + name) || {}).text; if (!s) return null;
+    if (was === s.text) return S.saved.rowsOf(name);
+    const c = checks.get(s.key); return c && c.text === s.text && c.answer ? c.answer.rows : null;
+  };
+  /** The matches themselves: { n, rows: [{ ts, text, who }] }, the newest 200. */
+  const found = async (P, ask, list, change) => {
+    const [r] = await ask(P.found(list, await P.read(change, list, ask))), last = r ? JSON.parse(r.last) : []; if (!last.length) return { n: 0, rows: [] };
+    const of = new Map((await ask(P.called(last))).map(c => [c.event_id, JSON.parse(c.row)]));
+    return { n: Number(r.n), rows: last.map(([ts, id, seg]) => { const c = of.get(id); return { ts: Number(ts), text: c ? lineOf(c, seg) : 'The call is no longer stored', who: c ? c[0] : '' }; }) };
+  };
+  const foundIn = (subject, list) => { const change = changeFor(set, list); return { subject, key: keyOf(list, change), read: (P, ask) => found(P, ask, list, change) }; };
+
+  /** What the place needs of the last 7 days. Called before each drawing: a question that is asked already is not asked again. */
+  function look() {
+    const def = at.page === 'definition' || at.page === 'new', name = pattern(), r = def && set.fw.ruleList().find(x => x.id === rule());
+    // Match, on the page of a pattern. While the text is checked, the answer before it stays
+    if (def && name && !ui.find && !ui.cmd && r && r.patterns.some(p => p.pattern === name)) { const list = rowsNow(name), ed = editor(name); if (list && list.length) seek('match', foundIn(name, list)); else if (ed && ed.error) seek('match', null); } else seek('match', null);
+    // the patterns of a rule, each with its number
+    if (at.page === 'definition' && !name && !ui.find && r) {
+      const list = r.patterns.flatMap(p => rowsNow(p.pattern) || []), change = changeFor(set, list);
+      if (list.length) seek('counts', { subject: r.id, key: keyOf(list, change), read: async (P, ask) => Object.fromEntries((await ask(P.counts(list, await P.read(change, list, ask)))).map(x => [x.pattern, Number(x.n)])) });
+    } else seek('counts', null);
+    // a rule that was just made: what it would have found
+    const just = at.page === 'findings' && ui.just && ui.just.id === at.rule && !at.pattern && set.saved.ruleList().find(x => x.id === at.rule);
+    if (just) { const list = just.patterns.filter(p => p.severity !== 'off').flatMap(p => set.saved.rowsOf(p.pattern)); if (list.length) seek('just', { subject: just.id, key: just.id, read: (P, ask) => found(P, ask, list, { add: [], remove: [], touched: lately(main) }) }); } else seek('just', null);
+    // the search: what the agents ran, and how often the known actions happened
+    if (def && ui.find) {
+      const q = ui.find.q.trim(), known = q ? set.fw.actions().filter(a => fits(a, q)).map(a => a.name).filter(n => !['call', 'result', 'message'].includes(n)) : [];
+      seek('ran', { subject: 'ran', key: JSON.stringify([q, known]), read: async (P, ask) => ({ q, rows: (await ask(P.ran(q, known))).map(x => ({ kind: x.kind, name: String(x.name), times: Number(x.times) })) }) });
+      const touched = lately(set), names = set.fw.defines().filter(d => d.enabled).map(d => { try { const i = toForm(d.text).defines[0].item; return { name: d.name, action: i.action, needs: i.where.map(c => condText(c).replace(/\s*(!?=)\s*/, '$1')) }; } catch { return null; } }).filter(Boolean);
+      seek('known', { subject: 'known', key: JSON.stringify([touched.map(r => [vkey(r), r.gives, r.enabled]), names]), read: async (P, ask) => Object.fromEntries((await ask(P.known(names, P.actions({ touched })))).map(x => [x.name, Number(x.n)])) });
+    } else { seek('ran', null); seek('known', null); }
+    seek('effect', set === main ? effectOf() : null);
+  }
+  const fits = (a, q) => [a.label, a.meaning, a.name, ...a.rows.filter(r => r.op).map(r => r.value)].join(' ').toLowerCase().includes(q.toLowerCase());
+  /** What the change on the page does to the findings of the rules: each rule before and after it. Null when no rule can find another event by it. */
+  function effectOf() {
+    if (!main.dirty) return null;
+    const side = (fw, rowsAt) => Object.fromEntries(fw.ruleList().filter(r => r.enabled).map(r => [r.id, r.patterns.filter(p => p.severity !== 'off').map(p => ({ pattern: p.pattern, rows: rowsAt(p.pattern) }))]));
+    const before = side(main.saved, n => main.saved.rowsOf(n)), after = side(main.fw, n => rowsNow(n, main)), ids = [];
+    for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      const a = before[id] || [], b = after[id] || [], change = changeFor(main, [...a, ...b].flatMap(p => p.rows || []));
+      if (b.some(p => !p.rows)) return slots.has('effect') ? { subject: 'effect', key: slots.get('effect').key } : null;      // a text is still checked, or has a mistake
+      const set1 = l => JSON.stringify(l.map(p => keyOf(p.rows, { add: [], remove: [], touched: [] }).replaceAll(JSON.stringify(p.pattern), '""')).sort()); if (set1(a) !== set1(b) || change.add.length || change.remove.length) ids.push(id);
+    }
+    if (!ids.length) return null;
+    const make1 = sides => { const pats = new Map(), rules = []; for (const id of ids) for (const p of sides[id] || []) { pats.set(p.pattern, p.rows); rules.push([p.pattern, id]); } return { rows: [...pats.values()].flat(), rules }; };
+    const a = make1(before), b = make1(after), change = changeFor(main, [...a.rows, ...b.rows]);
+    return { subject: 'effect', key: JSON.stringify([keyOf(a.rows, change), keyOf(b.rows, change), a.rules, b.rules]), read: async (P, ask) => {
+      const out = (await ask(P.effect({ ...a, table: await P.read(change, a.rows, ask, { saved: true }) }, { ...b, table: await P.read(change, b.rows, ask) }))).map(x => [x.rule, { added: Number(x.added), gone: Number(x.gone) }]);
+      return { ids, by: Object.fromEntries(out) };
+    } };
+  }
+  /** The effect as the bar says it. `here`: the rule on the page; `there`: the other rules that use what changed. */
+  function effectSaid(here, there) {
+    const s = seen('effect'); if (!s) return '';
+    if (s.busy) return `Checking the last ${DAYS} days…`;
+    if (s.error || !s.data) return '';
+    const sum = l => l.reduce((n, id) => { const x = s.data.by[id] || { added: 0, gone: 0 }; return { added: n.added + x.added, gone: n.gone + x.gone }; }, { added: 0, gone: 0 }), num = n => n ? n.toLocaleString('en-US') : 'none', f = n => n ? `${num(n)} finding${n === 1 ? '' : 's'}` : 'no findings';
+    const others = [...new Set([...there, ...s.data.ids])].filter(id => id !== here), a = sum(here ? [here] : []), b = sum(others), all = sum([here, ...others]), only = s.data.ids.length === 1 && s.data.ids[0] === here && !others.length;
+    const start = `In the last ${DAYS} days it would have `, verb = { added: 'added', gone: 'taken away' }, ways = ['added', 'gone'].filter(k => all[k]);
+    if (!ways.length) return start + 'added no findings.';
+    if (!here) return start + ways.map(k => `${verb[k]} ${f(all[k])}`).join(' and ') + '.';
+    return start + ways.map(k => `${verb[k]} ${f(a[k])}${only || !others.length ? '' : ` here and ${num(b[k])} there`}`).join(', and ') + '.';
   }
 
   // ---- after a change ----
@@ -207,8 +312,8 @@ export function createController({ rows, db, render, store = null, go = () => {}
   const guess = t => /^[~./]|\.[a-z]{2,5}$/i.test(t) && !/\s/.test(t) ? 'reads|path' : 'line|command';
   const nameRow = (kind, value, gives = '') => { const [part, op] = kind.split('|'); return { part, op, value: part === 'program' ? value.toLowerCase() : value, gives }; };
   /** Names that no known action has: one action of this rule holds them all. */
-  function detect() {
-    const f = ui.find, q = f.q.trim(), list = [...f.sel, ...(q ? [{ kind: f.kind || guess(q), value: q }] : [])]; if (!list.length) return;
+  function detect(alone = false) {
+    const f = ui.find, q = f.q.trim(), list = [...f.sel, ...(q && alone ? [{ kind: f.kind || guess(q), value: q }] : [])]; if (!list.length) return;
     const all = list.map(x => nameRow(x.kind, x.value)), bad = all.map(r => valueError({ kind: 'action', ...r })).find(Boolean); if (err('find', '', bad)) return;
     const said = all.map(r => r.value).join(', ');
     if (f.mode === 'or') {      // beside an action of this rule: one more name of that action
@@ -306,11 +411,11 @@ export function createController({ rows, db, render, store = null, go = () => {}
     const r = make.fw.ruleList().find(x => x.id === ui.newId); if (!r || !r.patterns.length) return;
     const name = ui.newName.trim() || r.patterns[0].label; if (err('newname', '', ruleNameError(name.slice(0, 60)))) return render();
     relocate(make.split(ui.newId, [main]));
-    const now = make.fw.ruleList().find(x => x.id === ui.newId), about = now.patterns.map(p => make.fw.about(p.pattern)).join(' ').slice(0, 400);
+    // no description is stored: until the user writes one, the rule is said by the sentences of its patterns, and follows them
     if (ui.newId === NEW) {
       const list = make.fw.rulePatterns.filter(p => p.rule_id === NEW && (p.severity !== 'off' || p.label)).map(p => ({ ...p })); make.forget(NEW, false);
-      ui.newId = make.newRule(name.slice(0, 60), about, main.fw.rules); for (const p of list) make.put('rulePatterns', { rule_id: ui.newId, pattern: p.pattern, severity: p.severity, label: p.label });
-    } else make.rule(ui.newId, { name: name.slice(0, 60), description: about });
+      ui.newId = make.newRule(name.slice(0, 60), '', main.fw.rules); for (const p of list) make.put('rulePatterns', { rule_id: ui.newId, pattern: p.pattern, severity: p.severity, label: p.label });
+    } else make.rule(ui.newId, { name: name.slice(0, 60) });
     if (!(await save(false, make)) || Object.keys(make.changed.rules).length || Object.keys(make.changed.rulePatterns).length) return;
     const id = ui.newId, note = make.bar.error; cancelNew(); ui.just = { id, at: Date.now() };
     if (note) main.bar.error = note;
@@ -351,9 +456,14 @@ export function createController({ rows, db, render, store = null, go = () => {}
       case 'say': ui.find = { ...ui.find, q: id, kind: '' }; break;
       case 'choose': choose(id); break;
       case 'take': take(id); break;
-      case 'another': { const f = ui.find, q = f.q.trim(), kind = f.kind || guess(q); if (err('find', '', valueError({ kind: 'action', ...nameRow(kind, q) }) || (f.sel.some(x => x.kind === kind && x.value === q) ? 'It is there already.' : ''))) break; ui.find = { ...f, q: '', kind: '', sel: [...f.sel, { kind, value: q }] }; ui.goto = 'find'; break; }
-      case 'unpick': ui.find = { ...ui.find, sel: ui.find.sel.filter((_, i) => i !== Number(id)) }; break;
-      case 'detect': detect(); break;
+      case 'another': { const f = ui.find, q = f.q.trim(); if (!q) break; const kind = f.kind || guess(q); if (err('find', '', valueError({ kind: 'action', ...nameRow(kind, q) }) || (f.sel.some(x => x.kind === kind && x.value === q) ? 'It is there already.' : ''))) break; ui.find = { ...f, q: '', kind: '', sel: [...f.sel, { kind, value: q }] }; ui.goto = 'find'; break; }
+      case 'pick': { const [kind, value] = [id.slice(0, id.indexOf(' ')), id.slice(id.indexOf(' ') + 1)], sel = ui.find.sel, on = sel.some(x => x.kind === kind && x.value === value); err('find', '', '');
+        ui.find = { ...ui.find, sel: on ? sel.filter(x => !(x.kind === kind && x.value === value)) : [...sel, { kind, value, times: ((((seen('ran') || {}).data || {}).rows || []).find(x => x.name === value && kind.startsWith(x.kind)) || {}).times }] }; break; }
+      // Match: the last 7 days, or one command
+      case 'trycmd': ui.cmd = true; tryIt(); ui.goto = 'match'; break;
+      case 'showpast': ui.cmd = false; tryIt(); break;
+      case 'again': { const s = slots.get(id); if (s) s.again = true; break; }
+      case 'detect': detect(id === 'typed'); break;
       // definitions
       case 'offval': { const all = set.fw.rowsAt(id); set.off(all); full(all[0] && set.fw.home(all[0])); break; }
       case 'onval': { const all = set.fw.rowsAt(id); for (const r of all) set.vocab(r, true); full(all[0] && all[0].kind === 'action' ? all[0].name : ''); break; }
@@ -501,7 +611,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
     const reached = [...new Set(wide.flatMap(w => w.rules.map(r => r.id)))], n = reached.length, here = one || at.rule;
     const only = !!one && wide.every(w => w.from && w.from.rule === one && S.canSplit(w)) && reached.includes(one);
     const also = wide.map(w => { const l = w.rules.filter(r => r.id !== here).map(r => r.name); return !l.length ? '' : `${w.what === 'action' ? S.fw.nameOf(w.name) : S.fw.patternName(w.name)} is ${reached.includes(here) ? 'also ' : ''}used in ${names(l)}.`; }).filter(Boolean);
-    return { changes, can, busy: bar.busy, error: bar.error, status, done: bar.done, behind: behind && !onNew && !bar.busy, effect: also.length ? also.join(' ') : 'It applies to new events. Findings made before stay.',
+    return { changes, can, busy: bar.busy, error: bar.error, status, done: bar.done, behind: behind && !onNew && !bar.busy, effect: [also.length ? also.join(' ') : 'It applies to new events. Findings made before stay.', changes.length ? effectSaid(here, reached) : ''].filter(Boolean).join(' '), again: changes.length && (seen('effect') || {}).error ? `The last ${DAYS} days could not be checked.` : '',
       save: n === 2 ? 'Save for both rules' : n > 2 ? `Save for all ${n} rules` : 'Save', only: only ? one === at.rule ? 'Only in this rule' : `Only in ${(RL.find(r => r.id === one) || { name: one }).name}` : '' };
   };
   /** The rules for the panel, with what is not saved yet: a rule that ships and is off stays, an own one that was taken away goes once that is saved. */
@@ -510,7 +620,9 @@ export function createController({ rows, db, render, store = null, go = () => {}
     st, load, place, enter, click, input, change, save, rules, editor, runChecks,
     /** Open one item of a full definition (a link named it): 'action:call'. */
     open(id) { ui.open = { ...ui.open, [id]: true }; },
-    draw: () => draw(at, loaded ? set.fw : null, ui, !loaded ? {} : { saved: main.saved, facts: set.fw.factNames(), editor, rule: rule(), pattern: pattern(), store: main, bar: drawBar(), name: ui.newName, busy: set.bar.busy }),
+    draw: () => { if (loaded) look(); return draw(at, loaded ? set.fw : null, ui, !loaded ? {} : { past: seen, saved: main.saved, facts: set.fw.factNames(), editor, rule: rule(), pattern: pattern(), store: main, bar: drawBar(), name: ui.newName, busy: set.bar.busy }); },
+    /** What a rule that was just made would have found, as the text and the rows of its card. */
+    before7() { const s = seen('just'), now = 'New events are checked from now on.'; return !s ? [now] : s.data ? [`${now} In the ${DAYS} days before, the rule would have found ${s.data.n ? 'these. They are not findings.' : 'nothing.'}`, `<div>${matchRows(s.data, ui, 'just', 10)}</div>`] : [now, pastSays(s, 'just')]; },
     /** The patterns of the rule being made, for the panel. */
     get making() { const r = loaded && make.fw.ruleList().find(x => x.id === ui.newId); return r ? { patterns: r.patterns, at: ui.newAt } : { patterns: [], at: '' }; },
     unknownLeft: () => !loaded || !ui.unknown || !ui.unknown.rows ? null : ui.unknown.rows.filter(r => !main.saved.covers(r.name)).length,

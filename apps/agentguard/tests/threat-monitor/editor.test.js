@@ -64,7 +64,7 @@ test('the menu of a rule: Duplicate, Rename, Remove; a shipped rule is turned of
 });
 
 test('a pattern is named by its first action until it is renamed; Rename is kept for one rule', async () => {
-  const p = await open(DEF('rp-001')); p.click('find', 'pattern'); p.type('find', '', 'kubectl delete'); await p.click('detect');
+  const p = await open(DEF('rp-001')); p.click('find', 'pattern'); p.type('find', '', 'kubectl delete'); await p.click('detect', 'typed');
   const id = 'kubectl_delete_2', at = () => rule(p, 'rp-001').patterns.at(-1); assert.equal(p.hash, DEF('rp-001', id)); assert.equal(at().label, 'kubectl delete');
   p.type('name', `${id}|s0.a0`, 'helm uninstall'); p.choose('namekind', `${id}|s0.a0`, 'line|command'); p.click('addname', `${id}|s0.a0`); assert.equal(at().label, 'kubectl delete and 1 more', 'the name follows the action');
   p.choose('patname', `rp-001|${id}`, 'Cluster'); assert.equal(at().label, 'Cluster'); p.choose('patname', `rp-001|${id}`, ''); assert.equal(at().label, 'kubectl delete and 1 more');
@@ -75,14 +75,15 @@ test('a pattern is named by its first action until it is renamed; Rename is kept
 // ---- New rule ----
 test('New rule: three commands of one search are one action of its own, one pattern and one rule', async () => {
   const p = await open('#new'); assert.match(p.body(), /^New rule Cancel Create rule What should it detect\?/); assert.match(p.html(), /data-fw="create" data-id="" disabled/); assert.equal(p.c.dirty, false);
-  p.type('find', '', 'terraform destroy'); p.click('another'); p.type('find', '', 'kubectl delete'); p.click('another'); p.type('find', '', 'doctl compute droplet delete');
+  p.type('find', '', 'terraform destroy'); p.click('another'); p.type('find', '', 'kubectl delete'); p.click('another'); p.type('find', '', 'doctl compute droplet delete'); p.click('another');
   assert.match(p.body(), /Detect these 3 commands/); await p.click('detect');
   assert.match(p.body(), /terraform destroy and 2 more/); assert.match(p.html(), /placeholder="terraform destroy and 2 more"/, 'the name when none is typed'); assert.equal(p.c.dirty, true);
   assert.equal(p.main.dirty, false, 'the other rules are not touched'); assert.equal(p.server.rules.length, 4);
   p.type('newname', '', 'Supply chain'); await p.click('create'); assert.match(p.body(), /There is a rule Supply chain already/);
   p.type('newname', '', 'Cloud deletion'); p.choose('severity', 'new|terraform_destroy_2', 'critical'); await p.click('create');
   assert.equal(p.hash, '#cloud-deletion/findings'); assert.equal(p.c.just.id, 'cloud-deletion'); assert.equal(p.c.dirty, false);
-  assert.deepEqual(p.server.rules.filter(r => !r.shipped).map(r => [r.rule_id, r.name, r.description, r.enabled]), [['cloud-deletion', 'Cloud deletion', 'The agent runs terraform destroy, doctl compute droplet delete or kubectl delete.', true]]);
+  assert.deepEqual(p.server.rules.filter(r => !r.shipped).map(r => [r.rule_id, r.name, r.description, r.enabled]), [['cloud-deletion', 'Cloud deletion', '', true]], 'no description is stored');
+  assert.equal(rule(p, 'cloud-deletion').description, 'The agent runs terraform destroy, doctl compute droplet delete or kubectl delete.', 'it is made of the sentences of the patterns');
   assert.deepEqual(names(p, 'terraform_destroy'), ['doctl compute droplet delete', 'kubectl delete', 'terraform destroy']);
   assert.deepEqual(p.server.sources.filter(s => !s.shipped).map(s => [s.name, s.text]), [['terraform_destroy_2', 'PATTERN terraform_destroy_2:\n  terraform_destroy']]);
   assert.deepEqual(p.server.rulePatterns.filter(r => r.rule_id === 'cloud-deletion').map(r => [r.pattern, r.severity]), [['terraform_destroy_2', 'critical']]);
@@ -92,7 +93,7 @@ test('New rule: three commands of one search are one action of its own, one patt
 });
 
 test('New rule: a known action, a pattern of another rule and a file; Cancel leaves nothing', async () => {
-  const p = await open('#new'); p.type('find', '', 'send'); p.click('choose', 'send'); p.click('find', 'pattern'); p.type('find', '', 'secret file'); p.click('take', 'secret_file_read'); p.click('find', 'pattern'); p.type('find', '', 'vault.yml'); assert.match(p.html(), /<option value="reads\|path" selected>/, 'a file by its look'); p.click('detect');
+  const p = await open('#new'); p.type('find', '', 'send'); p.click('choose', 'send'); p.click('find', 'pattern'); p.type('find', '', 'secret file'); p.click('take', 'secret_file_read'); p.click('find', 'pattern'); p.type('find', '', 'vault.yml'); p.click('detect', 'typed'); assert.equal(p.row({ kind: 'action', value: 'vault.yml' }).part, 'reads', 'a file by its look');
   assert.deepEqual(p.c.making.patterns.map(x => [x.label, x.severity]), [['Send', 'warning'], ['Secret file read', 'warning'], ['vault.yml', 'warning']]);
   p.click('newat', 'secret_file_read'); assert.match(p.body(), /Read secrets/); p.click('takeout', 'secret_file_read'); assert.equal(p.c.making.patterns.length, 2);
   p.click('cancelnew'); assert.equal(p.hash, '#attention'); assert.equal(p.c.dirty, false); assert.ok(!p.server.log.some(s => /^INSERT/.test(s)));
@@ -111,7 +112,7 @@ test('New rule: what other rules use stays as it is; a name added to it is an ac
 const addVault = async p => { p.go(DEF('rp-002', 'secret_file_read')); p.type('name', 'secret_file_read|s0.a0', 'vault.yml'); p.click('addname', 'secret_file_read|s0.a0'); };
 test('a name added to a shipped action: "Only in this rule" gives the rule an action of its own beside it', async () => {
   const p = await open(), list = names(p, 'read_secrets'); await addVault(p);
-  assert.match(p.bar(), /^vault\.yml counts as Read secrets\. Read secrets is also used in Injection chains and Dangerous commands\. Discard Save for all 3 rules Only in this rule$/);
+  assert.match(p.bar(), /^vault\.yml counts as Read secrets\. Read secrets is also used in Injection chains and Dangerous commands\. Checking the last 7 days… Discard Save for all 3 rules Only in this rule$/);
   await p.click('onlyhere'); assert.equal(p.bar(), SAVED); assert.deepEqual(names(p, 'read_secrets'), list, 'the shipped list is as it was'); assert.deepEqual(names(p, 'vault_yml'), ['vault.yml']);
   assert.match(p.body(), /Read secrets Change or vault\.yml Close/, 'the new action stands open'); assert.match(p.body(), /Looks for Only in this rule/);
   assert.deepEqual(p.server.patterns.filter(r => r.pattern === 'secret_file_read' && r.enabled).map(r => r.action).sort(), ['read_secrets', 'vault_yml']);
@@ -127,9 +128,9 @@ test('a name added to a shipped action: "Save for all 3 rules" adds it to the ac
 test('an own action: used by one rule it is saved at once; a second rule makes it shared; "Only in this rule" makes it own again', async () => {
   const p = await open(); await addVault(p); await p.click('onlyhere');
   // the other rule finds it among the known actions
-  p.go(DEF('rp-003')); p.click('find', 'pattern'); p.type('find', '', 'vault'); assert.match(p.body(), /Known actions vault\.yml From Sensitive data/); p.click('choose', 'vault_yml'); await p.c.save();
+  p.go(DEF('rp-003')); p.click('find', 'pattern'); p.type('find', '', 'vault'); assert.match(p.body(), /Known actions Last 7 days vault\.yml From Sensitive data/); p.click('choose', 'vault_yml'); await p.c.save();
   const id = p.hash.split('/')[2]; assert.match(p.body(), /Also used in Sensitive data/);
-  p.type('name', id + '|s0.a0', 'master.key'); p.click('addname', id + '|s0.a0'); assert.match(p.bar(), /master\.key added\..*is also used in Sensitive data\. Discard Save for both rules Only in this rule/);
+  p.type('name', id + '|s0.a0', 'master.key'); p.click('addname', id + '|s0.a0'); assert.match(p.bar(), /master\.key added\..*is also used in Sensitive data\. Checking the last 7 days… Discard Save for both rules Only in this rule/);
   await p.click('onlyhere'); assert.deepEqual(names(p, 'vault_yml'), ['vault.yml']); const own = p.server.patterns.find(r => r.pattern === id && r.enabled).action; assert.notEqual(own, 'vault_yml'); assert.deepEqual(names(p, own), ['master.key', 'vault.yml']);
   assert.match(p.body(), /Looks for Only in this rule/); assert.equal(p.main.fw.uses('vault_yml').length, 1);
   p.type('name', id + '|s0.a0', 'age.key'); p.click('addname', id + '|s0.a0'); assert.match(p.bar(), /Discard Save$/, 'own again: no question');
@@ -145,7 +146,7 @@ test('a pattern in two rules: a change asks, and "Only in this rule" makes a cop
 
 test('a change in the full definition has no rule of its own: it is saved for all', async () => {
   const p = await open('#settings/actions/read_secrets'), k = 'action:read_secrets'; p.choose('addkind', k, 'reads|path'); p.type('addval', k, 'vault.yml'); p.click('addval', k);
-  assert.match(p.bar(), /used in Injection chains, Sensitive data and Dangerous commands\. Discard Save for all 3 rules$/);
+  assert.match(p.bar(), /used in Injection chains, Sensitive data and Dangerous commands\. Checking the last 7 days… Discard Save for all 3 rules$/);
 });
 
 // ---- the full definition of an action ----
@@ -224,7 +225,7 @@ test('a name typed in a form, a search or a rule name is a name, whatever it hol
   for (const v of HARD) {
     const p = await open(DEF('rp-002', 'secret_file_read')), k = 'secret_file_read|s0.a0'; p.type('name', k, v); p.click('addname', k); assert.ok(p.row({ name: 'read_secrets', value: v }), v); assert.ok(!p.html().includes('<img')); assert.ok(!p.c.draw().bar.includes('<img'));
     await p.click('onlyhere'); assert.equal(p.bar(), SAVED, v); assert.equal(p.server.vocab.filter(r => r.value === v && r.enabled).length, 1);
-    p.go('#new'); p.type('find', '', v); assert.ok(!p.html().includes('<img')); p.choose('findkind', '', 'line|command'); p.click('detect'); p.type('newname', '', v); assert.ok(!p.html().includes('<img')); await p.click('create'); assert.ok(p.stored('rules', { name: v.trim() }), v);
+    p.go('#new'); p.type('find', '', v); assert.ok(!p.html().includes('<img')); p.choose('findkind', '', 'line|command'); p.click('detect', 'typed'); p.type('newname', '', v); assert.ok(!p.html().includes('<img')); await p.click('create'); assert.ok(p.stored('rules', { name: v.trim() }), v);
   }
 });
 
@@ -288,8 +289,8 @@ test('the form edits the text, in step; comments are asked about once', async ()
 test('the search of a step: another action, one beside it, a later step, and a name beside it', async () => {
   const n = 'web_code_run', p = await open(DEF('rp-003', n)), now = () => p.c.editor(n).form.steps.map(s => s.alts.map(a => a.action));
   p.click('find', 'step|'); assert.match(p.body(), /^What comes later\?/); p.click('choose', 'send'); assert.deepEqual(now(), [['run'], ['send']]);
-  p.click('find', 'swap|s1.a0'); p.click('choose', 'risky'); assert.deepEqual(now(), [['run'], ['risky']]); p.click('find', 'or|s0.a0'); p.type('find', '', 'xurl run'); p.click('detect'); assert.deepEqual(now()[0], ['run', 'xurl_run']);
-  p.click('find', 'or|s0.a1'); p.type('find', '', 'xurl exec'); p.click('detect'); assert.deepEqual(now()[0], ['run', 'xurl_run'], 'a second name joins the action of this rule'); assert.equal(p.set.fw.actions().find(a => a.name === 'xurl_run').rows.length, 2);
+  p.click('find', 'swap|s1.a0'); p.click('choose', 'risky'); assert.deepEqual(now(), [['run'], ['risky']]); p.click('find', 'or|s0.a0'); p.type('find', '', 'xurl run'); p.click('detect', 'typed'); assert.deepEqual(now()[0], ['run', 'xurl_run']);
+  p.click('find', 'or|s0.a1'); p.type('find', '', 'xurl exec'); p.click('detect', 'typed'); assert.deepEqual(now()[0], ['run', 'xurl_run'], 'a second name joins the action of this rule'); assert.equal(p.set.fw.actions().find(a => a.name === 'xurl_run').rows.length, 2);
   p.click('form', n + '|remove|s0.a1'); assert.ok(!p.set.fw.actions().some(a => a.name === 'xurl_run'), 'an own action nobody asks for goes');
   p.click('find', 'or|s0.a0'); p.click('nofind'); assert.match(p.body(), /^What it matches/); p.click('discard'); assert.equal(p.c.dirty, false);
 });
@@ -331,7 +332,7 @@ test('a save that fails half way says what is saved, keeps the rest, and goes on
 });
 
 test('Create rule that fails keeps the new rule, and can be tried again', async () => {
-  const p = await open('#new'); p.type('find', '', 'xurl post'); p.click('detect'); p.type('newname', '', 'Posts'); p.server.fail = /INSERT INTO ag\.agentguard_rule /; await p.click('create');
+  const p = await open('#new'); p.type('find', '', 'xurl post'); p.click('detect', 'typed'); p.type('newname', '', 'Posts'); p.server.fail = /INSERT INTO ag\.agentguard_rule /; await p.click('create');
   assert.equal(p.hash, '#new'); assert.match(p.bar(), /Not saved: the rules, because the server is busy/); p.server.fail = null; await p.click('create'); assert.equal(p.hash, '#posts/findings');
   assert.equal(p.server.rules.filter(r => !r.shipped).length, 1); assert.equal(p.server.sources.filter(s => !s.shipped).length, 1); assert.deepEqual(names(p, 'xurl_post'), ['xurl post']);
 });
@@ -347,7 +348,7 @@ test('"in use" is said only when the roll-up holds the definitions', async () =>
 test('changes are kept over a reload, also those of a new rule, and nothing typed is lost by a redraw', async () => {
   const kept = new Map(), store = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: k => kept.delete(k) }, server = new Server();
   const p = await open(DEF('rp-004'), { server, store }); p.choose('severity', 'rp-004|new_plugin', 'critical'); p.go('#settings/actions/call'); p.type('known', 'call', 'half ty'); assert.match(p.html(), /data-fwin="known" data-id="call"[^>]*value="half ty"/);
-  p.go('#new'); p.type('newname', '', 'Mine'); p.type('find', '', 'xurl post'); p.click('detect');
+  p.go('#new'); p.type('newname', '', 'Mine'); p.type('find', '', 'xurl post'); p.click('detect', 'typed');
   const again = await open('#new', { server, store }); assert.match(again.html(), /data-fwin="newname"[^>]*value="Mine"/); assert.match(again.body(), /xurl post/);
   again.go(DEF('rp-004')); assert.match(again.bar(), /New plugin is Critical in this rule\..*These changes were not saved when the page was left/); again.click('discard'); assert.equal(kept.size, 1, 'the new rule is not discarded with them');
   again.go('#new'); again.click('cancelnew'); assert.equal(kept.size, 0); assert.equal(again.bar(), '');

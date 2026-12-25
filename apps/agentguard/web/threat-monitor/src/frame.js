@@ -78,4 +78,5 @@ export function quietList(title, key, list, row, open, shown) {
   const now = open ? list.slice(0, shown || PAGE) : [];
   return `<section class="card qt" id="quiet-${esc(key)}"><div class="psh"><h3>${esc(title)} ${num(list.length)}</h3><button class="lnk" type="button" data-act="more" data-key="${esc(key)}" aria-expanded="${open}">${open ? 'Hide' : 'Show'}</button></div>${now.length ? `<div class="qr">${now.map(e => quietRow(e, row(e))).join('')}</div>` : ''}${more(now.length, open ? list.length : 0, key)}</section>`;
 }
-export const nothing = (title, text) => `<section class="card nil"><b>${esc(title)}</b>${text ? `<span class="md mut">${esc(text)}</span>` : ''}</section>`;
+/** A card that says there is nothing to review. `rows`: what stands under it (what a new rule would have found), as HTML. */
+export const nothing = (title, text, rows = '') => `<section class="card nil"><b>${esc(title)}</b>${text ? `<span class="md mut">${esc(text)}</span>` : ''}${rows}</section>`;
