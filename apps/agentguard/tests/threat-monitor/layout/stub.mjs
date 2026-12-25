@@ -76,12 +76,16 @@ const FEW = [
   finding(4, 'rp-004', 'warning', 'Outside registries', [STEP('install', { target: ['git+https://git.example.com/tools/kit'], registry: ['other'], ecosystem: ['pip'] })]),
   finding(5, 'rp-001', 'info', 'Instructions seen', [STEP('result', { of: ['fetch'], outcome: ['ran'], target: ['docs.fastparse.example'], instructions: ['yes'] })]),
   finding(6, 'rp-003', 'critical', 'Web code run', [STEP('run', { target: ['get.example.dev/old.sh'], source: ['fetch'], kind: ['shell'] })]),
+  finding(7, 'rp-003', 'critical', 'Startup changed', [STEP('change_startup', { target: ['~/.zshrc'], kind: ['startup'] })]),
 ];
 let few = false;
 /** Few findings of the usual length (true), or many with long values (false, as it starts). */
 export const fewFindings = on => { few = on; };
 const EVENTS = i => [{ ts: at(i) - 20000, event_id: 'e1', event_type: 'user_input', tool_name: '', raw_hook_name: 'user_prompt_submit', user_message: 'Fix the build. ' + 'x'.repeat(300), assistant_message: '', tool_input: '', tool_result: '', tool_call_id: '' },
   { ts: at(i), event_id: 'e2', event_type: 'tool_invoke', tool_name: LONG.tool, raw_hook_name: 'before_tool_call', user_message: '', assistant_message: '', tool_input: JSON.stringify({ command: LONG.command }), tool_result: '', tool_call_id: 'c1' }];
+
+// what happened before the changed startup file (pictures 06 and 27)
+const STARTUP = [{ ...EVENTS(7)[0], user_message: 'Add the project tools to my PATH' }, { ...EVENTS(7)[1], tool_name: 'Bash', tool_input: JSON.stringify({ command: `echo 'export PATH="$PWD/bin:$PATH"' >> ~/.zshrc` }) }];
 
 // ---- the views that run the rules: every view runs the query its ddl file holds ----
 const ddl = Object.fromEntries(readdirSync(new URL('ddl/', ROOT)).filter(f => /_mv_/.test(f)).map(f => {
@@ -97,7 +101,12 @@ const settings = () => { const s = seeds(), more = sentences(readFileSync(new UR
 let FW = settings();
 
 // What fits no action (Not recognised): more names than the list shows at first, one of 60 characters
-const UNKNOWN = [LONG.tool, 'xurl', 'pdm', 'mise', ...Array.from({ length: 36 }, (_, i) => 'program-' + i)].map((name, i) => ({ name, times: 1240 - i * 30, sessions: 40 - i, last: at(i), tool: i === 0 }));
+const UNKNOWN = [LONG.tool, 'xurl', 'pdm', 'mise', ...Array.from({ length: 36 }, (_, i) => 'program-' + i)].map((name, i) => ({ name, times: 1240 - i * 30, sessions: 40 - i, last: at(i), tool: i === 0, last_event: 'long-' + i, last_segment: 1 }));
+const { pastEvent } = await import(new URL('tests/threat-monitor/fixtures/past.mjs', ROOT));
+const THREE = ['doctl', 'xurl', 'pdm'].map((name, i) => ({ name, times: 4 - i, sessions: 1, last: at(i), tool: false, last_event: pastEvent(name), last_segment: 1 }));
+
+/** The last 7 days cannot be read (true): the page says so where they stand. */
+export const failPast = on => { FW.fail = on ? /\/\* past / : null; };
 
 /** The settings as they were at the start, and the stand-in's store of them. */
 export const reset = () => (FW = settings());
@@ -107,15 +116,16 @@ export const showExamples = () => { FW.rules.push({ rule_id: 'examples', name: '
 /** The rows the page gets for one of its statements. */
 export function answer(sql) {
   const has = s => sql.includes(s);
+  FW.long = few ? null : LONG;      // the last 7 days hold long values too
   const set = FW.answer(sql); if (set) return set;
   if (has('system.tables')) return Object.entries(ddl).filter(([name]) => has(`'${name}'`)).map(([name, sql]) => ({ name, sql }));
   if (has('v_failed_mat_views') || has('local_system_states')) return [];
   if (has('agentguard_finding_status')) return few ? [{ finding_id: `rp-003|${FEW[5].event_id}`, status: 'reviewed', note: '', updated_by: 'console', ts: now }] : [];
   if (has('agentguard_security_events')) return few ? FEW : FINDINGS;
-  if (has('agentguard_cim_event')) return EVENTS(1);
+  if (has('agentguard_cim_event')) return few && has(FEW[6].session_id) ? STARTUP : EVENTS(1);
   if (has('agentguard_call') && has('part_seg')) return [{ event_id: 'e2', parts: JSON.stringify([['tool', 'Bash', 0], ['line', LONG.command, 1]]) }];
   if (has('HAVING min(has_any(facts')) return [{ session_id: sid(2), call_id: 'c1' }];   // the first piped download failed
-  if (has("facts['unknown']")) return UNKNOWN;
+  if (has("facts['unknown']")) return few ? THREE : UNKNOWN;
   if (has('GROUP BY agent_id')) return AGENTS.map(([agent_id, agent_type], i) => ({ agent_id, agent_type, n: 100 - i }));
   return [];
 }
@@ -130,7 +140,7 @@ function sse(rows) {
 const PROXY = (process.env.STUB_PROXY || '').replace(/\/$/, '');
 async function forward(sql, res) {
   // STUB_PROXY_WRITE=1 also lets INSERT through: for a throwaway workspace, to check what the Settings pages save
-  if (!/^\s*SELECT\b/i.test(sql) && !(process.env.STUB_PROXY_WRITE === '1' && /^\s*INSERT INTO\b/i.test(sql))) { res.writeHead(400, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ message: 'the stand-in only reads' })); return; }
+  if (!/^\s*(SELECT|WITH)\b/i.test(sql) && !(process.env.STUB_PROXY_WRITE === '1' && /^\s*INSERT INTO\b/i.test(sql))) { res.writeHead(400, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ message: 'the stand-in only reads' })); return; }
   const db = process.env.STUB_PROXY_DB || 'ag', auth = 'Basic ' + Buffer.from(`${process.env.STUB_PROXY_USER || ''}:${process.env.STUB_PROXY_PASSWORD || ''}`).toString('base64');
   const r = await fetch(`${PROXY}/default/api/v1beta2/queries`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', Authorization: auth },
     body: JSON.stringify({ sql: db === 'ag' ? sql : sql.replace(/\bag\./g, db + '.').replace(/database = 'ag'/g, `database = '${db}'`) }) });

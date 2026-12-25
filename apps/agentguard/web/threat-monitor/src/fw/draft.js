@@ -4,7 +4,8 @@
 // written, when a row it changes is not as this page read it: someone else saved it first.
 import { ident, q } from '../queries.js';
 import { Framework, ACTIONS, FIXED_GROUPS, cond, looksAt, idOf } from './model.js';
-import { condText, toForm, itemsOf, patternText, defineText, noComments } from './language.js';
+import { condText, toForm, itemsOf, lastItems, patternText, defineText, noComments, hasComments } from './language.js';
+import { isLeftOut } from './sentence.js';
 
 const SEP = '\u0000';
 export const vkey = r => [r.kind, r.name, r.part, r.op, r.value, r.needs].join(SEP);
@@ -67,7 +68,14 @@ export class Settings {
   /** Another value for the same rows: the old ones switched off, the new ones with the same kind and conditions. */
   replace(rows, value) { for (const r of rows) { this.vocab(r, false); this.vocab({ ...r, value }); } }
 
-  sentence(kind, name, change) { const s = this.fw.sources.find(x => x.kind === kind && x.name === name); if (s) this.put('sources', { ...s, ...change }); }
+  /** Another text for a pattern or a name. What is written down of a pattern (its note) goes with a text it no longer fits,
+   *  and comes back with the text it was written for: the page then says the pattern by its steps. A name added in this
+   *  rule only (split) stays what is written, as it would in the shared action. */
+  sentence(kind, name, change) {
+    const s = this.fw.sources.find(x => x.kind === kind && x.name === name), was = this.at.sources.get(kind + SEP + name); if (!s) return;
+    this.put('sources', { ...s, note: 'text' in change ? ([s, was].find(x => x && x.note && stillSaid(x.text, change.text)) || {}).note || '' : s.note, ...change });
+    if (!this.changed.sources[kind + SEP + name]) delete this.says[name];      // back to what is stored: nothing is said of it
+  }
   /** The severity of a pattern in a rule, which puts it in the rule. One that is Off stays in it: its row keeps a label, if
    *  only the id of the pattern, by which a row that was taken out is told apart. */
   severity(rule, pattern, severity) {
@@ -98,7 +106,7 @@ export class Settings {
     if (n) this.touch();
   }
   copyRule(id, name) {
-    const r = this.fw.ruleList().find(x => x.id === id), to = this.newRule(name, r.description), rows = this.fw.rulePatterns.filter(p => p.rule_id === id);
+    const r = this.fw.ruleList().find(x => x.id === id), to = this.newRule(name, r.written), rows = this.fw.rulePatterns.filter(p => p.rule_id === id);
     for (const p of r.patterns) this.put('rulePatterns', { ...rows.find(x => x.pattern === p.pattern), rule_id: to });
     return to;
   }
@@ -157,7 +165,7 @@ export class Settings {
    *  copied with its change. Returns where a pattern went: { old id: new id }. */
   split(rule, also) {
     const moved = {}, mine = w => w.from && w.from.rule === rule && this.canSplit(w), back = action => { const l = this.touched(action) || []; for (const d of l) delete this.changed.vocab[vkey(d.row)]; this.touch(); return l.map(d => d.row); };
-    const write = (pattern, change) => { const s = this.fw.source(pattern), file = toForm(s.text); change(file.patterns[0]); this.sentence('pattern', pattern, { text: fileText(file) }); this.made['pattern ' + pattern] = { rule, pattern }; };
+    const write = (pattern, change) => { const s = this.fw.source(pattern), file = toForm(s.text); change(file.patterns[0]); this.sentence('pattern', pattern, { text: fileText(file), note: s.note || '' }); this.made['pattern ' + pattern] = { rule, pattern }; };
     for (const w of this.wide().filter(w => w.what === 'action' && mine(w))) {
       if (w.own) {
         const now = [...this.fw.vocab, ...this.fw.labels].filter(r => ownerOf(r) === w.name), id = this.freeId(w.name.replace(/_\d+$/, ''), also); back(w.name);
@@ -242,7 +250,7 @@ export class Settings {
       if (bad(`${r.kind}:${r.name}`)) say(B(name), ' has an error and is not saved.');
       else if (s && r.kind === 'define') say('The name ', B(name), r.enabled ? ' changed.' : ' removed.');
       else if (s && s.text === r.text && s.enabled !== r.enabled) say(B(name), r.enabled ? ' switched on.' : ' switched off.');
-      else if (s) { const l = this.says[r.name] || ['changed']; for (const x of [...new Set(l)].slice(-4)) say(B(name), `${x === 'changed' ? ' ' : ': '}${x}.`); }
+      else if (s) { const l = this.says[r.name] || ['changed']; for (const x of [...new Set(l)].slice(-4)) say(B(name), `${x === 'changed' || x.startsWith(LEFT_OUT) ? ' ' : ': '}${x}.`); }
     }
     // rules
     const SEV = { critical: 'Critical', warning: 'Warning', info: 'Info', off: 'Off' }, fresh = new Set();
@@ -270,6 +278,30 @@ export class Settings {
 const RESERVED = /^(define|pattern|then|or|where|and|within|as|times|all|no|not|across|count|sum|next|once|more)$/;
 /** The choices of a step that hold an action: [[alts, index]], at any depth but not inside ALL(…). */
 export const altsWith = (steps, action) => steps.flatMap(s => s.alts.flatMap((a, i) => a.kind === 'sequence' ? altsWith(a.steps, action) : a.kind === 'action' && a.action === action ? [[s.alts, i]] : []));
+/** How the bar says that a pattern leaves a target out. */
+export const LEFT_OUT = 'no longer matches ';
+/** Does a pattern still do what was written of it? It does with another time, and with a target left out, which is said after it. */
+function stillSaid(was, now) {
+  let a, b; try { a = toForm(was).patterns[0].steps; b = toForm(now).patterns[0].steps; } catch { return true; }      // while a text has a mistake
+  const same = x => JSON.stringify(x, (k, v) => k === 'within' || k === 'times_within' ? '' : k === 'where' ? v.filter(c => !isLeftOut(c)) : v);
+  return same(a) === same(b);
+}
+/** A pattern that leaves a target out: its text with `target != value` on the step that matched, or null when it cannot be said
+ *  (a text with a mistake, a value with a double quote or a line break, or it is left out already). `action` is what the last
+ *  step matched: every choice of that step that stands for it gets the condition, as another one would find the target again.
+ *  `sure`: the pattern is the one the action was found by; another pattern of the same finding may end with another action. */
+export function leaveOut(fw, pattern, action, target, sure = true) {
+  const s = fw.source(pattern), c = { fact: 'target', op: '!=', value: target, from: '' }, is = x => isLeftOut(x) && x.value === target;
+  if (!s || !target || target !== target.trim() || /["\u0000-\u001f\u007f]/.test(target)) return null;
+  try {
+    const f = toForm(s.text); if (f.patterns.length !== 1) return null;
+    const own = new Map(f.defines.map(d => [d.name, d.item.action])), ends = lastItems(f.patterns[0].steps), fit = ends.filter(i => fw.answers(own.get(i.action) || i.action, action)), all = (fit.length || sure ? fit : ends).filter(i => !i.where.some(is));
+    if (!all.length) return null; for (const i of all) i.where.push(c);
+    // the form holds no comments: they stay, in front of the text
+    const notes = hasComments(s.text) ? s.text.split(/\r\n|\n|\r/).map(l => l.slice(noComments(l).length).trim()).filter(Boolean).map(l => l + '\n').join('') : '', text = notes + fileText(f);
+    return JSON.stringify(toForm(text)) === JSON.stringify(f) ? { pattern, text, cond: condText(c) } : null;
+  } catch { return null; }
+}
 /** An action that asks for nothing else. */
 export const plainAct = a => a.kind === 'action' && !a.where.length && a.times === 1 && !a.label;
 /** A text of a pattern from its parts: the names it defines for itself stay in front. */

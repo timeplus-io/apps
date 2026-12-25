@@ -275,11 +275,17 @@ var AG_INS_BUILTIN = [
 ];
 var AG_INS_METHOD = { 'package': 'install', run_now: 'ephemeral_exec', image: 'install', plugin: 'plugin_add' };
 
-function agInsPrefixAt(line, prefix) {        // the number of words of `line` the prefix covers, or 0
+// The number of words of `line` the prefix covers, or 0. An option may stand between two words of the prefix, and the word
+// after it is taken as its value: `kubectl -n payments delete`, `git -C /repo push`, `aws --profile prod ec2 …`. Which
+// options take a value is not known here, so `npm --silent run publish` reads as `npm publish` (timeplus-io/apps#224).
+function agInsPrefixAt(line, prefix) {
   var w = line.split(/\s+/), p = prefix.split(/\s+/), j = 0, i = 0;
   for (; i < w.length && j < p.length; i++) {
     if (w[i] === p[j]) { j++; continue; }
-    if (j === 0 || w[i][0] !== '-') return 0;  // an option may stand between two words of the prefix
+    if (j === 0) return 0;
+    if (w[i][0] === '-') continue;                                      // an option
+    if (w[i - 1][0] === '-' && w[i - 1].indexOf('=') < 0) continue;     // its value
+    return 0;
   }
   return j === p.length ? i : 0;
 }

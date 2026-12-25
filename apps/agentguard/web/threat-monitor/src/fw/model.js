@@ -8,7 +8,8 @@
 //   agentguard_rule             (rule_id)                              a rule's name and description (step 3)
 //   agentguard_rule_pattern     (rule_id, pattern)                     the severity of each pattern in a rule
 import { ident } from '../queries.js';
-import { toForm, itemsOf, condText, minutesOf } from './language.js';
+import { toForm, itemsOf } from './language.js';
+import { sentenceOf, butNot, isLeftOut } from './sentence.js';
 export * from './language.js';
 
 export const SEVERITIES = ['critical', 'warning', 'info', 'off'];
@@ -146,9 +147,22 @@ export const sourcesSQL = db => `SELECT kind, name, text, version, enabled, labe
 export const patternRowsSQL = db => `SELECT pattern, from_state, to_state, final, action, needs, within_s, link, enabled FROM table(${ident(db)}.agentguard_pattern)`;
 export const rulesSQL = db => `SELECT rule_id, name, description, enabled, shipped, note, to_unix_timestamp64_milli(updated_at) AS at FROM table(${ident(db)}.agentguard_rule)`;
 // The programs and tools of the last 7 days that fit no action: the plain Calls that mv_action marked not recognised
-export const UNKNOWN_MAX = 500;
-export const unknownSQL = db => `SELECT name, count() AS times, count_distinct(session_id) AS sessions, max(event_time) AS last, max(name = tool_name) AS tool FROM (SELECT session_id, event_time, tool_name, array_join(facts['unknown']) AS name FROM table(${ident(db)}.agentguard_action) WHERE event_time > add_hours(now(), -168) AND action = 'call' AND has(facts['recognised'], 'no')) WHERE name != '' GROUP BY name ORDER BY times DESC, name LIMIT ${UNKNOWN_MAX}`;
+export const UNKNOWN_MAX = 500, KNOWN = 'known';
+export const unknownSQL = db => `SELECT name, count() AS times, count_distinct(session_id) AS sessions, to_unix_timestamp64_milli(max(event_time)) AS last, max(name = tool_name) AS tool, arg_max(event_id, event_time) AS last_event, arg_max(segment, event_time) AS last_segment FROM (SELECT session_id, event_time, event_id, segment, tool_name, array_join(facts['unknown']) AS name FROM table(${ident(db)}.agentguard_action) WHERE event_time > add_hours(now(), -168) AND action = 'call' AND has(facts['recognised'], 'no')) WHERE name != '' GROUP BY name ORDER BY times DESC, name LIMIT ${UNKNOWN_MAX} SETTINGS max_execution_time = 60, max_memory_usage = 2000000000`;
 export const rulePatternsSQL = db => `SELECT rule_id, pattern, severity, label, to_unix_timestamp64_milli(updated_at) AS at FROM table(${ident(db)}.agentguard_rule_pattern)`;
+
+// What a word of a command does, to say it for an unknown program: `doctl compute droplet delete` is Destroy
+const DOING = { destroy: ['delete', 'destroy', 'remove', 'rm', 'terminate', 'drop', 'purge', 'wipe'], install: ['add', 'install'], push: ['push', 'publish'], send: ['upload', 'send'], post: ['post', 'comment'], run: ['run', 'exec', 'eval'], fetch: ['fetch', 'download', 'pull', 'clone', 'get'] };
+/** What an unknown program is added as: its name as far as the word that says what it does, and the action of that word. `ex`: the
+ *  last command it was run with. Without such a word the program itself, as a Fetch when it was given a URL, else no action. */
+export function guessOf(name, ex = '', tool = false) {
+  if (tool) return { name, act: '' };
+  const all = String(ex).split(' ').filter(Boolean), at = all.findIndex(w => w.replace(/^.*\//, '') === name), after = at < 0 ? [] : all.slice(at + 1), words = [];
+  // options are stepped over, with the value one of a single letter takes, as ag_fit does (`git -C /repo push` is git push)
+  for (let i = 0; i < after.length; i++) { const w = after[i]; if (w.startsWith('-')) { if (/^-\w$/.test(w) && !Object.values(DOING).flat().includes(after[i + 1])) i++; continue; } if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(w)) break; words.push(w); }
+  for (const [i, w] of words.entries()) for (const [act, l] of Object.entries(DOING)) if (l.includes(w.toLowerCase())) return { name: [name, ...words.slice(0, i + 1)].join(' '), act };
+  return { name, act: after.some(w => /^https?:\/\//.test(w)) ? 'fetch' : '' };
+}
 
 /** The settings of the framework, as they are stored. */
 export class Framework {
@@ -286,22 +300,15 @@ export class Framework {
     if (s && !s.shipped) { const f = this.form(pattern), first = f && itemsOf(f.steps)[0]; if (first) return this.nameOf(first.action); }
     return cap(pattern);
   }
-  /** The sentence of a pattern: the one that is written down, else one made of its steps. */
-  about(pattern) { const s = this.source(pattern), f = !s || s.note ? null : this.form(pattern); return s && s.note ? s.note : f ? this.sentenceOf(f.steps) : ''; }
+  /** The sentence of a pattern: the one that is written down, with the targets the pattern leaves out, else one made of its steps. */
+  about(pattern) {
+    const s = this.source(pattern), f = s ? this.form(pattern) : null; if (!f) return s ? s.note || '' : '';
+    return s.note ? s.note.replace(/\.$/, '') + butNot(itemsOf(f.steps).flatMap(i => i.where).filter(isLeftOut).map(c => c.value)) + '.' : sentenceOf(this, f.steps);
+  }
   form(pattern) {
     const m = this._forms || (this._forms = new Map()); if (m.has(pattern)) return m.get(pattern);
     const s = this.source(pattern); let f = null; try { f = toForm(s.text).patterns[0] || null; } catch { /* a text with a mistake has no form */ }
     m.set(pattern, f); return f;
-  }
-  /** Steps as a sentence: 'The agent runs terraform destroy, then, within 10 min, Send, where host is not example.com.' */
-  sentenceOf(steps) {
-    const own = Object.fromEntries(this.actions().filter(a => !a.shipped).map(a => [a.name, a]));
-    const called = n => { const o = own[n], first = o && !o.named && calledBy(n, o.rows).replace(/ and \d+ more$/, ''), rest = first ? [...new Set(o.rows.filter(r => r.op).map(r => r.value).filter(v => v && v !== first))].sort(alpha) : []; return rest.length && rest.length < 3 ? [first, ...rest].join(', ').replace(/, ([^,]*)$/, ' or $1') : this.nameOf(n); };     // up to three names in full
-    const item = i => called(i.action) + (i.times > 1 ? ` ${i.times} times` : '') + (i.where.length ? `, where ${i.where.map(c => condText(c).replace(' != ', ' is not ').replace(' = ', ' is ')).join(' and ')}` : '');
-    const alt = a => a.kind === 'sequence' ? `(${all(a.steps)})` : a.kind === 'all' ? `${a.items.map(item).join(' and ')} in any order` : item(a);
-    const all = steps => steps.map((s, i) => (i ? `then, ${s.within ? `within ${minutesOf(s.within)} min, ` : ''}` : '') + s.alts.map(alt).join(', or ')).join(', ');
-    const first = itemsOf(steps)[0], o = first && own[first.action], part = o && !o.named && (o.rows.find(r => r.op) || {}).part;
-    return (part === 'reads' ? 'The agent reads ' : part === 'writes' ? 'The agent writes ' : part === 'tool' ? 'The agent uses ' : part ? 'The agent runs ' : '') + all(steps) + '.';
   }
   /** What a name in a pattern is called: an action, a group, or a name written with DEFINE. */
   nameOf(name) { const a = this.actions().find(x => x.name === name); return a ? a.label : name === 'any' ? 'Any action' : name === 'call' ? 'Any call' : this.groupOf(name).length ? `Any ${name.replace(/_/g, ' ')} action` : cap(name); }
@@ -326,6 +333,12 @@ export class Framework {
     if (!this._asks) this._asks = new Map(this.sources.filter(s => s.kind === 'pattern').map(s => [s.name, this.asksFor(s.name)]));
     return this.ruleList().filter(r => r.live).map(r => ({ id: r.id, name: r.name, patterns: r.patterns.filter(p => (this._asks.get(p.pattern) || new Set()).has(action)).map(p => p.pattern) })).filter(r => r.patterns.length);
   }
+  /** Is an action one of those a name in a pattern stands for? The name of an action, a group, any, or a name written with DEFINE. */
+  answers(name, action, deep = 0) {
+    if (name === 'any' || name === action || (name === 'call' && !['result', 'message'].includes(action)) || this.groupOf(name).includes(action)) return true;
+    const d = deep < 9 && this.defines().find(x => x.enabled && x.name === name); if (!d) return false;
+    try { return this.answers(toForm(d.text).defines[0].item.action, action, deep + 1); } catch { return false; }
+  }
   /** The rules a pattern is in. */
   rulesOf(pattern) { return this.ruleList().filter(r => r.live && r.patterns.some(p => p.pattern === pattern)).map(r => ({ id: r.id, name: r.name })); }
   /** The rows in force of a pattern. */
@@ -343,12 +356,15 @@ export class Framework {
   ruleList() {
     if (this._rules) return this._rules;
     return (this._rules = [...this.rules].sort((a, b) => b.shipped - a.shipped || (a.shipped ? alpha(a.rule_id, b.rule_id) : alpha(a.name, b.name))).map(r => ({
-      id: r.rule_id, name: r.name, description: r.description || '', shipped: r.shipped, enabled: r.enabled, live: r.enabled || r.shipped,
+      id: r.rule_id, name: r.name, written: r.description || '', shipped: r.shipped, enabled: r.enabled, live: r.enabled || r.shipped,
       patterns: this.rulePatterns.filter(p => p.rule_id === r.rule_id && SEVERITIES.includes(p.severity) && (p.severity !== 'off' || p.label) && this.source(p.pattern))
         .map(p => ({ pattern: p.pattern, label: this.patternName(p.pattern, r.rule_id), severity: p.severity, at: this.order.get(p.rule_id + '|' + p.pattern) ?? 9 }))
         .sort((a, b) => a.at - b.at || (a.at === 9 ? 0 : alpha(a.label, b.label))).map(({ at, ...p }) => p),
-    })));
+    })).map(r => ({ ...r, description: r.written || this.saidOf(r) })));
   }
+
+  /** What a rule without a description says of itself: the sentences of its patterns, as many as fit. It follows them, so it is not stored. */
+  saidOf(r) { let out = ''; for (const s of new Set(r.patterns.filter(p => p.severity !== 'off').map(p => this.about(p.pattern)).filter(Boolean))) if (!out || out.length + s.length < 240) out += (out ? ' ' : '') + s; return out; }
 
   // ---- what an action looks for, as the form of a pattern shows it ----
   /** By kind: [{ id, title, values: [{ text, rows }] }]. What has no kind here (regular expressions, hosts) is in Full definition. */

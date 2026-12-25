@@ -1,5 +1,5 @@
 // The pattern language of the rule framework (timeplus-io/apps#217) as the definition of a pattern shows it. Pure: a sentence
-// as coloured text, as the form and back, and the rows it compiles to as SQL.
+// as coloured text, and as the form and back. The rows it compiles to as a query: patternsql.js.
 // Nothing here compiles a sentence: ag_compile does (udf/ag_compile.js, on the server). Reading a sentence into the
 // form only takes it apart, so names and times stay as they are written:
 //   pattern = { name, steps }            step = { within, alts }
@@ -128,6 +128,8 @@ export const toForm = text => new Reader(text).file();
 const plain = v => /^[^\s()=!<>,~"#]+$/.test(v) && !isLink(v) && !KEY.includes(bare(v).toLowerCase()) && !(WORDS.includes(bare(v).toLowerCase()) && bare(v) === bare(v).toUpperCase());
 const valueOf = c => c.from ? `${c.from}.${c.value}` : plain(c.value) ? c.value : `"${c.value}"`;
 export const condText = c => `${c.fact} ${c.op} ${valueOf(c)}`;
+/** The same for people: `target != ~/.zshrc`. After != a name with a dot is no link, so it needs no quotes to say so. */
+export const condShown = c => c.op === '!=' && !/\s/.test(c.value) ? `${c.fact} != ${c.value}` : condText(c);
 export function itemText(a) {
   return a.action + (a.label ? ` AS ${a.label}` : '') + (a.where.length ? ' WHERE ' + a.where.map(condText).join(' AND ') : '') +
     (a.times > 1 || a.times_within ? ` TIMES ${a.times}${a.times_within ? ` WITHIN ${a.times_within}` : ''}` : '');
@@ -143,20 +145,13 @@ export const partAt = (p, path) => part(p, path);
 /** Every action a form asks for, in order. */
 export const itemsOf = steps => steps.flatMap(s => s.alts.flatMap(a => a.kind === 'sequence' ? itemsOf(a.steps) : a.kind === 'all' ? a.items : [a]));
 
+/** The actions the last step of a form can end with: one of them is what a match was found on. */
+export const lastItems = steps => steps[steps.length - 1].alts.flatMap(a => a.kind === 'sequence' ? lastItems(a.steps) : a.kind === 'all' ? a.items : [a]);
+
 // ---- the rows a sentence compiles to ----
 const byState = (a, b) => a.from_state - b.from_state || a.final - b.final || a.to_state - b.to_state || (a.action < b.action ? -1 : a.action > b.action ? 1 : 0);
 /** The rows of a pattern in the order of its states, as they are read from the stream or from ag_compile. */
 export const inOrder = rows => rows.map(r => ({ ...r, from_state: Number(r.from_state), to_state: Number(r.to_state), final: r.final === true || r.final === 1 || r.final === 'true', within_s: Number(r.within_s) || 0 })).sort(byState);
-
-const lit = s => "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
-/** The rows as the statement that would write them: [text, is it a keyword, is it a comment]. For reading only. */
-export function rowsSQL(rows, enabled = true) {
-  const cells = rows.map(r => [lit(r.pattern) + ',', `${r.from_state},`, `${r.to_state},`, `${r.final},`, lit(r.action) + ',', `[${r.needs.map(lit).join(', ')}],`, `${r.within_s},`, `[${r.link.map(lit).join(', ')}],`, `${enabled}`]);
-  const wide = cells[0] ? cells[0].map((_, i) => Math.max(...cells.map(c => c[i].length))) : [];
-  const lines = cells.map(c => '  (' + c.map((x, i) => i === c.length - 1 ? x : x.padEnd(wide[i])).join(' ') + ')');
-  return [['-- The rows this pattern compiles to, one per transition. Nothing here is edited by hand.\n', 'comment'], ['INSERT INTO', 'key'],
-    [' agentguard_pattern\n  (pattern, from_state, to_state, final, action, needs, within_s, link, enabled)\n', ''], ['VALUES', 'key'], ['\n' + lines.join(',\n') + ';', '']];
-}
 
 // ---- editing a form ----
 // A part of a form is named by its path: `s1` the second step, `s1.a0` its first alternative, `s1.a0.s0.a0` a step inside

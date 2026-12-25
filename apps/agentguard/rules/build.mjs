@@ -81,10 +81,12 @@ export function compiledRows() {
   return rows;
 }
 export function renderPatternSource() {
-  const tuples = patterns.SENTENCES.map(s => `    (${lit(s.kind)}, ${lit(s.name)}, ${lit(s.text)})`);
-  return head('patterns.agp') + `-- The sentences of the patterns the rule framework ships with (timeplus-io/apps#217), as they are written.\n` +
-    `INSERT INTO {{ .DB }}.agentguard_pattern_source (kind, name, text, version, enabled, shipped, updated_by)\n` +
-    `SELECT s.1, s.2, s.3, 1, true, true, 'install'\nFROM (SELECT array_join([\n${tuples.join(',\n')}\n  ]) AS s)\n`;
+  const named = patterns.SENTENCES.filter(s => s.kind === 'pattern').map(s => s.name), without = named.filter(n => !patterns.SAYS[n]), loose = Object.keys(patterns.SAYS).filter(n => !named.includes(n));
+  if (without.length || loose.length) throw new Error(`the sentences for people (SAYS, rules/patterns.mjs) do not fit the patterns: ${[...without, ...loose].join(', ')}`);
+  const tuples = patterns.SENTENCES.map(s => `    (${lit(s.kind)}, ${lit(s.name)}, ${lit(s.text)}, ${lit(s.kind === 'pattern' ? patterns.SAYS[s.name] : '')})`);
+  return head('patterns.agp') + `-- The sentences of the patterns the rule framework ships with (timeplus-io/apps#217), as they are written, and what each finds, for people (note, #224).\n` +
+    `INSERT INTO {{ .DB }}.agentguard_pattern_source (kind, name, text, version, enabled, note, shipped, updated_by)\n` +
+    `SELECT s.1, s.2, s.3, 1, true, s.4, true, 'install'\nFROM (SELECT array_join([\n${tuples.join(',\n')}\n  ]) AS s)\n`;
 }
 export function renderPatterns() {
   const tuples = compiledRows().map(r => `    (${[lit(r.pattern), r.from_state, r.to_state, r.final, lit(r.action), arrLit(r.needs), r.within_s, arrLit(r.link)].join(', ')})`);

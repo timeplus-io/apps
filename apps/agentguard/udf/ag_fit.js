@@ -11,7 +11,7 @@
 // How a value is written, by op:
 //   any       every text                              is, has, starts   the whole text, a piece of it (any letter case), its beginning
 //   matches   a JavaScript regular expression, any letter case when it starts with (?i)
-//   command   the first words of a command (`gh issue comment`); an option may stand between two of them, sudo before them
+//   command   the first words of a command (`gh issue comment`); options, each with its value, may stand between two of them, sudo before them
 //   path      a file as a glob (`~/.ssh/id_*`, `.claude/hooks/**`)
 //   host      a host and what is under it (`example.com`), or a range of addresses (`10.*`)
 // A value that is not a regular expression matches nothing: it can not stop the view.

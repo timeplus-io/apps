@@ -5,6 +5,7 @@
 import * as P from '../../../rules/patterns.mjs';
 import { readFileSync } from 'node:fs';
 import { seeds } from './seeds.mjs';
+import { past } from './past.mjs';
 
 // what a real server answered to the statements of the Test page for two texts (make test-trial with RECORD=1)
 export const TRIAL = JSON.parse(readFileSync(new URL('./trial.json', import.meta.url), 'utf8'));
@@ -25,7 +26,7 @@ export function literal(sql, i) {
 const after = (sql, text, from = 0) => { const i = sql.indexOf(text, from); if (i < 0) throw new Error('no ' + text); return i + text.length; };
 
 export class Server {
-  constructor(data = seeds()) { this.t = 1e12; Object.assign(this, structuredClone(data)); for (const l of [this.vocab, this.rules, this.rulePatterns]) for (const r of l) r.at = 1; this.log = []; this.fail = null; this.rolls = true; }
+  constructor(data = seeds()) { this.t = Date.now(); Object.assign(this, structuredClone(data)); for (const l of [this.vocab, this.rules, this.rulePatterns]) for (const r of l) r.at = 1; for (const r of this.vocab) r.mine ??= false; this.log = []; this.fail = null; this.rolls = true; }
   refuse(text) { throw new Error(`code: 395, message: ${text}: while executing 'FUNCTION throw_if(…)'`); }
   defines(sources = this.sources) { return sources.filter(s => s.kind === 'define' && on(s)).map(s => s.text).join('\n'); }
   compiled() { return this.sources.filter(s => s.kind === 'pattern' && on(s)).flatMap(s => { const a = P.compile(s.text, this.defines()); if (!a.ok) this.refuse('a saved pattern does not compile: read v_pattern_compiled'); return a.rows; }); }
@@ -67,7 +68,7 @@ export class Server {
   }
   /** The Test page: the recorded answer of a view for the text whose calls are asked for. */
   trial(sql) {
-    if (/create_table_query AS query/.test(sql)) return TRIAL.views;
+    if (/create_table_query AS query/.test(sql)) return TRIAL.views.filter(v => sql.includes(`'${v.name}'`));
     const view = /^SELECT \/\* (\w+) \*\//.exec(sql); if (!view) return null;
     const got = TRIAL.runs[/evil-helper/.test(sql) ? 1 : 0].answers.filter(a => a[0] === view[1]); if (got.length !== 1) throw new Error(`${got.length} recorded answers of ${view[1]}`);
     return got[0][1].map(row => ({ row }));
@@ -77,6 +78,7 @@ export class Server {
     this.log.push(sql);
     if (this.fail && this.fail.test(sql)) throw new Error('code: 1, message: the server is busy: while executing');
     if (/^INSERT/.test(sql)) return this.insert(sql);
+    const before = past(sql, this.vocab, this.long); if (before) return before;
     const tried = this.trial(sql); if (tried) return tried;
     if (/^SELECT ag_compile\(/.test(sql)) { const a = [], n = 3; let i = 'SELECT ag_compile('.length; for (let k = 0; k < n; k++) { const [v, e] = literal(sql, i); a.push(v); i = e + 1; } return [{ answer: JSON.stringify(P.compile(...a)) }]; }
     if (/v_pattern_rows/.test(sql)) return this.compiled();

@@ -6,7 +6,7 @@
 import { getContext, onContextChange } from '../../agent-rooms/vendor/tp-context.js';
 import { runQuery } from '../../agent-rooms/src/timeplus.js';
 import { RANGES, findingsSQL, statusSQL, setStatusSQL, agentsSQL, viewsSQL, stoppedSQL, stoppedLocalSQL, evidenceSQL, askedSQL, resultSQL, invokeSQL, rawEventSQL, failedCallsSQL, calledSQL } from './queries.js';
-import { sentence, fetchedRunCall, addedCalls, flagged, patternsOf } from './finding.js';
+import { sentence, fetchedRunCall, addedCalls, flagged, patternsOf, aimOf } from './finding.js';
 import { esc, evidencePairs, findingDetail } from './evidence.js';
 import { placeOf, hrefOf, drawPanel, homeHead, ruleHead, findingList, quietList, nothing, PAGE } from './frame.js';
 import { viewsOf, viewState, viewNotice } from './steps.js';
@@ -30,13 +30,14 @@ const state = {
   hours: 168, agent: '', findings: [], statuses: new Map(), agents: [], want: '',      // want: a finding to open (an address named it)
   lineage: null,   // Lineage: { loading, error, topology } of the database, read when it opens
   views: null,     // what is known about the views that run the rules: { loaded, running, stopped }
+  fine: null, // the finding of which "This is fine" was said, and the choice: { key, at }
   open: {},   // the findings that are open, by finding id: { loading, items, note, raw, finding }
   more: {},   // the folded lists that are open: { recorded, reviewed }
   shown: {},  // how many rows of a list are shown, by list: 25, and 25 more with each "Show more"
   loaded: false,
 };
 
-async function rows(sql) { const out = []; await runQuery(cfg, sql, { onRows: r => out.push(...r) }); return out; }
+async function rows(sql, signal) { const out = []; await runQuery(cfg, sql, { signal, onRows: r => out.push(...r) }); return out; }
 // The settings of the rule framework (#217). What is changed and not saved yet is kept for a reload of this tab.
 const store = kind => { try { return window[kind]; } catch { return null; } };
 const fw = createController({ rows, db: cfg.db, render: () => render(), store: store('sessionStorage'), go: hash => { if (location.hash === hash) render(); else location.hash = hash; } });
@@ -71,7 +72,7 @@ function follow() {
   const was = at; at = to; if (['findings', 'definition'].includes(at.page)) tab = at.page;
   if (to.finding) state.want = to.finding;
   if (at.page === 'new' && was.page !== 'new') fw.before(was.rule ? hrefOf(was.page === 'lineage' ? tab : was.page, was.rule, was.pattern) : '#attention');
-  if (['page', 'rule', 'pattern', 'action'].some(k => was[k] !== at[k])) { state.open = {}; state.more = {}; state.shown = {}; $('main').scrollTop = 0; for (const d of document.querySelectorAll('details.mn[open]')) d.open = false; }
+  if (['page', 'rule', 'pattern', 'action'].some(k => was[k] !== at[k])) { state.open = {}; state.more = {}; state.shown = {}; state.fine = null; $('main').scrollTop = 0; for (const d of document.querySelectorAll('details.mn[open]')) d.open = false; }
   fw.place({ page: at.page, rule: at.rule, pattern: at.pattern, action: at.action });
 }
 
@@ -131,7 +132,7 @@ const isOf = (e, rule, pattern = '') => e.rule_id === rule && (!pattern || patte
 const tally = (rule, pattern) => state.findings.filter(e => isOf(e, rule, pattern) && needsLook(e)).length;
 async function openFinding(e) {
   const key = findingId(e);
-  if (state.open[key]) { delete state.open[key]; render(); return; }
+  if (state.open[key]) { delete state.open[key]; if (state.fine && state.fine.key === key) sayFine(null); render(); return; }
   const mine = state.open[key] = { loading: true, items: [], note: '', raw: {}, finding: e };
   render();
   const alive = () => state.open[key] === mine;
@@ -159,6 +160,15 @@ async function openFinding(e) {
     if (alive()) { Object.assign(mine, { loading: false, items, note }); render(); }
   } catch (err) { if (alive()) { Object.assign(mine, { loading: false, items: [], note: 'The events could not be read: ' + (err.message || err) }); render(); } }
 }
+/** "This is fine": the choices of a finding are shown (null: no longer), and what the change would have hidden is read. */
+function sayFine(key) {
+  const e = key && findingOf(key), can = e && fw.fine(aimOf(e));
+  state.fine = can ? { key, at: can.opts[0].id } : null; fw.ask(can ? aimOf(e) : null);
+}
+function finePicked(key) {
+  const e = findingOf(key), at = state.fine && state.fine.key === key && state.fine.at; if (!e || !at) return;
+  sayFine(null); fw.except(aimOf(e), at);
+}
 async function toggleRaw(key, id) {
   const ev = state.open[key], item = ev && ev.items.find(i => i.event_id === id);
   if (!item) return;
@@ -171,7 +181,7 @@ async function setStatus(key, status, note = '') {
   try {
     await rows(setStatusSQL(cfg.db, key, status, note, 'console'));
     state.statuses.set(key, { finding_id: key, status, note, updated_by: 'console', ts: Date.now() });
-    if (status) delete state.open[key];          // a decided finding leaves the list it was in
+    if (status) { delete state.open[key]; if (state.fine && state.fine.key === key) sayFine(null); }      // a decided finding leaves the list it was in
     render();
   } catch (e) { fail(e); }
 }
@@ -186,9 +196,10 @@ const agentKind = (id, type = '') => { if (type) return KINDS[type] || type; con
 function row(withRule, quiet) {
   const said = new Map(), n = rule => said.get(rule) || said.set(rule, names(rule)).get(rule);
   return e => {
-    const key = findingId(e), open = state.open[key], nm = n(e.rule_id), [p] = patternsOf(e), pattern = nm.pattern[p] || e.row_label;
+    const key = findingId(e), open = state.open[key], nm = n(e.rule_id), [p] = patternsOf(e), pattern = p && p === at.pattern ? '' : nm.pattern[p] || e.row_label;      // the header has the name of the pattern that is open
     const who = quiet ? [pattern, e.agent_id] : [...(withRule ? [ruleOf(e.rule_id).name] : []), pattern, e.agent_id, agentKind(e.agent_id, e.agent_type)];
-    const detail = open ? findingDetail(e, open, key, { why: flagged(e, nm), status: state.statuses.get(key), search: location.search, when, clock, href: q => hrefOf('definition', e.rule_id, ruleOf(e.rule_id).patterns.some(x => x.pattern === q) ? q : '') }) : '';
+    const can = open ? fw.fine(aimOf(e)) : null, fine = can && state.fine && state.fine.key === key ? { opts: can.opts, at: can.opts.some(o => o.id === state.fine.at) ? state.fine.at : can.opts[0].id } : null;
+    const detail = open ? findingDetail(e, open, key, { why: flagged(e, nm), can: !!can, fine, status: state.statuses.get(key), search: location.search, when, clock, href: q => hrefOf('definition', e.rule_id, ruleOf(e.rule_id).patterns.some(x => x.pattern === q) ? q : '') }) : '';
     return { key, sentence: sentence(e, nm), who: who.filter(Boolean).map(esc).join(' · '), when: short(e.ts), full: new Date(Number(e.ts)).toLocaleString('en-US'), open, detail };
   };
 }
@@ -218,7 +229,7 @@ function drawAttention() {
 }
 function drawFindings(rule) {
   const { review, recorded, reviewed } = split(state.findings.filter(e => isOf(e, at.rule, at.pattern))), just = fw.just && fw.just.id === at.rule ? fw.just : null;
-  const none = !state.loaded ? reading() : just ? nothing(`Watching since ${clock(just.at)}`, 'New events are checked from now on.') : nothing(at.pattern && !recorded.length && !reviewed.length ? `No finding in the ${range()}` : 'Nothing needs attention', rule.enabled ? 'New findings appear here as they happen.' : 'This rule is off, so it makes no findings.');
+  const none = !state.loaded ? reading() : just ? nothing(`Watching since ${clock(just.at)}`, ...fw.before7()) : nothing(at.pattern && !recorded.length && !reviewed.length ? `No finding in the ${range()}` : 'Nothing needs attention', rule.enabled ? 'New findings appear here as they happen.' : 'This rule is off, so it makes no findings.');
   const quiet = (title, key, list) => quietList(title, key, list, row(false, true), !!state.more[key], state.shown[key]);
   return (review.length ? findingList(review, row(false), state.shown.review, 'review') : none) + quiet('Recorded, nothing to do', 'recorded', recorded) + quiet('Already reviewed', 'reviewed', reviewed.sort((a, b) => b.ts - a.ts));
 }
@@ -233,9 +244,9 @@ function drawPlace() {
   if (at.page === 'attention' || at.page === 'unknown') return [homeHead(at, state.findings.filter(needsLook).length, fw.unknownLeft()) + (at.page === 'unknown' ? body : drawAttention()), bar];
   if (!at.rule) return [body, bar];
   // while it is chosen what a pattern detects, the header is that of its rule
-  const rule = ruleOf(at.rule), here = at.page === 'definition' && fw.st.ui.find ? { ...at, pattern: '' } : at, about = here.pattern ? fw.about(at.pattern) : rule.description;
+  const rule = ruleOf(at.rule), here = at.page === 'definition' && fw.st.ui.find ? { ...at, pattern: '' } : at, about = here.pattern ? fw.about(at.pattern) : at.page === 'definition' && !fw.st.ui.find ? rule.written ?? rule.description : rule.description;      // a rule without a description is said by its patterns, and these stand right below
   const inner = at.page === 'lineage' ? drawTheLineage(rule) : at.page === 'definition' ? viewNotice(rule.id, state.views && viewState(rule.id, state.views)) + (rule.stray ? nothing('This rule is not in the settings', 'Its findings are kept.') : body) : drawFindings(rule);
-  return [ruleHead({ at: here, rule, n: tally(at.rule, here.pattern), about, ui: fw.st.ui }) + inner, bar];
+  return [ruleHead({ at: here, rule, n: tally(at.rule, here.pattern), about, ui: fw.st.ui, edit: at.page === 'definition' && fw.st.ui.editing }) + inner, bar];
 }
 
 // A box that is left reports its change before the click that left it: the page is drawn after that click, not under it.
@@ -261,7 +272,11 @@ function render() {
   drawn = where; morph($('bar'), bar);
   const to = document.getElementById(fw.takeGoto() || ' ');
   if (to) { to.scrollIntoView({ block: 'nearest' }); const b = to.querySelector('input, textarea'); if (b) b.focus({ preventScroll: true }); }
+  // Edit leads into the card, and back to Edit, where the focus is not in use elsewhere by then
+  const f = fw.takeFocus(), now = document.activeElement;
+  if (f && (f === 'in' || !now || now === document.body || now.closest('#bar'))) { const e = document.querySelector(f === 'in' ? INTO : '#work [data-fw="edit"], #work [role="tab"][aria-selected="true"]'); if (e) e.focus({ preventScroll: true }); }
 }
+const INTO = '#work textarea, #work .cap:not(.psh) button, #work .steps button:enabled';
 
 // ---- events ----
 const findingOf = key => state.findings.find(x => findingId(x) === key);
@@ -277,6 +292,9 @@ document.addEventListener('click', e => {
   if (act === 'raw') toggleRaw(key, b.dataset.id);
   else if (act === 'review') setStatus(key, 'reviewed');
   else if (act === 'reopen') setStatus(key, '');
+  else if (act === 'fine') { sayFine(key); render(); }
+  else if (act === 'nofine') { sayFine(null); render(); }
+  else if (act === 'finedone') finePicked(key);
   else if (act === 'more') { state.more[key] = !state.more[key]; delete state.shown[key]; render(); }
   else if (act === 'page') { state.shown[key] = (state.shown[key] || PAGE) + PAGE; render(); }
   else if (act === 'lineage') loadLineage();
@@ -286,12 +304,13 @@ wide.addEventListener('change', () => render());
 document.addEventListener('keydown', e => {
   // Enter in a box does what its button does; not while a character is being composed
   const enter = e.key === 'Enter' && !e.isComposing && e.target.dataset && e.target.dataset.enter;
-  if (enter) { e.preventDefault(); fw.input(e.target); const b = document.querySelector(`[data-fw="${enter}"][data-id="${CSS.escape(e.target.dataset.id)}"]`); if (b && !b.disabled) fw.click(b); return; }
+  if (enter) { e.preventDefault(); fw.input(e.target); const b = document.querySelector(`[data-fw="${enter}"][data-id="${CSS.escape(e.target.dataset.id)}"]`); if (b ? !b.disabled : enter === 'another') fw.click(b || { dataset: { fw: enter } }); return; }
   if (e.key === 'Escape') for (const d of document.querySelectorAll('details.mn[open]')) { d.open = false; d.querySelector('summary').focus(); }
 });
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.fwin) { fw.change(t); return; }
+  if (t.dataset.fine) { state.fine = { key: t.dataset.fine, at: t.value }; render(); return; }
   if (t.id === 'range') { state.hours = Number(t.value); load(); return; }
   if (t.id === 'agent') { state.agent = t.value; load(); return; }
 });
