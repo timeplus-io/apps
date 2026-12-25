@@ -1,6 +1,6 @@
 // The views that run the rules (timeplus-io/apps#136, #198). Every rule of the rule framework runs on the same
 // views: a call becomes actions, actions a pattern match, and a pattern of a rule a finding. The
-// notice on a rule's Settings tab is about these.
+// notice on a rule's Definition tab is about these.
 import { esc } from './evidence.js';
 
 // The three steps of #217: an event is parsed (mv_call) into actions (mv_action), the actions step a pattern
@@ -25,7 +25,7 @@ export function viewState(rule, data) {
   return { loaded, views, missing: views.find(v => v.missing) || null, stopped: views.find(v => v.stopped) || null };
 }
 
-/** A notice at the top of Settings when a view of the rules is missing or stopped; '' otherwise. */
+/** A notice at the top of Definition when a view of the rules is missing or stopped; '' otherwise. */
 export function viewNotice(rule, st) {
   if (!st) return '';
   const v = st.missing || st.stopped;

@@ -34,6 +34,7 @@ export class Server {
   write(list, key, row) {
     const old = this[list].find(r => key.every(k => r[k] === row[k])), at = ++this.t;
     if (list === 'sources') row = { ...row, version: old && !row.version ? old.version + 1 : row.version || 1 };
+    if (list === 'vocab') row = { ...row, mine: true };
     if (old) Object.assign(old, row, { at }); else this[list].push({ ...row, at });
   }
   rebuild() {

@@ -1,4 +1,4 @@
-// The settings of the rule framework (timeplus-io/apps#217) as the Settings pages show them. Pure: rows in, a
+// The settings of the rule framework (timeplus-io/apps#217) as the page shows them. Pure: rows in, a
 // model out. What a viewer changed and did not save is draft.js, the pattern language is language.js.
 // Five settings streams, each a mutable stream:
 //   agentguard_vocab            (kind, name, part, op, value, needs)   the definitions of actions and facts (step 1). Rows of
@@ -8,7 +8,7 @@
 //   agentguard_rule             (rule_id)                              a rule's name and description (step 3)
 //   agentguard_rule_pattern     (rule_id, pattern)                     the severity of each pattern in a rule
 import { ident } from '../queries.js';
-import { oneLine, noComments } from './language.js';
+import { toForm, itemsOf, condText, minutesOf } from './language.js';
 export * from './language.js';
 
 export const SEVERITIES = ['critical', 'warning', 'info', 'off'];
@@ -74,7 +74,7 @@ function setsOf(r) {
 }
 const takes = r => r.gives === '' ? 'the text' : /^\$\d$/.test(r.gives) ? 'the captured piece' : r.gives;
 const valueText = r => r.op === 'any' ? 'any' : r.value;
-const by = (rows, key) => { const m = new Map(); for (const r of rows) (m.get(key(r)) || m.set(key(r), []).get(key(r))).push(r); return m; };
+export const by = (rows, key) => { const m = new Map(); for (const r of rows) (m.get(key(r)) || m.set(key(r), []).get(key(r))).push(r); return m; };
 const alpha = (a, b) => a.localeCompare(b, 'en') || (a < b ? -1 : a > b ? 1 : 0);
 const one = r => ({ text: valueText(r), rows: [r] });
 
@@ -85,6 +85,18 @@ export const ADD = [own('program|is', 'Program', 'is', 'A program: xurl'), own('
   own('tool|is', 'Tool', 'is', 'The name of a tool'), own('tool|has', 'Tool word', 'has', "A word in a tool's name"), own('tool|matches', 'Tool pattern', 'matches', "A regular expression on a tool's name"),
   ['arg|matches', 'Argument pattern', { kind: 'action', part: 'arg:', op: 'matches' }, 'A regular expression on the argument', ['arg', 'Argument, such as query']],
   own('reads|path', 'File read', 'path', 'A path: ~/.ssh/id_*'), own('writes|path', 'File written', 'path', 'A path: ~/.zshrc'), own('host|host', 'Host', 'host', 'A host: example.com'), own('env|is', 'Variable', 'is', 'A variable set in a command')];
+// The five kinds of name the form of a pattern takes: [part|op, title of the list, what one is called, an example]
+export const NAMES = [['reads|path', 'Files read', 'File read', 'master.key'], ['writes|path', 'Files written', 'File written', '~/.config/fish/config.fish'],
+  ['program|is', 'Programs', 'Program', 'xurl'], ['line|command', 'Commands', 'Command', 'aws ec2 terminate-instances'], ['tool|is', 'Tools', 'Tool', 'web_extract']];
+// The kinds a name of these actions can carry (its gives): a pattern asks for them, as in `kind = system`
+export const KINDS = { read_secrets: ['system', 'user'], change_startup: ['startup', 'agent'], destroy: ['system'] };
+/** The id a first name gives: `terraform destroy` is terraform_destroy. */
+export const idOf = text => { const s = String(text).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''); return (/^[a-z]/.test(s) ? s : 'name_' + s).slice(0, 34).replace(/_+$/, ''); };
+/** What an action without a name is called: 'terraform destroy and 2 more'. The name its id was made from is first. */
+export function calledBy(name, rows) {
+  const all = [...new Set(rows.filter(r => r.op).map(r => r.value || looksAt(r.part)))].sort(alpha), first = all.find(v => idOf(v) === name.replace(/_\d+$/, '')) || all.find(v => idOf(v) === name) || all[0];
+  return !first ? name : all.length > 1 ? `${first} and ${all.length - 1} more` : first;
+}
 // Run: what a program is, as the parser of a command needs it (`bash -c`, `python3 -c`)
 export const RUN_KINDS = [['shell', 'a shell'], ['interpreter', 'an interpreter'], ['', 'neither']];
 export const ADD_INSTALL = [['install', 'Install command', { kind: 'install', name: 'install', part: 'line', op: 'starts' }, 'How the command starts: pdm add', ['gives', 'Ecosystem, such as npm']],
@@ -112,7 +124,7 @@ export function linesOf(rows) {
     .sort((a, b) => a.when.length - b.when.length || a.sets.length - b.sets.length);
 }
 const list = (id, title, says, rows) => ({ id, title, says, lines: linesOf(rows) });
-const cap = s => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ');
+export const cap = s => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ');
 
 /** A long list shows its first values until the viewer asks for all of them. */
 export function few(all, id, ui, n = 12) {
@@ -129,7 +141,7 @@ const bool = v => v !== false && v !== 0 && v !== 'false';
 const arr = v => Array.isArray(v) ? v : [];
 
 // ---- reading ----
-export const vocabSQL = db => `SELECT kind, name, part, op, value, gives, needs, enabled, note, to_unix_timestamp64_milli(updated_at) AS at FROM table(${ident(db)}.agentguard_vocab)`;
+export const vocabSQL = db => `SELECT kind, name, part, op, value, gives, needs, enabled, note, updated_by != 'install' AS mine, to_unix_timestamp64_milli(updated_at) AS at FROM table(${ident(db)}.agentguard_vocab)`;
 export const sourcesSQL = db => `SELECT kind, name, text, version, enabled, label, note, shipped FROM table(${ident(db)}.agentguard_pattern_source)`;
 export const patternRowsSQL = db => `SELECT pattern, from_state, to_state, final, action, needs, within_s, link, enabled FROM table(${ident(db)}.agentguard_pattern)`;
 export const rulesSQL = db => `SELECT rule_id, name, description, enabled, shipped, note, to_unix_timestamp64_milli(updated_at) AS at FROM table(${ident(db)}.agentguard_rule)`;
@@ -140,15 +152,15 @@ export const rulePatternsSQL = db => `SELECT rule_id, pattern, severity, label, 
 
 /** The settings of the framework, as they are stored. */
 export class Framework {
-  constructor({ vocab = [], sources = [], patterns = [], rules = [], rulePatterns = [], action = null } = {}) {
-    // `i` names a row on the page; `fresh` is the action being defined (draft.js)
+  constructor({ vocab = [], sources = [], patterns = [], rules = [], rulePatterns = [], order = rulePatterns } = {}) {
+    // `i` names a row on the page
     const every = vocab.map((r, i) => ({ ...r, i, enabled: bool(r.enabled) })), all = every.filter(r => r.kind !== 'label');
-    this.every = every; this.labels = every.filter(r => r.kind === 'label' && r.enabled); this.fresh = action;
+    this.every = every; this.labels = every.filter(r => r.kind === 'label' && r.enabled);
     this.vocab = all.filter(r => r.enabled); this.off = all.filter(r => !r.enabled);
     this.sources = sources.map(r => ({ ...r, enabled: bool(r.enabled), shipped: r.shipped === true || r.shipped === 1 || r.shipped === 'true' }));
     this.patterns = patterns.map(r => ({ ...r, from_state: Number(r.from_state), to_state: Number(r.to_state), final: bool(r.final), within_s: Number(r.within_s) || 0, enabled: bool(r.enabled), needs: arr(r.needs), link: arr(r.link) })).filter(r => r.enabled);
     this.rules = rules.map(r => ({ ...r, enabled: bool(r.enabled), shipped: r.shipped === true || r.shipped === 1 || r.shipped === 'true' }));
-    this.rulePatterns = rulePatterns;
+    this.rulePatterns = rulePatterns; this.order = new Map(order.map(p => [p.rule_id + '|' + p.pattern, SEVERITIES.indexOf(p.severity)]));
   }
   /** The stored rows a control of the page stands for: '12,13'. */
   rowsAt(ids) { return String(ids).split(',').filter(Boolean).map(i => this.every[Number(i)]).filter(Boolean); }
@@ -156,12 +168,14 @@ export class Framework {
   // ---- actions and facts (step 1) ----
   /** The actions: those AgentGuard ships, then any a user defined, each with its rows of kind action. */
   actions() {
+    if (this._actions) return this._actions;
     const mine = name => this.vocab.filter(r => r.kind === 'action' && r.name === name);
     const out = ACTIONS.map(([name, label, meaning]) => ({ name, label, meaning, shipped: true, rows: mine(name) }));
     const label = (name, part) => (this.labels.find(r => r.name === name && r.part === part) || {}).gives;
-    for (const name of new Set([...this.vocab.filter(r => r.kind === 'action').map(r => r.name), ...(this.fresh ? [this.fresh.name] : [])]))
-      if (!out.some(a => a.name === name)) out.push({ name, label: label(name, 'name') || name, meaning: label(name, 'meaning') || 'An action defined in this workspace', shipped: false, rows: mine(name) });
-    return out;
+    // an action of this workspace is called by its names, until the user gives it one
+    for (const name of new Set(this.vocab.filter(r => r.kind === 'action').map(r => r.name)))
+      if (!out.some(a => a.name === name)) { const rows = mine(name); out.push({ name, label: label(name, 'name') || calledBy(name, rows), meaning: label(name, 'meaning') || '', shipped: false, named: !!label(name, 'name'), rows }); }
+    return (this._actions = out);
   }
   /** The facts set by rows of kind fact: their name, the rows, and the actions they belong to ('' = every action of a segment). */
   facts() {
@@ -193,14 +207,14 @@ export class Framework {
 
   /** The action whose part of the page holds a row: every stored row has one, Call when nothing else does. */
   home(r) {
-    const has = name => ACTIONS.some(a => a[0] === name) || (this.fresh && this.fresh.name === name) || this.vocab.some(v => v.kind === 'action' && v.name === name);
+    const has = name => ACTIONS.some(a => a[0] === name) || this.vocab.some(v => v.kind === 'action' && v.name === name);
     const name = r.kind === 'action' ? r.name : r.kind === 'fact' ? r.needs : r.kind === 'install' ? 'install' : 'call';
     return has(name) ? name : 'call';
   }
-  /** The two sections of the Actions page: the actions in their own order, then the base actions. */
+  /** Every action with all its definitions, in two parts: the actions in their own order, then the base actions. */
   sections() {
-    const all = this.actions().map(a => this.action(a)), fresh = a => !!this.fresh && a.name === this.fresh.name;
-    return { actions: all.filter(a => !BASE.includes(a.name) && !fresh(a)), base: all.filter(a => BASE.includes(a.name)), fresh: all.find(fresh) || null };
+    const all = this.actions().map(a => this.action(a));
+    return { actions: all.filter(a => !BASE.includes(a.name)), base: all.filter(a => BASE.includes(a.name)) };
   }
   /** One action as the page shows it. Each value holds the stored rows it stands for (`rows`); each row is held once. */
   action(a) {
@@ -255,51 +269,95 @@ export class Framework {
   said(r) { return [r.kind === 'action' ? '' : r.kind, r.name, r.part, r.op, r.value].filter(Boolean).join(' ') + (r.needs ? ` when ${cond(r.needs)}` : ''); }
 
   // ---- patterns (step 2) ----
-  /** The rows of the Patterns page: in the order of the rules and the severity they give, those of no rule last. */
-  patternRows() {
-    const rank = s => SEVERITIES.indexOf(s), rules = this.ruleList();
-    return this.patternList().map(p => ({ ...p, line: oneLine(p.text), rules: rules.flatMap(r => r.patterns.filter(x => x.pattern === p.pattern).map(x => ({ id: r.id, name: r.name, severity: x.severity }))) }))
-      .map(p => ({ p, at: p.rules.length ? rules.findIndex(r => r.id === p.rules[0].id) : rules.length, sev: p.rules.length ? rank(p.rules[0].severity) : 9 }))
-      .sort((a, b) => a.at - b.at || a.sev - b.sev || alpha(a.p.pattern, b.p.pattern)).map(x => x.p);
-  }
-  /** The names written with DEFINE, each with how many patterns use it as an action. */
-  defineRows() {
-    const uses = (text, name) => { const w = noComments(text).match(/"[^"]*"|!?=|[^\s()=!<>,~":]+/g) || []; return w.some((x, i) => x === name && i > 1 && !/=$/.test(w[i - 1]) && !/^as$/i.test(w[i - 1])); };
-    return this.defines().map(d => ({ ...d, line: oneLine(d.text), usedBy: this.patternList().filter(p => uses(p.text, d.name)).length })).sort((a, b) => alpha(a.name, b.name));
-  }
-  /** One entry per pattern sentence. Its title is the label a rule gives it, else its own label, else its name. */
+  /** One entry per pattern sentence: its text, its sentence for people, and the name a rule or AgentGuard gives it. */
   patternList() {
     return this.sources.filter(s => s.kind === 'pattern').map(s => ({
-      pattern: s.name, label: (this.rulePatterns.find(r => r.pattern === s.name && r.label) || {}).label || s.label || s.name,
-      text: s.text, enabled: s.enabled, shipped: s.shipped, version: Number(s.version) || 0, note: s.note || '', fresh: s.fresh || '',
+      pattern: s.name, label: this.patternName(s.name), text: s.text, enabled: s.enabled, shipped: s.shipped, version: Number(s.version) || 0, note: s.note || '', about: this.about(s.name),
     }));
   }
+  source(pattern) { return this.sources.find(s => s.kind === 'pattern' && s.name === pattern); }
+  /** What a pattern is called: the name this rule gives it, else another rule, else the name of its first action, which
+   *  follows that action. A label that is the pattern's own id is no name (mv_rule_match writes it where there is none). */
+  patternName(pattern, rule = '') {
+    const named = r => r.pattern === pattern && r.label && r.label !== pattern, s = this.source(pattern), [now] = this.rulePatterns.filter(r => r.rule_id === rule && r.pattern === pattern);
+    if (now && named(now)) return now.label;
+    const other = this.rulePatterns.find(r => named(r) && (!rule || !now || (s && s.shipped))) || {};
+    if (other.label || (s && s.label)) return other.label || s.label;
+    if (s && !s.shipped) { const f = this.form(pattern), first = f && itemsOf(f.steps)[0]; if (first) return this.nameOf(first.action); }
+    return cap(pattern);
+  }
+  /** The sentence of a pattern: the one that is written down, else one made of its steps. */
+  about(pattern) { const s = this.source(pattern), f = !s || s.note ? null : this.form(pattern); return s && s.note ? s.note : f ? this.sentenceOf(f.steps) : ''; }
+  form(pattern) {
+    const m = this._forms || (this._forms = new Map()); if (m.has(pattern)) return m.get(pattern);
+    const s = this.source(pattern); let f = null; try { f = toForm(s.text).patterns[0] || null; } catch { /* a text with a mistake has no form */ }
+    m.set(pattern, f); return f;
+  }
+  /** Steps as a sentence: 'The agent runs terraform destroy, then, within 10 min, Send, where host is not example.com.' */
+  sentenceOf(steps) {
+    const own = Object.fromEntries(this.actions().filter(a => !a.shipped).map(a => [a.name, a]));
+    const called = n => { const o = own[n], first = o && !o.named && calledBy(n, o.rows).replace(/ and \d+ more$/, ''), rest = first ? [...new Set(o.rows.filter(r => r.op).map(r => r.value).filter(v => v && v !== first))].sort(alpha) : []; return rest.length && rest.length < 3 ? [first, ...rest].join(', ').replace(/, ([^,]*)$/, ' or $1') : this.nameOf(n); };     // up to three names in full
+    const item = i => called(i.action) + (i.times > 1 ? ` ${i.times} times` : '') + (i.where.length ? `, where ${i.where.map(c => condText(c).replace(' != ', ' is not ').replace(' = ', ' is ')).join(' and ')}` : '');
+    const alt = a => a.kind === 'sequence' ? `(${all(a.steps)})` : a.kind === 'all' ? `${a.items.map(item).join(' and ')} in any order` : item(a);
+    const all = steps => steps.map((s, i) => (i ? `then, ${s.within ? `within ${minutesOf(s.within)} min, ` : ''}` : '') + s.alts.map(alt).join(', or ')).join(', ');
+    const first = itemsOf(steps)[0], o = first && own[first.action], part = o && !o.named && (o.rows.find(r => r.op) || {}).part;
+    return (part === 'reads' ? 'The agent reads ' : part === 'writes' ? 'The agent writes ' : part === 'tool' ? 'The agent uses ' : part ? 'The agent runs ' : '') + all(steps) + '.';
+  }
+  /** What a name in a pattern is called: an action, a group, or a name written with DEFINE. */
+  nameOf(name) { const a = this.actions().find(x => x.name === name); return a ? a.label : name === 'any' ? 'Any action' : name === 'call' ? 'Any call' : this.groupOf(name).length ? `Any ${name.replace(/_/g, ' ')} action` : cap(name); }
+  groupOf(group) { return FIXED_GROUPS.includes(group) ? [] : [...new Set(this.vocab.filter(r => r.kind === 'action' && r.part === 'group' && r.value === group).map(r => r.name))]; }
   /** The DEFINE sentences: names a pattern can use in place of an action. */
-  defines() { return this.sources.filter(s => s.kind === 'define').map(s => ({ name: s.name, text: s.text, enabled: s.enabled, fresh: s.fresh || '' })); }
+  defines() { return this.sources.filter(s => s.kind === 'define').map(s => ({ name: s.name, text: s.text, enabled: s.enabled })); }
+
+  // ---- who uses what: never stored, always worked out ----
+  /** The actions a pattern asks for, through its groups and names. `any` and `call` stand for every action whatever its
+   *  definition says, so they use none. */
+  asksFor(pattern) {
+    const s = this.source(pattern), out = new Set(); if (!s) return out;
+    let f; try { f = toForm(s.text); } catch { return out; }
+    const names = new Map(this.defines().filter(d => d.enabled).map(d => { try { return [d.name, toForm(d.text).defines[0].item.action]; } catch { return [d.name, '']; } }));
+    for (const d of f.defines) names.set(d.name, d.item.action);
+    const add = (n, deep = 0) => { if (names.has(n) && deep < 9) return add(names.get(n), deep + 1); const g = this.groupOf(n); if (g.length) g.forEach(x => out.add(x)); else if (n && !FIXED_GROUPS.includes(n)) out.add(n); };
+    f.patterns.forEach(p => itemsOf(p.steps).forEach(i => add(i.action)));
+    return out;
+  }
+  /** The rules that use an action, each with its patterns that do. A rule that is off still uses it; one taken away does not. */
+  uses(action) {
+    if (!this._asks) this._asks = new Map(this.sources.filter(s => s.kind === 'pattern').map(s => [s.name, this.asksFor(s.name)]));
+    return this.ruleList().filter(r => r.live).map(r => ({ id: r.id, name: r.name, patterns: r.patterns.filter(p => (this._asks.get(p.pattern) || new Set()).has(action)).map(p => p.pattern) })).filter(r => r.patterns.length);
+  }
+  /** The rules a pattern is in. */
+  rulesOf(pattern) { return this.ruleList().filter(r => r.live && r.patterns.some(p => p.pattern === pattern)).map(r => ({ id: r.id, name: r.name })); }
   /** The rows in force of a pattern. */
   rowsOf(pattern) { return this.patterns.filter(r => r.pattern === pattern); }
   /** What the form of a pattern can ask for: [heading, names]. */
   choices() {
-    const acts = this.actions().map(a => a.name).filter(n => !(this.fresh && n === 'new_action')), groups = [...new Set([...this.vocab.filter(r => r.kind === 'action' && r.part === 'group').map(r => r.value), ...FIXED_GROUPS])].filter(g => !acts.includes(g)).sort();
+    const acts = this.actions().map(a => a.name), groups = [...new Set([...this.vocab.filter(r => r.kind === 'action' && r.part === 'group').map(r => r.value), ...FIXED_GROUPS])].filter(g => !acts.includes(g)).sort();
     return [['Names', this.defines().filter(d => d.enabled).map(d => d.name).sort()], ['Actions', acts], ['Groups', groups]];
   }
   factNames() { return [...new Set([...this.vocab.filter(r => r.kind === 'fact').map(r => r.name), ...VIEW_FACTS])].sort(); }
-  /** What a pattern starts from: its transitions out of the start, as the action (or group) and the facts it needs;
-   *  `alone` when that step is the whole pattern. */
-  starts(pattern) {
-    const mine = this.patterns.filter(r => r.pattern === pattern), alone = !mine.some(r => r.from_state > 0);
-    return mine.filter(r => r.from_state === 0).map(r => ({ action: r.action, needs: r.needs, alone: alone && bool(r.final) }));
+  // ---- rules (step 3) ----
+  /** The rules, each with its patterns. A pattern that is Off in a rule stays in it (its row keeps a label, if only its
+   *  own id); one that was taken out has the severity off and no label. */
+  // The shipped rules, then those of this workspace. In a rule the most serious pattern first, by the saved severity: a row stays where it is while its severity is being changed.
+  ruleList() {
+    if (this._rules) return this._rules;
+    return (this._rules = [...this.rules].sort((a, b) => b.shipped - a.shipped || (a.shipped ? alpha(a.rule_id, b.rule_id) : alpha(a.name, b.name))).map(r => ({
+      id: r.rule_id, name: r.name, description: r.description || '', shipped: r.shipped, enabled: r.enabled, live: r.enabled || r.shipped,
+      patterns: this.rulePatterns.filter(p => p.rule_id === r.rule_id && SEVERITIES.includes(p.severity) && (p.severity !== 'off' || p.label) && this.source(p.pattern))
+        .map(p => ({ pattern: p.pattern, label: this.patternName(p.pattern, r.rule_id), severity: p.severity, at: this.order.get(p.rule_id + '|' + p.pattern) ?? 9 }))
+        .sort((a, b) => a.at - b.at || (a.at === 9 ? 0 : alpha(a.label, b.label))).map(({ at, ...p }) => p),
+    })));
   }
 
-  // ---- rules (step 3) ----
-  /** The rules, each with its patterns in force and their severity. */
-  ruleList() {
-    const labels = Object.fromEntries(this.patternList().map(p => [p.pattern, p.label]));
-    return this.rules.map(r => ({
-      id: r.rule_id, name: r.name, description: r.description || '', shipped: r.shipped, enabled: r.enabled,
-      off: this.rulePatterns.filter(p => p.rule_id === r.rule_id && p.severity === 'off').map(p => p.pattern),
-      patterns: this.rulePatterns.filter(p => p.rule_id === r.rule_id && SEVERITIES.includes(p.severity) && p.severity !== 'off')
-        .map(p => ({ pattern: p.pattern, label: p.label || labels[p.pattern] || p.pattern, severity: p.severity })),
-    }));
+  // ---- what an action looks for, as the form of a pattern shows it ----
+  /** By kind: [{ id, title, values: [{ text, rows }] }]. What has no kind here (regular expressions, hosts) is in Full definition. */
+  looksFor(name) {
+    const mine = this.vocab.filter(r => (r.kind === 'action' && r.name === name) || (name === 'install' && r.kind === 'install' && r.name === 'install' && r.op === 'starts'));
+    const base = name.replace(/_\d+$/, '');
+    return NAMES.map(([id, title]) => {
+      const rows = mine.filter(r => id === 'line|command' ? r.part === 'line' && (r.op === 'command' || r.op === 'starts') : id === 'tool|is' ? r.part === 'tool' && (r.op === 'is' || r.op === 'has') : `${r.part}|${r.op}` === id);
+      return { id, title, values: [...by(rows, r => r.op + r.value).values()].map(g => ({ text: g[0].op === 'has' ? `*${g[0].value}*` : g[0].value, rows: g, mine: g.some(r => r.mine === true || r.mine === 1 || r.mine === 'true') })).sort((a, b) => b.mine - a.mine || (idOf(b.text) === base) - (idOf(a.text) === base) || alpha(a.text, b.text)) };     // those added here first, so that a folded list shows them; an own action begins with the name it is called by
+    }).filter(g => g.values.length);
   }
 }

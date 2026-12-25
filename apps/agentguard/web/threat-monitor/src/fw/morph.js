@@ -1,11 +1,11 @@
 // Puts new HTML into an element and keeps the parts that are the same: the box somebody is typing in keeps its caret, its
-// undo and an unfinished composition, a list that is open stays open. Used for the Settings pages, which are drawn after
-// every change (timeplus-io/apps#217). An element is the same when its tag and its id, control or first class are.
+// undo and an unfinished composition, a list or a menu that is open stays open. The page is drawn after every change and
+// every read (timeplus-io/apps#217). An element is the same when its tag and its id, control or first class are.
 const key = n => n.nodeType !== 1 ? '#' + n.nodeType : [n.tagName, n.id || (n.dataset.fw !== undefined ? `${n.dataset.fw}|${n.dataset.id}` : n.dataset.fwin !== undefined ? `${n.dataset.fwin}|${n.dataset.id}` : n.classList[0] || '')].join(' ');
 
 function same(old, now) {
   if (old.nodeType !== 1) { if (old.data !== now.data) old.data = now.data; return; }
-  for (const a of [...old.attributes]) if (!now.hasAttribute(a.name)) old.removeAttribute(a.name);
+  for (const a of [...old.attributes]) if (!now.hasAttribute(a.name) && !(a.name === 'open' && old.tagName === 'DETAILS')) old.removeAttribute(a.name);
   for (const a of now.attributes) if (old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value);
   if (old.tagName === 'TEXTAREA') { if (old.value !== now.value) old.value = now.value; return; }
   children(old, now);

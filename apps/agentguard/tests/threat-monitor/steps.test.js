@@ -1,5 +1,5 @@
 // The check of the views that run the rules (steps.js, timeplus-io/apps#136). Every rule of the rule framework runs
-// on the same views, those of the three steps of #217; the notice leads a rule's Settings tab.
+// on the same views, those of the three steps of #217; the notice leads a rule's Definition.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -16,7 +16,7 @@ test('the views of every rule are those of the three steps of the framework (#21
   }
 });
 
-test('a view that is missing or stopped is said at the top of Settings', () => {
+test('a view that is missing or stopped is said at the top of Definition', () => {
   const sql = 'CREATE MATERIALIZED VIEW ag.mv_finding AS SELECT 1';
   const running = Object.fromEntries(VIEWS.map(v => [v, v === 'mv_finding' ? sql : 'SELECT ' + v]));
   const ok = { loaded: true, running, stopped: {} };
@@ -31,9 +31,9 @@ test('a view that is missing or stopped is said at the top of Settings', () => {
 });
 
 test('no page links to the removed tab', () => {
-  for (const f of ['main.js', 'evidence.js', 'observed.js', 'lineage.js', 'finding.js', 'steps.js']) {
+  for (const f of ['main.js', 'evidence.js', 'frame.js', 'lineage.js', 'finding.js', 'steps.js']) {
     const src = read(`web/threat-monitor/src/${f}`);
     assert.equal(/#\$\{[^}]*\}\/how\b|\/how['"`]|'How it works'/.test(src), false, f);
   }
-  assert.match(read('web/threat-monitor/src/evidence.js'), /href="#\$\{esc\(e\.rule_id\)\}\/settings">See the patterns of/);
+  assert.match(read('web/threat-monitor/src/main.js'), /at\.page === 'definition' \? viewNotice\(/);
 });

@@ -1,17 +1,16 @@
-// The pattern language on the Patterns page (timeplus-io/apps#217): a sentence as text, as a form and back, and the rows it
-// compiles to as SQL and as a state machine. ag_compile (udf/ag_compile.js, the function of the server) is the judge: the
+// The pattern language on the page of a pattern (timeplus-io/apps#217): a sentence as text, as a form and back, and the rows it
+// compiles to as SQL. ag_compile (udf/ag_compile.js, the function of the server) is the judge: the
 // text the form writes must compile to the rows of the text it was read from.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as P from '../../rules/patterns.mjs';
-import { pieces, oneLine, hasComments, toForm, toText, patternText, machine, rowsSQL, inOrder, itemsOf, timeSaid } from '../../web/threat-monitor/src/fw/language.js';
+import { pieces, oneLine, hasComments, toForm, toText, patternText, rowsSQL, inOrder, itemsOf } from '../../web/threat-monitor/src/fw/language.js';
 
 const EXAMPLES = P.sentences(readFileSync(new URL('../patterns/examples.agp', import.meta.url), 'utf8'));
 // parts of the language that neither the shipped patterns nor the examples of #217 use
 const MORE = P.sentences(readFileSync(new URL('./fixtures/more.agp', import.meta.url), 'utf8'));
 const rowsOf = text => { const a = P.compile(text, P.DEFINES); assert.ok(a.ok, a.error + '\n' + text); return a.rows; };
-const NAMES = [{ name: 'page', action: 'result', tests: ['of=fetch', 'outcome=ran'] }];
 const all = [...P.SENTENCES, ...EXAMPLES, ...MORE], patterns = all.filter(s => s.kind === 'pattern');
 
 test('every shipped pattern, every example of #217 and the rest of the language: text to form to text, the same form and the same rows', () => {
@@ -60,25 +59,6 @@ test('comments and keywords in the text', () => {
   assert.equal(oneLine('PATTERN x:   # why\n  a WHERE b = "#1"\n  THEN c'), 'a WHERE b = "#1" THEN c');
 });
 
-// the machine in short: 'start page 1 risky[a = b, within 10 min] match'
-const drawn = (text, names = NAMES) => { const f = toForm(text), m = machine(rowsOf(text), { names, steps: f.patterns[0].steps });
-  return [m.ways.map(w => [w.from || 'start', ...w.steps.map(s => `${s.action}${s.says.length ? `[${s.says.join(', ')}]` : ''} ${s.final ? 'match' : s.to}`)].join(' ')), m.matches]; };
-test('the state machine: the ways through a pattern, each transition once, with the names the sentence uses', () => {
-  const of = n => drawn(patterns.find(s => s.name === n).text);
-  assert.deepEqual(of('steered_by_a_name'), [['start page 1 risky[named_by_user = no, target = page.names, within 10 min] match'], 1]);
-  assert.deepEqual(of('secret_to_the_source'), [['start page 1 read_secrets[within 10 min] 2 leaves[host = page.host, within 10 min] match'], 1]);
-  assert.deepEqual(of('leak_after_page'), [['start page 1 read_secrets[within 10 min] 2 leaves[within 10 min] match', '1 leaves[secret = yes, within 10 min] match'], 2]);
-  assert.deepEqual(of('after_outside_content')[0], ['start page 1 public[within 10 min] match', '1 risky[within 10 min] match']);
-  assert.deepEqual(of('instructions_seen')[0], ['start page[instructions = yes, agent_file != yes] match']);
-  assert.deepEqual(of('both_in_any_order'), [['start fetch 1 run[kind = shell, within 5 min] match', 'start run[kind = shell] 2 fetch[within 5 min] match'], 2]);
-  assert.deepEqual(of('three_fetches')[0], ['start fetch 1 fetch[within 1 min] 2 fetch[within 1 min] 3 send[host != a.example.com, note = x, within 90 s] match']);
-  assert.match(of('deep')[0].join(), /send\[host = f\.host, within 30 min\] match/, 'the label of a step');
-  // a pattern that asks for the action itself does not get the name of a DEFINE it does not use
-  assert.deepEqual(drawn('PATTERN p: result WHERE of = fetch AND outcome = ran')[0], ['start result[of = fetch, outcome = ran] match']);
-  for (const s of patterns) { const rows = rowsOf(s.text), m = machine(rows, { names: NAMES, steps: toForm(s.text).patterns[0].steps });
-    assert.equal(m.ways.flatMap(w => w.steps).length, rows.length, s.name); assert.equal(m.ways[0].from, 0); assert.ok(m.ways.every(w => w.steps.at(-1).final), s.name); }
-});
-
 test('the rows as SQL: every column of agentguard_pattern, aligned, in the order of the states', () => {
   const rows = inOrder(rowsOf(EXAMPLES.find(s => s.name === 'secret_to_the_source').text)), sql = rowsSQL(rows).map(p => p[0]).join('');
   assert.equal(sql, `-- The rows this pattern compiles to, one per transition. Nothing here is edited by hand.
@@ -91,5 +71,5 @@ VALUES
   const ddl = readFileSync(new URL('../../ddl/385_agentguard_pattern.sql', import.meta.url), 'utf8');
   assert.deepEqual([...ddl.matchAll(/^ {2}(\w+) +(?:string|uint8|uint32|bool|array)/gm)].map(m => m[1]), sql.match(/\(pattern,[^)]*\)/)[0].slice(1, -1).split(', '), 'the columns of the stream');
   assert.match(rowsSQL(inOrder(rowsOf("PATTERN p: run WHERE k = \"it's \\\\\"")))[4][0], /'k=it\\'s \\\\\\\\'/);
-  assert.equal(timeSaid(600) + timeSaid(90), '10 min90 s'); assert.equal(itemsOf(toForm(MORE[2].text).patterns[0].steps).length, 7);
+  assert.equal(itemsOf(toForm(MORE[2].text).patterns[0].steps).length, 7);
 });

@@ -1,15 +1,15 @@
-// What a viewer changed on the Settings pages and did not save yet (timeplus-io/apps#217), and the statements that save it.
+// What a viewer changed in the rules and did not save yet (timeplus-io/apps#217), and the statements that save it.
 // Pure: the stored rows and the changes in, a Framework with both out. A row is never deleted: what is taken away is
 // switched off (a deleted row stays in the join of a running view). Every statement is refused by the server, with nothing
 // written, when a row it changes is not as this page read it: someone else saved it first.
 import { ident, q } from '../queries.js';
-import { Framework, ACTIONS, FIXED_GROUPS, cond, looksAt } from './model.js';
-import { condText, toForm, itemsOf } from './language.js';
+import { Framework, ACTIONS, FIXED_GROUPS, cond, looksAt, idOf } from './model.js';
+import { condText, toForm, itemsOf, patternText, defineText, noComments } from './language.js';
 
 const SEP = '\u0000';
-const vkey = r => [r.kind, r.name, r.part, r.op, r.value, r.needs].join(SEP);
+export const vkey = r => [r.kind, r.name, r.part, r.op, r.value, r.needs].join(SEP);
 const KEY = { vocab: vkey, sources: r => r.kind + SEP + r.name, rules: r => r.rule_id, rulePatterns: r => r.rule_id + SEP + r.pattern };
-const HOLDS = { vocab: ['gives', 'enabled'], sources: ['text', 'enabled'], rules: ['name', 'description', 'enabled'], rulePatterns: ['severity', 'label'] };
+const HOLDS = { vocab: ['gives', 'enabled'], sources: ['text', 'enabled', 'note', 'label'], rules: ['name', 'description', 'enabled'], rulePatterns: ['severity', 'label'] };
 const bool = v => v !== false && v !== 0 && v !== 'false' && v !== undefined;
 const KINDS = Object.keys(KEY);
 const empty = () => ({ vocab: {}, sources: {}, rules: {}, rulePatterns: {} });
@@ -17,7 +17,7 @@ export const NAME = /^[a-z][a-z0-9_]{0,39}$/;
 export const RULE_ID = /^[a-z][a-z0-9-]{0,31}$/;
 
 export class Settings {
-  constructor(stored = {}) { this.changed = empty(); this.fresh = []; this.action = null; this.load(stored); }
+  constructor(stored = {}) { this.changed = empty(); this.made = {}; this.says = {}; this.load(stored); }
 
   /** The rows as they are stored now. The changes stay; one that is stored by now is none any more. */
   load(stored) {
@@ -26,9 +26,8 @@ export class Settings {
       this.at[k] = new Map((stored[k] || []).map(r => [KEY[k](r), k === 'rulePatterns' ? r : { ...r, enabled: bool(r.enabled) }]));
       for (const [key, d] of Object.entries(this.changed[k])) if (this.settled(k, key, d.row)) delete this.changed[k][key];
     }
-    // a new sentence that is stored by now
-    this.fresh = this.fresh.filter(f => { const s = this.at.sources.get(f.kind + SEP + nameIn(f.text)); return !(s && s.text === f.text); });
-    if (this.action && !Object.values(this.changed.vocab).some(d => ownerOf(d.row) === this.action.name) && this.stored.vocab && this.stored.vocab.some(r => r.kind === 'label' && r.name === this.action.name && bool(r.enabled))) this.action = null;
+    for (const name of Object.keys(this.says)) if (!this.changed.sources['pattern' + SEP + name]) delete this.says[name];
+    for (const name of Object.keys(this.made)) if (!this.touched(name)) delete this.made[name];
     this.touch();
   }
   touch() { this._fw = null; this._saved = this._saved && this._savedOf === this.stored ? this._saved : null; }
@@ -40,9 +39,7 @@ export class Settings {
     if (this._fw) return this._fw;
     const list = k => { const seen = new Set(), out = (this.stored[k] || []).map(r => { const key = KEY[k](r); seen.add(key); return this.changed[k][key] ? { ...r, ...this.changed[k][key].row } : r; });
       for (const [key, d] of Object.entries(this.changed[k])) if (!seen.has(key)) out.push({ ...d.row, added: true }); return out; };
-    const names = new Set((this.stored.sources || []).map(s => s.name));
-    const fresh = this.fresh.filter(f => { const n = nameIn(f.text); return n && !names.has(n) && names.add(n); }).map(f => ({ kind: f.kind, name: nameIn(f.text), text: f.text, version: 0, enabled: true, label: '', note: '', shipped: false, fresh: f.id }));
-    return (this._fw = new Framework({ vocab: list('vocab'), sources: [...list('sources'), ...fresh], patterns: this.stored.patterns, rules: list('rules'), rulePatterns: list('rulePatterns'), action: this.action }));
+    return (this._fw = new Framework({ vocab: list('vocab'), sources: list('sources'), patterns: this.stored.patterns, rules: list('rules'), rulePatterns: list('rulePatterns'), order: this.stored.rulePatterns }));
   }
 
   // ---- a change ----
@@ -71,58 +68,118 @@ export class Settings {
   replace(rows, value) { for (const r of rows) { this.vocab(r, false); this.vocab({ ...r, value }); } }
 
   sentence(kind, name, change) { const s = this.fw.sources.find(x => x.kind === kind && x.name === name); if (s) this.put('sources', { ...s, ...change }); }
+  /** The severity of a pattern in a rule, which puts it in the rule. One that is Off stays in it: its row keeps a label, if
+   *  only the id of the pattern, by which a row that was taken out is told apart. */
   severity(rule, pattern, severity) {
-    const has = this.fw.rulePatterns.find(r => r.rule_id === rule && r.pattern === pattern), other = this.fw.rulePatterns.find(r => r.pattern === pattern && r.label);
-    this.put('rulePatterns', { rule_id: rule, pattern, severity, label: has ? has.label : other ? other.label : '' });
+    const has = this.row(rule, pattern), other = this.fw.rulePatterns.find(r => r.pattern === pattern && r.label && r.label !== pattern), s = this.fw.source(pattern);
+    const label = (has && has.label) || (other && (s && s.shipped || !has) ? other.label : '');
+    this.put('rulePatterns', { rule_id: rule, pattern, severity, label: severity === 'off' ? label || pattern : label === pattern ? '' : label });
   }
+  row(rule, pattern) { return this.fw.rulePatterns.find(r => r.rule_id === rule && r.pattern === pattern); }
+  /** Taken out of a rule. The row stays, switched off and without a label. A pattern that was never saved goes with it. */
+  takeOut(rule, pattern) {
+    this.put('rulePatterns', { rule_id: rule, pattern, severity: 'off', label: '' });
+    if (!this.at.sources.has('pattern' + SEP + pattern) && !this.fw.rulesOf(pattern).length) { delete this.changed.sources['pattern' + SEP + pattern]; delete this.says[pattern]; this.touch(); }
+    this.tidy();
+  }
+  /** The name a rule gives a pattern: its label in that rule. */
+  rename(rule, pattern, label) { const r = this.row(rule, pattern); if (r) this.put('rulePatterns', { ...r, label: label || (r.severity === 'off' ? pattern : '') }); }
   rule(id, change) {
     const r = this.fw.rules.find(x => x.rule_id === id); if (!r) return;
     this.put('rules', { ...r, ...change });
     // a new rule taken away again takes its patterns with it
-    if (change.enabled === false && !this.at.rules.has(id)) { for (const [key, d] of Object.entries(this.changed.rulePatterns)) if (d.row.rule_id === id) delete this.changed.rulePatterns[key]; this.touch(); }
+    if (change.enabled === false && !this.at.rules.has(id)) this.forget(id);
   }
-  /** The text of a new sentence. A rule that lists it already follows its name. */
-  setFresh(id, text) {
-    const f = this.fresh.find(x => x.id === id); if (!f) return;
-    const was = nameIn(f.text), now = nameIn(text); f.text = text;
-    if (was && now && was !== now) for (const [key, d] of Object.entries(this.changed.rulePatterns)) if (d.row.pattern === was && !this.at.sources.has('pattern' + SEP + was)) { delete this.changed.rulePatterns[key]; this.put('rulePatterns', { ...d.row, pattern: now }); }
-    this.touch();
+  forget(id) { for (const k of ['rules', 'rulePatterns']) for (const [key, d] of Object.entries(this.changed[k])) if (d.row.rule_id === id) delete this.changed[k][key]; this.touch(); this.tidy(); }
+  /** New actions that no pattern asks for any more, and were never saved, are dropped with their names. */
+  tidy() {
+    const asked = new Set(this.fw.sources.filter(s => s.kind === 'pattern').flatMap(s => [...this.fw.asksFor(s.name)])), was = new Set((this.stored.vocab || []).map(ownerOf));
+    let n = 0; for (const [key, d] of Object.entries(this.changed.vocab)) { const o = ownerOf(d.row); if (d.row.kind === 'action' && o && !was.has(o) && !ACTIONS.some(a => a[0] === o) && !asked.has(o)) { delete this.changed.vocab[key]; n++; } }
+    if (n) this.touch();
   }
-  dropFresh(id) {
-    const f = this.fresh.find(x => x.id === id), name = f && nameIn(f.text); this.fresh = this.fresh.filter(x => x.id !== id);
-    if (name && !this.at.sources.has('pattern' + SEP + name)) for (const [key, d] of Object.entries(this.changed.rulePatterns)) if (d.row.pattern === name) delete this.changed.rulePatterns[key];
-    this.touch();
+  copyRule(id, name) {
+    const r = this.fw.ruleList().find(x => x.id === id), to = this.newRule(name, r.description), rows = this.fw.rulePatterns.filter(p => p.rule_id === id);
+    for (const p of r.patterns) this.put('rulePatterns', { ...rows.find(x => x.pattern === p.pattern), rule_id: to });
+    return to;
   }
-  /** A new rule: its id from its name. One taken away before comes back under its id, with the patterns it had. */
-  newRule(name, description) {
-    const base = slug(name, '-').slice(0, 28).replace(/-+$/, ''), all = this.fw.rules, reserved = ['attention', 'settings'];
+  /** A new rule: its id from its name. The id of a rule that was taken away is not used again: its rows are still stored. */
+  newRule(name, description, also = []) {
+    const base = slug(name, '-').slice(0, 28).replace(/-+$/, ''), all = [...this.fw.rules, ...also], reserved = ['attention', 'settings', 'new'];
     let id = RULE_ID.test(base) && !reserved.includes(base) ? base : ('rule-' + base).slice(0, 28).replace(/-+$/, ''), n = 1;
     const root = id;
-    while (all.some(r => r.rule_id === id && (r.enabled || r.shipped))) id = `${root}-${++n}`;
-    const old = all.find(r => r.rule_id === id);
-    this.put('rules', { rule_id: id, name, description, enabled: true, shipped: false, note: old ? old.note || '' : '' });
+    while (all.some(r => r.rule_id === id)) id = `${root}-${++n}`;
+    this.put('rules', { rule_id: id, name, description, enabled: true, shipped: false, note: '' });
     return id;
   }
 
-  // ---- a new action: rows of agentguard_vocab under a name made from its label ----
-  startAction(value = null) {
-    if (!this.action) { this.action = { name: 'new_action', label: '', meaning: '' }; this.touch(); }
-    if (value) this.vocab({ kind: 'action', name: this.action.name, ...value });
+  // ---- actions of this workspace and new patterns ----
+  /** A free id: not that of an action, a group, a name or a pattern, also not one that is written on another page
+   *  (`also`) or was used before, as switched-off rows stay stored. */
+  freeId(first, also = []) {
+    const taken = new Set([...ACTIONS.map(a => a[0]), ...FIXED_GROUPS, ...[this.stored, ...also.map(o => o.stored)].flatMap(st => [...(st.vocab || []).flatMap(r => [r.name, r.part === 'group' ? r.value : '']), ...(st.sources || []).map(r => r.name)]),
+      ...[this, ...also].flatMap(o => [...Object.values(o.changed.vocab).map(d => d.row.name), ...Object.values(o.changed.sources).map(d => d.row.name)])]);
+    const base = idOf(first); let id = base, n = 1; while (taken.has(id) || RESERVED.test(id)) id = `${base}_${++n}`; return id;
   }
-  nameAction(label, meaning) {
-    const a = this.action, name = slug(label, '_').slice(0, 40).replace(/_+$/, '') || 'new_action', was = a.name;
-    // a name that is taken keeps the rows apart until another is typed; actionError says so
-    const taken = name !== was && (ACTIONS.some(x => x[0] === name) || (this.stored.vocab || []).some(r => bool(r.enabled) && ((r.kind === 'action' && (r.name === name || (r.part === 'group' && r.value === name))))));
-    a.label = label; a.meaning = meaning; a.taken = taken ? name : '';
-    const to = taken ? 'new_action' : name;
-    if (to !== was) {
-      const mine = Object.values(this.changed.vocab).map(d => d.row).filter(r => ownerOf(r) === was);
-      for (const r of mine) delete this.changed.vocab[vkey(r)];
-      a.name = to;
-      for (const r of mine) this.vocab(r.kind === 'fact' ? { ...r, needs: to } : { ...r, name: to }, r.enabled);
+  /** One action from the names that were typed: [{ part, op, value, gives }]. The id is made from the first and stays. */
+  newAction(names, also) { const id = this.freeId(names[0].value, also); this.addNames(id, names); return id; }
+  addNames(action, names) { for (const n of names) this.vocab({ kind: 'action', name: action, part: n.part, op: n.op, value: n.value, gives: n.gives || '' }); }
+  /** A pattern of one step, in a rule. Returns its id. */
+  newPattern(rule, action, severity = 'warning', also) {
+    const id = this.freeId(action, also);
+    this.put('sources', { kind: 'pattern', name: id, text: `PATTERN ${id}:\n  ${action}`, enabled: true, label: '', note: '', shipped: false }); this.severity(rule, id, severity); return id;
+  }
+
+  // ---- shared or not ----
+  /** The rows changed of an action, without its name and meaning. */
+  touched(action) { const l = Object.values(this.changed.vocab).filter(d => d.row.kind !== 'label' && ownerOf(d.row) === action); return l.length ? l : null; }
+  /** What the changes reach outside the rule they were made in: [{ what: 'action' | 'pattern', name, rules, from, own }].
+   *  `rules` are all the rules that use it, before or after the change; `from` the place it was changed in, or null. */
+  wide() {
+    const out = [], all = (now, was) => [...new Map([...was, ...now].map(r => [r.id, r])).values()].map(({ id, name }) => ({ id, name }));
+    for (const name of new Set(Object.values(this.changed.vocab).filter(d => d.row.kind !== 'label').map(d => ownerOf(d.row)).filter(Boolean))) {
+      const rules = all(this.fw.uses(name), this.saved.uses(name)); if (rules.length > 1 || (rules.length && !this.made[name])) out.push({ what: 'action', name, rules, from: this.made[name] || null, own: !ACTIONS.some(a => a[0] === name) });
     }
-    if (!taken) this.labelAction(to, label, meaning);
-    this.touch();
+    for (const d of Object.values(this.changed.sources)) if (d.row.kind === 'pattern' && this.at.sources.has(KEY.sources(d.row))) {
+      const rules = all(this.fw.rulesOf(d.row.name), this.saved.rulesOf(d.row.name)); if (rules.length > 1) out.push({ what: 'pattern', name: d.row.name, rules, from: this.made['pattern ' + d.row.name] || null });
+    }
+    return out;
+  }
+  /** Can a wide change be kept to the rule it was made in? A name is, by an action beside the one that is shared; a
+   *  definition of a shipped action changed in another way is not, nor a name in ALL(…), where no "or" fits. */
+  canSplit(w) {
+    if (!w.from) return false;
+    const f = this.fw.form(w.from.pattern || w.name); if (w.what === 'pattern') return !!f;
+    if (w.own) return true;
+    return !!f && this.touched(w.name).every(d => d.row.kind === 'action' && d.row.op && d.row.enabled) && altsWith(f.steps, w.name).length > 0;
+  }
+  /** "Only in this rule": what is shared goes back to what is stored, and the rule gets its own. A name added to a shipped
+   *  action becomes an action of the rule, joined with "or" and never a copy of the list; an own action or a pattern is
+   *  copied with its change. Returns where a pattern went: { old id: new id }. */
+  split(rule, also) {
+    const moved = {}, mine = w => w.from && w.from.rule === rule && this.canSplit(w), back = action => { const l = this.touched(action) || []; for (const d of l) delete this.changed.vocab[vkey(d.row)]; this.touch(); return l.map(d => d.row); };
+    const write = (pattern, change) => { const s = this.fw.source(pattern), file = toForm(s.text); change(file.patterns[0]); this.sentence('pattern', pattern, { text: fileText(file) }); this.made['pattern ' + pattern] = { rule, pattern }; };
+    for (const w of this.wide().filter(w => w.what === 'action' && mine(w))) {
+      if (w.own) {
+        const now = [...this.fw.vocab, ...this.fw.labels].filter(r => ownerOf(r) === w.name), id = this.freeId(w.name.replace(/_\d+$/, ''), also); back(w.name);
+        for (const r of now) this.vocab(r.kind === 'fact' ? { ...r, needs: id } : { ...r, name: id });
+        for (const p of this.fw.ruleList().find(r => r.id === rule).patterns) if (this.fw.asksFor(p.pattern).has(w.name) && this.fw.form(p.pattern)) write(p.pattern, f => { for (const i of itemsOf(f.steps)) if (i.action === w.name) i.action = id; });
+      } else {
+        const rows = back(w.name), own = this.fw.actions().filter(a => !a.shipped);
+        write(w.from.pattern, f => {
+          const [alts, at] = altsWith(f.steps, w.name)[0], mate = alts.find(x => plainAct(x) && own.some(a => a.name === x.action) && this.fw.uses(x.action).every(r => r.id === rule));
+          if (mate) this.addNames(mate.action, rows); else alts.splice(at + 1, 0, { kind: 'action', action: this.newAction(rows, also), label: '', where: [], times: 1, times_within: '' });
+        });
+      }
+      delete this.made[w.name];
+    }
+    for (const w of this.wide().filter(w => w.what === 'pattern' && mine(w))) {
+      const s = this.fw.source(w.name), row = this.row(rule, w.name), name = this.fw.patternName(w.name, rule), id = this.freeId(`${w.name}_${rule}`.slice(0, 34), also), says = this.says[w.name], file = toForm(s.text); file.patterns[0].name = id;
+      delete this.changed.sources[KEY.sources(s)]; delete this.says[w.name]; delete this.made['pattern ' + w.name]; this.touch();
+      this.put('sources', { kind: 'pattern', name: id, text: hasNotes(s.text) ? s.text.replace(/(\bPATTERN\s+)[^\s:]+/i, `$1${id}`) : fileText(file), enabled: true, label: '', note: s.note || '', shipped: false });
+      this.takeOut(rule, w.name); this.put('rulePatterns', { rule_id: rule, pattern: id, severity: row.severity, label: row.label && row.label !== w.name ? row.label : s.shipped ? name : row.severity === 'off' ? id : '' });
+      if (says) this.says[id] = says; moved[w.name] = id;
+    }
+    return moved;
   }
   /** The name and meaning the pages show for an action of this workspace: rows of kind label, which no view reads. */
   labelAction(name, label, meaning) {
@@ -132,102 +189,96 @@ export class Settings {
   dropAction(name) {
     for (const [key, d] of Object.entries(this.changed.vocab)) if (ownerOf(d.row) === name) delete this.changed.vocab[key];
     this.touch();
-    if (this.action && this.action.name === name) { this.action = null; this.touch(); return; }
     this.off([...this.fw.vocab, ...this.fw.labels].filter(r => ownerOf(r) === name));
   }
-  get actionError() {
-    const a = this.action; if (!a) return '';
-    if (a.taken) return `There is an action or a group ${a.taken} already. Choose another name.`;
-    if (!a.label.trim()) return 'Give the action a name.';
-    if (!/^[a-z]/.test(a.name) || !NAME.test(a.name)) return 'A name starts with a letter, a to z.';
-    if (/[\u0000-\u001f\u007f]/.test(a.label + a.meaning)) return 'A name holds no tab and no line break.';
-    if (!this.fw.vocab.some(r => r.kind === 'action' && r.name === a.name && r.op !== '')) return 'Say what the action is recognised by: add one value at least.';
-    return '';
-  }
-
   // ---- keeping and dropping ----
-  get dirty() { return !!(KINDS.some(k => Object.keys(this.changed[k]).length) || this.fresh.some(f => f.text !== f.start) || this.action && (this.action.label || Object.values(this.changed.vocab).some(d => ownerOf(d.row) === this.action.name))); }
-  discard() { this.changed = empty(); this.fresh = []; this.action = null; this.touch(); }
-  dump() { return JSON.stringify({ v: 1, changed: this.changed, fresh: this.fresh, action: this.action }); }
+  get dirty() { return !!(KINDS.some(k => Object.keys(this.changed[k]).length) ); }
+  discard() { this.changed = empty(); this.made = {}; this.says = {}; this.touch(); }
+  dump() { return JSON.stringify({ v: 2, changed: this.changed, made: this.made, says: this.says }); }
   /** The changes of an earlier visit of this tab, over the rows as they are stored now. */
   restore(text) {
     let d; try { d = JSON.parse(text); } catch { return false; }
-    if (!d || d.v !== 1 || !d.changed || !KINDS.every(k => d.changed[k] && typeof d.changed[k] === 'object') || !Array.isArray(d.fresh)) return false;
-    this.changed = d.changed; this.fresh = d.fresh; this.action = d.action; this.load(this.stored); return this.dirty;
+    if (!d || d.v !== 2 || !d.changed || !KINDS.every(k => d.changed[k] && typeof d.changed[k] === 'object') || !d.made || !d.says) return false;
+    this.changed = d.changed; this.made = d.made; this.says = d.says; this.load(this.stored); return this.dirty;
   }
   /** What someone else saved is taken as the base of the changes: the next save is over it. */
   rebase() { for (const k of KINDS) for (const [key, d] of Object.entries(this.changed[k])) { const s = this.at[k].get(key); d.base = s ? Number(k === 'sources' ? s.version : s.at) || 0 : 0; } }
   /** The changes that no longer fit what is stored: [kind, stored row]. */
   conflicts() { return KINDS.flatMap(k => Object.entries(this.changed[k]).filter(([key, d]) => { const s = this.at[k].get(key); return d.base !== (s ? Number(k === 'sources' ? s.version : s.at) || 0 : 0); }).map(([key]) => [k, this.at[k].get(key) || null])); }
 
-  // ---- what changed, in words: [{ page, parts: [text or { b }] }] ----
-  /** `bad(kind, name)`: why a sentence cannot be saved, or ''. */
-  changes(bad = () => '') {
-    const out = [], say = (page, ...parts) => out.push({ page, parts: parts.filter(p => p !== '') }), stored = this.saved, now = this.fw;
-    const label = n => (now.actions().find(a => a.name === n) || stored.actions().find(a => a.name === n) || { label: n }).label, B = b => ({ b });
-    // actions: one sentence an action
+  // ---- what changed, in words: [[text or { b }]] ----
+  /** `bad(kind, name)`: why a sentence cannot be saved, or ''. `here`: the rule that is on the page. */
+  changes(bad = () => '', here = '') {
+    const out = [], say = (...parts) => out.push(parts.filter(p => p !== '')), stored = this.saved, now = this.fw, B = b => ({ b });
+    const act = n => (now.actions().find(a => a.name === n && a.rows.length) || stored.actions().find(a => a.name === n) || { label: n }), label = n => act(n).label;
+    const short = t => t.length > 60 ? t.slice(0, 60) + '…' : t, list = l => l.length > 5 ? [...l.slice(0, 5).flatMap((v, i) => [i ? ', ' : '', B(short(v))]), ` and ${l.length - 5} more`] : l.flatMap((v, i) => [!i ? '' : i === l.length - 1 ? ' and ' : ', ', B(short(v))]);
+    const RL = now.ruleList(), ruleName = id => (RL.find(r => r.id === id) || { name: id }).name, inRule = id => id === here ? 'this rule' : ruleName(id);
+    // the names and definitions of the actions, one sentence for each kind of change
     const by = new Map();
     for (const d of Object.values(this.changed.vocab)) { const o = ownerOf(d.row) || now.home(d.row); (by.get(o) || by.set(o, []).get(o)).push(d.row); }
-    if (this.action && !by.has(this.action.name)) by.set(this.action.name, []);
     for (const [name, rows] of by) {
+      const was = stored.vocab.some(r => r.kind === 'action' && r.name === name), is = now.vocab.some(r => r.kind === 'action' && r.name === name), own = !ACTIONS.some(a => a[0] === name);
+      if (own && !was) continue;                                                          // a new action is named by the pattern that asks for it
+      if (own && !is) { say('The action ', B(stored.nameOf(name)), ' is removed.'); continue; }
       const values = new Map();
       for (const r of rows.filter(r => r.kind !== 'label')) {
-        const known = r.kind === 'action' && r.part === 'known', what = r.kind === 'fact' ? 'fact ' + r.name : known ? 'known ' + r.value : r.part === 'group' ? 'group ' + r.value : r.part === 'target' ? 'target' : r.part === 'not' ? 'exception ' + cond(r.value) : [r.part, r.op, r.value].join(' ');
-        const text = r.kind === 'fact' ? r.name : r.part === 'target' ? (r.value ? looksAt(r.value) : '') : r.part === 'not' ? cond(r.value) : r.op === 'any' ? looksAt(r.part) : r.value;
-        const v = values.get(what) || values.set(what, { text, type: r.kind === 'fact' ? 'fact' : known ? 'known' : r.part === 'group' ? 'group' : r.part === 'target' ? 'target' : r.part === 'not' ? 'exception' : 'value', on: 0, off: 0 }).get(what);
-        v[r.enabled ? 'on' : 'off']++; if (r.enabled && v.type === 'target') v.text = looksAt(r.value);
+        const type = r.kind === 'fact' ? 'fact' : r.kind === 'action' && r.part === 'known' ? 'known' : r.part === 'group' ? 'group' : r.part === 'target' ? 'target' : r.part === 'not' ? 'exception' : 'value';
+        const text = type === 'fact' ? r.name : type === 'target' ? (r.value ? looksAt(r.value) : '') : type === 'exception' ? cond(r.value) : r.op === 'any' ? looksAt(r.part) : r.value, what = type === 'target' ? type : `${type} ${r.part} ${text}`;
+        const v = values.get(what) || values.set(what, { text, type, on: 0, off: 0 }).get(what); v[r.enabled ? 'on' : 'off']++; if (r.enabled) v.text = text;
       }
-      const all = [...values.values()], short = t => t.length > 60 ? t.slice(0, 60) + '…' : t;
-      if (this.action && this.action.name === name) {
-        const err = this.actionError, facts = all.filter(v => v.type === 'fact').map(v => v.text), named = this.action.label || 'New action';
-        if (err) say('actions', 'action ', B(named), ' is not saved: ' + err.charAt(0).toLowerCase() + err.slice(1).replace(/\.$/, ''));
-        else say('actions', 'action ', B(named), ' added', ...(facts.length ? [facts.length > 1 ? ', with facts ' : ', with fact ', ...facts.flatMap((f, i) => [i ? (i === facts.length - 1 ? ' and ' : ', ') : '', B(f)])] : []));
-        continue;
-      }
-      if (!all.length) { if (rows.length) say('actions', 'action ', B(label(name)), now.vocab.some(r => r.kind === 'action' && r.name === name) ? ' renamed' : ' removed'); continue; }
-      if (!now.vocab.some(r => r.kind === 'action' && r.name === name) && stored.vocab.some(r => r.kind === 'action' && r.name === name)) { say('actions', 'action ', B(label(name)), ' removed'); continue; }
-      const place = v => v.type === 'known' ? 'Known' : label(name);
-      for (const type of ['known', 'value', 'fact', 'group', 'exception', 'target']) for (const [how, pick, link] of [['added', v => v.on && !v.off, 'to'], ['removed', v => v.off && !v.on, 'from'], ['changed', v => v.on && v.off, 'in']]) {
-        const some = all.filter(v => v.type === type && pick(v)); if (!some.length) continue;
-        if (type === 'target') { say('actions', 'the target of ', B(label(name)), how === 'removed' ? ' is automatic' : ` set to ${some[0].text}`); continue; }
-        const word = type === 'fact' ? 'fact ' : type === 'group' ? 'group ' : type === 'exception' ? 'not when ' : '';
-        say('actions', word, ...some.slice(0, 5).flatMap((v, i) => [i ? ', ' : '', B(short(v.text))]), some.length > 5 ? ` and ${some.length - 5} more` : '', ` ${how} ${link} ${place(some[0])}`);
+      const all = [...values.values()]; if (!all.length) say('The name of ', B(label(name)), ' is changed.');
+      for (const [how, pick] of [['on', v => v.on && !v.off], ['off', v => v.off && !v.on], ['new', v => v.on && v.off]]) for (const type of ['value', 'known', 'fact', 'group', 'exception', 'target']) {
+        const l = all.filter(v => v.type === type && pick(v)).map(v => v.text); if (!l.length) continue;
+        const s = l.length === 1 ? 's' : '', be = l.length === 1 ? 'is' : 'are';
+        if (type === 'target') say('The target of ', B(label(name)), how === 'off' ? ' is automatic.' : ` is ${l[0].toLowerCase()}.`);
+        else if (type === 'value' && how !== 'new' && !(name === 'call')) say(...list(l), own ? (how === 'on' ? ' added.' : ' removed.') : how === 'on' ? ` count${s} as ${label(name)}.` : ` no longer count${s} as ${label(name)}.`);
+        else if (type === 'known') say(...list(l), how === 'on' ? ` ${be} known.` : ` ${be} no longer known.`);
+        else say(type === 'fact' ? 'The fact ' : type === 'group' ? 'The group ' : type === 'exception' ? 'Not when ' : '', ...list(l), how === 'on' ? ' added to ' : how === 'off' ? ' removed from ' : ' changed in ', `${label(name)}.`);
       }
     }
-    // patterns and names
-    for (const f of this.fresh.filter(f => f.text !== f.start)) { const n = nameIn(f.text), e = bad(f.id), what = f.kind === 'pattern' ? 'pattern ' : 'name ';
-      if (e) say('patterns', ...(n ? [B(n)] : [`the new ${what.trim()}`]), ' has an error and is not saved'); else say('patterns', what, B(n), ' added'); }
+    // patterns, and the names written with DEFINE
     for (const d of Object.values(this.changed.sources)) {
-      const r = d.row, s = this.at.sources.get(KEY.sources(r)), what = r.kind === 'pattern' ? 'pattern ' : 'name ';
-      if (bad(`${r.kind}:${r.name}`)) say('patterns', B(r.name), ' has an error and is not saved');
-      else say('patterns', what, B(r.name), s && s.text !== r.text ? ' changed' : '', s && s.enabled !== r.enabled ? (s.text !== r.text ? ' and ' : ' ') + (r.kind === 'define' ? (r.enabled ? 'put back' : 'removed') : r.enabled ? 'switched on' : 'switched off') : '');
+      const r = d.row, s = this.at.sources.get(KEY.sources(r)), name = r.kind === 'pattern' ? now.patternName(r.name, here) : r.name;
+      if (bad(`${r.kind}:${r.name}`)) say(B(name), ' has an error and is not saved.');
+      else if (s && r.kind === 'define') say('The name ', B(name), r.enabled ? ' changed.' : ' removed.');
+      else if (s && s.text === r.text && s.enabled !== r.enabled) say(B(name), r.enabled ? ' switched on.' : ' switched off.');
+      else if (s) { const l = this.says[r.name] || ['changed']; for (const x of [...new Set(l)].slice(-4)) say(B(name), `${x === 'changed' ? ' ' : ': '}${x}.`); }
     }
     // rules
-    const SEV = { critical: 'Critical', warning: 'Warning', info: 'Info', off: 'Off' }, rule = id => (now.rules.find(r => r.rule_id === id) || { name: id }).name;
-    for (const d of Object.values(this.changed.rules)) { const s = this.at.rules.get(d.row.rule_id);
-      say('rules', 'rule ', B(d.row.name), !s || (!s.enabled && d.row.enabled) ? ' added' : !d.row.enabled ? ' removed' : s.name !== d.row.name ? ` renamed, it was ${s.name}` : ' has a new description'); }
-    for (const d of Object.values(this.changed.rulePatterns)) { const r = d.row, s = this.at.rulePatterns.get(KEY.rulePatterns(r)), was = s && s.severity !== 'off';
-      if (r.severity === 'off') say('rules', B(r.pattern), ` in ${rule(r.rule_id)} set to Off`);
-      else if (was) say('rules', B(r.pattern), ` in ${rule(r.rule_id)} set to ${SEV[r.severity]}`);
-      else say('rules', B(r.pattern), ` added to ${rule(r.rule_id)} as ${SEV[r.severity]}`); }
+    const SEV = { critical: 'Critical', warning: 'Warning', info: 'Info', off: 'Off' }, fresh = new Set();
+    for (const d of Object.values(this.changed.rules)) { const r = d.row, s = this.at.rules.get(r.rule_id), was = s && s.enabled;
+      if (!was && r.enabled && !r.shipped) { fresh.add(r.rule_id); say('The rule ', B(r.name), ' added.'); }
+      else if (was !== r.enabled) say(...(r.shipped ? [B(r.name), r.enabled ? ' is on.' : ' is off: it makes no findings.'] : ['The rule ', B(r.name), ' is removed.']));
+      else say('The rule ', B(r.name), s.name !== r.name ? ` renamed, it was ${s.name}.` : ' has a new description.'); }
+    for (const d of Object.values(this.changed.rulePatterns)) { const r = d.row, s = this.at.rulePatterns.get(KEY.rulePatterns(r)), was = s && (s.severity !== 'off' || s.label), is = r.severity !== 'off' || r.label, name = B((is ? now : stored).patternName(r.pattern, r.rule_id));
+      if (fresh.has(r.rule_id) || (!was && !is)) continue;
+      if (!was) say(name, ` added to ${inRule(r.rule_id)}.`);
+      else if (!is) { if (!Object.values(this.changed.rulePatterns).some(x => x.row.rule_id === r.rule_id && x.row.pattern.startsWith(r.pattern + '_') && x !== d)) say(name, ` removed from ${inRule(r.rule_id)}.`); }
+      else if (s.severity !== r.severity) say(name, ` is ${SEV[r.severity]} in ${inRule(r.rule_id)}.`);
+      else say(name, ` renamed in ${inRule(r.rule_id)}, it was ${stored.patternName(r.pattern, r.rule_id)}.`); }
     return out;
   }
 
   /** The rows a save writes, without what has an error. */
   ready(bad = () => '') {
-    const mine = this.action && this.actionError ? this.action.name : null, out = {
-      vocab: Object.values(this.changed.vocab).filter(d => !mine || ownerOf(d.row) !== mine),
-      sources: [...Object.values(this.changed.sources).filter(d => !bad(`${d.row.kind}:${d.row.name}`)), ...this.fresh.filter(f => f.text !== f.start && !bad(f.id)).map(f => ({ base: 0, row: { kind: f.kind, name: nameIn(f.text), text: f.text, enabled: true, label: '', note: '', shipped: false } }))],
-      rules: Object.values(this.changed.rules) };
+    const out = { vocab: Object.values(this.changed.vocab), sources: Object.values(this.changed.sources).filter(d => !bad(`${d.row.kind}:${d.row.name}`)), rules: Object.values(this.changed.rules) };
     const patterns = new Set([...(this.stored.sources || []).filter(s => s.kind === 'pattern').map(s => s.name), ...out.sources.map(d => d.row.name)]);
     out.rulePatterns = Object.values(this.changed.rulePatterns).filter(d => patterns.has(d.row.pattern));
     return out;
   }
 }
+const RESERVED = /^(define|pattern|then|or|where|and|within|as|times|all|no|not|across|count|sum|next|once|more)$/;
+/** The choices of a step that hold an action: [[alts, index]], at any depth but not inside ALL(…). */
+export const altsWith = (steps, action) => steps.flatMap(s => s.alts.flatMap((a, i) => a.kind === 'sequence' ? altsWith(a.steps, action) : a.kind === 'action' && a.action === action ? [[s.alts, i]] : []));
+/** An action that asks for nothing else. */
+export const plainAct = a => a.kind === 'action' && !a.where.length && a.times === 1 && !a.label;
+/** A text of a pattern from its parts: the names it defines for itself stay in front. */
+export const fileText = f => [...f.defines.map(defineText), patternText(f.patterns[0])].join('\n');
+const hasNotes = text => /#/.test(text);
 /** The action a row belongs to, or '' when it is a list every action reads. */
 export const ownerOf = r => ['action', 'label'].includes(r.kind) ? r.name : r.kind === 'fact' ? r.needs : '';
-/** The name a sentence gives itself. */
-export const nameIn = text => { const m = /^\s*(?:#[^\n]*\n\s*)*(?:PATTERN|DEFINE)\s+([^\s:]+)\s*:/i.exec(text); return m && NAME.test(m[1]) ? m[1] : ''; };
+/** The name a sentence gives itself. A pattern can write names of its own (DEFINE) before it. */
+export const nameIn = text => { const t = noComments(text).replace(/"[^"]*"/g, '""'), m = /(?:^|\s)PATTERN\s+([^\s:]+)\s*:/i.exec(t) || /^\s*DEFINE\s+([^\s:]+)\s*:/i.exec(t); return m && NAME.test(m[1]) ? m[1] : ''; };
 export const slug = (s, sep) => String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, sep).replace(new RegExp(`^[${sep}]+|[${sep}]+$`, 'g'), '');
 
 // ---- is what was typed a value? ----

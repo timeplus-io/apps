@@ -56,7 +56,7 @@ export const rows = [
   ...list('role_send', 'Programs and commands that send data out of the machine', 'name', ['curl', 'wget', 'http', 'https', 'xh', 'nc', 'ncat', 'scp', 'sftp', 'ftp', 'rsync', 'aws', 'gsutil', 'rclone']),
   ...list('role_send', 'Programs and commands that send data out of the machine', 'pattern', ['^git (commit|tag|notes)( |$)', '^gh (pr|issue|release|gist|api) ', '^(npm|pnpm|yarn|twine|cargo|gem) publish( |$)']),
   ...list('role_install', 'Commands that install', 'name', INSTALLERS),
-  // Programs no rule needs to know by name, left out of "Not recognised" on the Observed tab. A program
+  // Programs no rule needs to know by name, left out of "Not recognised" under Needs attention. A program
   // a rule watches by a pattern (rm, chmod, git, env) stays out of it, so that it can be given a role.
   ...list('ordinary_program', 'Programs that are ordinary: not listed as unrecognised', 'name', ['cat', 'ls', 'head', 'tail', 'less', 'wc', 'sort', 'uniq', 'cut', 'tr',
     'grep', 'egrep', 'rg', 'ag', 'fd', 'find', 'sed', 'awk', 'jq', 'yq', 'diff', 'stat', 'file', 'which', 'echo', 'printf', 'pwd', 'cd', 'mkdir', 'touch',

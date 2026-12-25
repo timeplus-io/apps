@@ -1,4 +1,4 @@
-// The Test page: how made-up calls are read, with the settings as they are saved. No second engine: each step is the
+// "Try a command": how a made-up call is read, with the settings as they are saved or with a draft. No second engine: each step is the
 // statement of the app's own materialized view (mv_call, mv_action, mv_pattern_start, mv_pattern_step, mv_rule_match,
 // mv_finding), read from the server, with its source stream replaced by the rows of the step before. Every statement is
 // a bounded SELECT and nothing is written.
@@ -73,8 +73,9 @@ const swap = (body, from, to, view) => {
   return out;
 };
 
-/** Runs events through every step. `query(sql)` answers with rows as objects. */
-export async function trial({ db, query, events: given }) {
+/** Runs events through every step. `query(sql)` answers with rows as objects. `draft`: tables that stand for the saved
+ *  settings, by the name of their stream (`draft()` of past.js). */
+export async function trial({ db, query, events: given, draft = {} }) {
   const V = {};
   for (const r of await query(viewsSQL(db))) V[r.name] = parseView(r.query);
   for (const v of VIEWS) if (!V[v]) throw new Error(`The view ${v} is not on this server.`);
@@ -83,6 +84,7 @@ export async function trial({ db, query, events: given }) {
   const run = (view, sources, change = b => b) => {
     let body = change(V[view].body);
     for (const [name, table] of Object.entries(sources)) body = swap(body, new RegExp(`\\b${db}\\.${name}\\b`, 'g'), table, view);
+    for (const [name, table] of Object.entries(draft)) body = body.replace(new RegExp(`\\b${db}\\.${name}\\b`, 'g'), () => table);
     body = body.replace(new RegExp(`\\b(FROM|JOIN)(\\s+)(${db}\\.agentguard_\\w+)`, 'g'), '$1$2table($3)');
     // one JSON text a row, written by the engine: the endpoint gives an array(array(uint8)) back as base64
     const cols = Object.entries(V[view].columns);
@@ -117,51 +119,18 @@ export async function trial({ db, query, events: given }) {
   return { events: given, calls, actions, matches, findings };
 }
 
-// Facts that only tie events together: ids of calls and turns, and of the segments that feed each other
-const INNER = ['call_id', 'turn', 'gives', 'uses'];
-const RANK = { critical: 3, warning: 2, info: 1 };
+// Facts that only tie events together, or say what the action beside them says
+const INNER = ['call_id', 'turn', 'gives', 'uses', 'recognised', 'unknown', 'outcome', 'of'];
 
-/** What the page says of a trial, in the words of the settings: { text, calls: [{ line, text, rows }], patterns, rules }. */
-export function explain(r, fw) {
-  const labels = Object.fromEntries(fw.actions().map(a => [a.name, a.label])), label = a => labels[a] || a;
-  const at = Object.fromEntries(r.events.map(e => [e.event_time, e])), of = Object.fromEntries(r.calls.map(c => [c.event_id, { ...c, event: at[c.event_time] }]));
-  const lines = new Set(r.events.map(e => e.line)), many = lines.size > 1, rowsAt = new Map();
-  const acts = r.actions.map(a => ({ ...a, call: of[a.event_id] })).filter(a => a.call).sort((a, b) => a.event_time - b.event_time || a.segment - b.segment || a.action.localeCompare(b.action));
-  let segments = 0;
+/** What was read, one line for each part of the call: [{ text, actions: [label], facts: ['kind = system'], known }]. */
+export function parts(r, fw) {
+  const at = Object.fromEntries(r.events.map(e => [e.event_time, e])), of = Object.fromEntries(r.calls.map(c => [c.event_id, { ...c, event: at[c.event_time] }])), out = new Map();
+  const acts = r.actions.map(a => ({ ...a, call: of[a.event_id] })).filter(a => a.call && a.segment).sort((a, b) => a.event_time - b.event_time || a.segment - b.segment || a.action.localeCompare(b.action));
   for (const a of acts) {
-    const e = a.call.event, list = rowsAt.get(e.line) || rowsAt.set(e.line, []).get(e.line), last = list[list.length - 1];
-    const line = a.segment ? a.call.part_text.find((t, i) => a.call.part_kind[i] === 'line' && Number(a.call.part_seg[i]) === a.segment) : '';
-    const same = a.segment && last && last.segment === a.segment;
-    if (a.segment && !same) segments++;
-    list.push({ segment: a.segment, same: !!same, kind: a.segment ? '' : a.action, command: a.segment ? line || e.text : e.user_message || `The call ${a.facts.outcome || 'ran'}${e.tool_result ? ', and returned: ' + e.tool_result : ''}`,
-      action: label(a.action), groups: a.groups, facts: Object.entries(a.facts).filter(([k]) => !INNER.includes(k)).map(([k, v]) => [k, v.filter(Boolean)]).filter(([, v]) => v.length).sort((x, y) => x[0].localeCompare(y[0])) });
+    const key = a.event_id + ' ' + a.segment, e = a.call.event, line = a.call.part_text.find((t, i) => a.call.part_kind[i] === 'line' && Number(a.call.part_seg[i]) === a.segment);
+    const p = out.get(key) || out.set(key, { text: line || e.text, actions: [], facts: [], known: false }).get(key), un = a.action === 'call' && (a.facts.recognised || []).includes('no');
+    if (!un) { p.known = true; const l = a.action === 'call' ? 'Known' : fw.nameOf(a.action); if (!p.actions.includes(l)) p.actions.push(l); }
+    for (const [k, v] of Object.entries(a.facts)) if (!INNER.includes(k)) for (const x of v.filter(Boolean)) { const t = `${k} = ${x}`; if (!p.facts.includes(t)) p.facts.push(t); }
   }
-  const calls = [...rowsAt].map(([line, rows]) => ({ line, text: r.events.find(e => e.line === line).text || '', rows }));
-  const where = ([id, action, segment]) => {
-    const c = of[id], line = c && many ? ` of line ${c.event.line}` : '';
-    return segment ? `segment ${segment}${line} is ${label(action)}` : action === 'result' ? `the result${line} fits` : `the message${line} fits`;
-  };
-  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
-
-  // each pattern once: a match before a pattern that only started, and the furthest of those
-  const best = new Map(), count = {};
-  for (const m of r.matches) {
-    const old = best.get(m.pattern);
-    if (m.final) count[m.pattern] = (count[m.pattern] || 0) + 1;
-    if (!old || Number(m.final) > Number(old.final) || (m.final === old.final && m.path.length > old.path.length)) best.set(m.pattern, m);
-  }
-  const patterns = [...best.values()].sort((a, b) => Number(b.final) - Number(a.final) || a.pattern.localeCompare(b.pattern)).map(m => {
-    const one = fw.rowsOf(m.pattern).every(x => x.from_state === 0), path = cap(m.path.map(where).join(', then ')) + '.';
-    return { pattern: m.pattern, final: !!m.final, state: m.state, why: `${path}${m.final ? one ? ' The pattern is one action.' : '' : ' It waits for its next step.'}${count[m.pattern] > 1 ? ` ${count[m.pattern]} matches in all.` : ''}` };
-  });
-  const matched = patterns.filter(p => p.final).length, started = patterns.length - matched;
-
-  const found = [...r.findings].sort((a, b) => (RANK[b.severity] || 0) - (RANK[a.severity] || 0) || a.event_time - b.event_time)
-    .map(f => ({ rule: f.rule_name, severity: f.severity, pattern: f.pattern, others: f.patterns.map(p => p[0]).filter(p => p !== f.pattern),
-      evidence: cap(f.evidence.map(([id, action, segment]) => { const c = of[id]; return `${label(action)}${segment ? ` on segment ${segment}` : ''}${c && many ? ` of line ${c.event.line}` : ''}`; }).join(', then ')) }));
-  const none = fw.ruleList().filter(x => x.enabled && !r.findings.some(f => f.rule_id === x.id)).map(x => ({ rule: x.name, severity: '' }));
-  const words = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'], say = n => words[n] || String(n), plural = (n, w) => `${say(n)} ${w}${n === 1 ? '' : 's'}`, results = acts.some(a => a.action === 'result');
-  return { calls, patterns, rules: [...found, ...none], many,
-    says: { actions: segments ? `${many ? `${cap(plural(lines.size, 'line'))}, ${plural(segments, 'segment')} in all` : `The call has ${plural(segments, 'segment')}`}. Each is one action${results ? ', and the result is one more' : ''}.` : '',
-      patterns: !patterns.length ? 'No pattern has started.' : `${matched ? cap(plural(matched, 'pattern')) + ' reached a match' : 'No pattern reached a match'}${started ? `, ${say(started)} started` : ''}.` } };
+  return [...out.values()];
 }

@@ -1,5 +1,5 @@
-// The Settings pages of the rule framework (timeplus-io/apps#217): the model the pages read, and what the pages
-// draw. The fixtures are the rows AgentGuard ships, made from rules/*.mjs as `make seeds` writes them.
+// The definitions of the rule framework in the page (timeplus-io/apps#217, #224): the model the page reads, and what it
+// draws. The fixtures are the rows AgentGuard ships, made from rules/*.mjs as `make seeds` writes them.
 // What a viewer changes and saves is in editor.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,21 +9,25 @@ import * as P from '../../rules/patterns.mjs';
 import * as R from '../../rules/rules.mjs';
 import { seeds } from './fixtures/seeds.mjs';
 import { Framework, ACTIONS, SEVERITIES, BASE, SET_FACTS, pieces, oneLine, unknownSQL, UNKNOWN_MAX } from '../../web/threat-monitor/src/fw/model.js';
-import { draw, ONE_FINDING, head } from '../../web/threat-monitor/src/fw/view.js';
+import { draw } from '../../web/threat-monitor/src/fw/view.js';
 import { Server } from './fixtures/server.mjs';
+import { placeOf } from '../../web/threat-monitor/src/frame.js';
 import { createController } from '../../web/threat-monitor/src/fw/controller.js';
+import { Settings } from '../../web/threat-monitor/src/fw/draft.js';
 
 const read = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 const shipped = () => new Framework(seeds());
-// a page as the controller draws it, over the rows of `fw` (an opened pattern needs what the controller knows of it)
-const page = (p, fw = shipped(), ui = {}) => { const c = createController({ db: 'ag', render() {}, rows: async () => [] }); c.st.settings.load({ vocab: fw.every, sources: fw.sources, patterns: fw.patterns, rules: fw.rules, rulePatterns: fw.rulePatterns }); c.st.ui.tabs = ui.tabs || {}; return draw(p, fw, { ...ui }, '', { choices: fw.choices(), facts: fw.factNames(), editor: c.editor }); };
+// a place as the controller draws it, over the rows of `fw`
+const control = async (fw = shipped(), hash = '#attention', ui = {}) => { const server = new Server({ vocab: fw.every, sources: fw.sources, patterns: fw.patterns, rules: fw.rules, rulePatterns: fw.rulePatterns }), c = createController({ db: 'ag', render() {}, rows: async sql => server.answer(sql) ?? [], wait: async () => {}, later: () => 1 }); await c.load(); c.place(placeOf(hash, 'rp-001')); Object.assign(c.st.ui, ui); return c; };
+const page = async (hash, fw, ui) => (await control(fw, hash, ui)).draw().body;
+const flat = html => html.replace(/<option[^>]*>[^<]*<\/option>/g, '').replace(/<[^>]*>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').replace(/ ([.,])/g, '$1').trim();
 
-test('the page carries the actions of rules/actions.mjs: names, labels and meanings', () => {
+test('the page carries the actions of rules/actions.mjs: names, labels and meanings', async () => {
   assert.deepEqual(ACTIONS, A.ACTIONS);
   assert.deepEqual([...SEVERITIES].sort(), [...R.SEVERITIES].sort());
 });
 
-test('actions and facts as the Actions page lists them', () => {
+test('actions and facts, and the names AgentGuard knows', async () => {
   const fw = shipped(), acts = fw.actions();
   assert.deepEqual(acts.map(a => a.name), A.ACTIONS.map(a => a[0]), 'no action is defined but those shipped');
   const fetch = acts.find(a => a.name === 'fetch');
@@ -36,7 +40,7 @@ test('actions and facts as the Actions page lists them', () => {
   assert.deepEqual(fw.known(), [...A.KNOWN].sort());
   // a user-defined action is listed after those shipped, under its name
   const mine = new Framework({ vocab: [...seeds().vocab, { kind: 'action', name: 'lookup', part: 'program', op: 'is', value: 'xurl', gives: '', needs: '', enabled: true }] });
-  assert.deepEqual(mine.actions().at(-1), { name: 'lookup', label: 'lookup', meaning: 'An action defined in this workspace', shipped: false, rows: [mine.vocab.at(-1)] });
+  assert.deepEqual(mine.actions().at(-1), { name: 'lookup', label: 'xurl', meaning: '', shipped: false, named: false, rows: [mine.vocab.at(-1)] });
   // a row switched off is not in force
   const off = new Framework({ vocab: seeds().vocab.map(r => r.value === 'curl' ? { ...r, enabled: 'false' } : r) });
   assert.ok(!off.actions().find(a => a.name === 'fetch').rows.some(r => r.value === 'curl'));
@@ -44,13 +48,10 @@ test('actions and facts as the Actions page lists them', () => {
 
 const all = new Proxy({}, { get: () => true });   // every part open, every list and value in full
 const text = html => html.replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
-const openAction = (name, fw = shipped(), more = {}) => {
-  const html = page('actions', fw, { open: { ['action:' + name]: true }, more });
-  return html.slice(html.indexOf(`data-id="action:${name}"`)).split('<div class="fwitem')[0];
-};
+const openAction = async (name, fw = shipped(), more = {}) => (await page('#settings/actions/' + name, fw, { more }));
 // the lines of an opened action: [title, its hint, each line's values, conditions and facts as one text]
 // (what is chosen in a list counts, a control that adds does not)
-const lines = html => [...html.replace(/<select[\s\S]*?<option[^>]* selected>([^<]*)<[\s\S]*?<\/select>/g, '$1').replace(/<button class="(link|btn)" [^>]*data-fw="(?!more)[\s\S]*?<\/button>/g, '').matchAll(/<div class="fwlay"><div class="fwlab">(.*?)<\/div><div class="fwlines">([\s\S]*?)<\/div><\/div>(?=<div class="fwlay|<h3|<\/div>|<table|$)/g)]
+const lines = html => [...html.replace(/<select[\s\S]*?<option[^>]* selected>([^<]*)<[\s\S]*?<\/select>/g, '$1').replace(/<button class="(lnk|btn)" [^>]*data-fw="(?!more)[\s\S]*?<\/button>/g, '').matchAll(/<div class="fwlay"><div class="fwlab">(.*?)<\/div><div class="fwlines">([\s\S]*?)<\/div><\/div>(?=<div class="fwlay|<h3|<\/div>|<table|$)/g)]
   .map(m => [text(m[1].replace('</b><span>', '</b> | <span>')), m[2].split(/<div class="fwline"[^>]*>/).slice(1).map(l => text(l.replace(/<\/code>/g, '</code> ')).replace(/\s+/g, ' ').trim())]);
 
 // rows AgentGuard does not ship, one for each way a definition could fall between the lists
@@ -68,7 +69,7 @@ const ODD = [
   row('action', 'fetch', 'program', 'is', 'lynx', '', '', false), row('fact', 'gone', 'line', 'has', 'y', '', 'also_gone', false),   // switched off: stored, not in use
 ];
 for (const [name, vocab] of [['shipped', seeds().vocab], ['with rows of this workspace', [...seeds().vocab, ...ODD]]])
-  test(`every stored definition is on the Actions page, once: ${name}`, () => {
+  test(`every stored definition is in the full definition of an action, once: ${name}`, async () => {
     const fw = new Framework({ ...seeds(), vocab }), stored = [...fw.vocab, ...fw.off];
     assert.equal(stored.length, vocab.length);
     // the model: the rows its values stand for are the stored rows, each once
@@ -77,36 +78,27 @@ for (const [name, vocab] of [['shipped', seeds().vocab], ['with rows of this wor
     walk(fw.sections());
     assert.equal(held.length, stored.length, 'as many rows held as stored');
     assert.deepEqual(stored.filter(r => !held.includes(r)), [], 'no row is left out');
-    // the page: opened in full, its values count to the stored rows, and every action shows the values of its own rows
-    const html = page('actions', fw, { open: all, more: all }), count = h => [...h.matchAll(/data-n="(\d+)"/g)].reduce((n, m) => n + Number(m[1]), 0);
-    assert.equal(count(html), stored.length, 'as many rows shown as stored');
-    for (const part of html.split('<div class="fwitem').slice(1)) {
-      const action = /data-id="action:(\w+)"/.exec(part)[1], mine = stored.filter(r => fw.home(r) === action), shown = text(part.replace(/<\/code>/g, '</code>\n'));
-      assert.equal(count(part), mine.length, action);
+    // the pages: the values of an action count to the stored rows that are its own, and each is shown
+    const count = h => [...h.matchAll(/data-n="(\d+)"/g)].reduce((n, m) => n + Number(m[1]), 0); let seen = 0;
+    for (const action of fw.actions().map(a => a.name)) {
+      const html = (await page('#settings/actions/' + action, fw, { more: all })), mine = stored.filter(r => fw.home(r) === action), shown = text(html.replace(/<\/code>/g, '</code>\n')); seen += count(html);
+      assert.equal(count(html), mine.length, action);
       for (const r of mine) if (r.op !== 'any') assert.ok(shown.includes(r.part === 'not' ? r.value.replace('=', ' = ') : r.part === 'target' ? r.value.slice(1) : r.value), `${action}: ${r.part} ${r.value}`);
+      // folded, a list says how many it does not show, so that nothing is hidden without a word
+      const some = (await page('#settings/actions/' + action, fw)), rest = [...some.matchAll(/>and (\d+) more</g)].reduce((n, m) => n + Number(m[1]), 0), chips = h => (h.match(/data-n=/g) || []).length;
+      assert.equal(chips(some) + rest, chips(html), action);
     }
-    // closed, a list says how many it does not show, so that nothing is hidden without a word
-    const some = page('actions', fw, { open: all });
-    const rest = [...some.matchAll(/>and (\d+) more</g)].reduce((n, m) => n + Number(m[1]), 0), chips = h => h.match(/data-n=/g).length;
-    assert.equal(chips(some) + rest, chips(html));
+    assert.equal(seen, stored.length, 'as many rows shown as stored');
   });
 
-test('the Actions page: two sections, one line a row with its meaning, groups and count', () => {
-  const html = page('actions'), rows = [...html.matchAll(/data-id="action:(\w+)"/g)].map(m => m[1]);
-  assert.deepEqual([...html.matchAll(/<h2>([^<]*)<\/h2>/g)].map(m => m[1]), ['Actions', 'Base actions']);
-  assert.deepEqual(rows, ACTIONS.map(a => a[0]), 'in the order of ACTIONS, the base actions last');
-  assert.deepEqual(rows.slice(-3), BASE);
-  const said = name => text(html.slice(html.indexOf(`data-id="action:${name}"`)).split('<div class="fwitem')[0].replace(/^[^>]*>/, '').replace(/<\/(b|span)>/g, ' ')).replace(/\s+/g, ' ').trim();
-  assert.match(said('send'), /^Send Data leaves the machine leaves risky \d+ names/);
-  assert.match(said('call'), new RegExp(`^Call Neutral: .* call ${A.KNOWN.length} known · 17 shared facts`));
-  assert.match(said('install'), /risky \d+ names · 7 facts/); assert.match(said('run'), /\d+ names · 1 fact$/);
-  assert.match(said('result'), /outcome, of/); assert.match(said('message'), /kind/);
+test('the full definition of an action: what it means, which rules use it, and nothing for a name there is none of', async () => {
+  assert.match(flat((await page('#settings/actions/read_secrets'))), /^Read secrets .*A change here holds for every rule that uses the action\. Used in Injection chains, Sensitive data, Dangerous commands\./);
+  assert.match((await page('#settings/actions/read_secrets')), /<a href="#rp-002\/definition">Sensitive data<\/a>/); assert.match(flat((await page('#settings/actions/page'))), /There is no action of this name/);
   for (const fact of Object.values(SET_FACTS).flat()) assert.ok(A.VIEW_FACTS.includes(fact), fact);
-  assert.doesNotMatch(html, /fwbody/, 'nothing is open');
 });
 
-test('the Actions page: programs with the same conditions share one line', () => {
-  const send = lines(openAction('send', shipped(), all)), get = t => send.find(l => l[0].startsWith(t));
+test('full definition: programs with the same conditions share one line', async () => {
+  const send = lines((await openAction('send', shipped(), all))), get = t => send.find(l => l[0].startsWith(t));
   // the seeds say which: the programs with a condition socket, and those without
   const programs = A.rows.filter(r => r[0] === 'action' && r[1] === 'send' && r[2] === 'program'), socket = new Set(programs.filter(r => r[6] === 'socket=yes').map(r => r[4]));
   const names = want => [...new Set(programs.map(r => r[4]))].filter(n => socket.has(n) === want).sort().join(' ');
@@ -114,20 +106,20 @@ test('the Actions page: programs with the same conditions share one line', () =>
   assert.deepEqual(get('Tool words')[0], "Tool words | In a tool's name");
   assert.deepEqual(get('Not when'), ['Not when | A fact that cancels it', ['agent_tool = yes local = yes']]);
   assert.deepEqual(get('Target'), ['Target | What it is aimed at', ['Host']]);
-  assert.match(text(openAction('send')), /Recognised by Any one of these makes the segment a Send/);
-  assert.match(text(openAction('send')), /None of its own\. A Send carries the shared facts, such as host and data\./);
+  assert.match(text((await openAction('send'))), /Recognised by Any one of these makes the segment a Send/);
+  assert.match(text((await openAction('send'))), /None of its own\. A Send carries the shared facts, such as host and data\./);
   // a program with and without a condition: both are said
-  const both = lines(openAction('send', new Framework({ vocab: [...seeds().vocab, ...ODD] }), all)).find(l => l[0].startsWith('Programs'))[1];
+  const both = lines((await openAction('send', new Framework({ vocab: [...seeds().vocab, ...ODD] }), all))).find(l => l[0].startsWith('Programs'))[1];
   assert.equal(both[0], 'curl'); assert.ok(both.some(l => /^curl only when .*secret = yes/.test(l)));
   // the kind an action gets
-  assert.match(lines(openAction('change_startup', shipped(), all)).find(l => l[0].startsWith('Variables'))[1][0], /LD_PRELOAD .*sets kind = startup$/);
+  assert.match(lines((await openAction('change_startup', shipped(), all))).find(l => l[0].startsWith('Variables'))[1][0], /LD_PRELOAD .*sets kind = startup$/);
 });
 
-test('the Actions page: Call has the list Known, the shared facts, how a call is read and the secrets', () => {
-  const call = openAction('call');
+test('full definition: Call has the list Known, the shared facts, how a call is read and the secrets', async () => {
+  const call = (await openAction('call'));
   assert.match(text(call), /Known Harmless tools and programs\. A segment with only these counts as recognised/);
   assert.match(call, /<code>AskUserQuestion<\/code>/); assert.doesNotMatch(call, /<code>whoami<\/code>/); assert.match(call, new RegExp(`>and ${A.KNOWN.length - 12} more<`), 'a long list shows its first values');
-  assert.match(openAction('call', shipped(), { 'action:call|known': true }), /<code>whoami<\/code>/);
+  assert.match((await openAction('call', shipped(), { 'action:call|known': true })), /<code>whoami<\/code>/);
   assert.match(text(call), /Shared facts Set on any segment, so every action can carry them/);
   assert.deepEqual([...call.matchAll(/<th>([^<]*)<\/th>/g)].map(m => m[1]), ['Fact', 'Looks at', 'Test', 'Value', 'The fact takes']);
   const facts = [...call.matchAll(/<tr>(<td>(?:<button[^>]*>)?<code>[\s\S]*?)<\/tr>/g)].map(m => m[1].split('</td>').map(text));
@@ -135,86 +127,77 @@ test('the Actions page: Call has the list Known, the shared facts, how a call is
   assert.deepEqual(facts.find(f => f[0] === 'data').filter((_, i) => i !== 3).slice(0, 4), ['data', 'Command', 'matches', 'yes']);
   assert.match(facts.find(f => f[0] === 'instructions')[3], /and 9 more$/);
   // a value of 2,000 characters shows its start, and all of it when asked
-  assert.match(openAction('fetch'), />all [\d,]+ characters</);
-  assert.match(text(openAction('fetch')), /the captured piece/);
-  assert.match(text(openAction('install')), /How an install is read[\s\S]*Popular packagesA name close to one of these is a lookalike/);
+  assert.match((await openAction('fetch')), />all [\d,]+ characters</);
+  assert.match(text((await openAction('fetch'))), /the captured piece/);
+  assert.match(text((await openAction('install'))), /How an install is read[\s\S]*Popular packagesA name close to one of these is a lookalike/);
 });
 
 test('Not recognised: the programs and tools of the last 7 days that fit no action, and the list of them', async () => {
   assert.equal(unknownSQL('ag'), `SELECT name, count() AS times, count_distinct(session_id) AS sessions, max(event_time) AS last, max(name = tool_name) AS tool FROM (SELECT session_id, event_time, tool_name, array_join(facts['unknown']) AS name FROM table(ag.agentguard_action) WHERE event_time > add_hours(now(), -168) AND action = 'call' AND has(facts['recognised'], 'no')) WHERE name != '' GROUP BY name ORDER BY times DESC, name LIMIT ${UNKNOWN_MAX}`);
-  const seen = (unknown, open = {}) => { const h = page('actions', shipped(), { unknown, open }); return h.slice(h.indexOf('fwunknown'), h.indexOf('</section>')); };
-  const rows = n => ({ rows: Array.from({ length: n }, (_, i) => ({ name: 'p<' + i, times: 1000 - i, sessions: 2 })) });
-  assert.match(text(seen(rows(3))), /Not recognised3 programs and tools in the last 7 days fit no action:\s*p<0p<1p<2Review/);
-  assert.match(text(seen(rows(1))), /1 program or tool in the last 7 days fits no action/);
-  assert.match(text(seen(rows(9))), /and 4 more/); assert.match(text(seen(rows(UNKNOWN_MAX))), /500 or more programs and tools/);
-  assert.match(text(seen({ rows: [] })), /Every program and tool of the last 7 days fits an action, or is Known\./);
-  assert.match(text(seen({ error: 'timed out' })), /could not be read: timed out/); assert.match(text(seen(null)), /Reading the last 7 days/);
-  const list = seen(rows(30), { unknown: true });
-  assert.match(list, /<td><code>p&lt;0<\/code><\/td><td data-h="Times">1,000<\/td><td data-h="Sessions">2<\/td>/);
-  assert.match(list, />and 5 more</); assert.match(list, />Close</);
-  // read when Actions is opened, not with the settings; a failure leaves the page
+  const seen = async (unknown, more = {}) => { const c = await control(shipped(), '#attention/unknown', { unknown, more }); return c.draw().body; };
+  const rows = n => ({ rows: Array.from({ length: n }, (_, i) => ({ name: 'p<' + i, times: 1000 - i, sessions: i + 1 })) });
+  assert.match(flat((await seen(rows(3)))), /^Programs your agents ran that AgentGuard does not know Last 7 days p<0 1,000 times in 1 session It is harmless p<1 999 times in 2 sessions/);
+  assert.match((await seen(rows(3))), /<option value="fetch">Fetch</); assert.doesNotMatch((await seen(rows(3))), /<option value="(call|result|message)"/);
+  assert.equal(((await seen(rows(30))).match(/data-fwin="unknownto"/g) || []).length, 25); assert.match((await seen(rows(30))), />Show all 30</); assert.match((await seen(rows(UNKNOWN_MAX))), />Show all 500 or more</); assert.equal(((await seen(rows(30), { unknown: true })).match(/data-fwin="unknownto"/g) || []).length, 30);
+  assert.match(flat((await seen({ rows: [] }))), /None\. Every program is known\./); assert.match(flat((await seen({ error: 'timed <out' }))), /could not be read: timed <out/); assert.match(flat((await seen(null))), /Reading the last 7 days/);
+  // read once, for the count in the header and the list; a failure leaves the page
   const sent = [], c = createController({ db: 'ag', render() {}, rows: async sql => { sent.push(sql); if (/array_join/.test(sql)) throw new Error('no stream'); return []; } });
-  await c.load(); assert.equal(sent.length, 5); await c.enter('rules'); assert.equal(sent.length, 5);
-  await c.enter('actions'); assert.equal(sent.at(-1), unknownSQL('ag'));
-  assert.match(c.draw('actions'), /could not be read: no stream/); assert.match(c.draw('actions'), /<h2>Base actions<\/h2>/);
+  await c.load(); c.place(placeOf('#attention')); await c.enter(); assert.equal(sent.filter(x => x === unknownSQL('ag')).length, 1); assert.equal(c.unknownLeft(), null, 'no count that is not known');
+  c.place(placeOf('#attention/unknown')); assert.match(c.draw().body, /could not be read: no stream/);
 });
 
-test('the keywords of a sentence are marked, its text is unchanged', () => {
+test('the keywords of a sentence are marked, its text is unchanged', async () => {
   for (const s of P.SENTENCES) assert.equal(pieces(s.text).map(p => p[0]).join(''), s.text, s.name);
   const keys = t => pieces(t).filter(p => p[1]).map(p => p[0]);
   assert.deepEqual(keys('PATTERN x: a THEN WITHIN 10m b AS c WHERE d = "THEN" AND e = c.OR # OR'), ['PATTERN', 'THEN', 'WITHIN', 'AS', 'WHERE', 'AND']);
   assert.equal(oneLine('PATTERN x:   # why\n  a WHERE b = "#1"\n  THEN c'), 'a WHERE b = "#1" THEN c');
 });
 
-test('the Patterns page: the syntax, one line a pattern, the names after them; an opened one has its text and its rules', () => {
-  const html = page('patterns'), rows = [...html.matchAll(/data-id="(pattern|define):(\w+)"/g)].map(m => m[2]);
-  assert.deepEqual([...html.matchAll(/<h2>([^<]*)<\/h2>/g)].map(m => m[1]), ['How a pattern is written', 'Patterns', 'Names']);
-  assert.deepEqual([...rows].sort(), P.SENTENCES.map(s => s.name).sort());
-  assert.deepEqual(rows.slice(0, 4), ['steered_by_a_name', 'instructions_seen', 'secret_file_read', 'secret_seen'], 'in the order of the rules');
-  assert.equal(rows.at(-1), 'page'); assert.match(html, /Used by 2 patterns/);
-  assert.match(html, /page <b class="fwkey">THEN<\/b> <b class="fwkey">WITHIN<\/b> 10m risky <b class="fwkey">WHERE<\/b> named_by_user = no <b class="fwkey">AND<\/b> target = page\.names/);
-  assert.doesNotMatch(page('patterns', new Framework({ ...seeds(), sources: seeds().sources.map(s => ({ ...s, shipped: false })) })), /Added here/);
-  // the full text of every sentence, comment included
-  const opened = page('patterns', shipped(), { open: all, tabs: new Proxy({}, { get: () => 'text' }) });
-  for (const s of P.SENTENCES) assert.ok(text(opened).includes(s.text), s.name);
-  assert.match(text(opened.slice(opened.indexOf('pattern:web_code_run'))), /Used inDangerous commands · CriticalA finding calls it “Web code run”\./);
-  assert.match(opened, /href="#settings\/rules\/rp-002">Sensitive data · Warning</);
-  const none = new Framework({ ...seeds(), rulePatterns: [], sources: seeds().sources.map(s => ({ ...s, enabled: false })) });
-  assert.match(text(page('patterns', none, { open: all })), /In no rule[\s\S]*Used inno rule, so it makes no finding/);
-  assert.match(page('patterns', none), /aria-checked="false" data-fw="flip" data-id="web_code_run"/); assert.doesNotMatch(page('patterns', none), /aria-checked="true"/);
-  // what a pattern starts from, as the Observed tab reads it
-  assert.deepEqual(shipped().starts('web_code_run'), [{ action: 'run', needs: ['source=fetch'], alone: true }]);
-  assert.deepEqual(shipped().starts('steered_by_a_name'), [{ action: 'result', needs: ['of=fetch', 'outcome=ran'], alone: false }]);
-});
-
-test('the Rules page: a tab per rule, its patterns and their severity; a rule\'s own Settings tab has no tabs', () => {
+test('Definition of a rule: its patterns, each with its sentence and its severity', async () => {
   const fw = shipped();
   assert.deepEqual(fw.ruleList().map(r => [r.id, r.patterns.length]), R.RULES.map(r => [r.id, r.patterns.length]));
-  const html = page('rules', fw, { tab: 'rp-004' });
-  assert.match(html, /Supply chain <span class="mut">5<\/span>/);
-  assert.match(html, /<code class="fwname">lookalike_name<\/code><\/td><td data-h="Sentence"><code>install <b class="fwkey">WHERE<\/b> lookalike = yes<\/code><\/td><td data-h="Severity"><select [^>]*data-id="rp-004\|lookalike_name"[^>]*><option value="critical" selected>Critical</);
-  assert.match(html, /<p class="fwabout">The agent installs something, graded by what it is and where it comes from\.<\/p>/);
-  // one finding per rule and event (mv_security_event), not one per pattern
-  assert.equal(ONE_FINDING, 'An event gets one finding per rule, at the highest severity among the patterns that match. A pattern can be in more than one rule.');
-  assert.ok(html.includes(ONE_FINDING)); assert.doesNotMatch(head('rules') + html, /Each pattern that matches/);
-  const own = draw('rules', fw, {}, 'rp-002');
-  assert.doesNotMatch(own, /role="tablist"/);
-  assert.match(own, /secret_file_read/);
-  // a pattern a rule sets off is not in it
-  const off = new Framework({ ...seeds(), rulePatterns: seeds().rulePatterns.map(p => p.pattern === 'new_plugin' ? { ...p, severity: 'off' } : p) });
-  assert.ok(!off.ruleList().find(r => r.id === 'rp-004').patterns.some(p => p.pattern === 'new_plugin'));
+  for (const r of fw.ruleList()) { const html = (await page(`#${r.id}/definition`)), said = flat(html); let at = -1;
+    for (const p of r.patterns) { const i = said.indexOf(p.label, at + 1); assert.ok(i > at, `${r.name}: ${p.label}, in the order of the rule`); at = i; assert.match(html, new RegExp(`data-id="${r.id}\\|${p.pattern}"[^>]*>(?:(?!</select>)[\\s\\S])*<option value="${p.severity}" selected`), p.pattern); assert.ok(html.includes(`#${r.id}/pattern/${p.pattern}/definition`)); } }
+  // a pattern a rule sets off stays in the rule, one that was taken out does not
+  const off = label => new Framework({ ...seeds(), rulePatterns: seeds().rulePatterns.map(p => p.pattern === 'new_plugin' ? { ...p, severity: 'off', label } : p) });
+  assert.match((await page('#rp-004/definition', off('New plugin'))), /new_plugin/); assert.doesNotMatch((await page('#rp-004/definition', off(''))), /new_plugin/);
 });
 
-test('a shipped rule stays shipped however the flag arrives (#213)', () => {
+test('Definition of a pattern: every shipped one as a form, with a sentence in plain words', async () => {
+  for (const s of P.SENTENCES.filter(x => x.kind === 'pattern')) {
+    const [r] = shipped().rulesOf(s.name), c = await control(shipped(), `#${r.id}/pattern/${s.name}/definition`), html = c.draw().body;
+    assert.match(flat(html), /^What it matches Form Text SQL 1 /, s.name); assert.doesNotMatch(html, /undefined|NaN|\[object/, s.name);
+    assert.match(c.about(s.name), /^[A-Z].{8,}\.$/, s.name); assert.doesNotMatch(c.about(s.name), /WHERE|THEN/, s.name + ': ' + c.about(s.name));
+  }
+});
+
+const oneSpace = t => t.replace(/\s+/g, ' ');
+test('the tabs of a pattern: the whole text with its comments, and the rows it compiles to', async () => {
+  for (const s of P.SENTENCES.filter(x => x.kind === 'pattern')) {
+    const [r] = shipped().rulesOf(s.name), c = (await control(shipped(), `#${r.id}/pattern/${s.name}/definition`));
+    await c.click({ dataset: { fw: 'edtab', id: 'text' } }); assert.ok(oneSpace(text(c.draw().body)).includes(oneSpace(s.text)), s.name);
+    await c.click({ dataset: { fw: 'edtab', id: 'sql' } }); assert.match(text(c.draw().body), new RegExp(`INSERT INTO agentguard_pattern[\\s\\S]*'${s.name}', 0, 1, `));
+  }
+});
+
+test('a shipped rule stays shipped however the flag arrives (#213)', async () => {
   const rule = (id, shipped) => ({ rule_id: id, name: id, description: '', shipped, enabled: true });
   const fw = new Framework({ rules: [rule('a', true), rule('b', 'true'), rule('c', 1), rule('d', false), rule('e', 'false'), rule('f', 0), rule('g', undefined)] });
   assert.deepEqual(fw.ruleList().map(r => r.shipped), [true, true, true, false, false, false, false]);
 });
 
-test('no page has an inline handler or an unfinished text; before the settings are read a page says so', () => {
-  for (const p of ['actions', 'patterns', 'rules']) {
-    const html = head(p) + page(p, shipped(), { open: all, more: all });
-    assert.doesNotMatch(html, /\son[a-z]+=/i, p); assert.doesNotMatch(html, /undefined|NaN|\[object/, p + ': ' + (/.{60}(undefined|NaN|\[object).{30}/.exec(html) || [])[0]); assert.doesNotMatch(html, /Read only|fwro"/, p);
+test('no place has an inline handler or an unfinished text; before the settings are read a place says so', async () => {
+  for (const hash of ['#attention/unknown', '#new', '#rp-001/definition', '#rp-003/pattern/web_code_run/definition', ...ACTIONS.map(a => '#settings/actions/' + a[0])]) {
+    const html = (await page(hash, shipped(), { more: all }));
+    assert.doesNotMatch(html, /\son[a-z]+=/i, hash); assert.doesNotMatch(html, /undefined|NaN|\[object/, hash + ': ' + (/.{60}(undefined|NaN|\[object).{30}/.exec(html) || [])[0]);
   }
-  assert.match(draw('actions', null, { error: 'The settings of the framework could not be read: x.' }), /could not be read/);
+  assert.match(draw({ page: 'definition' }, null, { error: 'The settings of the framework could not be read: x.' }).body, /could not be read/);
+});
+
+test('#224: the rules that ship come first, and in a rule the most serious pattern; a severity being changed moves no row', () => {
+  const stored = seeds(), own = { rule_id: 'a-rule', name: 'A rule', description: '', enabled: true, shipped: false, note: '' }; stored.rules = [own, ...[...stored.rules].reverse()];
+  const s = new Settings(stored), order = id => s.fw.ruleList().find(r => r.id === id).patterns.map(p => p.pattern);
+  assert.deepEqual(s.fw.ruleList().map(r => r.id), ['rp-001', 'rp-002', 'rp-003', 'rp-004', 'a-rule']);
+  assert.deepEqual(order('rp-001'), ['steered_by_a_name', 'instructions_seen']);
+  s.severity('rp-001', 'steered_by_a_name', 'off'); assert.deepEqual(order('rp-001'), ['steered_by_a_name', 'instructions_seen']);
 });

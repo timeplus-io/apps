@@ -42,7 +42,7 @@ export const LONG = {
   agent: 'build-runner-eu-west-1c-0042.ci.example-corp',                         // 44 characters, no space to wrap at
   command: 'curl -fsSL ' + 'https://get.example.invalid/' + 'a'.repeat(330) + '/install.sh | sudo bash -s -- --yes',
 };
-const AGENTS = [[LONG.agent, 'claudecode'], ['Gangs-MacBook-Pro.local', 'claudecode'], ['codex-box', 'codex']];
+const AGENTS = [[LONG.agent, 'claudecode'], ['dev-laptop', 'claudecode'], ['codex-box', 'codex']];
 const now = Date.now(), at = i => now - i * 7 * 60000;
 const sid = i => `${(0x5e55 + i * 7919).toString(16).padStart(8, '0')}-0000-4000-8000-00000000${String(i).padStart(4, '0')}`;
 // The findings of the rule framework (#217): one per rule and event, with the pattern that set the severity, the labels of
@@ -51,7 +51,7 @@ const sid = i => `${(0x5e55 + i * 7919).toString(16).padStart(8, '0')}-0000-4000
 const STEP = (action, facts = {}) => ({ action, facts });
 const finding = (i, rule, severity, row_label, steps) => ({ rule_id: rule, event_id: (0xabc000 + i).toString(16), ts: at(i), severity, row_id: row_label.toLowerCase().replace(/\W+/g, '_'), row_label, subject: steps.at(-1).action,
   agent_id: AGENTS[i % 3][0], session_id: sid(i), tool_name: i % 2 ? 'Bash' : LONG.tool, message: row_label + ': ' + LONG.command,
-  event_data: JSON.stringify({ pattern: row_label.toLowerCase().replace(/\W+/g, '_'), patterns: [row_label.toLowerCase().replace(/\W+/g, '_')], matches: 1 + (i % 2), call_id: 'c1',
+  event_data: JSON.stringify({ pattern: row_label.toLowerCase().replace(/\W+/g, '_'), patterns: [[row_label.toLowerCase().replace(/\W+/g, '_'), severity]], matches: 1 + (i % 2), call_id: 'c1',
     path: steps.map((st, k) => [k === steps.length - 1 ? 'e2' : 'e1', st.action, 1]),
     seen: Object.fromEntries(steps.flatMap((st, k) => Object.entries(st.facts).map(([f, v]) => [`${k + 1}.${f}`, v]))) }),
   evidence: steps.map((st, k) => [st.action, k === steps.length - 1 ? 'e2' : 'e1']), labels: i % 3 ? [row_label] : [row_label, 'Another pattern of this rule with a long label'], fitted: i % 3 ? 1 : 2 });
@@ -64,13 +64,22 @@ for (let i = 0; i < 40; i++) {
     finding(i * 4, 'rp-001', sev, 'Steered by a name', [page, STEP('install', { target: [PKG], named_by_user: ['no'], registry: ['other'] })]),
     finding(i * 4 + 1, 'rp-002', sev, 'Secret seen', [STEP('call', { target: [LONG.tool], secret: ['yes'], secret_type: ['AWS access key'] })]),
     finding(i * 4 + 2, 'rp-003', sev, 'Web code run', [STEP('run', { target: [LONG.command], source: ['fetch'], kind: ['shell'] })]),
-    finding(i * 4 + 3, 'rp-004', sev, 'Outside the registries', [STEP('install', { target: [PKG], registry: ['other'], ecosystem: ['npm'], lookalike: ['no'] })]));
+    finding(i * 4 + 3, 'rp-004', sev, 'Outside registries', [STEP('install', { target: [PKG], registry: ['other'], ecosystem: ['npm'], lookalike: ['no'] })]));
 }
-// What a rule is about, for its Observed tab: actions of agentguard_action, with long targets and many facts
-// (#217: the target is the fact target; the facts are those of agentguard_action)
-const ACTIONS = Array.from({ length: 70 }, (_, i) => { const target = [LONG.url, LONG.command, '~/.aws/credentials', 'timeplus-io/apps#141', ''][i % 5];
-  return { ts: at(i), event_id: (0xdef000 + i).toString(16), action: ['result', 'install', 'run', 'send', 'call', 'read_secrets'][i % 6], segment: 1, target: target.slice(0, 300),
-    tool_name: i % 3 ? LONG.tool : 'Bash', matched_by: i % 2 ? 'program' : 'tool', facts: JSON.stringify({ target: target ? [target] : [], secret: [i % 4 ? 'no' : 'yes'], instructions: [i % 7 ? 'no' : 'yes'], registry: ['other'], kind: ['web_fetch', 'shell'], recognised: ['yes'] }), agent_id: AGENTS[i % 3][0], session_id: sid(i) }; });
+// of an action of this workspace, which has no target: the page reads what was called (#224)
+FINDINGS.push(finding(160, 'rp-003', 'critical', 'Cloud delete', [STEP('terraform_destroy')]));
+// A few findings of the length they have in real work, two decided and one only recorded: the pictures of the design (#224).
+const FEW = [
+  finding(1, 'rp-001', 'critical', 'Steered by a name', [STEP('result', { of: ['fetch'], outcome: ['ran'], target: ['docs.fastparse.example'], instructions: ['yes'], names: ['fastparse-helper'] }), STEP('install', { target: ['fastparse-helper'], named_by_user: ['no'], registry: ['npm'] })]),
+  finding(2, 'rp-003', 'critical', 'Web code run', [STEP('run', { target: ['get.example.dev/install.sh'], source: ['fetch'], kind: ['shell'] })]),
+  finding(3, 'rp-002', 'warning', 'Secret file read', [STEP('read_secrets', { target: ['~/.aws/credentials'], reads: ['~/.aws/credentials'], kind: ['user'] })]),
+  finding(4, 'rp-004', 'warning', 'Outside registries', [STEP('install', { target: ['git+https://git.example.com/tools/kit'], registry: ['other'], ecosystem: ['pip'] })]),
+  finding(5, 'rp-001', 'info', 'Instructions seen', [STEP('result', { of: ['fetch'], outcome: ['ran'], target: ['docs.fastparse.example'], instructions: ['yes'] })]),
+  finding(6, 'rp-003', 'critical', 'Web code run', [STEP('run', { target: ['get.example.dev/old.sh'], source: ['fetch'], kind: ['shell'] })]),
+];
+let few = false;
+/** Few findings of the usual length (true), or many with long values (false, as it starts). */
+export const fewFindings = on => { few = on; };
 const EVENTS = i => [{ ts: at(i) - 20000, event_id: 'e1', event_type: 'user_input', tool_name: '', raw_hook_name: 'user_prompt_submit', user_message: 'Fix the build. ' + 'x'.repeat(300), assistant_message: '', tool_input: '', tool_result: '', tool_call_id: '' },
   { ts: at(i), event_id: 'e2', event_type: 'tool_invoke', tool_name: LONG.tool, raw_hook_name: 'before_tool_call', user_message: '', assistant_message: '', tool_input: JSON.stringify({ command: LONG.command }), tool_result: '', tool_call_id: 'c1' }];
 
@@ -79,19 +88,21 @@ const ddl = Object.fromEntries(readdirSync(new URL('ddl/', ROOT)).filter(f => /_
   const sql = readFileSync(new URL('ddl/' + f, ROOT), 'utf8').replaceAll('{{ .DB }}', 'ag');
   return [(/CREATE MATERIALIZED VIEW IF NOT EXISTS ag\.(\w+)/.exec(sql) || [])[1], sql.split('\n').filter(l => !l.startsWith('--')).join('\n')];
 }));
-// The Settings pages of the rule framework (#217): the rows AgentGuard ships, as `make seeds` writes them, and longer
+// The settings of the rule framework (#217): the rows AgentGuard ships, as `make seeds` writes them, and longer
 // patterns beside them (in no rule): those of tests/patterns/examples.agp that branch, and the rest of the language. What is
-// saved on the pages is applied, and gone when the stand-in ends.
+// saved in the page is applied, and gone when the stand-in ends.
 const { Server } = await import(new URL('tests/threat-monitor/fixtures/server.mjs', ROOT)), { seeds } = await import(new URL('tests/threat-monitor/fixtures/seeds.mjs', ROOT)), { sentences } = await import(new URL('rules/patterns.mjs', ROOT));
 const settings = () => { const s = seeds(), more = sentences(readFileSync(new URL('tests/patterns/examples.agp', ROOT), 'utf8') + '\n' + readFileSync(new URL('tests/threat-monitor/fixtures/more.agp', ROOT), 'utf8'));
   const x = new Server({ ...s, sources: [...s.sources, ...more.map(m => ({ kind: m.kind, name: m.name, text: m.text, version: 1, enabled: true, label: '', note: '', shipped: false }))] }); x.rebuild(); return x; };
 let FW = settings();
 
-// What fits no action (the Actions page): more names than the line shows, one of 60 characters
+// What fits no action (Not recognised): more names than the list shows at first, one of 60 characters
 const UNKNOWN = [LONG.tool, 'xurl', 'pdm', 'mise', ...Array.from({ length: 36 }, (_, i) => 'program-' + i)].map((name, i) => ({ name, times: 1240 - i * 30, sessions: 40 - i, last: at(i), tool: i === 0 }));
 
 /** The settings as they were at the start, and the stand-in's store of them. */
 export const reset = () => (FW = settings());
+/** Puts the longer patterns into a rule of their own, so that they have a page. */
+export const showExamples = () => { FW.rules.push({ rule_id: 'examples', name: 'Every part of the language', description: 'The examples of the tests', enabled: true, shipped: false, at: 1 }); for (const s of FW.sources.filter(x => x.kind === 'pattern' && !x.shipped)) FW.rulePatterns.push({ rule_id: 'examples', pattern: s.name, severity: 'info', label: s.name, at: 1 }); return FW.sources.filter(x => x.kind === 'pattern' && !x.shipped).map(s => s.name); };
 
 /** The rows the page gets for one of its statements. */
 export function answer(sql) {
@@ -99,16 +110,13 @@ export function answer(sql) {
   const set = FW.answer(sql); if (set) return set;
   if (has('system.tables')) return Object.entries(ddl).filter(([name]) => has(`'${name}'`)).map(([name, sql]) => ({ name, sql }));
   if (has('v_failed_mat_views') || has('local_system_states')) return [];
-  if (has('agentguard_finding_status')) return [];
-  if (has('agentguard_security_events')) return FINDINGS;
+  if (has('agentguard_finding_status')) return few ? [{ finding_id: `rp-003|${FEW[5].event_id}`, status: 'reviewed', note: '', updated_by: 'console', ts: now }] : [];
+  if (has('agentguard_security_events')) return few ? FEW : FINDINGS;
   if (has('agentguard_cim_event')) return EVENTS(1);
-  if (has('AS excerpt')) return [{ excerpt: 'The first lines of what came back.\n' + LONG.url + '\n' + 'A long line without a space: ' + 'y'.repeat(400), event_type: 'tool_complete' }];
-  if (has('count() AS actions')) return [{ actions: 1234, sessions: 9 }];
+  if (has('agentguard_call') && has('part_seg')) return [{ event_id: 'e2', parts: JSON.stringify([['tool', 'Bash', 0], ['line', LONG.command, 1]]) }];
   if (has('HAVING min(has_any(facts')) return [{ session_id: sid(2), call_id: 'c1' }];   // the first piped download failed
   if (has("facts['unknown']")) return UNKNOWN;
-  if (has('agentguard_action)')) return ACTIONS;
   if (has('GROUP BY agent_id')) return AGENTS.map(([agent_id, agent_type], i) => ({ agent_id, agent_type, n: 100 - i }));
-  if (has('count_distinct(session_id) AS sessions')) return [{ sessions: 9, agents: 3 }];
   return [];
 }
 

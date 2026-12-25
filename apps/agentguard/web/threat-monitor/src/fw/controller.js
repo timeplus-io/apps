@@ -1,151 +1,248 @@
-// The Settings pages of the rule framework (timeplus-io/apps#217): their state, their reads, what each control does, and
-// the save. main.js routes #settings/<page> here, hands over the clicks on [data-fw] and what is typed or chosen in
+// The definition of the rules (timeplus-io/apps#217, #224): its state, its reads, what each control does, and the save.
+// main.js says which place is open (place()), hands over the clicks on [data-fw] and what is typed or chosen in
 // [data-fwin], and draws what draw() returns. A change is kept on the page (draft.js) until Save; nothing else writes.
-import { vocabSQL, sourcesSQL, patternRowsSQL, rulesSQL, rulePatternsSQL, unknownSQL, ADDS, ADD, VIEW_FACTS } from './model.js';
-import { toForm, patternText, defineText, edit, condition, earlier, hasComments, timeOf, inOrder } from './language.js';
-import { Settings, NAME, nameIn, valueError, needsOf, namesOf, usedBy, checkSQL, saveVocabSQL, saveSourcesSQL, saveRulesSQL, saveRulePatternsSQL, rebuildSQL, compiledSQL, rebuilt, rollupSQL, inRollup, said, isLate } from './draft.js';
-import { draw, head, PAGES } from './view.js';
-import { events, trial, explain } from './trial.js';
-import { SAMPLE } from './testview.js';
+// A new rule is written apart from the changes of the other rules: Create rule saves the rule and nothing else.
+import { vocabSQL, sourcesSQL, patternRowsSQL, rulesSQL, rulePatternsSQL, unknownSQL, ADDS, ADD, NAMES, VIEW_FACTS, FIXED_GROUPS } from './model.js';
+import { toForm, edit, partAt, condition, condText, earlier, hasComments, timeOf, inOrder, itemsOf } from './language.js';
+import { Settings, NAME, nameIn, valueError, needsOf, namesOf, usedBy, checkSQL, saveVocabSQL, saveSourcesSQL, saveRulesSQL, saveRulePatternsSQL, rebuildSQL, compiledSQL, rebuilt, rollupSQL, inRollup, said, isLate, fileText, plainAct, vkey } from './draft.js';
+import { draw } from './view.js';
+import { events, trial, parts } from './trial.js';
+import { draft, changeOf } from './past.js';
 
-export const START = { pattern: 'PATTERN new_pattern:\n  page\n  THEN WITHIN 10m risky', define: 'DEFINE new_name: fetch WHERE host = example.com' };
-const DEBOUNCE = 350, CONTROL = /[\u0000-\u001f\u007f]/;
+const DEBOUNCE = 350, CONTROL = /[\u0000-\u001f\u007f]/, NEW = 'new';
 
 // 'line 3: expected …' as the page says it; line 0 is where the text ends
 const lineSaid = m => /^line 0: /i.test(m) ? 'At the end of the text: ' + m.slice(8).replace(/, found ""$/, '') : m.charAt(0).toUpperCase() + m.slice(1);
 
-export function createController({ rows, db, render, store = null, wait = ms => new Promise(r => setTimeout(r, ms)), later = setTimeout }) {
-  const set = new Settings(), KEPT = 'agentguard.settings.' + db;
-  const ui = { open: {}, more: {}, tab: '', unknown: null, text: {}, err: {}, tabs: {}, formok: {}, late: {}, gone: {} };
-  const bar = { busy: false, error: '', status: '', done: false, behind: false };
+// A shipped sentence is stored on one line, in the columns of rules/patterns.agp: the page shows it a step to a line. One with line breaks or comments, and what was saved here, stays as it was written
+const laidOut = text => { if (/[\n#]/.test(text)) return text; try { const f = toForm(text), out = fileText(f); return f.patterns.length === 1 && JSON.stringify(toForm(out)) === JSON.stringify(f) ? out : text; } catch { return text; } };
+
+export function createController({ rows, db, render, store = null, go = () => {}, wait = ms => new Promise(r => setTimeout(r, ms)), later = setTimeout }) {
+  const main = new Settings(), make = new Settings(), KEPT = new Map([[main, 'agentguard.settings.' + db], [make, 'agentguard.newrule.' + db]]);
+  for (const s of [main, make]) s.bar = { busy: false, error: '', status: '', done: false };
+  let set = main, at = { page: '', rule: '', pattern: '' };
+  const ui = { open: {}, more: {}, step: {}, unknown: null, text: {}, err: {}, tab: 'form', formok: {}, late: {}, hot: [], find: null, newAt: '', newId: NEW, newName: '', renaming: '', confirm: '' };
   const checks = new Map();       // the last answer of ag_compile for a sentence: key -> { token, answer, error, rows }
-  let loaded = false, readAt = 0, timer = null, running = null;
-  const st = { settings: set, ui, bar, get fw() { return loaded ? set.saved : null; } };
+  let loaded = false, behind = false, readAt = 0, timer = null, running = null, trying = null, tries = 0;
+  const others = () => [set === main ? make : main];
+  /** The rule and the pattern on the page: a new rule has no address of its own yet. */
+  const rule = () => at.page === 'new' ? ui.newId : at.rule || '', pattern = () => at.page === 'new' ? ui.newAt : at.pattern || '';
+  const st = { settings: main, make, ui, get bar() { return set.bar; }, get fw() { return loaded ? main.saved : null; } };
 
   // ---- reading ----
   async function read() {
     const [vocab, sources, patterns, rules, rulePatterns] = await Promise.all([vocabSQL, sourcesSQL, patternRowsSQL, rulesSQL, rulePatternsSQL].map(f => rows(f(db))));
-    set.load({ vocab, sources, patterns, rules, rulePatterns }); readAt = Date.now();
+    const stored = { vocab, sources: sources.map(r => r.kind === 'pattern' && Number(r.version) === 1 && r.shipped !== false ? { ...r, text: laidOut(r.text) } : r), patterns, rules, rulePatterns }; main.load(stored); make.load(stored); readAt = Date.now();
   }
   async function load() {
     try {
       await read(); ui.error = '';
-      if (!loaded) { loaded = true; const kept = store && store.getItem(KEPT); if (kept && set.restore(kept)) ui.restored = true; }
-      check();
-    } catch (e) { if (!loaded) ui.error = 'The settings of the framework could not be read: ' + (e.message || e) + '.'; }
+      if (!loaded) {
+        loaded = true;
+        const kept = s => { try { const t = store && store.getItem(KEPT.get(s)); return t && s.restore(t); } catch { return false; } };
+        if (kept(main)) ui.restored = true;
+        if (kept(make)) { const r = Object.values(make.changed.rules)[0], first = r && make.fw.ruleList().find(x => x.id === r.row.rule_id).patterns[0]; if (r) { ui.newId = r.row.rule_id; ui.newName = r.row.name; ui.newAt = first ? first.pattern : ''; } else make.discard(); }
+        place(at);
+      }
+      check(); tryIt();
+    } catch (e) { if (!loaded) ui.error = 'The settings of the rules could not be read: ' + (e.message || e) + '.'; }
     render();
   }
-  // What a page reads when it is opened: Actions, the programs and tools that fit no action; Patterns, whether the rows in
-  // force are those of the saved sentences (a rebuild that failed). The settings above do not wait for it.
-  async function enter(page) {
-    if (loaded && Date.now() - readAt > 10000 && !bar.busy) await load();
-    if (page === 'patterns' && loaded && !bar.busy) {
-      try { bar.behind = !rebuilt(set.stored.patterns, await rows(compiledSQL(db)), set.stored.sources); if (bar.behind) render(); } catch { /* the page shows the rows in force all the same */ }
+  /** Another place opens: { page: 'attention' | 'unknown' | 'findings' | 'definition' | 'lineage' | 'new' | 'action', rule, pattern, action }. */
+  function place(to) {
+    const same = to.page === at.page && to.rule === at.rule && to.pattern === at.pattern && to.action === at.action;
+    at = to; set = at.page === 'new' ? make : main;
+    if (!same) { Object.assign(ui, { find: null, renaming: '', naming: '', cond: '', edit: '', fact: '', err: {} }); if (main.bar.done) Object.assign(main.bar, { status: '', done: false }); if (at.page !== 'findings' || !ui.just || ui.just.id !== at.rule) ui.just = null; }
+    if (!loaded) return;
+    if (at.page === 'new' && !make.fw.rules.some(r => r.rule_id === ui.newId)) { ui.newId = NEW; ui.newAt = ''; make.put('rules', { rule_id: NEW, name: '', description: '', enabled: true, shipped: false, note: '' }); }
+    if (at.page === 'new' && !ui.newAt && !ui.find) ui.find = { mode: 'pattern', q: '', sel: [] };
+    check(); tryIt();
+  }
+  // What a place reads when it is opened: the programs and tools that fit no action; and whether the rows in force are
+  // those of the saved sentences (a rebuild that failed). The settings do not wait for it.
+  async function enter() {
+    if (loaded && Date.now() - readAt > 10000 && !main.bar.busy && !make.bar.busy) await load();
+    if (at.page === 'definition' && loaded && !main.bar.busy) {
+      try { const was = behind; behind = !rebuilt(main.stored.patterns, await rows(compiledSQL(db)), main.stored.sources); if (behind || was) render(); } catch { /* the page shows the definition all the same */ }
     }
-    if (page !== 'actions') return;
+    if (at.page !== 'unknown' && at.page !== 'attention') return;
     try { ui.unknown = { rows: (await rows(unknownSQL(db))).map(r => ({ name: String(r.name), times: Number(r.times), sessions: Number(r.sessions), last: r.last, tool: r.tool === true || Number(r.tool) === 1 || r.tool === 'true' })) }; }
     catch (e) { ui.unknown = { error: String(e.message || e) }; }
     render();
   }
 
   // ---- the check of the sentences ----
-  const keyOf = (kind, name) => set.fresh.some(f => f.id === name) ? name : `${kind}:${name}`;
-  /** A sentence by its key: `pattern:x`, `define:x`, or the id of a new one. */
-  function sentence(key) {
-    const f = set.fresh.find(x => x.id === key);
-    if (f) return { key, kind: f.kind, name: nameIn(f.text), text: f.text, saved: '', fresh: true, enabled: true };
-    const kind = key.slice(0, key.indexOf(':')), name = key.slice(kind.length + 1), now = set.fw.sources.find(s => s.kind === kind && s.name === name), was = (set.stored.sources || []).find(s => s.kind === kind && s.name === name);
-    return now ? { key, kind, name, text: now.text, saved: was ? was.text : '', fresh: false, enabled: now.enabled } : null;
+  /** A sentence by its key: `pattern:x`. */
+  function sentence(key, S = set) {
+    const i = key.indexOf(':'), kind = key.slice(0, i), name = key.slice(i + 1), now = S.fw.sources.find(s => s.kind === kind && s.name === name), was = (S.stored.sources || []).find(s => s.kind === kind && s.name === name);
+    return now ? { key, kind, name, text: now.text, saved: was ? was.text : '', fresh: !was, enabled: now.enabled } : null;
   }
-  const changedKeys = () => [...Object.values(set.changed.sources).map(d => `${d.row.kind}:${d.row.name}`), ...set.fresh.map(f => f.id)];
-  // the names a sentence can use: the saved ones, with the changes of this page that compile
-  const defines = except => set.fw.sources.filter(s => s.kind === 'define' && s.enabled && (s.fresh || `define:${s.name}`) !== except).map(s => {
-    const key = s.fresh || `define:${s.name}`, c = checks.get(key), stored = (set.stored.sources || []).find(x => x.kind === 'define' && x.name === s.name);
-    return (stored && stored.text === s.text) || (c && c.text === s.text && !c.error) ? s.text : stored ? stored.text : '';
-  }).filter(Boolean).join('\n');
-  const names = () => namesOf(set.fw, VIEW_FACTS);
-  const question = s => checkSQL(s.kind, s.text, defines(s.kind === 'define' ? s.key : ''), names());
-  // what the server does not know: one sentence, its name, and names that are taken
-  function ownError(s) {
-    const n = nameIn(s.text), head = s.kind === 'pattern' ? 'PATTERN' : 'DEFINE';
-    if (!n) return `Start with ${head} and a name: ${head} ${s.name || 'my_' + (s.kind === 'pattern' ? 'pattern' : 'name')}: (small letters, digits and _, at most 40)`;
-    if (!s.fresh && n !== s.name) return `The name of a saved ${s.kind === 'pattern' ? 'pattern' : 'name'} stays: write ${head} ${s.name}:`;
-    if (s.fresh && (set.stored.sources || []).some(x => x.name === n)) return `There is a ${n} already. Choose another name.`;
-    if (s.fresh && set.fresh.some(f => f.id !== s.key && nameIn(f.text) === n)) return `Two new sentences are named ${n}.`;
-    if (s.kind === 'define' && s.fresh && (names().includes('action:' + n) || names().includes('group:' + n))) return `${n} is an action or a group already. Choose another name.`;
+  const changedKeys = S => Object.values(S.changed.sources).map(d => `${d.row.kind}:${d.row.name}`);
+  const defines = S => S.fw.defines().filter(d => d.enabled).map(d => d.text).join('\n');
+  const names = S => namesOf(S.fw, VIEW_FACTS);
+  const question = (s, S) => checkSQL(s.kind, s.text, defines(S), names(S));
+  // what the server does not know: one pattern, and its name
+  function ownError(s, S = set) {
+    const n = nameIn(s.text);
+    if (n !== s.name) return `The name in the text stays: write PATTERN ${s.name}:`;
     let f; try { f = toForm(s.text); } catch { return ''; }
-    if (f.patterns.length + f.defines.length !== 1 || !(s.kind === 'pattern' ? f.patterns : f.defines).length) return `One sentence here: a single ${head}.`;
+    if (f.patterns.length !== 1) return 'One pattern here: a single PATTERN.';
+    const all = names(S), d = f.defines.find(d => all.includes('action:' + d.name) || all.includes('group:' + d.name)); if (d) return `${d.name} is an action or a group already. Choose another name.`;
     return '';
   }
-  async function ask(s) {
-    const token = question(s), own = ownError(s);
+  async function ask(s, S) {
+    const token = question(s, S), own = ownError(s, S), id = s.key;
     let answer = null, error = '', broken = false;
     try { answer = JSON.parse((await rows(token))[0].answer); if (!answer.ok) error = lineSaid(answer.error); }
     catch (e) { error = 'The text could not be checked: ' + said(e); broken = true; }
     if (own && (!answer || answer.ok || !/^(Line|At the end)/.test(error) || !nameIn(s.text))) error = own;
-    const old = checks.get(s.key);
-    checks.set(s.key, { token, text: s.text, answer: answer && answer.ok ? answer : null, error, broken, rows: answer && answer.ok ? inOrder(answer.rows) : old && old.rows });
+    const old = checks.get(id);
+    checks.set(id, { token, text: s.text, answer: answer && answer.ok ? answer : null, error, broken, rows: answer && answer.ok ? inOrder(answer.rows) : old && old.rows });
   }
-  const shown = () => Object.keys(ui.open).filter(k => ui.open[k] && /^(pattern|define):/.test(k));
-  const stale = () => [...new Set([...changedKeys(), ...shown()])].map(sentence).filter(s => s && (!checks.has(s.key) || checks.get(s.key).token !== question(s)));
-  // names first: a pattern is checked with the names that compile
-  async function runChecks() {
+  const stale = (S = set) => [...new Set([...changedKeys(S), ...(pattern() && S === set ? ['pattern:' + pattern()] : [])])].map(k => sentence(k, S)).filter(s => s && (!checks.has(s.key) || checks.get(s.key).token !== question(s, S)));
+  async function runChecks(S = set) {
     for (let i = 0; i < 4; i++) {
-      const all = stale(); if (!all.length) return;
-      const d = all.filter(s => s.kind === 'define'); await Promise.all((d.length ? d : all).map(ask));
+      const all = stale(S); if (!all.length) return;
+      await Promise.all(all.map(s => ask(s, S)));
       if (all.every(s => (checks.get(s.key) || {}).broken)) return;       // no answer from the server: asked again with the next change
     }
   }
   function check() {
     if (timer) clearTimeout(timer);
-    if (!stale().length) return;
-    timer = later(async () => { timer = null; if (running) await running; running = runChecks(); await running; running = null; render(); if (stale().some(s => !(checks.get(s.key) || {}).broken)) check(); }, DEBOUNCE);
+    if (!loaded || !stale().length) return;
+    timer = later(async () => { timer = null; if (running) await running; running = runChecks(); await running; running = null; tryIt(); render(); if (stale().some(s => !(checks.get(s.key) || {}).broken)) check(); }, DEBOUNCE);
   }
   /** Why a sentence cannot be saved, or '' (also while it is checked). */
-  const bad = key => { const s = sentence(key), c = checks.get(key); return s && c && c.text === s.text && s.enabled ? c.error : ''; };
+  const badIn = S => key => { const s = sentence(key, S), c = checks.get(key); return s && c && c.text === s.text && s.enabled ? c.error : ''; };
 
-  /** What the page draws of one sentence (patternview.js). */
-  function editor(kind, name) {
-    const s = sentence(keyOf(kind, name)), c = checks.get(s.key), fresh = c && c.text === s.text, error = fresh ? c.error : '';
-    let form = null, syntax = '', saved = null; try { const f = toForm(s.text); form = kind === 'define' ? { name: f.defines[0].name, steps: [{ within: '', alts: [f.defines[0].item] }] } : { ...f.patterns[0] }; if (!form.steps) form = null; } catch (e) { syntax = lineSaid(e.message); }
+  /** What the page draws of one pattern (patternview.js). */
+  function editor(name) {
+    const s = sentence('pattern:' + name); if (!s) return null;
+    const c = checks.get(s.key), fresh = c && c.text === s.text, error = fresh ? c.error : '';
+    let form = null, defs = [], syntax = ''; try { const f = toForm(s.text); form = f.patterns.length === 1 ? f.patterns[0] : null; defs = f.defines; } catch (e) { syntax = lineSaid(e.message); }
     if (!form && !syntax) syntax = ownError(s);
-    try { saved = s.saved ? toForm(s.saved).patterns[0] : null; } catch { /* an old sentence the page cannot read: no labels */ }
-    const inForce = s.saved ? inOrder(set.saved.rowsOf(s.name)) : [], changed = s.fresh || s.text !== s.saved, stale = !!error && !!s.saved;
-    const savedRows = inForce.length ? inForce : null, fw = stale ? set.saved : set.fw;
-    return { ...s, tab: ui.tabs[s.key] || (s.fresh ? 'text' : 'form'), form, syntax, comments: hasComments(s.text) && !ui.formok[s.key], error, answer: fresh ? c.answer : null, checking: !fresh, late: !!ui.late[s.key], formNote: ui.err['form|' + s.key] || '',
-      rows: error && !s.saved ? null : c && c.rows && (fresh || changed) && !error ? c.rows : !changed ? savedRows : c && c.rows, savedRows, stale, machineSteps: ((stale ? saved : form) || saved || {}).steps || [],
-      names: fw.defines().filter(d => d.enabled).flatMap(d => { try { const { item } = toForm(d.text).defines[0]; return [{ name: d.name, action: item.action, tests: item.where.map(w => w.fact + w.op + w.value) }]; } catch { return []; } }) };
+    const inForce = s.saved ? inOrder(set.saved.rowsOf(s.name)) : [], changed = s.fresh || s.text !== s.saved, savedRows = inForce.length ? inForce : null;
+    return { ...s, tab: ui.tab, form, defines: defs, syntax, comments: hasComments(s.text) && !ui.formok[s.key], error, answer: fresh ? c.answer : null, checking: !fresh, late: !!ui.late[s.key],
+      rows: error && !s.saved ? null : c && c.rows && changed && !error ? c.rows : !changed ? savedRows : c && c.rows, savedRows, stale: !!error && !!s.saved };
+  }
+
+  // ---- try a command ----
+  // The app's own views read it, with the pattern and the names as they are on the screen. The last question wins.
+  const tryToken = () => { const ed = at.page === 'definition' || at.page === 'new' ? pattern() && editor(pattern()) : null, cmd = typed('cmd', '').trim(); return !ed || !cmd ? null : { ed, cmd, key: JSON.stringify([cmd, ed.text, Object.values(set.changed.vocab).map(d => [vkey(d.row), d.row.enabled, d.row.gives])]) }; };
+  function tryIt() {
+    const t = loaded && tryToken();
+    if (!t) { ui.try = null; return; }
+    if (ui.try && ui.try.key === t.key && !ui.try.wait) return;
+    const mine = ++tries; ui.try = { ...(ui.try || {}), key: t.key, busy: true, error: '', wait: false };
+    if (trying) clearTimeout(trying);
+    trying = later(async () => {
+      trying = null; const now = tryToken(); if (mine !== tries || !now) return;
+      const got = { key: now.key, cmd: now.cmd, busy: false, error: '' };
+      if (now.ed.error || now.ed.syntax) { ui.try = { ...got, wait: true, error: 'The pattern has a mistake. A command can be tried once it is fixed.' }; render(); return; }
+      if (!now.ed.answer) { ui.try = { ...ui.try, wait: true }; return; }           // tried again when the pattern is checked
+      try {
+        const read = events(now.cmd); if (read.error) throw new Error(read.error);
+        const change = changeOf(Object.values(set.changed.vocab), r => set.at.vocab.get(vkey(r))), S = set, name = now.ed.name;
+        const r = await trial({ db, query: rows, events: read.events, draft: draft(db, now.ed.answer.rows, change) });
+        if (mine !== tries) return;
+        Object.assign(got, { matched: r.matches.some(m => m.pattern === name && (m.final === true || Number(m.final) === 1)), parts: parts(r, S.fw), steps: now.ed.form ? now.ed.form.steps.length : 1 });
+      } catch (e) { if (mine !== tries) return; got.error = 'The command could not be checked: ' + said(e).replace(/\.$/, '') + '.'; }
+      ui.try = got; render();
+    }, 500);
   }
 
   // ---- after a change ----
-  function keep() { if (!store) return; try { if (set.dirty) store.setItem(KEPT, set.dump()); else store.removeItem(KEPT); } catch { /* full or blocked: the browser still asks before the page is left */ } }
-  function changed() { bar.error = ''; bar.status = ''; bar.done = false; ui.restored = false; keep(); check(); }
+  function keep() { if (!store) return; for (const S of [main, make]) try { if (S === main ? S.dirty : newDirty()) store.setItem(KEPT.get(S), S.dump()); else store.removeItem(KEPT.get(S)); } catch { /* full or blocked: the browser still asks before the page is left */ } }
+  const newDirty = () => { const r = make.changed.rules[ui.newId]; return !!r && (!!ui.newName || make.fw.ruleList().some(x => x.id === ui.newId && x.patterns.length)); };
+  function changed() { Object.assign(set.bar, { error: '', status: '', done: false }); if (set === main) ui.restored = false; keep(); check(); tryIt(); }
   const err = (act, id, text) => { ui.err = text ? { ...ui.err, [`${act}|${id}`]: text } : Object.fromEntries(Object.entries(ui.err).filter(([k]) => k !== `${act}|${id}`)); return !!text; };
   const typed = (act, id) => String(ui.text[`${act}|${id}`] ?? '');
   const clear = (...keys) => { for (const k of keys) delete ui.text[k]; };
+  // Where a thing was changed: "Only in this rule" keeps it there. Changed in two rules, or in its full definition, it has no one place
+  const from = (key, where) => { const was = set.made[key]; set.made[key] = !where || (was && was.rule !== where.rule) ? { rule: '' } : where; };
+  const say = (name, phrase) => { (set.says[name] || (set.says[name] = [])).push(phrase); };
+  const hot = (...texts) => { ui.hot = [...ui.hot, ...texts]; };
 
-  function setText(key, text) { if (set.fresh.some(f => f.id === key)) set.setFresh(key, text); else { const s = sentence(key); if (s) set.sentence(s.kind, s.name, { text }); } changed(); }
+  function setText(key, text) { const s = sentence(key); if (!s) return; set.sentence(s.kind, s.name, { text }); from('pattern ' + s.name, { rule: rule(), pattern: s.name }); changed(); }
   // a change made in the form is written into the text; back to the form of the saved text is back to that text
-  function setForm(key, form) {
-    const s = sentence(key), text = s.kind === 'define' ? defineText({ name: form.name, item: form.steps[0].alts[0] }) : patternText(form), same = t => { try { return JSON.stringify(toForm(t)) === JSON.stringify(toForm(text)); } catch { return false; } };
-    setText(key, s.saved && same(s.saved) ? s.saved : text);
+  function setForm(name, form) {
+    const s = sentence('pattern:' + name), text = fileText({ defines: toForm(s.text).defines, patterns: [form] }), same = t => { try { return JSON.stringify(toForm(t)) === JSON.stringify(toForm(text)); } catch { return false; } };
+    setText(s.key, s.saved && same(s.saved) ? s.saved : text); set.tidy();
   }
-  /** One change in the form: `key|op|path|value`. */
+  const partSaid = p => p.kind === 'sequence' ? 'the steps' : p.kind === 'all' ? 'the group' : set.fw.nameOf(p.action);
+  /** One change in the form: `pattern|op|path|value`. */
   function form(id, value) {
-    const [key, op, path, given] = id.split('|'), ed = editor(sentence(key).kind, sentence(key).fresh ? key : sentence(key).name);
-    if (!ed.form || ed.comments) return;
+    const [name, op, path, given] = id.split('|'), ed = editor(name);
+    if (!ed || !ed.form || ed.comments) return;
     let v = given ?? value;
     if (op === 'within' || op === 'timeswithin') {
       if (given === undefined) { v = timeOf(value); ui.err = v === null ? { ...ui.err, [id]: 'A number of minutes' } : Object.fromEntries(Object.entries(ui.err).filter(([k]) => k !== id)); if (v === null) return; }
       clear('form|' + id);
     }
     if (op === 'nocondition') v = Number(v);
-    ui.menu = ''; ui.cond = ''; ui.naming = '';
-    setForm(key, edit(ed.form, op, path, v ?? ''));
+    const was = op === 'step' && !path ? null : partAt(ed.form, path);
+    say(name, { within: 'time changed', timeswithin: 'time changed', times: v > 1 ? `${partSaid(was)} ${v} times` : 'once', label: v ? `a step is named ${v}` : 'a name of a step removed', condition: op === 'condition' && `only where ${condText(v)}`,
+      nocondition: op === 'nocondition' && `“${condText(was.where[v])}” removed`, remove: op === 'remove' && `${partSaid(was)} removed`, action: v === '(steps)' ? 'steps in order' : v === '(all)' ? 'all, in any order' : 'changed' }[op] || 'changed');
+    if (op === 'condition') hot(condText(v));
+    ui.naming = '';
+    if (op === 'remove' || op === 'action') ui.step = { ...ui.step, [name]: '' };
+    setForm(name, edit(ed.form, op, path, v ?? ''));
   }
   const split = id => { const i = id.indexOf('|'); return [id.slice(0, i), id.slice(i + 1)]; };
 
+  // ---- what to detect: the search of New rule, Add a pattern, and the steps of a pattern ----
+  /** The action or the group that was chosen goes where the search was opened from. */
+  function choose(action, says = set.fw.nameOf(action)) {
+    const f = ui.find; if (!f) return;
+    if (f.mode === 'pattern') return openNew(set.newPattern(rule(), action, 'warning', others()));
+    const ed = editor(f.pattern); if (!ed || !ed.form) return;
+    say(f.pattern, `${{ or: 'also', swap: 'now', step: 'then', item: 'also' }[f.mode]} ${says}`);
+    ui.find = null; ui.step = { ...ui.step, [f.pattern]: '' }; setForm(f.pattern, edit(ed.form, f.mode, f.path, action));
+  }
+  function openNew(name) {
+    ui.find = null; ui.step = { ...ui.step, [name]: '' }; changed();
+    if (at.page === 'new') { ui.newAt = name; check(); } else go(`#${at.rule}/pattern/${name}/definition`);
+  }
+  // what is typed is a file when it looks like one, else a command
+  const guess = t => /^[~./]|\.[a-z]{2,5}$/i.test(t) && !/\s/.test(t) ? 'reads|path' : 'line|command';
+  const nameRow = (kind, value, gives = '') => { const [part, op] = kind.split('|'); return { part, op, value: part === 'program' ? value.toLowerCase() : value, gives }; };
+  /** Names that no known action has: one action of this rule holds them all. */
+  function detect() {
+    const f = ui.find, q = f.q.trim(), list = [...f.sel, ...(q ? [{ kind: f.kind || guess(q), value: q }] : [])]; if (!list.length) return;
+    const all = list.map(x => nameRow(x.kind, x.value)), bad = all.map(r => valueError({ kind: 'action', ...r })).find(Boolean); if (err('find', '', bad)) return;
+    const said = all.map(r => r.value).join(', ');
+    if (f.mode === 'or') {      // beside an action of this rule: one more name of that action
+      const ed = editor(f.pattern), step = ed && ed.form && partAt(ed.form, f.path.split('.').slice(0, -1).join('.')), mate = step && step.alts.filter(a => plainAct(a) && set.fw.actions().some(x => !x.shipped && x.name === a.action) && set.fw.uses(a.action).every(r => r.id === rule())).pop();
+      if (mate) { set.addNames(mate.action, all); hot(...all.map(r => r.value)); ui.find = null; changed(); return; }
+    }
+    if (at.page !== 'new') hot(...all.map(r => r.value)); choose(set.newAction(all, others()), said);
+  }
+  /** A pattern of another rule, or of none, in this rule too. */
+  function take(name) { set.severity(rule(), name, (set.fw.rulePatterns.find(r => r.pattern === name && r.severity !== 'off') || { severity: 'warning' }).severity); openNew(name); }
+
+  /** A name added to the action of an open step. */
+  function addName(id) {
+    const [name, path] = split(id), ed = editor(name), part = ed && ed.form && partAt(ed.form, path); if (!part) return;
+    const a = set.fw.actions().find(x => x.name === part.action), v = typed('name', id).trim(), kind = ui.text['namekind|' + id] || (set.fw.looksFor(part.action)[0] || { id: 'reads|path' }).id, gives = ui.text['namegives|' + id] || '';
+    const row = nameRow(kind, v, gives), own = !a.shipped;
+    if (err('name', id, valueError({ kind: 'action', ...row }) || (set.fw.vocab.some(r => r.kind === 'action' && r.name === a.name && r.part === row.part && r.op === row.op && r.value === row.value) ? 'It is there already.' : ''))) return;
+    if (at.page === 'new' && (!own || set.fw.uses(a.name).some(r => r.id !== rule()))) {
+      // a new rule leaves what others use alone: the name is an action of its own beside it
+      if (!own && path.split('.').pop()[0] === 'i') { err('name', id, 'Inside “All, in any order” a name can only be added to an action of this rule.'); return; }
+      if (own) { set.addNames(a.name, [row]); from(a.name, { rule: rule(), pattern: name, path }); relocate(set.split(rule(), others())); }
+      else { const up = partAt(ed.form, path.split('.').slice(0, -1).join('.')), mate = up.alts.find(x => plainAct(x) && set.fw.actions().some(y => !y.shipped && y.name === x.action) && set.fw.uses(x.action).every(r => r.id === rule()));
+        if (mate) set.addNames(mate.action, [row]); else setForm(name, edit(ed.form, 'or', path, set.newAction([row], others()))); }
+    } else { set.addNames(a.name, [row]); from(a.name, { rule: rule(), pattern: name, path }); }
+    clear('name|' + id); hot(v); changed();
+  }
+  function relocate(moved) {
+    for (const [was, now] of Object.entries(moved)) { ui.step[now] = ui.step[was] ?? ''; for (const k of Object.keys(ui.text)) if (k.includes('|' + was + '|')) { ui.text[k.replace('|' + was + '|', `|${now}|`)] = ui.text[k]; delete ui.text[k]; } }
+    const to = moved[pattern()]; if (!to) return; if (at.page === 'new') ui.newAt = to; else go(`#${at.rule}/pattern/${to}/${at.page}`);
+  }
+
   // ---- adding and changing definitions ----
+  // a change made in the full definition of an action has no one rule it was made in
+  const full = name => { if (name) from(name, null); changed(); };
   const nameOf = id => id.startsWith('action:') ? id.slice(7) : id;
   function addValue(id) {
     const kinds = ADDS[id] || ADD, k = kinds.find(x => x[0] === ui.text[`addkind|${id}`]) || kinds[0], row = { gives: '', needs: '', ...k[2] }, more = typed('addmore', id).trim();
@@ -156,7 +253,7 @@ export function createController({ rows, db, render, store = null, wait = ms => 
     if (k[4] && k[4][0] === 'gives') { if (!more || more.length > 60 || CONTROL.test(more) || (row.kind === 'install' ? !/^[a-z]+(\/[a-z]+)?$/.test(more) : more.includes('/'))) return err('addval', id, row.kind === 'install' ? 'Name the ecosystem, in small letters: npm' : 'Say what the pattern finds, without a slash'); row.gives = row.kind === 'secret' ? 'custom/' + more : more; }
     const e = valueError(row) || (set.fw.vocab.some(r => ['kind', 'name', 'part', 'op', 'value', 'needs'].every(f => r[f] === row[f])) ? 'It is there already.' : '');
     if (err('addval', id, e)) return true;
-    set.vocab(row); clear(`addval|${id}`, `addmore|${id}`); changed();
+    set.vocab(row); clear(`addval|${id}`, `addmore|${id}`); full(row.kind === 'action' ? row.name : 'install');
     return false;
   }
   function addFact(id) {
@@ -168,7 +265,7 @@ export function createController({ rows, db, render, store = null, wait = ms => 
     const row = { kind: 'fact', name, part: part0 === 'arg:' ? 'arg:' + arg : part0, op, value, gives, needs };
     if (!e && set.fw.vocab.some(r => !old.some(o => o.i === r.i) && ['kind', 'name', 'part', 'op', 'value', 'needs'].every(f => r[f] === row[f]))) e = 'It is there already.';
     if (err('fact', id, e)) return;
-    set.off(old); set.vocab(row); ui.fact = ''; clear(...['name', 'part', 'arg', 'op', 'value', 'takes', 'word'].map(f => `fact${f}|${id}`)); changed();
+    set.off(old); set.vocab(row); ui.fact = ''; clear(...['name', 'part', 'arg', 'op', 'value', 'takes', 'word'].map(f => `fact${f}|${id}`)); full(needs);
   }
   function openFact(id) {
     ui.fact = ui.fact === id ? '' : id; ui.err = {};
@@ -180,92 +277,117 @@ export function createController({ rows, db, render, store = null, wait = ms => 
     const v = typed('group', name).trim(), fw = set.fw;
     const e = !NAME.test(v) ? 'A group is one word in small letters: risky' : ['any', 'call'].includes(v) || fw.actions().some(a => a.name === v) || fw.defines().some(d => d.name === v) ? `${v} is another name already.` : fw.vocab.some(r => r.kind === 'action' && r.name === name && r.part === 'group' && r.value === v) ? 'It is there already.' : '';
     if (err('group', name, e)) return;
-    set.vocab({ kind: 'action', name, part: 'group', op: '', value: v }); clear(`group|${name}`); changed();
+    set.vocab({ kind: 'action', name, part: 'group', op: '', value: v }); clear(`group|${name}`); full(name);
   }
   function setTarget(name, value) {
     const old = set.fw.vocab.filter(r => r.kind === 'action' && r.name === name && r.part === 'target');
     if (old.length === 1 && old[0].value === value) return;
-    set.off(old); if (value) set.vocab({ kind: 'action', name, part: 'target', op: '', value }); changed();
+    set.off(old); if (value) set.vocab({ kind: 'action', name, part: 'target', op: '', value }); full(name);
   }
-  const ruleNameError = (name, id) => !name ? 'Give the rule a name.' : name.length > 60 ? 'A name has at most 60 characters.' : CONTROL.test(name) ? 'A name holds no tab and no line break.' : set.fw.ruleList().some(r => r.enabled && r.id !== id && r.name.trim().toLowerCase() === name.toLowerCase()) ? `There is a rule ${name} already. Choose another name.` : '';
+  const ruleNameError = (name, id) => !name ? 'Give the rule a name.' : name.length > 60 ? 'A name has at most 60 characters.' : CONTROL.test(name) ? 'A name holds no tab and no line break.' : main.fw.ruleList().some(r => r.live && r.id !== id && r.name.trim().toLowerCase() === name.toLowerCase()) ? `There is a rule ${name} already. Choose another name.` : '';
   const aboutError = text => text.length > 400 ? 'A description has at most 400 characters.' : CONTROL.test(text) ? 'A description holds no tab and no line break.' : '';
-  function unknown(name, how, to) {
-    const u = ((ui.unknown || {}).rows || []).find(r => r.name === name), tool = u && u.tool, row = { part: tool ? 'tool' : 'program', op: 'is', value: name };
-    if (how === 'known') set.vocab({ kind: 'action', name: 'call', part: 'known', op: '', value: name });
-    else if (how === 'new') { set.startAction(row); ui.goto = 'fwnew'; }
-    else set.vocab({ kind: 'action', name: to, ...row });
-    changed();
+  /** Not recognised: a program is said to be known, or added to an action for every rule that uses it. */
+  function unknown(name, to) {
+    const u = ((ui.unknown || {}).rows || []).find(r => r.name === name), tool = u && u.tool;
+    if (to === 'known') set.vocab({ kind: 'action', name: 'call', part: 'known', op: '', value: name }); else set.vocab({ kind: 'action', name: to, part: tool ? 'tool' : 'program', op: 'is', value: name });
+    full(to === 'known' ? '' : to);
   }
-  function add(kind) { const id = `new${Date.now().toString(36)}${set.fresh.length}`; set.fresh.push({ id, kind, text: START[kind], start: START[kind] }); set.touch(); ui.goto = id; check(); }
 
-  // ---- the Test page ----
-  async function test() {
-    if (ui.test && ui.test.busy) return;
-    const text = ui.text['calls|'] ?? SAMPLE, read = events(text), last = ui.test || {};
-    if (read.error) { ui.test = { ...last, error: read.error }; render(); return; }
-    ui.test = { ...last, busy: true, error: '', note: '' }; render();
-    try {
-      const got = await trial({ db, query: rows, events: read.events });
-      ui.test = { of: text, result: explain(got, set.saved), note: set.dirty ? 'This is with the settings as they are saved, without the changes you did not save yet.' : '' };
-    } catch (e) { ui.test = { ...last, busy: false, error: 'The calls could not be checked: ' + said(e) }; }
-    render();
+  // ---- rules ----
+  function takeOut(name) {
+    const inNew = at.page === 'new'; set.takeOut(rule(), name); changed();
+    if (!inNew) { if (at.pattern === name) go(`#${at.rule}/definition`); return; }
+    const left = make.fw.ruleList().find(r => r.id === ui.newId).patterns; ui.newAt = left.length ? left[left.length - 1].pattern : ''; ui.find = left.length ? null : { mode: 'pattern', q: '', sel: [] };
+  }
+  function cancelNew() { make.discard(); Object.assign(make.bar, { error: '', status: '', done: false }); Object.assign(ui, { newId: NEW, newAt: '', newName: '', find: null, hot: [] }); clear('newname|'); keep(); }
+  /** The new rule is stored under an id made from its name, with its actions and its patterns, and nothing else. */
+  async function create() {
+    if (make.bar.busy || main.bar.busy) return;
+    const r = make.fw.ruleList().find(x => x.id === ui.newId); if (!r || !r.patterns.length) return;
+    const name = ui.newName.trim() || r.patterns[0].label; if (err('newname', '', ruleNameError(name.slice(0, 60)))) return render();
+    relocate(make.split(ui.newId, [main]));
+    const now = make.fw.ruleList().find(x => x.id === ui.newId), about = now.patterns.map(p => make.fw.about(p.pattern)).join(' ').slice(0, 400);
+    if (ui.newId === NEW) {
+      const list = make.fw.rulePatterns.filter(p => p.rule_id === NEW && (p.severity !== 'off' || p.label)).map(p => ({ ...p })); make.forget(NEW, false);
+      ui.newId = make.newRule(name.slice(0, 60), about, main.fw.rules); for (const p of list) make.put('rulePatterns', { rule_id: ui.newId, pattern: p.pattern, severity: p.severity, label: p.label });
+    } else make.rule(ui.newId, { name: name.slice(0, 60), description: about });
+    if (!(await save(false, make)) || Object.keys(make.changed.rules).length || Object.keys(make.changed.rulePatterns).length) return;
+    const id = ui.newId, note = make.bar.error; cancelNew(); ui.just = { id, at: Date.now() };
+    if (note) main.bar.error = note;
+    go(`#${id}/findings`); render();
+  }
+  /** "Only in this rule": what other rules use goes back to how it was, and this rule gets its own. */
+  async function onlyHere() {
+    const w = main.wide(), r = w[0] && w[0].from && w[0].from.rule; if (!r || !w.every(x => x.from && x.from.rule === r && main.canSplit(x))) return;
+    const seen = new Set(main.fw.actions().map(a => a.name)); relocate(main.split(r, [make]));
+    const p = pattern(), f = p && main.fw.form(p), own = f && f.steps.flatMap((s, i) => s.alts.map((a, j) => [a.action, `s${i}.a${j}`])).find(([a]) => a && !seen.has(a));
+    if (own) ui.step = { ...ui.step, [p]: own[1] };      // the action this rule has now stands open
+    keep(); return save();
   }
 
   // ---- what each button does ----
   function click(b) {
     const { fw: act, id = '' } = b.dataset;
-    const [first, rest] = split(id), pat = id.slice(id.indexOf('|') + 1);
+    const [first, rest] = split(id);
     switch (act) {
-      case 'open': ui.open = { ...ui.open, [id]: !ui.open[id] }; check(); break;
+      case 'open': ui.open = { ...ui.open, [id]: !ui.open[id] }; break;
       case 'more': ui.more = { ...ui.more, [id]: !ui.more[id] }; break;
-      case 'tab': ui.tab = id; break;
-      case 'edtab': ui.tabs = { ...ui.tabs, [first]: rest }; ui.menu = ''; ui.cond = ''; break;
-      case 'check': return test();
-      case 'syntax': ui.syntax = !ui.syntax; break;
-      // patterns
-      case 'flip': { const s = sentence('pattern:' + id); set.sentence('pattern', id, { enabled: !s.enabled }); changed(); break; }
-      case 'flipname': { const s = sentence('define:' + id); set.sentence('define', id, { enabled: !s.enabled }); changed(); break; }
-      case 'newpattern': add('pattern'); break;
-      case 'newname': add('define'); break;
-      case 'dropfresh': set.dropFresh(id); checks.delete(id); changed(); break;
-      case 'theirs': delete ui.late[id]; { const s = sentence(id); setText(id, s.saved); } break;
+      case 'edtab': ui.tab = id; break;
+      // the form of a pattern
+      case 'step': ui.step = { ...ui.step, [first]: rest }; ui.naming = ''; ui.err = {}; break;
+      case 'theirs': delete ui.late[id]; setText(id, sentence(id).saved); break;
       case 'formok': ui.formok = { ...ui.formok, [id]: true }; break;
       case 'form': form(id); break;
-      case 'menu': ui.menu = ui.menu === id ? '' : id; ui.naming = ''; break;
-      case 'naming': ui.naming = id; break;
+      case 'naming': ui.naming = ui.naming === id ? '' : id; break;
       case 'nameit': { const v = typed('naming', id).trim(); if (err('naming', id, NAME.test(v) ? '' : 'One word in small letters: first')) break; clear('naming|' + id); form(`${first}|label|${rest}|${v}`); break; }
-      case 'cond': ui.cond = ui.cond === id ? '' : id; ui.err = {}; break;
-      case 'condadd': { const s = sentence(first), ed = editor(s.kind, s.fresh ? first : s.name);
-        try { const c = condition(typed('condfact', id), ui.text['condop|' + id] || '=', typed('condvalue', id), earlier(ed.form, rest)); clear('condfact|' + id, 'condvalue|' + id, 'condop|' + id); err('cond', id, ''); form(`${first}|condition|${rest}`, c); } catch (e) { err('cond', id, e.message); } break; }
+      case 'condadd': { const ed = editor(first);
+        try { const c = condition(ui.text['condfact|' + id] || b.dataset.fact || '', ui.text['condop|' + id] || '=', typed('condvalue', id), earlier(ed.form, rest)); clear('condvalue|' + id); err('cond', id, ''); form(`${first}|condition|${rest}`, c); } catch (e) { err('cond', id, e.message); } break; }
+      case 'addname': addName(id); break;
+      case 'dropname': { const all = set.fw.rowsAt(rest), a = all[0] && all[0].name; if (!a) break;
+        set.off(all); from(a, { rule: rule(), pattern: pattern() }); if (at.page === 'new' && set.fw.uses(a).some(r => r.id !== rule())) relocate(set.split(rule(), others())); changed(); break; }
+      // the search
+      case 'find': { const [mode, path = ''] = id.split('|'); ui.find = { mode, path, pattern: mode === 'pattern' ? '' : pattern(), q: '', sel: [] }; ui.err = {}; break; }
+      case 'nofind': ui.find = null; break;
+      case 'say': ui.find = { ...ui.find, q: id, kind: '' }; break;
+      case 'choose': choose(id); break;
+      case 'take': take(id); break;
+      case 'another': { const f = ui.find, q = f.q.trim(), kind = f.kind || guess(q); if (err('find', '', valueError({ kind: 'action', ...nameRow(kind, q) }) || (f.sel.some(x => x.kind === kind && x.value === q) ? 'It is there already.' : ''))) break; ui.find = { ...f, q: '', kind: '', sel: [...f.sel, { kind, value: q }] }; ui.goto = 'find'; break; }
+      case 'unpick': ui.find = { ...ui.find, sel: ui.find.sel.filter((_, i) => i !== Number(id)) }; break;
+      case 'detect': detect(); break;
       // definitions
-      case 'offval': set.off(set.fw.rowsAt(id)); changed(); break;
-      case 'onval': for (const r of set.fw.rowsAt(id)) set.vocab(r, true); changed(); break;
-      case 'offcond': set.dropCondition(set.fw.rowsAt(id)); changed(); break;
-      case 'addneeds': try { const n = needsOf(typed('needs', id)); set.addCondition(set.fw.rowsAt(b.dataset.rows || ''), n); clear('needs|' + id); ui.cond = ''; err('needs', id, ''); changed(); } catch (e) { err('needs', id, e.message); } break;
+      case 'offval': { const all = set.fw.rowsAt(id); set.off(all); full(all[0] && set.fw.home(all[0])); break; }
+      case 'onval': { const all = set.fw.rowsAt(id); for (const r of all) set.vocab(r, true); full(all[0] && all[0].kind === 'action' ? all[0].name : ''); break; }
+      case 'offcond': { const all = set.fw.rowsAt(id); set.dropCondition(all); full(all[0] && all[0].name); break; }
+      case 'cond': ui.cond = ui.cond === id ? '' : id; ui.err = {}; break;
+      case 'addneeds': try { const n = needsOf(typed('needs', id)), all = set.fw.rowsAt(b.dataset.rows || ''); set.addCondition(all, n); clear('needs|' + id); ui.cond = ''; err('needs', id, ''); full(all[0] && all[0].name); } catch (e) { err('needs', id, e.message); } break;
       case 'editval': ui.edit = id; ui.err = {}; break;
       case 'saveval': { const all = set.fw.rowsAt(id), v = ui.text['editval|' + id] ?? (all[0] || {}).value, e = !all.length ? '' : valueError({ ...all[0], value: v });
-        if (err('editval', id, e)) break; if (all.length && v !== all[0].value) { set.replace(all, ['matches', 'finds'].includes(all[0].op) ? v : v.trim()); changed(); } clear('editval|' + id); ui.edit = ''; break; }
+        if (err('editval', id, e)) break; if (all.length && v !== all[0].value) { set.replace(all, ['matches', 'finds'].includes(all[0].op) ? v : v.trim()); full(set.fw.home(all[0])); } clear('editval|' + id); ui.edit = ''; break; }
       case 'addval': addValue(id); break;
       case 'addknown': { const v = typed('known', id).trim(), e = valueError({ value: v }) || (/\s/.test(v) ? 'A program or a tool is one word.' : set.fw.known().includes(v) ? 'It is there already.' : ''); if (err('known', id, e)) break; set.vocab({ kind: 'action', name: 'call', part: 'known', op: '', value: v }); clear('known|' + id); changed(); break; }
-      case 'addnot': try { const v = needsOf(typed('not', id)), name = nameOf(id); set.vocab({ kind: 'action', name, part: 'not', op: '', value: v }); clear('not|' + id); ui.cond = ''; err('not', id, ''); changed(); } catch (e) { err('not', id, e.message); } break;
+      case 'addnot': try { const v = needsOf(typed('not', id)), name = nameOf(id); set.vocab({ kind: 'action', name, part: 'not', op: '', value: v }); clear('not|' + id); ui.cond = ''; err('not', id, ''); full(name); } catch (e) { err('not', id, e.message); } break;
       case 'addgroup': addGroup(id); break;
       case 'fact': openFact(id); break;
       case 'addfact': addFact(id); break;
-      case 'newaction': set.startAction(); ui.goto = 'fwnew'; break;
-      case 'dropaction': { const by = set.action && set.action.name === id ? [] : usedBy(set.fw, [id]); if (err('label', id, by.length ? `${by.join(', ')} ${by.length > 1 ? 'use' : 'uses'} it: change ${by.length > 1 ? 'them' : 'it'} first.` : '')) break; set.dropAction(id); changed(); break; }
+      case 'dropaction': { const by = usedBy(set.fw, [id]).map(p => set.fw.patternName(p)); if (err('label', id, by.length ? `${by.join(', ')} ${by.length > 1 ? 'use' : 'uses'} it: change ${by.length > 1 ? 'them' : 'it'} first.` : '')) break; set.dropAction(id); full(id); break; }
       case 'unknownknown': unknown(id, 'known'); break;
-      case 'unknownnew': unknown(id, 'new'); break;
       case 'unadd': for (const [key, d] of Object.entries(set.changed.vocab)) if (d.row.value === id && d.row.enabled) delete set.changed.vocab[key]; set.touch(); changed(); break;
-      // rules
-      case 'offpattern': ui.gone = { ...ui.gone, [first]: [...(ui.gone[first] || []), pat] }; set.severity(first, pat, 'off'); changed(); break;
-      case 'putpattern': { const was = (set.at.rulePatterns.get(first + '\u0000' + pat) || {}).severity; ui.gone = { ...ui.gone, [first]: (ui.gone[first] || []).filter(p => p !== pat) }; set.severity(first, pat, was && was !== 'off' ? was : 'critical'); changed(); break; }
-      case 'addpattern': { const p = typed('addpattern', id); if (err('addpattern', id, p ? '' : 'Choose a pattern first.')) break; ui.gone = { ...ui.gone, [id]: (ui.gone[id] || []).filter(x => x !== p) }; set.severity(id, p, 'critical'); clear('addpattern|' + id); changed(); break; }
-      case 'newrule': ui.newrule = !ui.newrule; clear('newrulename|', 'newruleabout|'); ui.err = {}; if (ui.newrule) ui.goto = 'fwnew'; break;
-      case 'addrule': { const name = typed('newrulename', '').trim(), about = typed('newruleabout', '').trim(); if (err('newrulename', '', ruleNameError(name) || aboutError(about))) break; ui.tab = set.newRule(name, about); ui.newrule = false; clear('newrulename|', 'newruleabout|'); changed(); break; }
-      case 'droprule': set.rule(id, { enabled: false }); ui.tab = ''; changed(); break;
+      // the menus of a rule and a pattern
+      case 'rename': ui.renaming = ui.renaming ? '' : id || rule(); ui.err = {}; ui.goto = ui.renaming ? 'rename' : ''; break;
+      case 'renamed': ui.renaming = ''; break;      // the box said its text when it was left
+      case 'offrule': set.rule(id, { enabled: false }); changed(); break;
+      case 'onrule': set.rule(id, { enabled: true }); changed(); break;
+      case 'droprule': { const fresh = !set.at.rules.has(id); set.rule(id, { enabled: false }); changed(); if (fresh) go('#attention'); break; }
+      case 'copyrule': { const r = set.fw.ruleList().find(x => x.id === id); let n = 1, name; do name = `${r.name.slice(0, 52)} copy${n > 1 ? ' ' + n : ''}`; while (ruleNameError(name) && n++ < 99); const to = set.copyRule(id, name); changed(); go(`#${to}/definition`); break; }
+      case 'takeout': takeOut(id); break;
+      case 'newat': ui.newAt = id; ui.find = null; ui.renaming = ''; check(); tryIt(); break;
+      case 'cancelnew': cancelNew(); go(ui.before || '#attention'); break;
+      case 'create': return create();
       // the bar
-      case 'discard': set.discard(); Object.assign(ui, { text: {}, err: {}, late: {}, gone: {}, formok: {}, cond: '', menu: '', edit: '', fact: '', naming: '' }); changed(); break;
+      case 'discard': set.discard(); Object.assign(ui, { text: Object.fromEntries(Object.entries(ui.text).filter(([k]) => k === 'cmd|')), err: {}, late: {}, formok: {}, hot: [], cond: '', edit: '', fact: '', naming: '', renaming: '', find: null }); changed();
+        if (at.pattern && !set.fw.ruleList().some(r => r.id === at.rule && r.patterns.some(p => p.pattern === at.pattern))) go(`#${at.rule}/definition`); else if (at.rule && !set.fw.ruleList().some(r => r.id === at.rule && r.live)) go('#attention'); break;
       case 'save': return save();
+      case 'onlyhere': return onlyHere();
       case 'rebuild': return save(true);
       default: return;
     }
@@ -276,6 +398,9 @@ export function createController({ rows, db, render, store = null, wait = ms => 
     const { fwin: act, id = '' } = el.dataset;
     if (act === 'text') { delete ui.late[id]; setText(id, el.value); return; }
     ui.text[`${act}|${id}`] = el.value;
+    if (act === 'find') { ui.find = { ...ui.find, q: el.value, kind: '' }; err('find', '', ''); render(); }
+    if (act === 'cmd') { tryIt(); render(); }
+    if (act === 'newname') { ui.newName = el.value; make.rule(ui.newId, { name: el.value.trim() }); err('newname', '', ''); keep(); }
   }
   /** What is chosen in a list, or typed when its box is left. */
   function change(el) {
@@ -284,15 +409,16 @@ export function createController({ rows, db, render, store = null, wait = ms => 
     switch (act) {
       case 'form': form(id, v); break;
       case 'severity': clear(`${act}|${id}`); set.severity(first, pat, v); changed(); break;
+      case 'patname': { const t = v.trim(), was = set.fw.patternName(pat, first); if (err('patname', id, t.length > 60 ? 'A name has at most 60 characters.' : CONTROL.test(t) ? 'A name holds no tab and no line break.' : '')) break; clear(`${act}|${id}`); if (t !== was) set.rename(first, pat, t); ui.renaming = ''; changed(); break; }
       case 'rulename': if (err('rulename', id, ruleNameError(v.trim(), id))) break; clear(`${act}|${id}`); set.rule(id, { name: v.trim() }); changed(); break;
       case 'ruleabout': if (err('ruleabout', id, aboutError(v.trim()))) break; clear(`${act}|${id}`); set.rule(id, { description: v.trim() }); changed(); break;
       case 'target': if (v === 'arg:') break; clear(`${act}|${id}`, `targetarg|${id}`); err('targetarg', id, ''); setTarget(id, v); break;
       case 'targetarg': if (err('targetarg', id, /^[\w-]{1,60}$/.test(v.trim()) ? '' : 'Name the argument: letters, digits, _ and -')) break; clear(`target|${id}`, `${act}|${id}`); setTarget(id, 'arg:' + v.trim()); break;
-      case 'actname': case 'actmeaning': { clear(`${act}|${id}`); const a = set.action; if (a) set.nameAction(act === 'actname' ? v.trim() : a.label, act === 'actmeaning' ? v.trim() : a.meaning); changed(); break; }
-      case 'label': case 'meaning': { const a = set.fw.actions().find(x => x.name === id), t = v.trim(); if (err('label', id, !t && act === 'label' ? 'Give the action a name.' : t.length > 200 || CONTROL.test(t) ? 'At most 200 characters, with no tab or line break.' : '')) break;
-        clear(`${act}|${id}`); set.labelAction(id, act === 'label' ? t : a.label, act === 'meaning' ? t : a.meaning); changed(); break; }
-      case 'unknownto': clear(`${act}|${id}`); if (v) unknown(id, 'to', v); break;
-      case 'addkind': case 'factpart': case 'factop': case 'facttakes': case 'addpattern': case 'addrun': case 'condop': break;
+      case 'label': case 'meaning': { const a = set.fw.actions().find(x => x.name === id), t = v.trim(); if (err('label', id, t.length > 200 || CONTROL.test(t) ? 'At most 200 characters, with no tab or line break.' : '')) break;
+        clear(`${act}|${id}`); set.labelAction(id, act === 'label' ? t : a.named ? a.label : '', act === 'meaning' ? t : a.meaning); changed(); break; }
+      case 'unknownto': clear(`${act}|${id}`); if (v) unknown(id, v); break;
+      case 'findkind': clear(`${act}|${id}`); ui.find = { ...ui.find, kind: v }; break;
+      case 'addkind': case 'factpart': case 'factop': case 'facttakes': case 'addrun': case 'condop': case 'condfact': case 'namekind': case 'namegives': break;
       default: return;      // a box with a button of its own waits for the button
     }
     render();
@@ -307,41 +433,42 @@ export function createController({ rows, db, render, store = null, wait = ms => 
     for (let i = 0; i < 2; i++) {
       await rows(rebuildSQL(db));
       let ok = false;
-      await until(async () => { const [now, compiled] = await Promise.all([rows(patternRowsSQL(db)), rows(compiledSQL(db))]); return (ok = rebuilt(now, compiled, set.stored.sources)); }, 5);
+      await until(async () => { const [now, compiled] = await Promise.all([rows(patternRowsSQL(db)), rows(compiledSQL(db))]); return (ok = rebuilt(now, compiled, main.stored.sources)); }, 5);
       if (ok) return true;
     }
     return false;
   }
-  async function save(only = false) {
-    if (bar.busy) return;
+  async function save(only = false, S = set) {
+    const bar = S.bar, bad = badIn(S);
+    if (main.bar.busy || make.bar.busy) return false;
     Object.assign(bar, { busy: true, error: '', status: 'Saving…', done: false }); ui.restored = false; render();
-    const done = [], fail = []; let written = [], needs = only || bar.behind, stop = '', late = false;
+    const done = [], fail = []; let written = [], needs = only || behind, stop = '', late = false;
     try {
-      if (!only) { if (timer) { clearTimeout(timer); timer = null; } if (running) await running; await runChecks(); }
-      const cannot = changedKeys().filter(k => (checks.get(k) || {}).broken); if (cannot.length) throw new Error(checks.get(cannot[0]).error);
-      const all = only ? {} : set.ready(bad);
-      if (!only && !needs && !Object.values(all).some(l => l.length)) throw new Error('Nothing can be saved yet: ' + (set.actionError || 'the changes have an error.'));
+      if (!only) { if (timer) { clearTimeout(timer); timer = null; } if (running) await running; await runChecks(S); }
+      const cannot = changedKeys(S).filter(k => (checks.get(k) || {}).broken); if (cannot.length) throw new Error(checks.get(cannot[0]).error);
+      const all = only ? {} : S.ready(bad);
+      if (!only && !needs && !Object.values(all).some(l => l.length)) throw new Error('the changes have an error');
       for (const k of ['vocab', 'sources', 'rules', 'rulePatterns']) {
         const list = all[k] || [];
         if (list.length) {
-          try { await rows(PARTS[k][1](db, list)); } catch (e) { fail.push(k); stop = said(e); if (isLate(e)) { stop = stop.replace(/: load (it|them) again$/, ''); late = true; await meanwhile(); } break; }
+          try { await rows(PARTS[k][1](db, list)); } catch (e) { fail.push(k); stop = said(e); if (isLate(e)) { stop = stop.replace(/: load (it|them) again$/, ''); late = true; await meanwhile(S); } break; }
           // the write is there once it can be read; only then does the next part build on it
-          const readable = await until(async () => { await read(); return list.every(d => { const s = set.at[k].get(idOf(k, d.row)); return s && set.settled(k, idOf(k, d.row), d.row); }); });
-          for (const d of list) { const key = idOf(k, d.row), left = set.changed[k][key], s = set.at[k].get(key); if (left && s) left.base = Number(k === 'sources' ? s.version : s.at) || 0; }
+          const readable = await until(async () => { await read(); return list.every(d => { const s = S.at[k].get(idOf(k, d.row)); return s && S.settled(k, idOf(k, d.row), d.row); }); });
+          for (const d of list) { const key = idOf(k, d.row), left = S.changed[k][key], s = S.at[k].get(key); if (left && s) left.base = Number(k === 'sources' ? s.version : s.at) || 0; }
           if (!readable) { fail.push(k); stop = 'the server took it, but it cannot be read back yet: save again in a moment'; break; }
           done.push(k); if (k === 'vocab') written = list.map(d => d.row);
-          if (k === 'sources') { needs = true; ui.formok = {}; ui.late = {}; }
+          if (k === 'sources') { needs = true; ui.late = {}; }
         }
         if (k === 'sources' && needs) {
           bar.status = 'Putting the patterns in force…'; render();
-          try { bar.behind = !(await rebuild()); } catch (e) { bar.behind = true; stop = said(e); }
+          try { behind = !(await rebuild()); } catch (e) { behind = true; stop = said(e); }
           await read();
-          if (bar.behind) { fail.push('rebuild'); stop = stop || 'their rows are not written yet'; break; }
+          if (behind) { fail.push('rebuild'); stop = stop || 'their rows are not written yet'; break; }
           done.push('rebuild');
         }
       }
     } catch (e) { fail.push(''); stop = stop || said(e); }
-    keep(); check(); ui.gone = {};
+    keep(); check(); 
     const what = done.filter(k => PARTS[k]).map(k => PARTS[k][0]), list = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0];
     if (fail.length) {
       const at = fail[0], first = at === 'rebuild' ? 'The patterns are saved, but the rules still run their old version' : at ? `Not saved: ${PARTS[at][0]}` : 'Not saved';
@@ -350,42 +477,50 @@ export function createController({ rows, db, render, store = null, wait = ms => 
     // a definition is in use once the roll-up the running views read holds it (a task writes it every 5 seconds)
     if (written.length) {
       bar.status = 'Saved. Waiting until the running rules read it…'; render();
-      const after = Math.max(...written.map(r => Number((set.at.vocab.get(idOf('vocab', r)) || {}).at) || 0));
+      const after = Math.max(...written.map(r => Number((S.at.vocab.get(idOf('vocab', r)) || {}).at) || 0));
       let ok = false; try { ok = await until(async () => inRollup((await rows(rollupSQL(db)))[0], written, after), 30, 1000); } catch (e) { stop = said(e); }
       if (!ok) { bar.error = [bar.error, 'The definitions are saved, but the running rules do not read them yet: the roll-up (task_vocab_current) does not hold them after 30 seconds.'].filter(Boolean).join(' '); bar.status = ''; }
       else bar.status = 'Saved and in use.';
     } else bar.status = done.length ? 'Saved and in use.' : '';
     if (fail.length && done.length && bar.status) bar.status = `${list(what.length ? what : ['the patterns'])} saved and in use.`.replace(/^t/, 'T');
-    bar.done = !bar.error && !!done.length; bar.busy = false; render();
+    bar.done = !bar.error && !!done.length; bar.busy = false; if (!S.dirty) ui.hot = []; render(); return !fail.length;
   }
   // someone else saved first: their rows are read, and the changes of this page stay over them until Save or Discard
-  async function meanwhile() {
+  async function meanwhile(S) {
     await read();
-    for (const [k, theirs] of set.conflicts()) if (k === 'sources' && theirs) ui.late[`${theirs.kind}:${theirs.name}`] = true;
-    set.rebase();
+    for (const [k, theirs] of S.conflicts()) if (k === 'sources' && theirs) ui.late[`${theirs.kind}:${theirs.name}`] = true;
+    S.rebase();
   }
 
+  /** The bar: what changes, whom it reaches, and which buttons save it. */
   const drawBar = () => {
-    const changes = loaded ? set.changes(bad) : [], ready = loaded && changes.length ? set.ready(bad) : {}, can = Object.values(ready).some(l => l.length);
-    const status = bar.status || (ui.restored && changes.length ? 'These changes were not saved when the page was left. They are kept until you save or discard them.' : '');
-    return changes.length || bar.error || status || bar.behind || bar.busy ? { changes, can, busy: bar.busy, error: bar.error, status, done: bar.done, behind: bar.behind && !bar.busy } : null;
+    const S = set, bar = S.bar, bad = badIn(S), onNew = S === make, changes = loaded && !onNew ? S.changes(bad, at.rule) : [], can = changes.length && Object.values(S.ready(bad)).some(l => l.length);
+    const status = bar.status || (!onNew && ui.restored && changes.length ? 'These changes were not saved when the page was left. They are kept until you save or discard them.' : '');
+    if (!(changes.length || bar.error || status || (behind && !onNew) || bar.busy)) return null;
+    const wide = changes.length ? S.wide() : [], one = wide.length && wide[0].from ? wide[0].from.rule : '', names = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0], RL = loaded ? S.fw.ruleList() : [];
+    const reached = [...new Set(wide.flatMap(w => w.rules.map(r => r.id)))], n = reached.length, here = one || at.rule;
+    const only = !!one && wide.every(w => w.from && w.from.rule === one && S.canSplit(w)) && reached.includes(one);
+    const also = wide.map(w => { const l = w.rules.filter(r => r.id !== here).map(r => r.name); return !l.length ? '' : `${w.what === 'action' ? S.fw.nameOf(w.name) : S.fw.patternName(w.name)} is ${reached.includes(here) ? 'also ' : ''}used in ${names(l)}.`; }).filter(Boolean);
+    return { changes, can, busy: bar.busy, error: bar.error, status, done: bar.done, behind: behind && !onNew && !bar.busy, effect: also.length ? also.join(' ') : 'It applies to new events. Findings made before stay.',
+      save: n === 2 ? 'Save for both rules' : n > 2 ? `Save for all ${n} rules` : 'Save', only: only ? one === at.rule ? 'Only in this rule' : `Only in ${(RL.find(r => r.id === one) || { name: one }).name}` : '' };
   };
+  /** The rules for the panel, with what is not saved yet: a rule that ships and is off stays, an own one that was taken away goes once that is saved. */
+  const rules = () => !loaded ? [] : main.fw.ruleList().filter(r => r.live || main.changed.rules[r.id]);
   return {
-    st, load, enter, click, input, change, save,
-    /** Open one item of a page (a link named it): 'action:call'. */
+    st, load, place, enter, click, input, change, save, rules, editor, runChecks,
+    /** Open one item of a full definition (a link named it): 'action:call'. */
     open(id) { ui.open = { ...ui.open, [id]: true }; },
-    /** Show one rule on the Rules page (a link named it). */
-    tab(id) { ui.tab = id; },
-    head: page => head(page),
-    draw: (page, only) => draw(page, loaded ? set.fw : null, ui, only, !loaded ? {} : { saved: set.saved, choices: set.fw.choices(), facts: set.fw.factNames(), editor, fresh: set.fresh, action: set.action, actionError: set.actionError, bar: drawBar() }),
-    pages: PAGES,
-    /** Another page opens: that a save is in use was said on the page of the save. */
-    leave() { if (bar.done) Object.assign(bar, { status: '', done: false }); },
-    /** Which pages hold a change that is not saved. */
-    unsaved: () => new Set(loaded ? set.changes(bad).map(c => c.page) : []),
-    /** The part of the page to show after it is drawn (a form that was just opened), once. */
+    draw: () => draw(at, loaded ? set.fw : null, ui, !loaded ? {} : { saved: main.saved, facts: set.fw.factNames(), editor, rule: rule(), pattern: pattern(), store: main, bar: drawBar(), name: ui.newName, busy: set.bar.busy }),
+    /** The patterns of the rule being made, for the panel. */
+    get making() { const r = loaded && make.fw.ruleList().find(x => x.id === ui.newId); return r ? { patterns: r.patterns, at: ui.newAt } : { patterns: [], at: '' }; },
+    unknownLeft: () => !loaded || !ui.unknown || !ui.unknown.rows ? null : ui.unknown.rows.filter(r => !main.saved.covers(r.name)).length,
+    /** Where Cancel of a new rule leads back to. */
+    before(hash) { ui.before = hash; },
+    /** The sentence of a pattern, with what is not saved yet. */
+    about: name => loaded ? set.fw.about(name) : '',
+    get just() { return ui.just; },
+    /** The part of the page to show after it is drawn (a box that was just opened), once. */
     takeGoto() { const g = ui.goto; ui.goto = ''; return g; },
-    get dirty() { return loaded && (set.dirty || bar.busy); },
-    editor, runChecks,
+    get dirty() { return loaded && (main.dirty || newDirty() || main.bar.busy || make.bar.busy); },
   };
 }

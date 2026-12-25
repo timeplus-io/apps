@@ -26,7 +26,7 @@ install: build
 test:
 	node --test
 
-# Layout check of the Threat Monitoring page in a browser, at 1,024, 1,280 and 1,440px (#142): nothing in the main
+# Layout check of the Threat Monitoring page in a browser, at 760, 1,024, 1,280 and 1,440px (#142, #224): nothing in the main
 # column scrolls sideways, and only the page scrolls up and down. It serves the page itself with long sample values;
 # no Timeplus is needed. Once: `npm install` here, then `npx playwright install chromium`.
 test-layout:
@@ -71,7 +71,7 @@ test-findings:
 test-rules:
 	node tests/rules/replay.mjs
 
-# Live check of the Test page of Threat Monitoring (#217, same settings): what its bounded statements make of a session is what the running views made of it.
+# Live check of "Try a command" of Threat Monitoring (#217, same settings): what its bounded statements make of a session is what the running views made of it.
 test-trial:
 	node tests/findings/trial.mjs
 
@@ -81,7 +81,7 @@ test-trial:
 test-brief:
 	node tests/agent-monitor/brief-live.mjs
 
-# Live check of the Lineage tab of Threat Monitoring (#153, #155): the topology of the installed app gives every threat
+# Live check of the lineage of a rule in Threat Monitoring (#153, #155): the topology of the installed app gives every threat
 # a path from agentguard_cim_event to agentguard_security_events, and the functions its views call. Reads only; same settings as test-brief.
 test-lineage:
 	node tests/threat-monitor/lineage-live.mjs

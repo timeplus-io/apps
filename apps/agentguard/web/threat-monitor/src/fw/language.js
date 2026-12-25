@@ -1,5 +1,5 @@
-// The pattern language of the rule framework (timeplus-io/apps#217) as the Patterns page shows it. Pure: a sentence as
-// coloured text, as the form of the design and back, and the rows it compiles to as SQL and as a state machine.
+// The pattern language of the rule framework (timeplus-io/apps#217) as the definition of a pattern shows it. Pure: a sentence
+// as coloured text, as the form and back, and the rows it compiles to as SQL.
 // Nothing here compiles a sentence: ag_compile does (udf/ag_compile.js, on the server). Reading a sentence into the
 // form only takes it apart, so names and times stay as they are written:
 //   pattern = { name, steps }            step = { within, alts }
@@ -138,6 +138,7 @@ const stepsText = (steps, sep) => steps.map((s, i) => (i ? `THEN ${s.within ? `W
 export const patternText = p => `PATTERN ${p.name}:\n  ${stepsText(p.steps, '\n  ')}`;
 export const defineText = d => `DEFINE ${d.name}: ${itemText(d.item)}`;
 export const toText = form => [...form.defines.map(defineText), ...form.patterns.map(patternText)].join('\n') + '\n';
+export const partAt = (p, path) => part(p, path);
 
 /** Every action a form asks for, in order. */
 export const itemsOf = steps => steps.flatMap(s => s.alts.flatMap(a => a.kind === 'sequence' ? itemsOf(a.steps) : a.kind === 'all' ? a.items : [a]));
@@ -155,40 +156,6 @@ export function rowsSQL(rows, enabled = true) {
   const lines = cells.map(c => '  (' + c.map((x, i) => i === c.length - 1 ? x : x.padEnd(wide[i])).join(' ') + ')');
   return [['-- The rows this pattern compiles to, one per transition. Nothing here is edited by hand.\n', 'comment'], ['INSERT INTO', 'key'],
     [' agentguard_pattern\n  (pattern, from_state, to_state, final, action, needs, within_s, link, enabled)\n', ''], ['VALUES', 'key'], ['\n' + lines.join(',\n') + ';', '']];
-}
-
-/** A time in seconds as the page says it: 600 is `10 min`, 90 is `90 s`. */
-export const timeSaid = s => s % 60 === 0 ? `${s / 60} min` : `${s} s`;
-/**
- * The state machine of a pattern, drawn from its rows: the ways through it, each a line of steps. The first way starts at the
- * start; a further one starts at the state where it leaves an earlier way, so every transition is drawn once.
- *   { ways: [{ from, steps: [{ to, final, action, says: [] }] }], matches }
- * A row holds a DEFINE name in full; `names` ([{ name, action, tests }]) gives the name back, and `form` the labels (AS).
- */
-export function machine(rows, { names = [], steps = [] } = {}) {
-  const all = inOrder(rows), used = new Set(itemsOf(steps).map(i => i.action)), labels = new Map();
-  for (const i of itemsOf(steps)) labels.set(i.action, labels.has(i.action) && labels.get(i.action) !== i.label ? null : i.label);
-  // a row that has the action and the conditions of a name the sentence uses is that name, with what is left of its conditions
-  const read = r => {
-    const n = names.find(n => used.has(n.name) && n.action === r.action && n.tests.length <= r.needs.length && n.tests.every((t, i) => t === r.needs[i]));
-    return n && !(used.has(r.action) && !n.tests.length) ? { action: n.name, needs: r.needs.slice(n.tests.length) } : { action: r.action, needs: r.needs };
-  };
-  const reached = new Map(all.filter(r => !r.final).map(r => [r.to_state, read(r).action]));
-  const called = st => { const a = reached.get(st), l = labels.get(a); return l === null || a === undefined ? String(st) : l || a; };
-  const link = (r, l) => { const at = l.indexOf('='), f = l.slice(0, at), v = l.slice(at + 1), dot = /^\d+\./.exec(v); return `${f} = ${dot ? called(Number(dot[0].slice(0, -1))) + '.' + v.slice(dot[0].length) : called(r.from_state) + '.' + v}`; };
-  const step = r => { const x = read(r); return { to: r.to_state, final: r.final, action: x.action, says: [...x.needs.map(n => n.replace(/^([^=!]+)(!?=)/, '$1 $2 ')), ...r.link.map(l => link(r, l)), ...(r.within_s ? [`within ${timeSaid(r.within_s)}`] : [])] }; };
-  const left = [...all], ways = [];
-  while (left.length) {
-    const from = left[0].from_state, way = { from, steps: [] };
-    for (let at = from; ;) {
-      const i = left.findIndex(r => r.from_state === at);
-      if (i < 0) break;
-      const [r] = left.splice(i, 1); way.steps.push(step(r)); at = r.to_state;
-      if (r.final) break;
-    }
-    ways.push(way);
-  }
-  return { ways, matches: all.filter(r => r.final).length };
 }
 
 // ---- editing a form ----
@@ -220,9 +187,11 @@ export function edit(pattern, op, path, value) {
     case 'timeswithin': n.times_within = value; break;
     case 'times': n.times = Number(value); if (n.times === 1) n.times_within = ''; break;
     case 'label': n.label = value; break;
-    case 'or': part(p, above(path)).alts.splice(last(path) + 1, 0, newItem()); break;
-    case 'step': n.steps.push({ within: '10m', alts: [newItem()] }); break;
-    case 'item': n.items.push(newItem()); break;
+    case 'or': part(p, above(path)).alts.splice(last(path) + 1, 0, newItem(value || 'any')); break;
+    // another action in the place of this one: its conditions were about the old one, its name stays
+    case 'swap': { const up = part(p, above(path)), list = path.split('.').pop()[0] === 'a' ? up.alts : up.items; list[last(path)] = { ...newItem(value), label: n.label || '' }; break; }
+    case 'step': n.steps.push({ within: '10m', alts: [newItem(value || 'any')] }); break;
+    case 'item': n.items.push(newItem(value || 'any')); break;
     case 'condition': n.where.push(value); break;
     case 'nocondition': n.where.splice(value, 1); break;
     case 'remove': remove(p, path); break;
