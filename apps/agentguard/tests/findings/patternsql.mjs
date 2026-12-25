@@ -1,6 +1,6 @@
 // Live check of the SQL tab of a pattern (timeplus-io/apps#224): the query it shows (web/threat-monitor/src/fw/patternsql.js),
-// run as it stands, finds the events that the Match line below it finds (past.js), and for the shipped patterns those that the
-// running views found. For every shipped pattern, every example of the language, and patterns with many steps.
+// run as it stands, finds the events that the app's own views find when their bodies run over the same actions (views.mjs), that the
+// Match line below it finds (past.js), and for the shipped patterns those that the running views found. For every shipped pattern, every example of the language, and patterns with many steps.
 //
 // The actions are written straight into agentguard_action, made from the rows of each pattern: every way through it, and the
 // same way with one thing wrong at its end. They are taken away at the end.
@@ -13,6 +13,7 @@ import { SENTENCES, DEFINES, compile, sentences } from '../../rules/patterns.mjs
 import { past } from '../../web/threat-monitor/src/fw/past.js';
 import { matchSQL, calledIn } from '../../web/threat-monitor/src/fw/patternsql.js';
 import { toForm, inOrder } from '../../web/threat-monitor/src/fw/language.js';
+import { byViews } from './views.mjs';
 import { ACTIONS } from '../../web/threat-monitor/src/fw/model.js';
 
 const api = client(), { rows: query, db } = api, TAG = 'psql-' + Date.now().toString(36), sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -67,18 +68,19 @@ try {
   for (let i = 0; i < 40; i++) { await sleep(500); if (Number((await query(`SELECT count() AS n FROM table(${db}.agentguard_action) WHERE session_id LIKE '${TAG}-%'`))[0].n) === lines.length) break; }
   await sleep(6000);                                                    // the running views
 
-  const P = await past({ db, query }), took = [], todo = [...LIST, ...LONG], shipped = new Set(SENTENCES.map(s => s.name)), only = l => new Set(l.map(r => r.event_id)), minus = (a, b) => [...a].filter(x => !b.has(x));
+  const P = await past({ db, query }), views = await byViews({ db, query, P }), took = [], todo = [...LIST, ...LONG], shipped = new Set(SENTENCES.map(s => s.name)), only = l => new Set(l.map(r => r.event_id)), minus = (a, b) => [...a].filter(x => !b.has(x));
   const live = await query(`SELECT DISTINCT pattern, event_id FROM table(${db}.agentguard_pattern_match) WHERE final AND session_id LIKE '${TAG}-%'`); let events = 0;
   const work = async () => { for (let s; (s = todo.shift());) {
     const t = Date.now(), rows = await query(s.sql), shown = only(rows); took.push([Date.now() - t, s.name]); events += shown.size;
     assert.equal(shown.size, rows.length, `${s.name}: one row of an event`); assert.deepEqual(ends.get(s.name).filter(e => !shown.has(e)), [], `${s.name}: the ways through it`);
     if (!s.both) continue;
-    const line = only(await query(P.bounded(`SELECT DISTINCT event_id FROM (${P.matches(s.rows)})`)));
-    assert.deepEqual([minus(shown, line), minus(line, shown)], [[], []], `${s.name}: the query that is shown, and the Match line\n${s.sql}`);
-    if (shipped.has(s.name)) { const mine = new Set([...shown].filter(e => e.startsWith(TAG))), views = only(live.filter(r => r.pattern === s.name)); assert.deepEqual([minus(mine, views), minus(views, mine)], [[], []], `${s.name}: the running views`); }
+    const ask = async m => only(await query(P.bounded(`SELECT DISTINCT event_id FROM (${m})`))), line = await ask(P.matches(s.rows)[0]), old = await ask(views(s.rows));
+    assert.deepEqual([minus(shown, old), minus(old, shown)], [[], []], `${s.name}: the query that is shown, and the bodies of the views\n${s.sql}`);
+    assert.deepEqual([minus(shown, line), minus(line, shown)], [[], []], `${s.name}: the query that is shown, and the Match line`);
+    if (shipped.has(s.name)) { const mine = new Set([...shown].filter(e => e.startsWith(TAG))), ran = only(live.filter(r => r.pattern === s.name)); assert.deepEqual([minus(mine, ran), minus(ran, mine)], [[], []], `${s.name}: the running views`); }
   } };
   await Promise.all([work(), work()]); took.sort((a, b) => b[0] - a[0]);
-  console.log(`ok: the SQL of ${LIST.length + LONG.length} patterns finds what the Match line and the running views find (${events} events; the slowest: ${took.slice(0, 3).map(([ms, w]) => `${w} ${ms} ms`).join(', ')})`);
+  console.log(`ok: the SQL of ${LIST.length + LONG.length} patterns finds what the Match line, the bodies of the views and the running views find (${events} events; the slowest: ${took.slice(0, 3).map(([ms, w]) => `${w} ${ms} ms`).join(', ')})`);
 } catch (e) { failure = e; }
 await cleanup(api, TAG);
 if (failure) throw failure;

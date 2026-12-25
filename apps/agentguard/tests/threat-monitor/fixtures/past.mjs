@@ -31,7 +31,7 @@ export const pastEvent = line => (EVENTS.find(e => e.line.startsWith(line)) || {
 /** The rows of one of the statements of past.js, or null. `vocab`: the stored definitions; `long`: also values of a great length, for the layout. */
 export function past(sql, vocab, long = null) {
   const kind = (/\/\* past (\w+) \*\//.exec(sql) || [])[1]; if (!kind) return null;
-  const now = Date.now(), all = long ? [...EVENTS, ...Array.from({ length: 230 }, (_, i) => ({ ...EVENTS[0], id: 'long-' + i, ago: (i + 1) * 0.6 * HOUR, agent: long.agent, line: long.command }))] : EVENTS;
+  const now0 = Date.now(), all = long ? [...EVENTS, ...Array.from({ length: 230 }, (_, i) => ({ ...EVENTS[0], id: 'long-' + i, ago: (i + 1) * 0.6 * HOUR, agent: long.agent, line: long.command }))] : EVENTS;
   if (kind === 'ran') {
     const q = (/position\(lower\(name\), ('(?:\\.|[^'\\])*')/.exec(sql) || [])[1], text = q ? literal(q, 0)[0] : '', acts = [...(/f\.1 IN \(([^)]*)\)/.exec(sql) || ['', ''])[1].matchAll(/'(\w+)'/g)].map(m => m[1]);
     const list = [...RAN, ...(long ? [['tool', long.tool, 1234]] : [])].filter(r => !text || r[1].toLowerCase().includes(text) || acts.includes(r[3]));
@@ -40,35 +40,34 @@ export function past(sql, vocab, long = null) {
   }
   if (kind === 'known') return Object.entries(KNOWN).map(([name, n]) => ({ name, n }));
   if (kind === 'called') return all.filter(e => sql.includes(`'${e.id}'`)).map(e => ({ event_id: e.id, row: JSON.stringify([e.agent, 'Bash', [], [['line', e.line, 1], ...e.reads.map(r => ['reads', r, 1])]]) }));
-  // calls that are read again are one statement, and its rows are written into the next one: here they say which definitions they were read with
-  if (kind === 'again') { const list = re => { const m = re.exec(sql); return m ? [...m[1].matchAll(/'((?:\\.|[^'\\])*)'/g)].map(x => literal(`'${x[1]}'`, 0)[0]) : []; };
-    return [{ new: true, row: JSON.stringify({ cut: list(/l NOT IN \(([^)]*)\)/), add: list(/split_by_char\('\\n', fit\)\), (\[(?:'(?:\\.|[^'\\])*'(?:, )?)*\])/) }) }]; }
-  // the definitions a part of the statement reads: the stored ones, without those it leaves out and with those it adds
-  const rowsOf = part => { const at = /json_extract\(('\[\{(?:\\.|[^'\\])*'), 'array\(tuple/.exec(part), h = at && JSON.parse(literal(at[1], 0)[0])[0];
-    if (h) return [...vocab.filter(r => r.enabled !== false && r.kind === 'action' && r.op).map(r => [r.kind, r.name, r.part, r.op, r.value, r.gives || '', r.needs || '']), ...h.add.map(t => t.split(T))].filter(r => !h.cut.includes(r.join(T)));
-    const text = [...part.matchAll(/'((?:\\.|[^'\\])*)'/g)].map(m => literal(`'${m[1]}'`, 0)[0]).filter(s => /^(action|fact)\t/.test(s));
-    const cut = /l NOT IN \(([^)]*)\)/.exec(part), out = new Set(cut ? [...cut[1].matchAll(/'((?:\\.|[^'\\])*)'/g)].map(m => literal(`'${m[1]}'`, 0)[0]) : []);
-    return [...vocab.filter(r => r.enabled !== false && r.kind === 'action' && r.op).map(r => [r.kind, r.name, r.part, r.op, r.value, r.gives || '', r.needs || '']), ...text.map(t => t.split(T))].filter(r => !out.has(r.join(T))); };
-  const groups = a => vocab.filter(r => r.kind === 'action' && r.part === 'group' && r.value === a && r.enabled !== false).map(r => r.name);
-  const matches = part => {
-    const S = "'(?:\\\\.|[^'\\\\])*'", defs = rowsOf(part), seen = new Set(), out = [];
-    for (const m of part.matchAll(new RegExp(`\\(to_uint8\\((\\d+)\\), to_uint8\\(\\d+\\), (true|false), (${S}), (\\[(?:${S}(?:, )?)*\\]|cast\\(\\[\\], 'array\\(string\\)'\\)), to_uint32\\(\\d+\\), (?:\\[(?:${S}(?:, )?)*\\]|cast\\(\\[\\], 'array\\(string\\)'\\)), (${S})\\)`, 'g'))) {
-      if (m[2] !== 'true') continue;
-      const action = literal(m[3], 0)[0], needs = m[4][0] === '[' ? literal(m[4], 0)[0] : [], pattern = literal(m[5], 0)[0], names = [action, ...groups(action)];
-      for (const e of all) { const own = defs.some(d => names.includes(d[1]) && holds(d, e)), k = pattern + '|' + e.id;
-        if (seen.has(k) || !(m[1] === '0' ? (own || e.acts.some(a => names.includes(a))) && needs.every(n => has(e.facts, n)) : e.ends.includes(pattern))) continue; seen.add(k); out.push({ pattern, e }); }
-    }
-    return out;
-  };
-  if (kind === 'counts') { const n = {}; for (const m of matches(sql)) n[m.pattern] = (n[m.pattern] || 0) + 1; return Object.entries(n).map(([pattern, n]) => ({ pattern, n })); }
-  if (kind === 'found') { const list = [...new Map(matches(sql).map(m => [m.e.id, m.e])).values()].sort((a, b) => a.ago - b.ago); return [{ n: list.length, last: JSON.stringify(list.slice(0, 200).map(e => [now - e.ago, e.id, 1])) }]; }
+  const S = "'(?:\\\\.|[^'\\\\])*'", text = x => literal(x, 0)[0], strings = x => [...x.matchAll(new RegExp(S, 'g'))].map(m => text(m[0]));
+  const groups = a => vocab.filter(r => r.kind === 'action' && r.part === 'group' && r.name === a && r.enabled !== false).map(r => r.value);
+  const rowsOf = (e, acts) => [...acts].sort().map(a => ({ action: a, groups: groups(a), facts: e.facts }));
+  // the events whose actions are other ones with the definitions of the statement: the stored ones, without those it leaves out and with those it adds.
+  // What was recorded is written down above, so a name that was saved since is one of them
+  if (kind === 'again') {
+    const cut = new Set(strings((/l NOT IN \(([^)]*)\)/.exec(sql) || ['', ''])[1])), add = strings((/split_by_char\('\\n', fit\)\), (\[(?:'(?:\\.|[^'\\])*'(?:, )?)*\])/.exec(sql) || ['', ''])[1]).map(t => t.split(T));
+    const defs = [...vocab.filter(r => r.enabled !== false && r.kind === 'action' && r.op).map(r => [r.kind, r.name, r.part, r.op, r.value, r.gives || '', r.needs || '']), ...add].filter(r => !cut.has(r.join(T)));
+    const asked = new Set([...sql.matchAll(new RegExp(`\\(action = (${S}) OR has\\(groups, ${S}\\)\\)`, 'g'))].map(m => text(m[1]))), seen = acts => rowsOf(acts.e, acts.list).filter(r => [r.action, ...r.groups].some(n => asked.has(n)));
+    return all.flatMap(e => { const list = new Set([...e.acts, ...defs.filter(d => holds(d, e)).map(d => d[1])]), now = seen({ e, list }), was = seen({ e, list: e.acts });
+      return now.map(r => r.action).join() === was.map(r => r.action).join() ? [] : [{ id: e.id, slot: 7, rows: now.map(r => JSON.stringify([now0 - e.ago, 's', e.agent, 'Bash', e.id, 1, r.action, r.groups, r.facts])) }]; });
+  }
+  /** The events that the queries of patternsql.js in a part of a statement find: [{ pattern, e }]. The last action is looked at; one that has
+   *  steps before it is written down with the event. */
+  const matches = part => part.split(/SELECT (?='(?:\\.|[^'\\])*' AS pattern, )/).slice(1).flatMap(q => {
+    const pattern = literal(q, 0)[0], ids = new Set(strings((/event_id NOT IN \(([^)]*)\)/.exec(q) || ['', ''])[1])), json = new RegExp(`json_extract\\((${S}),`).exec(q), again = json ? JSON.parse(text(json[1])).map(r => ({ id: r[4], action: r[6], groups: r[7], facts: r[8] })) : [];
+    const end = q.slice(q.indexOf(' FROM (') + 7).replace(/^WITH[\s\S]*?\n {2}\)\n(?=SELECT)/, ''), ends = end.split(/\n {2}UNION ALL\n/);
+    const fits = ends.map(x => { if (/\nJOIN |\n {2}JOIN /.test(x)) return null;
+      const cond = (/WHERE ([\s\S]*?)(?=\n\)|$)/.exec(x.replace(/WHERE event_time > now64\(3\) - INTERVAL 7 DAY(\s+AND |(?=\n))/, 'WHERE $1'.replace('$1', ''))) || ['', ''])[1].replace(/ {2}-- [^\n]*/g, '').trim();
+      const js = cond.replace(new RegExp(S + '|\\bAND\\b|\\bOR\\b|\\bNOT\\b|action = |has\\(facts\\[|\\], |has\\(groups, ', 'g'), t => ({ AND: '&&', OR: '||', NOT: '!', 'action = ': 'A==', 'has(facts[': 'F(', '], ': ', ', 'has(groups, ': 'G(' })[t] || JSON.stringify(text(t)));
+      return new Function('A', 'G', 'F', `return ${js || 'true'}`); });
+    return all.filter(e => fits.some(f => f ? (ids.has(e.id) ? again.filter(r => r.id === e.id) : rowsOf(e, e.acts)).some(r => f(r.action, g => r.groups.includes(g), (k, v) => (r.facts[k] || []).includes(v))) : e.ends.includes(pattern))).map(e => ({ pattern, e }));
+  });
+  if (kind === 'counts') return [{ n: new Set(matches(sql).map(m => m.e.id)).size }];
+  if (kind === 'found') { const list = [...new Map(matches(sql).map(m => [m.e.id, m.e])).values()].sort((a, b) => a.ago - b.ago); return [{ n: list.length, last: JSON.stringify(list.slice(0, 200).map(e => [now0 - e.ago, e.id, 1])) }]; }
   if (kind === 'effect') {
-    const sides = {}; for (const [bit, part] of sql.split(/SELECT to_uint8\((?=[12]\) AS side)/).slice(1).map(p => [Number(p[0]), p])) {
-      const rules = [...(/\[(\([^\]]*\))\]\)\)\) AS rule/.exec(part) || ['', ''])[1].matchAll(/\('([^']*)', '([^']*)'\)/g)].map(m => [m[1], m[2]]);
-      for (const { pattern, e } of matches(part)) for (const [p, r] of rules) if (p === pattern) { const k = r + '|' + e.id; sides[k] = (sides[k] || 0) | bit; }
-    }
-    const out = {}; for (const [k, bits] of Object.entries(sides)) { const r = k.split('|')[0]; out[r] = out[r] || { rule: r, added: 0, gone: 0, was: 0 }; if (bits & 2) out[r].was++; if (bits === 1) out[r].added++; if (bits === 2) out[r].gone++; }
-    return Object.values(out);
+    const bits = {}, out = {}; for (const part of sql.split(/SELECT to_uint8\((?=[123]\) AS side)/).slice(1)) for (const { e } of matches(part)) bits[e.id] |= Number(part[0]);
+    for (const [id, b] of Object.entries(bits)) { out[b] ||= { sides: b, n: 0, ids: [] }; out[b].n++; if (/hex\(/.test(sql)) out[b].ids.push(id); } return Object.values(out);
   }
   throw new Error('no answer to ' + kind);
 }

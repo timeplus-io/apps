@@ -1,15 +1,15 @@
 // The definition of a rule and of a pattern (timeplus-io/apps#224): a rule's patterns, a pattern as Form, Text and SQL, one
 // at a time, for reading until Edit is pressed, with what it matched in the last 7 days under each of them (or a command to try), and the search for what to detect. Pure: what the controller knows in, HTML out.
-//   ed = { name, text, saved, tab, form, defines, syntax, comments, rows, savedRows, enabled, answer, error, checking, late, stale, db, differs, editing, dirty, fresh }
+//   ed = { name, text, saved, tab, form, defines, syntax, comments, rows, savedRows, enabled, answer, error, checking, late, stale, db, again, waits, editing, dirty, fresh }
 //     form     the text as a form, or null while the text has a syntax mistake (`syntax` says which)
 //     comments the text has comments, which an edit in the form loses: the form waits for a word
 //     rows     what the text compiles to; savedRows what the saved version compiles to; `stale`: the text has an error
 //     editing  the form and the text can be changed; else they only say what the pattern is. `dirty`: it has changes that are not saved
-//     differs  the Match line reads the calls with names the recorded actions were not made with: 'unsaved', 'lately' or ''
+//     again    the events the Match line read again, as an action was changed (past.js), or null; `waits`: it has not said yet
 import { esc } from '../evidence.js';
 import { icon, menu } from '../icons.js';
 import { pieces, minutesOf, earlier, canRemove, condText, condShown, itemsOf, toForm, MAX_MINUTES, TIMES } from './language.js';
-import { matchSQL, calledIn, sqlPieces } from './patternsql.js';
+import { matchSQL, calledIn, naming, sqlPieces } from './patternsql.js';
 import { DAYS } from './past.js';
 import { ACTIONS, NAMES, KINDS, BASE, FIXED_GROUPS, cond } from './model.js';
 
@@ -33,8 +33,9 @@ const chip = (text, cls = '', x = '', ic = '') => `<span class="cd${cls}">${ic}$
 // ---- the last 7 days ----
 // `s` is what the controller read of them: { data, busy, error }, or null when nothing is asked (cx.past)
 const COULD = `The last ${DAYS} days could not be read.`;
+export const MANY = `Too many events would be read in another way to check the last ${DAYS} days.`;
 /** What stands in place of an answer that is not there: being read, or not to be had. */
-export const pastSays = (s, slot) => s && s.error ? `<span class="md"><span class="bad" role="alert">${COULD}</span> ${link('Try again', 'again', slot)}</span>` : `<span class="md mut" role="status">Checking the last ${DAYS} days…</span>`;
+export const pastSays = (s, slot) => s && s.error ? `<span class="md"><span class="bad" role="alert">${s.final ? MANY : COULD}</span>${s.final ? '' : ' ' + link('Try again', 'again', slot)}</span>` : `<span class="md mut" role="status">Checking the last ${DAYS} days…</span>`;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], two = n => String(n).padStart(2, '0');
 const stamp = ts => { const d = new Date(Number(ts)); return `${MONTHS[d.getMonth()]} ${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`; };
 const num = n => Number(n).toLocaleString('en-US');
@@ -80,13 +81,13 @@ const says = ed => ed.error ? `<p class="bad" role="alert">${esc(ed.error)}</p>$
 const warned = w => { const s = w.replace(/^pattern [^:]+: /, ''); return s.charAt(0).toUpperCase() + s.slice(1) + '.'; };
 
 // ---- SQL ----
-const NOTE = { unsaved: 'An action has changes that are not saved', lately: `An action was changed in the last ${DAYS} days` };
+const WRITTEN = 50;      // as many events that are read again are written into the query; more would hide it
 /** The query that finds what the pattern matches, for reading and for the SQL editor. */
 export function patternSQL(fw, ed, rule) {
-  const rows = ed.stale ? ed.savedRows : ed.rows, all = [...fw.vocab, ...fw.off].filter(r => r.kind === 'action'), acts = new Set([...fw.actions(), ...all].map(r => r.name)), groups = new Set([...FIXED_GROUPS, ...all.filter(r => r.part === 'group').map(r => r.value)]);
-  const read = text => { try { return toForm(text); } catch { return { defines: [], patterns: [] }; } }, own = read(ed.stale ? ed.saved : ed.text), defines = [...fw.defines().filter(d => d.enabled).flatMap(d => read(d.text).defines), ...own.defines];
-  return matchSQL(rows, { db: ed.db, title: (rule.patterns.find(p => p.pattern === ed.name) || {}).label || ed.name, called: calledIn(own.patterns[0], defines), isAction: n => acts.has(n), isGroup: n => groups.has(n),
-    note: ed.differs ? `${NOTE[ed.differs]}: the Match line reads the calls again with it,\n-- this query reads the actions as they were recorded, so the two can differ.` : '' });
+  const rows = ed.stale ? ed.savedRows : ed.rows, read = text => { try { return toForm(text); } catch { return { defines: [], patterns: [] }; } }, own = read(ed.stale ? ed.saved : ed.text), defines = [...fw.defines().filter(d => d.enabled).flatMap(d => read(d.text).defines), ...own.defines];
+  const again = ed.again, fits = again && again.rows && again.events <= WRITTEN, n = again && again.events.toLocaleString('en-US');
+  return matchSQL(rows, { db: ed.db, title: (rule.patterns.find(p => p.pattern === ed.name) || {}).label || ed.name, called: calledIn(own.patterns[0], defines), ...naming(fw), again: fits ? again : null,
+    note: again && !fits ? `An action was changed after ${n} events were recorded. The Match line reads them with the actions as they are\n-- now, this query as they were recorded, so the two can differ.` : ed.waits ? 'An action was changed. The Match line reads the events before that again, this query does not yet.' : '' });
 }
 function drawSQL(fw, ed, rule) {
   if (!(ed.stale ? ed.savedRows : ed.rows)) return `<div class="cap md">${ed.error ? `<p class="bad">There is no query while the text has an error: ${esc(ed.error)}</p>` : '<p class="mut">Compiling…</p>'}</div>`;

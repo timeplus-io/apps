@@ -2,11 +2,12 @@
 // main.js says which place is open (place()), hands over the clicks on [data-fw] and what is typed or chosen in
 // [data-fwin], and draws what draw() returns. A change is kept on the page (draft.js) until Save; nothing else writes.
 // A new rule is written apart from the changes of the other rules: Create rule saves the rule and nothing else.
-import { vocabSQL, sourcesSQL, patternRowsSQL, rulesSQL, rulePatternsSQL, unknownSQL, guessOf, KNOWN, ADDS, ADD, NAMES, VIEW_FACTS, FIXED_GROUPS } from './model.js';
+import { vocabSQL, sourcesSQL, patternRowsSQL, rulesSQL, rulePatternsSQL, unknownSQL, guessOf, KNOWN, ADDS, ADD, NAMES, VIEW_FACTS } from './model.js';
 import { toForm, edit, partAt, condition, condText, condShown, earlier, hasComments, timeOf, inOrder, itemsOf } from './language.js';
 import { Settings, NAME, nameIn, valueError, needsOf, namesOf, usedBy, checkSQL, saveVocabSQL, saveSourcesSQL, saveRulesSQL, saveRulePatternsSQL, rebuildSQL, compiledSQL, rebuilt, rollupSQL, inRollup, said, isLate, fileText, plainAct, vkey, leaveOut, LEFT_OUT } from './draft.js';
 import { draw } from './view.js';
-import { matchRows, pastSays, link } from './patternview.js';
+import { matchRows, pastSays, link, MANY } from './patternview.js';
+import { naming } from './patternsql.js';
 import { events, trial, parts } from './trial.js';
 import { past, draft, changeOf, lineOf, commandOf, DAYS } from './past.js';
 
@@ -148,8 +149,10 @@ export function createController({ rows, db, render, store = null, go = () => {}
     if (!form && !syntax) syntax = ownError(s);
     const inForce = s.saved ? inOrder(set.saved.rowsOf(s.name)) : [], changed = s.fresh || s.text !== s.saved, savedRows = inForce.length ? inForce : null;
     const rows = error && !s.saved ? null : c && c.rows && changed && !error ? c.rows : !changed ? savedRows : c && c.rows, moved = ui.tab === 'sql' && rows ? changeFor(set, rows) : null;
+    // the query of the SQL tab reads the events again that the Match line did, once it has
+    const m = moved && slots.get('match'), read = m && m.data && m.subject === name && !(m.busy && !m.quiet) && m.key === keyOf(rows, moved), any = moved && (moved.add.length || moved.remove.length || moved.touched.length);
     return { ...s, tab: ui.tab, form, defines: defs, syntax, comments: hasComments(s.text) && !ui.formok[s.key], error, answer: fresh ? c.answer : null, checking: !fresh, late: !!ui.late[s.key],
-      rows, savedRows, stale: !!error && !!s.saved, db, editing: !!ui.editing, dirty: at.page === 'definition' && unsaved(name), differs: !moved ? '' : moved.add.length || moved.remove.length ? 'unsaved' : moved.touched.length ? 'lately' : '' };
+      rows, savedRows, stale: !!error && !!s.saved, db, editing: !!ui.editing, dirty: at.page === 'definition' && unsaved(name), again: read ? m.data.again : null, waits: !!any && !read };
   }
 
   // ---- try a command ----
@@ -194,13 +197,13 @@ export function createController({ rows, db, render, store = null, go = () => {}
     later(async () => {
       if (gone) return; await turn();
       try { if (!gone) mine.data = await ask.read(await views(), sql => { if (gone) throw new Error('stopped'); return rows(sql, quit.signal); }); }
-      catch (e) { if (!gone) { mine.error = said(e); mine.data = null; console.warn('The last 7 days could not be read: ' + mine.error); } }
+      catch (e) { if (!gone) { mine.final = !!e.final; mine.error = said(e); mine.data = null; console.warn('The last 7 days could not be read: ' + mine.error); } }
       finally { next(); }
       if (gone) return; Object.assign(mine, { busy: false, quiet: false, at: Date.now() }); render();
     }, same && !quiet && !old.again ? TYPING : 30);
   }
   /** What a slot has to show: { data, busy, error }, or null while nothing is asked. */
-  const seen = name => { const s = slots.get(name); return s ? { data: s.data, busy: s.busy && !s.quiet, error: s.error } : null; };
+  const seen = name => { const s = slots.get(name); return s ? { data: s.data, busy: s.busy && !s.quiet, error: s.error, final: s.final } : null; };
 
   // Rows that were saved within the 7 days: the calls before that were read without them
   const lately = S => (S.stored.vocab || []).filter(r => (r.mine === true || Number(r.mine) === 1 || r.mine === 'true') && Number(r.at) > Date.now() - DAYS * 86400000 && r.op && ['action', 'fact'].includes(r.kind)).map(r => ({ ...r, enabled: !(r.enabled === false || r.enabled === 'false' || Number(r.enabled) === 0) }));
@@ -218,13 +221,13 @@ export function createController({ rows, db, render, store = null, go = () => {}
     if (was === s.text) return S.saved.rowsOf(name);
     const c = checks.get(s.key); return c && c.text === s.text && c.answer ? c.answer.rows : null;
   };
-  /** The matches themselves: { n, rows: [{ ts, text, who }] }, the newest 200. */
-  const found = async (P, ask, list, change) => {
-    const [r] = await ask(P.found(list, await P.read(change, list, ask))), last = r ? JSON.parse(r.last) : []; if (!last.length) return { n: 0, rows: [] };
+  /** The matches themselves: { n, rows: [{ ts, text, who }] }, the newest 200. `again`: the events that were read again for it. */
+  const found = async (P, ask, list, change, names) => {
+    const again = await P.read(change, list, ask), { n, last } = await P.found(list, again, ask, names); if (!last.length) return { n: 0, rows: [], again };
     const of = new Map((await ask(P.called(last))).map(c => [c.event_id, JSON.parse(c.row)]));
-    return { n: Number(r.n), rows: last.map(([ts, id, seg]) => { const c = of.get(id); return { ts: Number(ts), text: c ? lineOf(c, seg) : 'The call is no longer stored', who: c ? c[0] : '' }; }) };
+    return { n, again, rows: last.map(([ts, id, seg]) => { const c = of.get(id); return { ts: Number(ts), text: c ? lineOf(c, seg) : 'The call is no longer stored', who: c ? c[0] : '' }; }) };
   };
-  const foundIn = (subject, list) => { const change = changeFor(set, list); return { subject, key: keyOf(list, change), read: (P, ask) => found(P, ask, list, change) }; };
+  const foundIn = (subject, list) => { const change = changeFor(set, list), names = naming(set.fw); return { subject, key: keyOf(list, change), read: (P, ask) => found(P, ask, list, change, names) }; };
 
   /** What the place needs of the last 7 days. Called before each drawing: a question that is asked already is not asked again. */
   function look() {
@@ -233,12 +236,13 @@ export function createController({ rows, db, render, store = null, go = () => {}
     if (def && name && !ui.find && !ui.cmd && r && r.patterns.some(p => p.pattern === name)) { const list = rowsNow(name), ed = editor(name); if (list && list.length) seek('match', foundIn(name, list)); else if (ed && ed.error) seek('match', null); } else seek('match', null);
     // the patterns of a rule, each with its number
     if (at.page === 'definition' && !name && !ui.find && r) {
-      const list = r.patterns.flatMap(p => rowsNow(p.pattern) || []), change = changeFor(set, list);
-      if (list.length) seek('counts', { subject: r.id, key: keyOf(list, change), read: async (P, ask) => Object.fromEntries((await ask(P.counts(list, await P.read(change, list, ask)))).map(x => [x.pattern, Number(x.n)])) });
+      const each = r.patterns.map(p => rowsNow(p.pattern)).filter(l => l && l.length), list = each.flat(), change = changeFor(set, list), names = naming(set.fw);
+      if (list.length) seek('counts', { subject: r.id, key: keyOf(list, change), read: async (P, ask) => {
+        const again = await P.read(change, list, ask), out = {}; for (const own of each) out[own[0].pattern] = await P.count(own, again, ask, names); return out; } });
     } else seek('counts', null);
     // a rule that was just made: what it would have found
     const just = at.page === 'findings' && ui.just && ui.just.id === at.rule && !at.pattern && set.saved.ruleList().find(x => x.id === at.rule);
-    if (just) { const list = just.patterns.filter(p => p.severity !== 'off').flatMap(p => set.saved.rowsOf(p.pattern)); if (list.length) seek('just', { subject: just.id, key: just.id, read: (P, ask) => found(P, ask, list, { add: [], remove: [], touched: lately(main) }) }); } else seek('just', null);
+    if (just) { const list = just.patterns.filter(p => p.severity !== 'off').flatMap(p => set.saved.rowsOf(p.pattern)); if (list.length) seek('just', { subject: just.id, key: just.id, read: (P, ask) => found(P, ask, list, { add: [], remove: [], touched: lately(main) }, naming(main.fw)) }); } else seek('just', null);
     // the search: what the agents ran, and how often the known actions happened
     if (def && ui.find) {
       const q = ui.find.q.trim(), known = q ? set.fw.actions().filter(a => fits(a, q)).map(a => a.name).filter(n => !['call', 'result', 'message'].includes(n)) : [];
@@ -271,8 +275,8 @@ export function createController({ rows, db, render, store = null, go = () => {}
     const before = now.flat(), change = changeFor(main, before), pairs = [...live.map(n => [n, r.id]), ...on.map(n => [n, '*'])];
     return { subject: JSON.stringify(a), key: JSON.stringify([a, keyOf(before, change), texts]), read: async (P, ask) => {
       const left = await Promise.all(texts.map(async t => { const x = JSON.parse((await ask(checkSQL('pattern', t.text, defines(main), names(main))))[0].answer); if (!x.ok) throw new Error(x.error); return [t.pattern, x.rows]; })), by = new Map(left);
-      const table = await P.read(change, before, ask), out = Object.fromEntries((await ask(P.effect({ rows: before, table, rules: pairs }, { rows: live.flatMap((n, i) => by.get(n) || now[i]), table, rules: pairs }))).map(x => [x.rule, x]));
-      return { was: Number((out['*'] || {}).was) || 0, gone: Number((out[r.id] || {}).gone) || 0 };
+      const after = live.flatMap((n, i) => by.get(n) || now[i]), again = await P.read(change, [...before, ...after], ask), out = await P.effect({ rows: before, again, rules: pairs }, { rows: after, again, rules: pairs }, ask, naming(main.fw));
+      return { was: out['*'].was, gone: out[r.id].gone };
     } };
   }
   /** "See the change": the target is left out ('always'), or the pattern is Off in the rule ('off'). Nothing is saved: the definition opens with the change. */
@@ -296,10 +300,9 @@ export function createController({ rows, db, render, store = null, go = () => {}
     }
     if (!ids.length) return null;
     const make1 = sides => { const pats = new Map(), rules = []; for (const id of ids) for (const p of sides[id] || []) { pats.set(p.pattern, p.rows); rules.push([p.pattern, id]); } return { rows: [...pats.values()].flat(), rules }; };
-    const a = make1(before), b = make1(after), change = changeFor(main, [...a.rows, ...b.rows]);
+    const a = make1(before), b = make1(after), change = changeFor(main, [...a.rows, ...b.rows]), names = naming(main.fw);
     return { subject: 'effect', key: JSON.stringify([keyOf(a.rows, change), keyOf(b.rows, change), a.rules, b.rules]), read: async (P, ask) => {
-      const out = (await ask(P.effect({ ...a, table: await P.read(change, a.rows, ask, { saved: true }) }, { ...b, table: await P.read(change, b.rows, ask) }))).map(x => [x.rule, { added: Number(x.added), gone: Number(x.gone) }]);
-      return { ids, by: Object.fromEntries(out) };
+      return { ids, by: await P.effect({ ...a, again: await P.read(change, a.rows, ask, { saved: true }) }, { ...b, again: await P.read(change, b.rows, ask) }, ask, names) };
     } };
   }
   /** The effect as the bar says it. `here`: the rule on the page; `there`: the other rules that use what changed. */
@@ -698,7 +701,7 @@ export function createController({ rows, db, render, store = null, go = () => {}
     const reached = [...new Set(wide.flatMap(w => w.rules.map(r => r.id)))], n = reached.length, here = one || at.rule;
     const only = !!one && wide.every(w => w.from && w.from.rule === one && S.canSplit(w)) && reached.includes(one);
     const also = wide.map(w => { const l = w.rules.filter(r => r.id !== here).map(r => r.name); return !l.length ? '' : `${w.what === 'action' ? S.fw.nameOf(w.name) : S.fw.patternName(w.name)} is ${reached.includes(here) ? 'also ' : ''}used in ${names(l)}.`; }).filter(Boolean);
-    return { changes, can, busy: bar.busy, error: bar.error, status, done: bar.done, behind: behind && !onNew && !bar.busy, effect: [also.length ? also.join(' ') : 'It applies to new events. Findings made before stay.', changes.length ? effectSaid(here, reached) : ''].filter(Boolean).join(' '), again: changes.length && (seen('effect') || {}).error ? `The last ${DAYS} days could not be checked.` : '',
+    return { changes, can, busy: bar.busy, error: bar.error, status, done: bar.done, behind: behind && !onNew && !bar.busy, effect: [also.length ? also.join(' ') : 'It applies to new events. Findings made before stay.', changes.length ? effectSaid(here, reached) : ''].filter(Boolean).join(' '), again: !changes.length || !(seen('effect') || {}).error ? '' : seen('effect').final ? MANY : `The last ${DAYS} days could not be checked.`, final: !!(seen('effect') || {}).final,
       save: n === 2 ? 'Save for both rules' : n > 2 ? `Save for all ${n} rules` : 'Save', only: only ? one === at.rule ? 'Only in this rule' : `Only in ${(RL.find(r => r.id === one) || { name: one }).name}` : '' };
   };
   /** The rules for the panel, with what is not saved yet: a rule that ships and is off stays, an own one that was taken away goes once that is saved. */

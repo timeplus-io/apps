@@ -34,7 +34,7 @@ function drawNew(fw, ui, cx, rule) {
 export function drawBar(bar) {
   if (!bar) return '';
   const n = bar.changes.length, shown = bar.changes.slice(0, 6), said = c => c.map(p => typeof p === 'string' ? esc(p) : `<b>${esc(p.b)}</b>`).join('');
-  const what = n ? `<p class="what">${shown.map(said).join(' ')}${n > shown.length ? ` And ${n - shown.length} more.` : ''}</p>${bar.busy || bar.error ? '' : `<p>${esc(bar.effect)}${bar.again ? ` ${esc(bar.again)} ${link('Try again', 'again', 'effect')}` : ''}</p>`}` : '';
+  const what = n ? `<p class="what">${shown.map(said).join(' ')}${n > shown.length ? ` And ${n - shown.length} more.` : ''}</p>${bar.busy || bar.error ? '' : `<p>${esc(bar.effect)}${bar.again ? ` ${esc(bar.again)}${bar.final ? '' : ' ' + link('Try again', 'again', 'effect')}` : ''}</p>`}` : '';
   const line = bar.error ? `<p class="bad" role="alert">${esc(bar.error)}</p>` : '', status = bar.status || (bar.behind && !bar.error) ? `<p class="fwstatus" role="status">${esc(bar.status || 'The saved patterns are not in force yet: the rules still run their old version.')}</p>` : '';
   const off = bar.busy || !bar.can ? ' disabled' : '', pri = (label, act) => `<button class="btn pri" type="button" data-fw="${act}" data-id=""${off}>${esc(label)}</button>`;
   const buttons = n ? btn('Discard', 'discard', '', bar.busy ? ' disabled' : '') + (bar.busy ? pri('Saving…', 'save') : bar.only ? btn(bar.save, 'save', '', off) + pri(bar.only, 'onlyhere') : pri(bar.save, 'save')) : bar.behind ? btn('Try again', 'rebuild') : '';

@@ -319,8 +319,8 @@ test('SQL: the query of the pattern on the screen, saved or not, and when the Ma
   p.click('edtab', 'sql'); assert.match(body(), /-- The events of the last 7 days that match Steered by a name\./); assert.match(body(), /WITH actions AS \( SELECT .* page AS \( SELECT DISTINCT/); assert.match(body(), /<= 600 /); assert.doesNotMatch(body(), /INSERT INTO|agentguard_pattern\b|can differ/);
   p.click('edtab', 'form'); p.choose('form', w, '15'); await p.check(); p.click('edtab', 'sql'); assert.match(body(), /<= 900 /, 'the draft, not saved');
   p.type('text', 'pattern:' + n, `PATTERN ${n}:\n  page THEN`); await p.check(); assert.match(body(), /this is the query of the saved version\..*<= 600 /);
-  const q = await open(DEF('rp-002', 'secret_file_read')); q.click('edtab', 'sql'); assert.doesNotMatch(q.body(), /can differ/); q.click('edtab', 'form');
-  q.type('name', 'secret_file_read|s0.a0', 'vault.yml'); q.click('addname', 'secret_file_read|s0.a0'); q.click('take', 'secret_file_read'); await q.check(); q.click('edtab', 'sql'); assert.match(q.body(), /-- An action has changes that are not saved: the Match line reads the calls again with it, -- this query reads the actions as they were recorded, so the two can differ\./);
+  const q = await open(DEF('rp-002', 'secret_file_read')); q.click('edtab', 'sql'); assert.doesNotMatch(q.body(), /was changed/); q.click('edtab', 'form');
+  q.type('name', 'secret_file_read|s0.a0', 'vault.yml'); q.click('addname', 'secret_file_read|s0.a0'); q.click('take', 'secret_file_read'); await q.check(); q.click('edtab', 'sql'); assert.match(q.body(), /-- An action was changed\. The Match line reads the events before that again, this query does not yet\./);
 });
 
 test('the form edits the text, in step; comments are asked about once', async () => {
