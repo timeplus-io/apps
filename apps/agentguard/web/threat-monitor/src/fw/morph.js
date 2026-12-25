@@ -10,6 +10,7 @@ function same(old, now) {
   if (old.tagName === 'TEXTAREA') { if (old.value !== now.value) old.value = now.value; return; }
   children(old, now);
   if ((old.tagName === 'INPUT' || old.tagName === 'SELECT') && old.value !== now.value) old.value = now.value;
+  if (['radio', 'checkbox'].includes(old.type) && old.checked !== now.checked) old.checked = now.checked;
 }
 function children(old, now) {
   let at = old.firstChild;

@@ -4,9 +4,10 @@
 // A control names what it does in data-fw (a button) or data-fwin (a box or a list), and what it is for in data-id.
 import { esc } from '../evidence.js';
 import { icon } from '../icons.js';
-import { few, cut, looksAt, UNKNOWN_MAX, ADDS, ADD, BASE, RUN_KINDS, TESTS, PARTS, TARGETS } from './model.js';
+import { few, cut, looksAt, UNKNOWN_MAX, KNOWN, ADDS, ADD, BASE, RUN_KINDS, TESTS, PARTS, TARGETS } from './model.js';
 import { link, select, box, btn, wrong, errOf, severity, drawRule, drawPattern, drawFind } from './patternview.js';
 
+const names = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0] || '';
 const cross = (act, id, says) => `<button class="fwx" type="button" data-fw="${act}" data-id="${esc(id)}" aria-label="${esc(says)}" title="${esc(says)}"></button>`;
 
 /** What stands under the header of a place, and the bar at the foot of the page. */
@@ -33,7 +34,7 @@ function drawNew(fw, ui, cx, rule) {
 export function drawBar(bar) {
   if (!bar) return '';
   const n = bar.changes.length, shown = bar.changes.slice(0, 6), said = c => c.map(p => typeof p === 'string' ? esc(p) : `<b>${esc(p.b)}</b>`).join('');
-  const what = n ? `<p class="what">${shown.map(said).join(' ')}${n > shown.length ? ` And ${n - shown.length} more.` : ''}</p>${bar.busy || bar.error ? '' : `<p>${esc(bar.effect)}${bar.again ? ` ${esc(bar.again)} ${link('Try again', 'again', 'effect')}` : ''}</p>`}` : '';
+  const what = n ? `<p class="what">${shown.map(said).join(' ')}${n > shown.length ? ` And ${n - shown.length} more.` : ''}</p>${bar.busy || bar.error ? '' : `<p>${esc(bar.effect)}${bar.again ? ` ${esc(bar.again)}${bar.final ? '' : ' ' + link('Try again', 'again', 'effect')}` : ''}</p>`}` : '';
   const line = bar.error ? `<p class="bad" role="alert">${esc(bar.error)}</p>` : '', status = bar.status || (bar.behind && !bar.error) ? `<p class="fwstatus" role="status">${esc(bar.status || 'The saved patterns are not in force yet: the rules still run their old version.')}</p>` : '';
   const off = bar.busy || !bar.can ? ' disabled' : '', pri = (label, act) => `<button class="btn pri" type="button" data-fw="${act}" data-id=""${off}>${esc(label)}</button>`;
   const buttons = n ? btn('Discard', 'discard', '', bar.busy ? ' disabled' : '') + (bar.busy ? pri('Saving…', 'save') : bar.only ? btn(bar.save, 'save', '', off) + pri(bar.only, 'onlyhere') : pri(bar.save, 'save')) : bar.behind ? btn('Try again', 'rebuild') : '';
@@ -87,9 +88,20 @@ function drawUnknown(fw, ui, cx) {
   if (u.error) return card(`<span class="md bad">The calls of the last 7 days could not be read: ${esc(u.error)}</span>`);
   const rows = u.rows.filter(r => !cx.saved.covers(r.name));      // its old calls stay in the 7 days; the next ones are recognised
   if (!rows.length) return card('<span class="md mut">None. Every program is known.</span>');
-  const n = rows.length, f = few(rows, 'unknown', ui, 25), acts = [['', 'Say what it does…'], ...fw.actions().filter(a => !BASE.includes(a.name) && a.shipped).map(a => [a.name, a.label])], times = (x, w) => `${x.toLocaleString('en-US')} ${w}${x === 1 ? '' : 's'}`;
-  const what = r => { const to = fw.covers(r.name); return to ? `<span class="mut">${to === 'Known' ? 'Known' : `Goes to ${esc(to)}`} once saved</span>${link('Undo', 'unadd', r.name)}` : `${select('unknownto', r.name, acts, '', `What ${r.name} does`)}${link('It is harmless', 'unknownknown', r.name)}`; };
-  return card(`<div>${f.show.map(r => `<div class="ck unk1"><span class="mono"><b>${esc(r.name)}</b></span><span class="mut">${r.tool ? 'a tool, ' : ''}${times(r.times, 'time')} in ${times(r.sessions, 'session')}</span><span class="bt">${what(r)}</span></div>`).join('')}</div>${f.rest ? `<div>${link(f.open ? 'Show fewer' : `Show all ${n >= UNKNOWN_MAX ? `${n} or more` : n}`, 'more', 'unknown')}</div>` : ''}`);
+  const n = rows.length, f = few(rows, 'unknown', ui, 25), times = (x, w) => `${x.toLocaleString('en-US')} ${w}${x === 1 ? '' : 's'}`;
+  const row = r => {
+    const to = fw.covers(r.name), open = !to && ui.unk && ui.unk.of === r.name;
+    return `<div class="ck"><span class="mono"><b>${esc(r.name)}</b></span><span class="mono mut" title="${esc(`${times(r.times, 'time')} in ${times(r.sessions, 'session')}`)}">${esc(r.ex || '')}</span>${to ? `<span class="bt"><span class="mut">${to === 'Known' ? 'Known' : `Counts as ${esc(to)}`} once saved</span>${link('Undo', 'unadd', r.name)}</span>` : open ? link('Cancel', 'unsay', '') : link('Say what it does', 'say1', r.name)}</div>${open ? drawSay(fw, ui, r) : ''}`;
+  };
+  return card(`<div class="unks">${f.show.map(row).join('')}</div>${f.rest ? `<div>${link(f.open ? 'Show fewer' : `Show all ${n >= UNKNOWN_MAX ? `${n} or more` : n}`, 'more', 'unknown')}</div>` : ''}`);
+}
+// what an unknown program does: its name, as far as it says so, and the action it is added to
+function drawSay(fw, ui, r) {
+  const u = ui.unk, acts = [...(u.act ? [] : [['', 'Choose what it does']]), ...fw.actions().filter(a => !BASE.includes(a.name) && a.shipped).map(a => [a.name, a.label]), [KNOWN, 'Harmless']], at = fw.actions().find(a => a.name === u.act), used = at ? fw.uses(u.act).map(x => x.name) : [];
+  const name = r.tool || u.act === KNOWN ? `<b class="mono">${esc(r.name)}</b>` : u.edit ? box(ui, 'unkname', r.name, 'The first words of the command', { now: u.name, enter: 'unkok', wide: 'mono', label: 'The command' }) + btn('OK', 'unkok', r.name) : `<button class="fwtext mono" type="button" data-fw="unkedit" data-id="${esc(r.name)}" title="Change the name"><b>${esc(u.name)}</b></button>`;
+  const says = u.act === KNOWN ? 'It leaves this list, and stays a plain call.' : !at ? '' : used.length ? `Used in ${names(used)}.` : 'No rule uses it yet.';
+  return `<div class="unk" id="say"><div class="bt">${name}<span>is</span>${select('unkact', r.name, acts, u.act, 'What it does')}<button type="button" class="btn pri" data-fw="unkadd" data-id="${esc(r.name)}"${u.act ? '' : ' disabled'}>${u.act === KNOWN ? 'Add to Known' : at ? `Add to ${esc(at.label)}` : 'Add'}</button><span class="mut">${esc(says)}</span></div>${errOf(ui, 'unkname', r.name)}
+    ${u.act === KNOWN ? '' : `<div class="bt"><span>Or use it in one rule only:</span>${link('Make a rule for it', 'unkrule', r.name)}</div>`}</div>`;
 }
 function actionBody(a, ui, cx) {
   const k = 'action:' + a.name, name = a.label, an = /^[aeiou]/i.test(name) ? 'an' : 'a', call = a.name === 'call', fixed = a.base;

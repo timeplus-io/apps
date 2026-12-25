@@ -7,6 +7,9 @@ import { Server, TRIAL } from './fixtures/server.mjs';
 import * as P from '../../rules/patterns.mjs';
 import { createController } from '../../web/threat-monitor/src/fw/controller.js';
 import { placeOf } from '../../web/threat-monitor/src/frame.js';
+import { pastEvent } from './fixtures/past.mjs';
+import { sentenceOf } from '../../web/threat-monitor/src/fw/sentence.js';
+import { toForm } from '../../web/threat-monitor/src/fw/language.js';
 import { past, changeOf, lineOf } from '../../web/threat-monitor/src/fw/past.js';
 
 const text = html => html.replace(/<option[^>]*>[^<]*<\/option>/g, '').replace(/<[^>]*>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').replace(/ ([.,:?])/g, '$1').trim();
@@ -45,6 +48,13 @@ test('Match follows a change that is not saved, waits while a text is checked, a
   p.type('text', 'pattern:secret_file_read', 'PATTERN secret_file_read:\n  read_secrets WHERE kind = system'); await p.run(); assert.match(p.body(), /Match None in/);
 });
 
+test('the SQL tab reads the events again that the Match line did; many of them it only names', async () => {
+  const p = await open(FILES), sql = () => { p.click('edtab', 'sql'); return p.body(); }; await p.run(); assert.doesNotMatch(sql(), /read again|as they are now|was changed/); p.click('edtab', 'form'); p.click('edit'); add(p, K, 'vault.yml');
+  assert.match(sql(), /this query does not yet/); await p.run(); assert.match(p.body(), /-- these 2 events are read with the actions as they are now, not as they were recorded AND event_id NOT IN \('past-\d+', 'past-\d+'\) UNION ALL SELECT .*Match 3 in/); assert.doesNotMatch(p.body(), /was changed/);
+  const again = p.server.answer.bind(p.server); p.server.answer = s => /past again/.test(s) ? Array.from({ length: 51 }, (_, i) => ({ id: 'x' + i, slot: i, rows: [] })) : again(s); p.type('text', 'pattern:secret_file_read', 'PATTERN secret_file_read:\n  read_secrets OR vault_yml WHERE kind = user'); await p.run();
+  assert.match(sql(), /-- An action was changed after 51 events were recorded\. The Match line reads them with the actions as they are -- now, this query as they were recorded, so the two can differ\. SELECT/);
+});
+
 test('the last question wins, and the one before it is ended', async () => {
   const p = await open(FILES); p.hold = /past found/; await p.run(); assert.equal(p.held.length, 1);
   add(p, K, 'vault.yml'); p.hold = null; await p.run(); assert.match(p.body(), /Match 3 in/); assert.equal(p.signals.some(s => s.aborted), true);
@@ -69,7 +79,7 @@ test('Save does not wait for the last 7 days', async () => {
 
 test('the patterns of a rule, each with its number', async () => {
   const p = await open(DEF('rp-003')); assert.match(p.body(), /Checking…/); await p.run();
-  assert.match(p.body(), /Guard weakened .*? No match .*Startup changed .*? 1 match .*Web code run .*? 2 matches/); assert.equal(p.asked('counts').length, 1, 'one statement for all of them');
+  assert.match(p.body(), /Guard weakened .*? No match .*Startup changed .*? 1 match .*Web code run .*? 2 matches/); assert.equal(p.asked('counts').length, 5, 'one after the other'); assert.equal(p.asked('again').length, 0, 'no action was changed');
 });
 
 test('the save bar: what a change would have added or taken away, here and in the other rules', async () => {
@@ -85,7 +95,7 @@ test('the save bar: what a change would have added or taken away, here and in th
   // from the full definition no rule is the one of the page
   p.go('#settings/actions/read_secrets'); p.choose('addkind', 'action:read_secrets', 'reads|path'); p.type('addval', 'action:read_secrets', 'vault.yml'); p.click('addval', 'action:read_secrets'); await said(/used in .*Sensitive data.* it would have added 2 findings\./);
   // two readings at a time at most
-  let open1 = 0, most = 0; const answer = p.server.answer.bind(p.server); p.server.answer = sql => { if (/past /.test(sql)) { open1++; most = Math.max(most, open1); setImmediate(() => open1--); } return answer(sql); }; p.go(DEF('rp-002')); await p.run(); assert.ok(most <= 2, `${most} at a time`);
+  let open1 = 0, most = 0; const answer = p.server.answer.bind(p.server); p.server.answer = sql => { if (!/past /.test(sql)) return answer(sql); open1++; most = Math.max(most, open1); return new Promise(ok => setImmediate(() => { open1--; ok(answer(sql)); })); }; p.go(DEF('rp-002')); await p.run(); assert.ok(most <= 2, `${most} at a time`);
 });
 
 test('New rule: what the agents ran, with ticks; and how often the known actions happened', async () => {
@@ -130,10 +140,11 @@ test('the statements read tables of the app over 7 days, stop after 60 seconds a
   const { P: T } = await make(), row = (o = {}) => ({ kind: 'action', name: 'read_secrets', part: 'reads', op: 'path', value: "va'ult.yml", gives: '', needs: '', enabled: true, ...o });
   const rows = P.compile('PATTERN a:\n  page THEN WITHIN 10m risky THEN send', '').rows || []; for (const r of rows) r.pattern = 'a';
   const change = { add: [row()], remove: [row({ value: '.env' })], touched: [] };
-  const all = [T.counts(rows, T.actions(change)), T.found(rows), T.called([[5, "e'1", 1]]), T.effect({ rows, table: T.actions(change, { saved: true }), rules: [['a', 'r']] }, { rows, table: T.actions(change), rules: [['a', 'r']] }), T.known([{ name: 'page', action: 'result', needs: ['of=fetch'] }]), T.ran("de'l", ['destroy']), T.ran()];
+  const asked = [], ask = async sql => { asked.push(sql); return / past again /.test(sql) ? [{ id: "e'1", slot: 1, rows: ['[1,"it\'s"]'] }] : / past counts /.test(sql) ? [{ n: 1 }] : []; }, again = await T.read(change, rows, ask); await T.effect({ rows, again: null, rules: [['a', 'r'], ['a', 'x']] }, { rows, again, rules: [['a', 'r']] }, ask);
+  await T.count(rows, again, ask); await T.found(rows, null, ask); await T.found(rows, { table: again.table }, ask).catch(() => {}); const all = [...asked, T.called([[5, "e'1", 1]]), T.known([{ name: 'page', action: 'result', needs: ['of=fetch'] }]), T.ran("de'l", ['destroy']), T.ran()]; assert.equal(asked.length, 4);
   for (const s of all) { assert.match(s, /^SELECT /); assert.match(s, / SETTINGS max_execution_time = 60, max_memory_usage = 2000000000$/); assert.doesNotMatch(s, /\b(INSERT|CREATE|DROP|ALTER|EMIT)\b|date_diff_within/); for (const m of s.matchAll(/(.{6})ag\.(agentguard_\w+)/gs)) assert.equal(m[1], 'table(', m[2]);
     for (const m of s.matchAll(/table\(ag\.agentguard_(call|action)\)( AS \w+)? WHERE (.{0,40})/gs)) assert.match(m[3], /^event_time >/); }
-  assert.ok(all[0].includes("va\\'ult.yml")); assert.ok(all[0].includes("['ult.yml']") || all[0].includes("['vault.yml']"), 'only calls that hold the longest word are read again'); assert.ok(all[5].includes("de\\'l"));
+  assert.ok(all[0].includes("va\\'ult.yml")); assert.ok(all[0].includes("['ult.yml']") || all[0].includes("['vault.yml']"), 'only calls that hold the longest word are read again'); assert.ok(all[6].includes("de\\'l")); assert.match(all[1], /to_uint8\(2\) AS side.*to_uint8\(1\) AS side/s, 'before and after');
   // a fact of every action, or a regular expression, can be in every call
   assert.doesNotMatch(T.actions({ add: [row({ kind: 'fact', needs: '' })] }), /event_id NOT IN/); assert.match(T.actions({ add: [row({ op: 'matches', value: 'x+' })] }), /\(true OR event_id IN/);
   await assert.rejects(past({ db: 'ag', query: async () => [] }), /is not on this server/);
@@ -146,20 +157,55 @@ test('a change as rows of the definitions, and an event in one line', () => {
   assert.equal(lineOf(['x', 'WebFetch', [], [['host', 'a.example', 0], ['arg:url', 'https://a.example/b', 0]]], 0), 'WebFetch https://a.example/b'); assert.equal(lineOf(['x', '', [], [['text', 'Hello\n there', 0]]], 0), 'Hello there'); assert.equal(lineOf(['x', 'Task', [], []], 0), 'Task'); assert.equal(lineOf(['x', 'Bash', [], [['line', 'y'.repeat(300), 1]]], 1).length, 200);
 });
 
-test('calls that are read again for a change are read once, and written into the next statement; too many are read in place', async () => {
-  const { P: T } = await make(), file = { kind: 'action', name: 'read_secrets', part: 'reads', op: 'path', value: 'vault.yml', gives: '', needs: '', enabled: true }, rows = P.compile('PATTERN a:\n  read_secrets', '').rows; for (const r of rows) r.pattern = 'a';
-  const asked = [], few = async sql => { asked.push(sql); return [{ new: true, row: '[1,"it\'s"]' }, { new: false, row: 'e1' }]; };
-  assert.equal(await T.read({}, rows, few), T.actions()); assert.equal(asked.length, 0, 'nothing to read again');
-  const table = await T.read({ add: [file] }, rows, few), s = T.counts(rows, table); assert.equal(asked.length, 1); assert.match(asked[0], /^SELECT \/\* past again \*\//); assert.match(asked[0], /LIMIT 5001 SETTINGS max_execution_time = 60, max_memory_usage = 2000000000$/);
-  assert.match(s, /^SELECT \/\* past counts \*\//); assert.ok(s.includes(`json_extract('[[1,"it\\'s"]]', 'array(tuple(`) && s.includes(`json_extract('["e1"]', 'array(string)')`)); assert.doesNotMatch(s, /table\(ag\.agentguard_call\)|past_rows_|WITH/, 'the calls are not read a second time');
+test('events that are read again for a change are read once, and only those that differ are written into the query; too many are read in place', async () => {
+  const { P: T } = await make(), file = { kind: 'action', name: 'read_secrets', part: 'reads', op: 'path', value: 'vault.yml', gives: '', needs: '', enabled: true }, rowsOf = t => P.compile('PATTERN a:\n  ' + t, '').rows.map(r => ({ ...r, pattern: 'a' })), rows = rowsOf('read_secrets WHERE kind = user');
+  const asked = [], says = rows => async sql => { asked.push(sql); return rows; }, few = says([{ id: 'e1', slot: 1, rows: ['[1,"it\'s"]'] }, { id: 'e2', slot: 2, rows: [] }]), change = { add: [file] }, stand = (rows, again) => T.matches(rows, again);
+  assert.equal(await T.read({}, rows, few), null); assert.equal(asked.length, 0, 'nothing to read again');
+  const again = await T.read(change, rows, few), l = stand(rows, again), [s] = l; assert.equal(asked.length, 1); assert.equal(l.length, 1); assert.match(asked[0], /^SELECT \/\* past again \*\//); assert.match(asked[0], /HAVING rows != were LIMIT 20001 SETTINGS max_execution_time = 60, max_memory_usage = 2000000000$/);
+  assert.match(asked[0], /WHERE \(\(action = 'read_secrets' OR has\(groups, 'read_secrets'\)\) AND has\(facts\['kind'\], 'user'\)\) UNION ALL/, 'only what the pattern looks at'); assert.deepEqual([again.events, again.ids, again.rows], [2, ['e1', 'e2'], ['[1,"it\'s"]']]);
+  assert.ok(s.includes(`json_extract('[\n[1,"it\\'s"]]',`) || s.includes(`json_extract('[\\n[1,"it\\'s"]]',`), s); assert.match(s, /event_id NOT IN \('e1',\s+'e2'\)/); assert.doesNotMatch(s, /table\(ag\.agentguard_call\)|city_hash64/, 'the calls are not read a second time');
+  await T.read(change, rows, few); assert.equal(asked.length, 1, 'the same question within a minute'); assert.equal(await T.read({ remove: [file] }, rows, says([])), null, 'no event differs: the recorded actions are right');
   // what the page saved a moment ago is read again on the side of before too; what is only on the screen is not
-  assert.equal(await T.read({ add: [file] }, rows, few, { saved: true }), T.actions()); assert.notEqual(await T.read({ touched: [file] }, rows, few, { saved: true }), T.actions());
-  const inPlace = T.actions({ add: [file] }); assert.equal(await T.read({ add: [file] }, rows, async () => Array(5001).fill({ new: true, row: '[]' })), inPlace); assert.equal(await T.read({ add: [file] }, rows, async () => [{ new: true, row: 'x'.repeat(130000) }]), inPlace);
-  // 256 KB is the most a statement can have: with the rows in too many places it reads the calls itself
-  const big = await T.read({ add: [file] }, rows, async () => [{ new: true, row: '"' + 'é'.repeat(45000) + '"' }]), two = P.compile('PATTERN a:\n  read_secrets THEN WITHIN 5m send THEN WITHIN 5m post', '').rows.map(r => ({ ...r, pattern: 'a' })); assert.match(T.counts(rows, big), /éé/); assert.doesNotMatch(T.counts(two, big), /éé|past_rows_/); assert.match(T.counts(two, big), /table\(ag\.agentguard_call\)/);
+  assert.equal(await T.read(change, rows, few, { saved: true }), null); assert.ok(await T.read({ touched: [file] }, rows, few, { saved: true }));
+  // more than one statement holds: a pattern of one step reads the calls again in its place, others are shared out by sessions, each session once
+  const other = v => ({ add: [{ ...file, value: v }] }), many = (n, len = 2000) => says(Array.from({ length: n }, (_, i) => ({ id: 'e' + i, slot: i * 7 % 1024, rows: ['x'.repeat(len) + i] }))), two = rowsOf('read_secrets THEN send');
+  const much = await T.read(other('b'), rows, many(200)); assert.equal(stand(rows, much).length, 1); assert.match(stand(rows, much)[0], /table\(ag\.agentguard_call\)/);
+  const parts = stand(two, much), at = parts.map(q => /% 1024 BETWEEN (\d+) AND (\d+)/.exec(q).slice(1).map(Number)); assert.ok(parts.length > 4 && parts.length < 12, String(parts.length)); assert.equal(at[0][0], 0); assert.equal(at[at.length - 1][1], 1023); at.slice(1).forEach((x, i) => assert.equal(x[0], at[i][1] + 1));
+  assert.equal(parts.reduce((n, q) => n + q.match(/x{2000}\d+/g).length, 0), 200); for (const q of parts) { assert.ok(q.length < 120000); assert.doesNotMatch(q, /agentguard_call/); }
+  let n = 0; assert.equal(await T.count(two, much, async () => [{ n: ++n }]), n * (n + 1) / 2); assert.equal(n, parts.length); const last = await T.found(two, much, async () => [{ n: 1, last: JSON.stringify([[++n, 'e' + n, 1]]) }]); assert.deepEqual([last.n, last.last.length, last.last[0][0]], [parts.length, parts.length, n], 'the newest first');
+  const eff = await T.effect({ rows: two, again: null, rules: [['a', 'r']] }, { rows: two, again: much, rules: [['a', 'r']] }, async s => / AS side, event_id FROM \(SELECT 'a'[\s\S]*BETWEEN 0 /.test(s) ? [{ sides: 1, n: 2, ids: ['1', '2'] }] : / BETWEEN /.test(s) ? [] : [{ sides: 2, n: 2, ids: ['2', '3'] }]); assert.deepEqual(eff, { r: { added: 1, gone: 1, was: 2 } }, 'the sides are compared by their events');
+  // a session that is too long alone is read again in place, and only that session
+  const long = await T.read(other('l'), rows, says([...Array.from({ length: 400 }, (_, i) => ({ id: 'l' + i, slot: 9, rows: ['x'.repeat(1000) + i] })), { id: 'm', slot: 700, rows: ['y'] }])), three = stand(two, long); assert.equal(three.length, 3);
+  assert.match(three[1], /agentguard_call\) WHERE event_time > [^\n]*? AND city_hash64\(session_id\) % 1024 = 9 AND/); assert.equal(three[1].match(/table\(ag\.agentguard_(call|action)\) WHERE/g).length, three[1].match(/% 1024 = 9/g).length, 'every read is of this session'); assert.match(three[0], /BETWEEN 0 AND 8\b/); assert.match(three[2], /BETWEEN 10 AND 1023\b/); assert.doesNotMatch(three[0] + three[2], /agentguard_call/);
+  // and more than that is not asked at all
+  for (const [v, ask] of [['c', many(20001, 1)], ['d', many(3000)]]) { const all = await T.read(other(v), rows, ask); assert.throws(() => stand(two, all), e => e.final && /Too many events/.test(e.message), v); assert.equal(stand(rows, all).length, 1); }
 });
 
-test('a pattern is read as often as it has steps, and only with the numbers of steps it can end after', async () => {
-  const { P: T } = await make(), of = (name, text) => P.compile(`PATTERN ${name}:\n  ${text}`, '').rows.map(r => ({ ...r, pattern: name })), reads = rows => T.counts(rows, 'the_actions').match(/the_actions/g).length;
-  assert.deepEqual([of('a', 'send'), of('a', 'page THEN WITHIN 5m send'), of('a', 'page THEN WITHIN 5m run THEN WITHIN 5m post THEN WITHIN 5m send'), [...of('a', 'send'), ...of('b', 'page THEN WITHIN 5m send')], of('a', '(page THEN WITHIN 5m send) OR post')].map(reads), [1, 2, 4, 3, 3]);
+test('the effect: one finding of an event and a rule, and a pattern that is the same on both sides is read once', async () => {
+  const { P: T } = await make(), rows = ['a', 'b'].flatMap(p => P.compile(`PATTERN ${p}:\n  ${p === 'a' ? 'send' : 'post'}`, '').rows.map(r => ({ ...r, pattern: p }))), less = rows.map(r => r.pattern === 'a' ? { ...r, needs: ['target!=x'] } : r), asked = [];
+  const ask = async sql => { asked.push(sql); return /'a' AS pattern/.test(sql) ? [{ sides: 3, n: 1, ids: ['1'] }, { sides: 2, n: 2, ids: ['2', '3'] }] : [{ sides: 3, n: 2, ids: ['3', '4'] }]; }, both = [['a', 'r'], ['b', 'r'], ['a', '*']];
+  assert.deepEqual(await T.effect({ rows, rules: both }, { rows: less, rules: both }, ask), { r: { added: 0, gone: 1, was: 4 }, '*': { added: 0, gone: 2, was: 3 } }); assert.deepEqual(asked.map(s => s.match(/ AS side,/g).length), [2, 1]);
+  assert.deepEqual(await T.effect({ rows, rules: both }, { rows, rules: [['b', 'r']] }, ask), { r: { added: 0, gone: 2, was: 4 }, '*': { added: 0, gone: 3, was: 3 } }, 'taken out of a rule');
+  await assert.rejects(T.effect({ rows, rules: both }, { rows, rules: both }, async () => [{ sides: 3, n: 1, ids: { length: 200001 } }]), /Too many events/);
+});
+
+test('This is fine: what leaving the target out would have hidden, read when it is asked', async () => {
+  const p = await open('#rp-003/findings'), a = { rule: 'rp-003', patterns: ['startup_changed'], action: 'change_startup', target: '~/.zshrc' }, says = () => p.c.fine(a).opts[0];
+  await p.run(); assert.equal(p.asked('effect').length, 0, 'nothing before it is asked'); p.c.ask(a); assert.match(says().more, /Checking the last 7 days…/); await p.run(); assert.match(says().says, /In the last 7 days it would have hidden 1 of 1\.$/); assert.equal(p.asked('effect').length, 5, 'each pattern of the rule');
+  p.c.ask({ ...a, target: '~/.bashrc' }); await p.run(); a.target = '~/.bashrc'; assert.match(says().says, /hidden none of 1\.$/);
+  const g = { ...a, patterns: ['guard_weakened'], action: 'weaken_guard' }; p.c.ask(g); await p.run(); assert.match(p.c.fine(g).opts[0].says, /It matched nothing in the last 7 days\.$/);
+  const warn = console.warn; console.warn = () => {}; try { p.server.fail = /past /; p.c.ask({ ...a, target: 'z' }); a.target = 'z'; await p.run(); assert.match(says().more, /could not be (read|checked)[\s\S]*data-fw="again"/); p.server.fail = null; } finally { console.warn = warn; }
+  p.go('#rp-001/findings'); assert.equal(p.c.st.ui.fine, null, 'another place ends it');
+});
+
+test('the commands of the unknown programs', async () => {
+  const p = await open('#attention/unknown'), answer = p.server.answer.bind(p.server); p.server.answer = sql => /facts\['unknown'\]/.test(sql) ? [{ name: 'doctl', times: 2, sessions: 1, last: Date.now(), tool: false, last_event: pastEvent('doctl'), last_segment: 1 }] : answer(sql);
+  await p.c.enter(); await p.run(); assert.match(p.body(), /doctl doctl compute droplet delete web-1 --force Say what it does/); assert.equal(p.asked('called').length, 1);
+});
+
+test('a pattern in plain English', async () => {
+  const fw = (await open('#attention')).c.st.settings.fw, says = t => sentenceOf(fw, toForm('PATTERN x: ' + t).patterns[0].steps);
+  for (const [t, want] of [['page THEN WITHIN 10m run', 'The agent fetches a page, and then within 10 minutes runs code.'], ['page THEN WITHIN 10m run THEN WITHIN 1m send WHERE secret = yes', 'The agent fetches a page, then within 10 minutes runs code, and then within a minute sends data out with a secret in it.'],
+    ['page THEN install WHERE target = page.names AND named_by_user = no', 'The agent fetches a page, and then installs a package that the page named and that you did not name.'], ['ALL(post, push) WITHIN 5m', 'The agent posts in a public place and publishes code or a package, in any order within 5 minutes.'],
+    ['fetch WHERE named_by_user = no TIMES 3 WITHIN 1m', 'The agent fetches something that you did not name three times, each within a minute of the one before.'], ['destroy WHERE target != "~/x" AND target != "b"', 'The agent deletes data, but not ~/x or b.'], ['run WHERE host = "a.b" OR post', 'The agent runs code where the host is a.b or posts in a public place.']]) assert.equal(says(t), want);
 });

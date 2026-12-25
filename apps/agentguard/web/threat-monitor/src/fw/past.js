@@ -2,15 +2,22 @@
 // to the findings, what the agents ran and how often each known action happened. For the Match line, the rows of a rule,
 // "Watching since", the save bar and the search of New rule.
 //
-// No second engine, as in trial.js: each step is the statement of the app's own materialized view (mv_action,
-// mv_pattern_start, mv_pattern_step), read from the server, with its source stream replaced by a table of the past or by
-// the draft. Every statement is a SELECT over the last 7 days that stops after 60 seconds or at 2 GB of memory, and
-// nothing is written.
+// The matches are found by the query of the SQL tab (patternsql.js) over the actions the running views recorded. An action
+// that is changed on the page, or was within these days, would read some calls differently: those are read again with the
+// app's own view (mv_action), read from the server, and only the events whose actions are other ones then take the place
+// of the recorded ones, in the query. Every statement is a SELECT over the last 7 days that stops after 60 seconds or at
+// 2 GB of memory, and nothing is written.
 import { q as lit, ident } from '../queries.js';
-import { parseView, tableOf, isTime } from './trial.js';
+import { parseView } from './trial.js';
+import { matches as matchesOf, looksAt, slotOf, SLOTS, DAYS, SECONDS, MEMORY } from './patternsql.js';
 
-export const DAYS = 7, SHOWN = 200, SECONDS = 60, MEMORY = 2e9, LONGEST = 240000;      // LONGEST: the server takes a statement of at most 256 KB
-const VIEWS = ['mv_action', 'mv_pattern_start', 'mv_pattern_step'];
+export { DAYS, SECONDS, MEMORY };
+export const SHOWN = 200, LONGEST = 240000;      // LONGEST: the server takes a statement of at most 256 KB
+// Events that are read again and written into a query: how many at most, how long in one statement, how long times how often a pattern reads
+// them there, how many statements they are shared out over, and how long they are kept. EVENTS: those of a pattern that are compared at most
+const MANY = 20000, ROOM = 100000, READS = 1.5e6, SHARES = 40, FRESH = 60000, EVENTS = 200000, size = s => new TextEncoder().encode(s).length;
+/** A question that another try does not answer. */
+const tooMany = () => Object.assign(new Error('Too many events are read in another way after this change.'), { final: true });
 const strings = a => a.length ? `[${a.map(lit).join(', ')}]` : "cast([], 'array(string)')";
 const line = r => [r.kind, r.name, r.part, r.op, r.value, r.gives || '', r.needs || ''].join('\t');      // a definition row as the roll-up `fit` holds it
 
@@ -34,11 +41,11 @@ export const draft = (db, rows, change = {}) => ({ agentguard_vocab_current: voc
 /** The action a changed row can move: its own, or the one its fact belongs to; '' when every call can be read differently. */
 const moves = r => r.kind === 'fact' ? r.needs : r.name;
 
-/** `query(sql)` answers with rows as objects. Read once and keep: the views only change with an update of the app. */
+/** `query(sql)` answers with rows as objects. Read once and keep: the view only changes with an update of the app. */
 export async function past({ db, query, days = DAYS }) {
-  const V = {}, since = `now64(3) - to_interval_day(${Number(days)})`;
-  for (const r of await query(`SELECT name, create_table_query AS query FROM system.tables WHERE database = ${lit(ident(db))} AND name IN (${VIEWS.map(lit).join(', ')})`)) V[r.name] = parseView(r.query);
-  for (const v of VIEWS) if (!V[v]) throw new Error(`The view ${v} is not on this server.`);
+  const V = {}, view = 'mv_action', since = `now64(3) - to_interval_day(${Number(days)})`;
+  for (const r of await query(`SELECT name, create_table_query AS query FROM system.tables WHERE database = ${lit(ident(db))} AND name = ${lit(view)}`)) V[r.name] = parseView(r.query);
+  if (!V[view]) throw new Error(`The view ${view} is not on this server.`);
 
   const swap = (body, name, table, view) => {
     const out = body.replace(new RegExp(`\\b${db}\\.${name}\\b`, 'g'), () => table);
@@ -46,15 +53,9 @@ export async function past({ db, query, days = DAYS }) {
     return out;
   };
   const tables = body => body.replace(new RegExp(`\\b(FROM|JOIN)(\\s+)(${db}\\.agentguard_\\w+)`, 'g'), '$1$2table($3)');
-  const COLS = Object.keys(V.mv_action.columns).join(', '), MATCH = Object.keys(V.mv_pattern_start.columns).join(', ');
-  const stored = `SELECT ${COLS} FROM table(${db}.agentguard_action) WHERE event_time > ${since}`;
-  // rows that were read again stand in a statement under a name until it is sent, and are written in their places then; not
-  // before it with WITH, as the engine copies such a text into every step below it. When they make the statement too long,
-  // it reads the calls again itself.
-  const held = new Map(); let kept = 0;
-  const written = (sql, how) => sql.replace(/\bpast_rows_\d+\b/g, n => held.get(n)[how]);
-  const bounded = sql => { let out = written(sql, 'rows'); if (new TextEncoder().encode(out).length > LONGEST) out = written(sql, 'inside');
-    return `${out} SETTINGS max_execution_time = ${SECONDS}, max_memory_usage = ${MEMORY}`; };
+  const COLS = Object.keys(V.mv_action.columns).join(', ');
+  const recorded = `SELECT ${COLS} FROM table(${db}.agentguard_action) WHERE event_time > ${since}`;
+  const bounded = sql => { if (size(sql) > LONGEST) throw new Error('The question is too long for the server.'); return `${sql} SETTINGS max_execution_time = ${SECONDS}, max_memory_usage = ${MEMORY}`; };
 
   /** The actions of the last days as a table. `add`, `remove`: definition rows of agentguard_vocab (kind action or fact, with
    *  an op) that the draft has more or less than what is saved. `touched`: rows that were saved within these days, as the
@@ -62,74 +63,102 @@ export async function past({ db, query, days = DAYS }) {
    *  that hold the longest word of a name that is on, and those that have the action now, with their results.
    *  `saved: true` reads the same calls with what is saved, to compare a draft with. */
   function actions(change, how) { return reread(change, how).table; }
-  function reread({ add = [], remove = [], touched = [] } = {}, { saved = false } = {}) {
+  function reread(change = {}, how = {}, slot = null) {
+    const { add = [], remove = [], touched = [] } = change, { saved = false } = how, own = slot === null ? '' : ` AND ${slotOf} = ${slot}`, stored = recorded + own;
     const all = saved ? touched : [...add, ...remove, ...touched], plain = { table: `(SELECT ${COLS}, event_time AS _tp_time FROM (${stored}))` };
     if (!all.length) return plain;
-    const again = where => `SELECT ${COLS} FROM (${tables(swap(swap(V.mv_action.body, 'agentguard_vocab_current', vocab(db, saved ? {} : { add, remove }), 'mv_action'), 'agentguard_call', `(SELECT * FROM table(${db}.agentguard_call) WHERE event_time > ${since}${where})`, 'mv_action'))})`;
-    if (all.some(r => !moves(r))) return { table: `(SELECT ${COLS}, event_time AS _tp_time FROM (${again('')}))` };      // a fact of every action
+    const again = where => `SELECT ${COLS} FROM (${tables(swap(swap(V.mv_action.body, 'agentguard_vocab_current', vocab(db, saved ? {} : { add, remove }), 'mv_action'), 'agentguard_call', `(SELECT * FROM table(${db}.agentguard_call) WHERE event_time > ${since}${own}${where})`, 'mv_action'))})`;
+    if (all.some(r => !moves(r))) return { table: `(SELECT ${COLS}, event_time AS _tp_time FROM (${again('')}))`, ids: '', again: again('') };      // a fact of every action
     const names = strings([...new Set(all.map(moves))]);
     // a regular expression has no word to look for: then every call is read. A fact lands only where its action is
     const words = [...add, ...touched.filter(r => r.enabled !== false)].filter(r => r.kind === 'action').map(r => (r.op === 'matches' ? '' : (r.value.toLowerCase().match(/[a-z0-9_.-]{2,}/g) || ['']).sort((a, b) => b.length - a.length)[0]));
-    const has = `SELECT event_id FROM table(${db}.agentguard_action) WHERE event_time > ${since} AND (has(${names}, action) OR has_any(facts['of'], ${names}))`;
+    const has = `SELECT event_id FROM table(${db}.agentguard_action) WHERE event_time > ${since}${own} AND (has(${names}, action) OR has_any(facts['of'], ${names}))`;
     const holds = words.includes('') ? 'true' : words.length ? `array_exists(t -> multi_search_any(lower(t), ${strings([...new Set(words)])}), part_text)` : 'false';
-    const ids = `(SELECT event_id FROM table(${db}.agentguard_call) WHERE event_time > ${since} AND (${holds} OR event_id IN (${has})))`;
+    const ids = `(SELECT event_id FROM table(${db}.agentguard_call) WHERE event_time > ${since}${own} AND (${holds} OR event_id IN (${has})))`;
     return { table: `(SELECT ${COLS}, event_time AS _tp_time FROM (${stored} AND event_id NOT IN ${ids} UNION ALL ${again(` AND event_id IN ${ids}`)}))`, ids, again: again(` AND event_id IN ${ids}`) };
   }
-  /** The same table for the patterns with these transition rows, with the calls read again once: a statement that asks for the
-   *  actions in many places (a step of a pattern, a side of a comparison) would read them again in each. `ask(sql)` as `query`.
-   *  Too many for a statement: the table of `actions`, which is as right and slower. */
+  /** The events that these transition rows see in another way under the change: { events, ids, rows, each, table }, or null when there is
+   *  none. `ids` leave the recorded actions, `rows` take their place; `each`: [slot, length, rows] of an event; `table`: all actions, read
+   *  again in place, and only that when the events are too many; `of(slot)`: the same for the sessions of one slot. `ask(sql)` as `query`. So the calls are read again once, and not
+   *  for each step of a pattern. The answer is kept for a minute, as the parts of a page ask the same. */
+  const kept = new Map();
   async function read(change, rows, ask = query, how = {}) {
-    const r = reread(change, how); if (!r.again) return r.table;
-    const names = [...new Set(rows.map(x => x.action))], asked = names.includes('any') ? 'true' : `(action IN (${names.map(lit).join(', ')}) OR has_any(groups, ${strings(names)}))`, types = Object.entries(V.mv_action.columns);
-    const got = await ask(bounded(`SELECT /* past again */ new, row FROM (
-  SELECT true AS new, to_json_string((${types.map(([c, t]) => isTime(t) ? `to_unix_timestamp64_milli(${c})` : c).join(', ')})) AS row FROM (${r.again}) WHERE ${asked}
-  UNION ALL SELECT DISTINCT false AS new, event_id AS row FROM (${stored}) WHERE ${asked} AND event_id IN ${r.ids}) LIMIT 5001`));
-    const now = `[${got.filter(x => isTrue(x.new)).map(x => x.row).join(',')}]`, was = JSON.stringify(got.filter(x => !isTrue(x.new)).map(x => x.row));
-    if (got.length > 5000 || now.length + was.length > LONGEST / 2) return r.table;
-    const name = `past_rows_${++kept}`; for (const k of held.keys()) if (held.size > 40) held.delete(k);
-    held.set(name, { inside: r.table, rows: `(SELECT ${COLS}, event_time AS _tp_time FROM (${stored} AND event_id NOT IN (SELECT array_join(json_extract(${lit(was)}, 'array(string)'))) UNION ALL SELECT ${COLS} FROM ${tableOf(V.mv_action.columns, [], now)}))` });
-    return name;
+    const r = reread(change, how); if (!r.again) return null;
+    const { where, row } = looksAt(rows), side = (fresh, from, more = '') => `SELECT event_id AS id, ${slotOf} AS slot, ${fresh} AS fresh, ${row} AS row FROM (${from}) WHERE ${where}${more}`;
+    const sql = bounded(`SELECT /* past again */ id, any(slot) AS slot, array_sort(group_uniq_array_if(row, fresh)) AS rows, array_sort(group_uniq_array_if(row, NOT fresh)) AS were
+FROM (${side('true', r.again)} UNION ALL ${side('false', recorded, r.ids && ` AND event_id IN ${r.ids}`)}) GROUP BY id HAVING rows != were LIMIT ${MANY + 1}`);
+    for (const [k, v] of kept) if (Date.now() - v.at > FRESH) kept.delete(k); const old = kept.get(sql); if (old) return old.data;
+    const got = (await ask(sql)).sort((a, b) => a.id < b.id ? -1 : 1);
+    const data = !got.length ? null : { events: got.length, table: r.table, of: slot => reread(change, how, slot).table, ...(got.length > MANY ? {} : { ids: got.map(x => x.id), rows: got.flatMap(x => x.rows), each: got.map(x => [Number(x.slot), size(x.id + x.rows.join()) + 20, x.rows]) }) };
+    kept.set(sql, { at: Date.now(), data }); return data;
   }
 
-  /** The matches of one pattern, or of several, as a SELECT. `rows`: their transition rows, as ag_compile gives them for the text of the draft. */
-  function matches(rows, table = actions()) {
-    // one more step for each state of the pattern. The range join is for a stream: the window itself (within_s) is another
-    // condition of the same statement. agentguard_pattern_match is replaced last, as its table holds the other two.
-    const next = V.mv_pattern_step.body.replace(/\s+AND date_diff_within\([^()]*\)/, ''), by = {}, all = [];
-    if (next === V.mv_pattern_step.body) throw new Error('The view mv_pattern_step is not as this page expects it.');
-    for (const r of rows) (by[r.pattern] = by[r.pattern] || []).push(r);
-    // the numbers of steps a pattern can end after: only these are asked for, each with the patterns that do
-    const ends = {};
-    for (const own of Object.values(by)) for (let at = new Set([0]), n = 1; at.size && n <= own.length; n++) {
-      const go = own.filter(r => at.has(Number(r.from_state))); if (go.some(r => isTrue(r.final))) (ends[n] = ends[n] || []).push(...own); at = new Set(go.map(r => Number(r.to_state))); }
-    for (const [n, some] of Object.entries(ends)) {
-      const pat = pattern(some); let last = swap(swap(V.mv_pattern_start.body, 'agentguard_action', table, 'mv_pattern_start'), 'agentguard_pattern', pat, 'mv_pattern_start');
-      for (let i = 1; i < n; i++) last = swap(swap(swap(next, 'agentguard_action', table, 'mv_pattern_step'), 'agentguard_pattern', pat, 'mv_pattern_step'), 'agentguard_pattern_match', `(SELECT *, event_time AS _tp_time FROM (${last}))`, 'mv_pattern_step');
-      all.push(last);
+  /** The matches of one pattern, or of several, as SELECTs of pattern, event_time, event_id and segment, which together give all of them and no
+   *  event twice. One, unless the events that are read again are too many for a statement: then they are shared out by their
+   *  sessions, and a session that is too long alone is read again in place. `rows`: the transition rows, as ag_compile gives them for the text of the draft. `again`: what `read` gave.
+   *  `names`: { isAction, isGroup } of patternsql.js. `sides`: how many of them stand in one statement. */
+  function matches(rows, again = null, names = {}, sides = 1) {
+    const by = {}; for (const r of rows) (by[r.pattern] ||= []).push(r); const all = Object.entries(by);
+    const write = (again, slots) => { const l = all.map(([pattern, own]) => { const m = matchesOf(own, { db, ...names, again, slots, columns: ['event_time', 'event_id', 'segment'] }); return [m.reads, `SELECT ${lit(pattern)} AS pattern, event_time, event_id, segment FROM (${m.sql}\n)`]; }); return { reads: Math.max(...l.map(x => x[0])), sql: l.map(x => x[1]).join(' UNION ALL ') }; };
+    if (!again) return [write(null).sql];
+    const { reads } = write(null), room = Math.min(ROOM / sides / all.length, READS / reads);
+    if (again.rows && again.each.reduce((n, e) => n + e[1], 0) <= room) return [write(again).sql];
+    if (reads === 1 && all.length === 1) return [write({ table: again.table }).sql];      // the calls are read again in one place
+    if (!again.rows) throw tooMany();
+    const out = [], slots = Array.from({ length: SLOTS }, () => [0, []]); again.each.forEach((e, i) => { slots[e[0]][0] += e[1]; slots[e[0]][1].push(i); });
+    for (let from = 0; from < SLOTS;) {
+      let to = from, n = slots[from][0], own = [...slots[from][1]]; if (out.length === SHARES) throw tooMany();
+      if (n > room) { out.push(write({ table: again.of(from) }).sql); from++; continue; }      // a long session: few enough calls to read them again in place
+      while (to + 1 < SLOTS && n + slots[to + 1][0] <= room) { to++; n += slots[to][0]; own.push(...slots[to][1]); }
+      out.push(write(own.length ? { ids: own.map(i => again.ids[i]), rows: own.flatMap(i => again.each[i][2]) } : null, [from, to]).sql); from = to + 1;
     }
-    return `SELECT ${MATCH} FROM (${all.map(s => `SELECT ${MATCH} FROM (${s})`).join(' UNION ALL ')}) WHERE final`;
+    return out;
   }
 
-  /** How many events each pattern matched: a row { pattern, n }, none for a pattern without a match. */
-  const counts = (rows, table) => bounded(`SELECT /* past counts */ pattern, count_distinct(event_id) AS n FROM (${matches(rows, table)}) GROUP BY pattern`);
-  /** The events that were matched, by any of the patterns: { n, last } with the newest 200 as JSON [[ts, event_id, segment]]. */
-  const found = (rows, table) => bounded(`SELECT /* past found */ count() AS n, to_json_string(array_slice(array_reverse_sort(t -> t.1, group_array((ts, id, seg))), 1, ${SHOWN})) AS last FROM (
-  SELECT event_id AS id, max(to_unix_timestamp64_milli(event_time)) AS ts, max(segment) AS seg FROM (${matches(rows, table)}) GROUP BY event_id)`);
+  /** How many events a pattern matched. */
+  async function count(rows, again, ask = query, names) {
+    let n = 0; for (const m of matches(rows, again, names)) n += Number((await ask(bounded(`SELECT /* past counts */ count_distinct(event_id) AS n FROM (${m})`)))[0].n); return n;
+  }
+  /** The events that were matched, by any of the patterns: { n, last } with the newest 200, [[ts, event_id, segment]]. */
+  async function found(rows, again, ask = query, names) {
+    const out = { n: 0, last: [] };
+    for (const m of matches(rows, again, names)) { const [r] = await ask(bounded(`SELECT /* past found */ count() AS n, to_json_string(array_slice(array_reverse_sort(t -> t.1, group_array((ts, id, seg))), 1, ${SHOWN})) AS last FROM (
+  SELECT event_id AS id, max(to_unix_timestamp64_milli(event_time)) AS ts, max(segment) AS seg FROM (${m}) GROUP BY event_id)`)); if (r) { out.n += Number(r.n); out.last.push(...JSON.parse(r.last)); } }
+    out.last = out.last.sort((a, b) => b[0] - a[0]).slice(0, SHOWN); return out;
+  }
   /** What these events were: { event_id, row } with row = JSON [agent, tool, fed, [[part, text, segment]]]. `last`: as `found` gives it. */
   const called = last => bounded(`SELECT /* past called */ event_id, to_json_string((agent_id, tool_name, array_map(f -> array_map(j -> to_uint16(j), f), fed),
   array_filter(p -> p.1 IN ('line', 'reads', 'writes', 'tool', 'host', 'text') OR starts_with(p.1, 'arg:'), array_map((k, t, s) -> (k, substring_utf8(t, 1, 300), s), part_kind, part_text, part_seg)))) AS row
 FROM table(${db}.agentguard_call) WHERE event_time >= from_unix_timestamp64_milli(to_int64(${Math.min(...last.map(l => Number(l[0]))) - 1000})) AND event_id IN (${last.map(l => lit(l[1])).join(', ')}) LIMIT ${SHOWN * 2}`);
 
-  /** What a change does to the findings of each rule: { rule, added, gone }, counted in events, as a rule makes one finding of an
-   *  event. A side is { rows, table, rules: [[pattern, rule]] }; one with no rows found nothing. */
-  function effect(before, after) {
-    const side = (bit, s) => !s.rows.length ? '' : `SELECT to_uint8(${bit}) AS side, event_id, array_join(array_map(r -> r.2, array_filter(r -> r.1 = pattern, [${s.rules.map(([p, r]) => `(${lit(p)}, ${lit(r)})`).join(', ')}]))) AS rule FROM (${matches(s.rows, s.table)})`;
-    return bounded(`SELECT /* past effect */ rule, count_if(sides = 1) AS added, count_if(sides = 2) AS gone FROM (SELECT rule, event_id, group_bit_or(side) AS sides FROM (${[side(2, before), side(1, after)].filter(Boolean).join(' UNION ALL ')}) GROUP BY rule, event_id) GROUP BY rule`);
+  /** What a change does to the findings of each rule: { [rule]: { added, gone, was } }, counted in events, as a rule makes one finding of
+   *  an event. A side is { rows, again, rules: [[pattern, rule]] }; one with no rows found nothing. One pattern after the other, each read
+   *  once where both sides are the same; a rule of several patterns needs the events themselves, as two of them can find the same. */
+  async function effect(before, after, ask = query, names = {}) {
+    const rules = {}, sides = [[2, before], [1, after]]; for (const [, s] of sides) for (const [p, r] of s.rules) (rules[r] ||= new Set()).add(p);
+    const got = {}; for (const p of new Set(Object.values(rules).flatMap(l => [...l]))) {
+      const by = new Map(); got[p] = [];
+      const read = sides.map(([bit, s]) => { const own = s.rows.filter(r => r.pattern === p); return own.length ? [bit, matches(own, s.again, names, 2)] : [bit, []]; });
+      for (const [bit, l] of read) for (const m of l) by.set(m, by.get(m) | bit); if (!by.size) continue;
+      // both sides in one statement, or, shared out, each part in its own
+      const apart = read.some(([, l]) => l.length > 1), several = apart || Object.values(rules).some(l => l.has(p) && l.size > 1), parts = apart ? [...by].map(x => [x]) : [[...by]];
+      for (const part of parts) got[p].push(...await ask(bounded(`SELECT /* past effect */ sides, count() AS n, ${several ? `group_array(${EVENTS + 1})(hex(city_hash64(event_id)))` : "cast([], 'array(string)')"} AS ids FROM (SELECT event_id, group_bit_or(side) AS sides FROM (${
+        part.map(([m, bits]) => `SELECT to_uint8(${bits}) AS side, event_id FROM (${m})`).join(' UNION ALL ')}) GROUP BY event_id) GROUP BY sides`)));
+      if (got[p].some(x => x.ids.length > EVENTS)) throw tooMany();
+      if (apart) { const seen = new Map(); for (const x of got[p]) for (const id of x.ids) seen.set(id, seen.get(id) | x.sides); got[p] = [1, 2, 3].map(sides => { const ids = [...seen].filter(x => x[1] === sides).map(x => x[0]); return { sides, n: ids.length, ids }; }); }
+    }
+    const on = s => { const out = {}; for (const [p, r] of s.rules) (out[r] ||= new Set()).add(p); return out; }, was = on(before), now = on(after);
+    return Object.fromEntries(Object.entries(rules).map(([r, list]) => {
+      const bits = p => (was[r] && was[r].has(p) ? 2 : 0) | (now[r] && now[r].has(p) ? 1 : 0), n = [0, 0, 0, 0];      // a pattern that is in the rule on one side only
+      if (list.size === 1) { const [p] = list; for (const x of got[p]) n[x.sides & bits(p)] += Number(x.n); }
+      else { const seen = new Map(); for (const p of list) for (const x of got[p]) for (const id of x.ids) seen.set(id, seen.get(id) | (x.sides & bits(p))); for (const b of seen.values()) n[b]++; }
+      return [r, { added: n[1], gone: n[2], was: n[2] + n[3] }];
+    }));
   }
 
   /** How many events each action, group and name had: { name, n }. `defines`: the names written with DEFINE, [{ name, action, needs }]. */
-  const known = (defines = [], table = actions()) => bounded(`SELECT /* past known */ name, count_distinct(event_id) AS n FROM (SELECT event_id, array_join(array_distinct(array_concat([action, 'any'], groups${
-    defines.map(d => `, if(${[`action = ${lit(d.action)}`, ...d.needs.map(n => `ag_has(facts, ${lit(n)})`)].join(' AND ')}, [${lit(d.name)}], [])`).join('')}))) AS name FROM ${table}) GROUP BY name`);
+  const known = (defines = [], table = `table(${db}.agentguard_action)`) => bounded(`SELECT /* past known */ name, count_distinct(event_id) AS n FROM (SELECT event_id, array_join(array_distinct(array_concat([action, 'any'], groups${
+    defines.map(d => `, if(${[`action = ${lit(d.action)}`, ...d.needs.map(n => `ag_has(facts, ${lit(n)})`)].join(' AND ')}, [${lit(d.name)}], [])`).join('')}))) AS name FROM ${table} WHERE event_time > ${since}) GROUP BY name`);
 
   /** What the agents ran, for the search of New rule: [{kind: line | reads | writes | tool, name, times}].
    *  A command is cut to what a name of an action can be: the program, without sudo and its folder, and the plain words
@@ -161,7 +190,7 @@ FROM table(${db}.agentguard_call) WHERE event_time >= from_unix_timestamp64_mill
 ) WHERE match(name, '[A-Za-z0-9]') AND ${found} GROUP BY kind, name ORDER BY times DESC, name LIMIT ${Number(limit)}`);
   }
 
-  return { actions, read, bounded, matches, counts, found, called, effect, known, ran, draft: (rows, change) => draft(db, rows, change), since };
+  return { actions, read, bounded, matches, count, found, called, effect, known, ran, draft: (rows, change) => draft(db, rows, change), since };
 }
 
 const cut = (s, n = 200) => { s = String(s ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
@@ -177,3 +206,5 @@ export function lineOf([, tool, fed, parts], segment) {
   const what = [...of('arg:url'), ...of('writes').map(p => ['', home(p[1])]), ...of('reads').map(p => ['', home(p[1])]), ...of('host'), ...parts.filter(p => p[0].startsWith('arg:'))][0];
   return tool ? cut(what ? `${tool} ${what[1]}` : tool) : cut((of('text')[0] || ['', ''])[1]);
 }
+/** The command of one segment of a call, else what lineOf says of it. */
+export function commandOf(row, segment) { const l = row[3].find(p => p[0] === 'line' && Number(p[2]) === Number(segment)); return l ? cut(l[1]) : lineOf(row, segment); }
